@@ -81,6 +81,8 @@ class FakeWorker:
         self.issue_calls: list[tuple[str, str]] = []
         self.license_calls: list[str] = []
         self.trial_error: WorkerError | None = None
+        self.issue_error: WorkerError | None = None
+        self.issue_fail_times = 0
         self.license_days = 30
         self.license_error: WorkerError | None = None
 
@@ -95,6 +97,11 @@ class FakeWorker:
 
     def issue(self, plan_id, device):
         self.issue_calls.append((plan_id, device))
+        if self.issue_error:
+            raise self.issue_error
+        if self.issue_fail_times:
+            self.issue_fail_times -= 1
+            raise WorkerError("worker is starting", status=503)
         return _activation(plan_id, device)
 
     def license_info(self, token):
@@ -263,6 +270,7 @@ class StoredBot(RecordingBot):
     def __init__(self, worker: FakeWorker, tmp_path) -> None:
         super().__init__(worker, tmp_path)
         self.licenses_path = tmp_path / "licenses.json"
+        self.pending_path = tmp_path / "pending.json"
         self.admin_telegram_id = 42
 
     def _send_license(self, chat_id, token, info, device, user_id=0):
@@ -369,3 +377,47 @@ def test_expired_license_is_reported_once(tmp_path):
     assert bot.send_expiry_reminders(force=True) == 1
     assert "закончилась" in bot.texts()
     assert bot.send_expiry_reminders(force=True) == 0
+
+
+def _payment_update(charge_id: str, payload: str = "v1|m12|android|7") -> dict:
+    return {
+        "message": {
+            "chat": {"id": 7},
+            "successful_payment": {
+                "telegram_payment_charge_id": charge_id,
+                "invoice_payload": payload,
+                "total_amount": 734,
+                "currency": "XTR",
+            },
+        }
+    }
+
+
+def test_payment_is_retried_until_sleeping_worker_wakes(tmp_path):
+    worker = FakeWorker()
+    worker.issue_fail_times = 1
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(_payment_update("charge-2"))
+
+    # Воркер на Free-тарифе засыпает: платёж не теряется, а ждёт в очереди.
+    assert "charge-2" in bot._pending
+    saved = json.loads((tmp_path / "pending.json").read_text(encoding="utf-8"))
+    assert saved["charge-2"]["attempts"] == 1
+
+    bot._fulfill_pending(force=True)
+
+    assert "/activate/" in bot.texts()
+    assert bot._pending == {}
+    assert json.loads((tmp_path / "pending.json").read_text(encoding="utf-8")) == {}
+
+
+def test_payment_with_permanent_error_asks_support(tmp_path):
+    worker = FakeWorker()
+    worker.issue_error = WorkerError("unknown plan", status=400)
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(_payment_update("charge-3", "v1|gone|android|7"))
+
+    assert "поддержку" in bot.texts()
+    assert bot._pending == {}

@@ -51,6 +51,10 @@ object ShieldLicense {
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 15_000
 
+    /** Повторы на 503: воркер просыпается после первого запроса. */
+    private const val RETRY_COUNT = 2
+    private const val RETRY_DELAY_MS = 1_500L
+
     /** Лицензия из хранилища, даже если уже истекла: UI должен показать 0 дней. */
     fun cached(): ShieldLicenseInfo? {
         val token = ShieldPrefs.licenseToken() ?: return null
@@ -181,6 +185,24 @@ object ShieldLicense {
 
     private fun request(method: String, path: String, body: String?): JSONObject {
         val url = URL(ShieldConfig.PANEL_API_BASE_URL + path)
+        var attempt = 0
+        while (true) {
+            try {
+                return performRequest(method, url, body)
+            } catch (error: LicenseServerException) {
+                // Netrun Free усыпляет воркер без трафика: первый запрос получает
+                // 503 и будит контейнер, повтор через пару секунд уже успешен.
+                if (error.code == 503 && attempt < RETRY_COUNT) {
+                    attempt++
+                    Thread.sleep(RETRY_DELAY_MS * attempt)
+                    continue
+                }
+                throw error
+            }
+        }
+    }
+
+    private fun performRequest(method: String, url: URL, body: String?): JSONObject {
         var current = url
         var redirects = 0
         while (true) {

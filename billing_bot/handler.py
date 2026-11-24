@@ -94,6 +94,22 @@ def _env_int(name: str, default: int) -> int:
     except ValueError:
         return default
 
+
+def _retry_worker(call: Any, attempts: int = 3) -> Any:
+    """Повторяет запрос к воркеру, если он ещё просыпается (503/сеть)."""
+    delay = 2
+    for attempt in range(1, attempts + 1):
+        try:
+            return call()
+        except WorkerError as exc:
+            transient = exc.status == 0 or exc.status >= 500
+            if attempt == attempts or not transient:
+                raise
+            logger.warning("воркер недоступен (попытка %s/%s): %s", attempt, attempts, exc)
+            time.sleep(delay)
+            delay = min(delay * 2, 10)
+    raise RuntimeError("unreachable")
+
 #: Тарифы, если воркер ещё не ответил (сразу после старта).
 FALLBACK_PLANS: tuple[dict[str, Any], ...] = (
     {"id": "m1", "days": 30, "price_rub": 149, "title": "1 месяц", "price_stars": 111},
@@ -119,6 +135,7 @@ class BillingBot:
         processed_path: Path | None = None,
         admin_telegram_id: int = 0,
         licenses_path: Path | None = None,
+        pending_path: Path | None = None,
     ) -> None:
         self.token = token
         self.worker = worker
@@ -130,16 +147,20 @@ class BillingBot:
         self.processed_path = processed_path
         self.admin_telegram_id = admin_telegram_id
         self.licenses_path = licenses_path
+        self.pending_path = pending_path
         self.plans: list[dict[str, Any]] = [dict(plan) for plan in FALLBACK_PLANS]
         self.trial_days = 3
         self._plans_fetched_at = 0.0
         self._processed: set[str] = set()
         self._licenses: dict[str, dict[str, Any]] = {}
+        self._pending: dict[str, dict[str, Any]] = {}
+        self._pending_checked_at = 0.0
         self._reminder_days = _env_int("REMINDER_DAYS", 3)
         self._reminder_interval = _env_int("REMINDER_INTERVAL_HOURS", 6) * 3600
         self._reminded_at = 0.0
         self._load_processed()
         self._load_licenses()
+        self._load_pending()
 
     # ------------------------------------------------------------------ API
 
@@ -308,6 +329,105 @@ class BillingBot:
                 logger.warning("не удалось сохранить список платежей: %s", exc)
         return True
 
+    def _load_pending(self) -> None:
+        if not self.pending_path or not self.pending_path.exists():
+            return
+        try:
+            data = json.loads(self.pending_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict):
+            self._pending = {
+                str(key): value
+                for key, value in data.items()
+                if isinstance(value, dict)
+            }
+
+    def _save_pending(self) -> None:
+        if not self.pending_path:
+            return
+        try:
+            self.pending_path.parent.mkdir(parents=True, exist_ok=True)
+            self.pending_path.write_text(
+                json.dumps(self._pending, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            logger.warning("не удалось сохранить очередь платежей: %s", exc)
+
+    def _queue_payment(
+        self,
+        charge_id: str,
+        plan_id: str,
+        device: str,
+        chat_id: int,
+        buyer_id: int,
+    ) -> None:
+        self._pending[charge_id] = {
+            "plan": plan_id,
+            "device": device,
+            "chat_id": chat_id,
+            "buyer_id": buyer_id,
+            "attempts": 0,
+            "created_at": int(time.time()),
+        }
+        self._save_pending()
+
+    def _fulfill_pending(self, force: bool = False) -> int:
+        """Выдаёт лицензии по оплаченным счетам, которые не удалось выдать сразу.
+
+        Воркер на бесплатном Netrun засыпает без трафика и на первый запрос
+        отвечает 503. Платёж нельзя терять: он лежит в `pending.json`, пока
+        воркер не проснётся, а пользователь получает лицензию без поддержки.
+        """
+        if not self._pending:
+            return 0
+        now = time.time()
+        if not force and now - self._pending_checked_at < 15:
+            return 0
+        self._pending_checked_at = now
+
+        delivered = 0
+        for charge_id, entry in list(self._pending.items()):
+            plan_id = str(entry.get("plan") or "")
+            device = str(entry.get("device") or DEVICE_ANDROID)
+            if device not in (DEVICE_ANDROID, DEVICE_IOS):
+                device = DEVICE_ANDROID
+            chat_id = int(entry.get("chat_id") or 0)
+            buyer_id = int(entry.get("buyer_id") or 0)
+            try:
+                info = self.worker.issue(plan_id, device)
+            except WorkerError as exc:
+                if exc.status == 0 or exc.status >= 500:
+                    entry["attempts"] = int(entry.get("attempts") or 0) + 1
+                    entry["last_error"] = str(exc)[:200]
+                    logger.warning("платёж %s ждёт воркер: %s", charge_id, exc)
+                    continue
+                logger.error("платёж %s: постоянная ошибка: %s", charge_id, exc)
+                if chat_id:
+                    self._send(
+                        chat_id,
+                        "Оплата получена, но тариф не выдаётся. Напишите в поддержку.\n"
+                        f"Номер платежа: <code>{html.escape(charge_id)}</code>",
+                    )
+                self._pending.pop(charge_id, None)
+                continue
+
+            token = _token_from(info)
+            if not token:
+                entry["attempts"] = int(entry.get("attempts") or 0) + 1
+                entry["last_error"] = "worker returned no licence"
+                logger.error("платёж %s: воркер не вернул лицензию", charge_id)
+                continue
+            if chat_id:
+                self._send_license(chat_id, token, info, device, buyer_id)
+            self._pending.pop(charge_id, None)
+            delivered += 1
+            logger.info("платёж %s выдан (попыток: %s)", charge_id, entry.get("attempts"))
+
+        self._save_pending()
+        return delivered
+
     # ---------------------------------------------------------------- polling
 
     def run(self) -> None:
@@ -319,6 +439,10 @@ class BillingBot:
                 self.send_expiry_reminders()
             except Exception:  # напоминания не должны мешать приёму сообщений
                 logger.exception("не удалось отправить напоминания")
+            try:
+                self._fulfill_pending()
+            except Exception:  # незавершённые платежи переживут сбой
+                logger.exception("не удалось обработать очередь платежей")
             try:
                 result = self.api(
                     "getUpdates",
@@ -635,7 +759,7 @@ class BillingBot:
             return
         device_id = f"tg-{user_id}-{device}"
         try:
-            info = self.worker.trial(device, device_id)
+            info = _retry_worker(lambda: self.worker.trial(device, device_id))
         except WorkerError as exc:
             if exc.status == 409:
                 self._send(
@@ -709,37 +833,15 @@ class BillingBot:
             return
 
         plan_id, device, buyer_id = payload
-        try:
-            info = self.worker.issue(plan_id, device)
-        except WorkerError as exc:
-            logger.error("не удалось выдать лицензию за платёж %s: %s", charge_id, exc)
-            support = (
-                f"\nПоддержка: {html.escape(self.support_url)}" if self.support_url else ""
-            )
-            self._send(
-                chat_id,
-                "Оплата получена, но выдача подвисла. Напишите в поддержку."
-                f"{support}\nНомер платежа: <code>{html.escape(charge_id)}</code>",
-            )
+        if charge_id in self._pending:
             return
-
-        token = _token_from(info)
-        if not token:
-            logger.error("воркер не вернул лицензию за платёж %s", charge_id)
-            self._send(
-                chat_id,
-                "Оплата получена, но лицензия не сформировалась. "
-                f"Номер платежа: <code>{html.escape(charge_id)}</code>",
-            )
-            return
-
-        self._send_license(chat_id, token, info, device, buyer_id)
+        self._queue_payment(charge_id, plan_id, device, chat_id, buyer_id)
+        self._fulfill_pending(force=True)
         logger.info(
-            "оплата: plan=%s device=%s stars=%s expires=%s",
+            "оплата: plan=%s device=%s stars=%s",
             plan_id,
             device,
             str(payment.get("total_amount") or ""),
-            str(info.get("expires_on") or ""),
         )
 
     # ----------------------------------------------------------------- output
@@ -807,6 +909,9 @@ def build_bot_from_env() -> BillingBot:
         admin_telegram_id=int(os.getenv("ADMIN_TELEGRAM_ID", "0") or 0),
         licenses_path=Path(
             os.getenv("LICENSES_FILE", str(data_dir / "licenses.json"))
+        ),
+        pending_path=Path(
+            os.getenv("PENDING_FILE", str(data_dir / "pending.json"))
         ),
     )
 
