@@ -17,8 +17,8 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.shield.ShieldByeDpiRouting
 import com.v2ray.ang.shield.ShieldDirectRouting
+import com.v2ray.ang.shield.ShieldMediaRouting
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -206,10 +206,9 @@ object CoreConfigManager {
 
         // User routing rules (policyGroupBalancerTags rewrites TAG_PROXY→balancer when main is POLICYGROUP).
         configureRouting(configContext, v2rayConfig, policyGroupBalancerTags)
-        // ShieldVPN: steer the DPI-throttled YouTube domains into the local ByeDPI
-        // SOCKS5 listener. The rule is prepended, so it wins over user rules.
-        runCatching { ShieldByeDpiRouting.apply(v2rayConfig) }
-            .onFailure { LogUtil.w(AppConfig.TAG, "ByeDPI routing injection failed: ${it.message}") }
+        // ShieldVPN: YouTube always rides the tunnel, never the throttled direct path.
+        runCatching { ShieldMediaRouting.apply(v2rayConfig) }
+            .onFailure { LogUtil.w(AppConfig.TAG, "media routing injection failed: ${it.message}") }
         // ShieldVPN: the panel host must leave directly, otherwise a refresh made
         // while the tunnel is up is rejected by the panel.
         runCatching { ShieldDirectRouting.apply(v2rayConfig) }

@@ -664,4 +664,8 @@
     <string name="sub_info_traffic" translatable="false">%1$s / %2$s</string>
     <string name="sub_info_unlimited">Unlimited</string>
 
+    <string name="shield_country_servers">%1$d серверов · %2$d мс</string>
+    <string name="shield_country_servers_unknown">%1$d серверов</string>
+    <string name="shield_show_all_servers">Показать все серверы</string>
+    <string name="shield_show_countries">Только страны</string>
 </resources>

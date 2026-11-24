@@ -98,16 +98,21 @@ object ShieldLicense {
     }
 
     /**
-     * Перепроверяет лицензию на панели. Null — сеть недоступна или лицензия
-     * больше не действует; вызывающий решает, показывать кэш или ошибку.
+     * Перепроверяет лицензию на панели. Null — сеть недоступна (работаем по
+     * кэшу). Если панель ответила отказом (например 403 после смены секрета или
+     * возврата), бросает [LicenseServerException]: кэш больше не считается
+     * доказательством оплаты.
      */
     fun refresh(): ShieldLicenseInfo? {
         val token = ShieldPrefs.licenseToken() ?: return null
-        val body = runCatching { get("/api/license?token=${encode(token)}") }.getOrElse {
-            LogUtil.d(TAG, "license refresh failed: ${it.message}")
-            return null
+        return try {
+            persist(get("/api/license?token=${encode(token)}"))
+        } catch (error: LicenseServerException) {
+            throw error
+        } catch (error: IOException) {
+            LogUtil.d(TAG, "license refresh failed: ${error.message}")
+            null
         }
-        return persist(body)
     }
 
     fun clear() {
@@ -228,6 +233,12 @@ object ShieldLicense {
     }
 
     const val TRIAL_USED = "Пробный период уже использован на этом устройстве"
+
+    /** Панель отказала в лицензии: кэш надо сбросить и попросить новую ссылку. */
+    internal fun isRejected(error: Throwable?): Boolean =
+        error is LicenseServerException && error.code == 403
+
+    const val LICENSE_REJECTED = "Лицензия недействительна. Вставьте новую ссылку из бота."
 
     class LicenseServerException(val code: Int, override val message: String) : IOException(message)
 }

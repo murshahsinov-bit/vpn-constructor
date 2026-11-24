@@ -85,6 +85,7 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.shield.ShieldAuth
 import com.v2ray.ang.shield.ShieldAuthState
 import com.v2ray.ang.shield.ShieldConfig
+import com.v2ray.ang.shield.ShieldCountry
 import com.v2ray.ang.shield.ShieldLicenseInfo
 import com.v2ray.ang.shield.ShieldServer
 import com.v2ray.ang.shield.ShieldStatus
@@ -219,7 +220,6 @@ class ShieldActivity : HelperBaseComponentActivity() {
             onSelectServer = { guid -> requestConnect(guid) },
             onRefresh = viewModel::refreshSubscription,
             onAutoConnectChange = viewModel::setAutoConnect,
-            onByeDpiChange = viewModel::setByeDpiEnabled,
             onOpenAdvanced = {
                 startActivity(Intent(this, SettingsActivity::class.java))
             },
@@ -681,7 +681,6 @@ private fun ShieldScreen(
     onSelectServer: (String) -> Unit,
     onRefresh: () -> Unit,
     onAutoConnectChange: (Boolean) -> Unit,
-    onByeDpiChange: (Boolean) -> Unit,
     onOpenAdvanced: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -714,9 +713,10 @@ private fun ShieldScreen(
     }
 
     val selected = state.servers.firstOrNull { it.guid == state.selectedGuid }
-    val best = state.servers.minByOrNull { state.pings[it.guid] ?: Long.MAX_VALUE }
+    val best = state.servers.firstOrNull { it.guid == state.autoGuid }
+        ?: state.servers.minByOrNull { state.pings[it.guid] ?: Long.MAX_VALUE }
     val active = if (state.autoMode) best else selected
-    val activePing = state.pings[active?.guid]
+    val activePing = if (state.autoMode) state.autoPingMs else state.pings[active?.guid]
 
     Box(
         Modifier
@@ -812,18 +812,11 @@ private fun ShieldScreen(
                 title = active?.title ?: stringResource(R.string.shield_auto_best),
                 pingMs = activePing,
                 pinging = state.pinging,
-                byeDpiRunning = state.byeDpiRunning && state.byeDpiEnabled,
                 onClick = { showServerPicker = true },
             )
 
             Spacer(Modifier.weight(1f))
 
-            ToggleRow(
-                title = stringResource(R.string.shield_byedpi),
-                subtitle = stringResource(R.string.shield_byedpi_hint),
-                checked = state.byeDpiEnabled,
-                onCheckedChange = onByeDpiChange,
-            )
             ToggleRow(
                 title = stringResource(R.string.shield_auto_connect),
                 subtitle = null,
@@ -868,7 +861,9 @@ private fun ShieldScreen(
     if (showServerPicker) {
         ServerPickerSheet(
             servers = state.servers,
+            countries = state.countries,
             pings = state.pings,
+            autoPingMs = state.autoPingMs,
             selectedGuid = state.selectedGuid,
             autoMode = state.autoMode,
             pinging = state.pinging,
@@ -1020,7 +1015,6 @@ private fun ServerCard(
     title: String,
     pingMs: Long?,
     pinging: Boolean,
-    byeDpiRunning: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -1062,11 +1056,7 @@ private fun ServerCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = if (byeDpiRunning) {
-                    stringResource(R.string.shield_byedpi_active)
-                } else {
-                    stringResource(R.string.shield_change_server)
-                },
+                text = stringResource(R.string.shield_change_server),
                 color = TextMuted,
                 fontSize = 11.sp,
             )
@@ -1109,7 +1099,9 @@ private fun pingColor(pingMs: Long?): Color = when {
 @Composable
 private fun ServerPickerSheet(
     servers: List<ShieldServer>,
+    countries: List<ShieldCountry>,
     pings: Map<String, Long>,
+    autoPingMs: Long?,
     selectedGuid: String?,
     autoMode: Boolean,
     pinging: Boolean,
@@ -1117,6 +1109,9 @@ private fun ServerPickerSheet(
     onSelectAuto: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val selectedKey = servers.firstOrNull { it.guid == selectedGuid }
+        ?.let { "${it.flag}|${it.country}" }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1154,21 +1149,58 @@ private fun ServerPickerSheet(
                     flag = "⚡",
                     title = stringResource(R.string.shield_auto_best),
                     subtitle = stringResource(R.string.shield_auto_mode_hint),
-                    pingMs = servers.minByOrNull { pings[it.guid] ?: Long.MAX_VALUE }
-                        ?.let { pings[it.guid] },
+                    pingMs = autoPingMs,
                     selected = autoMode,
                     onClick = onSelectAuto,
                 )
             }
-            items(servers, key = { it.guid }) { server ->
-                ServerRow(
-                    flag = server.flag,
-                    title = server.title,
-                    subtitle = server.subtitle,
-                    pingMs = pings[server.guid],
-                    selected = !autoMode && server.guid == selectedGuid,
-                    onClick = { onSelect(server.guid) },
-                )
+            if (showAll) {
+                items(servers, key = { it.guid }) { server ->
+                    ServerRow(
+                        flag = server.flag,
+                        title = server.title,
+                        subtitle = server.subtitle,
+                        pingMs = pings[server.guid],
+                        selected = !autoMode && server.guid == selectedGuid,
+                        onClick = { onSelect(server.guid) },
+                    )
+                }
+            } else {
+                items(countries, key = { it.key }) { country ->
+                    ServerRow(
+                        flag = country.flag,
+                        title = country.name,
+                        subtitle = if (country.bestPingMs == Long.MAX_VALUE) {
+                            stringResource(R.string.shield_country_servers_unknown, country.serverCount)
+                        } else {
+                            stringResource(
+                                R.string.shield_country_servers,
+                                country.serverCount,
+                                country.bestPingMs,
+                            )
+                        },
+                        pingMs = country.bestPingMs.takeIf { it != Long.MAX_VALUE },
+                        selected = !autoMode && country.key == selectedKey,
+                        onClick = { onSelect(country.bestGuid) },
+                    )
+                }
+            }
+            item(key = "toggle") {
+                TextButton(
+                    onClick = { showAll = !showAll },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (showAll) R.string.shield_show_countries
+                            else R.string.shield_show_all_servers,
+                        ),
+                        color = AccentGreen,
+                        fontSize = 13.sp,
+                    )
+                }
             }
         }
     }

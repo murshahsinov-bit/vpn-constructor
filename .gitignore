@@ -56,6 +56,20 @@ ShieldVPN/app/libs/**/*.so
 ShieldVPN/app/src/main/assets/*.dat
 
 # Runtime state of the subscription worker (trial ledger, caches).
-netrun_worker/data/
-billing_bot/data/
+# Офлайн-таблица «IP -> страна» — часть кода, поэтому её исключаем из правила.
+netrun_worker/data/*
+!netrun_worker/data/ip2country.bin.z
+billing_bot/data/*
 
+
+# local deploy secrets
+.secrets/
+
+# Артефакты сборки бота (собираются scripts/build_bot_zip.py)
+shieldvpn-bothost-bot.zip
+netrun-worker.zip
+
+# Локальные заметки и папки-образцы, которые не входят в проект
+AGENTS.md
+TG VPN BOT @skladmaterialov/
+VPN BOT @skladmaterialov/

@@ -55,8 +55,9 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
         for plan in plans
     )
     return (
-        "🛡 <b>ShieldVPN</b> — быстрый VPN с обходом DPI для YouTube.\n\n"
-        f"🎁 Пробный период: <b>{trial_days} дня</b> бесплатно, один раз на устройство.\n\n"
+        "🛡 <b>ShieldVPN</b> — быстрый VPN: YouTube без замедления, "
+        "серверы в Европе и США.\n\n"
+        f"🎁 Пробный период: <b>{trial_days} дня</b> бесплатно, один раз на аккаунт.\n\n"
         f"Тарифы:\n{prices}\n\n"
         "Выберите, что нужно:"
     )
@@ -70,6 +71,7 @@ def main_keyboard() -> dict[str, Any]:
                 {"text": "💳 Купить подписку", "callback_data": "buy:pick"},
             ],
             [
+                {"text": "🔑 Моя подписка", "callback_data": "mine"},
                 {"text": "📱 Как подключиться", "callback_data": "help:pick"},
             ],
         ]
@@ -187,6 +189,55 @@ def license_text(
         f"✅ Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n\n"
         f"{app_link}{extra}\n\n"
         "Сохраните это сообщение: по нему можно восстановить доступ."
+    )
+
+
+def no_subscription_text() -> str:
+    return (
+        "На этом аккаунте пока нет активной подписки.\n\n"
+        "Возьмите бесплатный пробный период или оформите подписку — "
+        "ссылка активации придёт сюда же."
+    )
+
+
+def expiry_text(days_left: int, expires_on: str) -> str:
+    """Напоминание за несколько дней до конца подписки."""
+    if days_left <= 1:
+        head = "⏰ <b>Подписка заканчивается сегодня</b>"
+    else:
+        head = f"⏰ <b>Подписка заканчивается через {days_left} дн.</b>"
+    tail = f" (до {expires_on})" if expires_on else ""
+    return (
+        f"{head}{tail}.\n\n"
+        "Продлите заранее, чтобы VPN не отключился и YouTube продолжал "
+        "работать без замедления."
+    )
+
+
+def expired_text(expires_on: str) -> str:
+    tail = f" (истекла {expires_on})" if expires_on else ""
+    return (
+        f"⌛ <b>Подписка закончилась</b>{tail}.\n\n"
+        "Продлите её, чтобы снова подключиться к серверам ShieldVPN."
+    )
+
+
+def renewal_keyboard() -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [{"text": "💳 Продлить подписку", "callback_data": "buy:pick"}],
+        ]
+    }
+
+
+def admin_help_text(plans: Iterable[Plan]) -> str:
+    ids = ", ".join(str(plan.get("id")) for plan in plans)
+    return (
+        "<b>Админ-команды</b>\n\n"
+        "<code>/admin issue &lt;тариф&gt; &lt;android|ios&gt; [telegram_id]</code>\n"
+        f"Доступные тарифы: {ids}\n\n"
+        "Без telegram_id лицензия выдаётся вам. "
+        "Проверить бота: <code>/admin ping</code>."
     )
 
 

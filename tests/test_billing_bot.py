@@ -81,6 +81,8 @@ class FakeWorker:
         self.issue_calls: list[tuple[str, str]] = []
         self.license_calls: list[str] = []
         self.trial_error: WorkerError | None = None
+        self.license_days = 30
+        self.license_error: WorkerError | None = None
 
     def plans(self):
         return {"currency": "RUB", "trial_days": 3, "plans": PLANS}
@@ -97,7 +99,9 @@ class FakeWorker:
 
     def license_info(self, token):
         self.license_calls.append(token)
-        return _activation("m1", "android")
+        if self.license_error:
+            raise self.license_error
+        return {**_activation("m1", "android"), "days_left": self.license_days}
 
 
 def _activation(plan: str, device: str) -> dict:
@@ -253,3 +257,115 @@ def test_help_and_unknown_commands(tmp_path):
 
     bot.handle_update(message_update("привет"))
     assert "/buy" in bot.texts()
+
+
+class StoredBot(RecordingBot):
+    def __init__(self, worker: FakeWorker, tmp_path) -> None:
+        super().__init__(worker, tmp_path)
+        self.licenses_path = tmp_path / "licenses.json"
+        self.admin_telegram_id = 42
+
+    def _send_license(self, chat_id, token, info, device, user_id=0):
+        self._remember_license(user_id, {**info, "token": token}, device)
+        super()._send_license(chat_id, token, info, device, user_id)
+
+
+def test_my_subscription_replays_saved_license(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+    bot.handle_update(callback_update("mine"))
+
+    assert worker.license_calls
+    assert "/activate/" in bot.texts()
+    saved = json.loads((tmp_path / "licenses.json").read_text(encoding="utf-8"))
+    assert str(TOKEN) in saved["42"]["token"]
+
+
+def test_my_subscription_without_license_offers_trial(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("mine"))
+
+    assert "нет активной подписки" in bot.texts()
+
+
+def test_admin_issue_is_gated_and_issues_without_payment(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(message_update("/admin issue m3 android", user_id=999))
+    assert worker.issue_calls == []
+    assert "только администратору" in bot.texts()
+
+    bot.handle_update(message_update("/admin issue m3 android", user_id=42))
+    assert worker.issue_calls == [("m3", "android")]
+    assert "/activate/" in bot.texts()
+
+
+def test_admin_help_lists_plan_ids(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin", user_id=42))
+
+    assert "m1" in bot.texts()
+    assert "/admin issue" in bot.texts()
+
+
+def test_mine_command_replays_saved_license(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+    bot.handle_update(message_update("/mine"))
+
+    assert "/activate/" in bot.texts()
+
+
+def test_pasted_license_is_remembered(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update(TOKEN))
+
+    saved = json.loads((tmp_path / "licenses.json").read_text(encoding="utf-8"))
+    assert saved["42"]["token"] == TOKEN
+    assert "/activate/" in bot.texts()
+
+
+def test_expiry_reminder_is_sent_once(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+
+    worker.license_days = 2
+
+    assert bot.send_expiry_reminders(force=True) == 1
+    assert "через 2 дн." in bot.texts()
+    assert bot.sent[0][2]["inline_keyboard"][0][0]["callback_data"] == "buy:pick"
+    assert bot.send_expiry_reminders(force=True) == 0
+    assert len(bot.sent) == 1
+
+
+def test_far_expiry_is_not_reminded(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+
+    assert bot.send_expiry_reminders(force=True) == 0
+    assert bot.sent == []
+
+
+def test_expired_license_is_reported_once(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+
+    worker.license_error = WorkerError("license is invalid or expired", status=403)
+
+    assert bot.send_expiry_reminders(force=True) == 1
+    assert "закончилась" in bot.texts()
+    assert bot.send_expiry_reminders(force=True) == 0

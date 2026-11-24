@@ -19,7 +19,10 @@
 только идея «одна кнопка + TUN через hev», из HiddifyNG — ничего (его AAR не
 подходит по API).
 
-`ShieldVPN/` — это самостоятельная копия `v2rayNG-master/V2rayNG`, оригинал не тронут.
+`ShieldVPN/` — это самостоятельная копия `v2rayNG-master/V2rayNG`. Вспомогательные
+исходники (`v2rayNG-master`, `Xray-master`, `HiddifyNG-master`) нужны были только
+для сравнения на старте и из репозитория удалены, чтобы не тащить сотни
+мегабайт чужого кода: для сборки они не требуются.
 
 ---
 
@@ -220,30 +223,28 @@ release-сборка подписывается debug-ключом — APK ус�
 
 ---
 
-## 7. Обход DPI для YouTube (ByeDPI)
+## 7. YouTube через туннель (ShieldMediaRouting)
 
-В приложение встроен апстримный бинарник `ciadpi` из
-[hufrea/byedpi](https://github.com/hufrea/byedpi) v0.17.3 — тот же движок, что
-используют ByeByeDPI и Zapret, но в режиме локального SOCKS5-прокси.
+Раньше в приложение был встроен ByeDPI (`ciadpi`) как локальный SOCKS5 на
+`127.0.0.1:1080`. От него пришлось отказаться: в режиме полного туннеля сокеты
+самого `ciadpi` попадают в `tun`, Xray снова видит в них SNI `youtube.com` и
+снова отправляет их в `ciadpi` — трафик зацикливается и YouTube не открывается.
+Разделить «свой» и «чужой» трафик внутри одного процесса средствами Android
+нельзя, поэтому обход DPI на устройстве убран полностью.
 
-- Бинарник лежит как `app/libs/<abi>/libciadpi.so`, поэтому Android распаковывает
-  его в `nativeLibraryDir` — единственный каталог приложения с правом на запуск.
-  Скачивается скриптом `scripts/fetch-libs.sh` / `.ps1`.
-- `ShieldByeDpi` запускает его через `ProcessBuilder` на `127.0.0.1:1080`,
-  аргументы по умолчанию: `--disorder 1 --auto=torst --timeout 5` (проверено на
-  мобильной сети РФ: прямой запрос к IP YouTube падал по таймауту, через ciadpi —
-  HTTP 200 за ~0.9 с). Лог пишется в `cacheDir/byedpi.log`.
-- `ShieldByeDpiRouting` добавляет в сгенерированный конфиг Xray outbound `socks`
-  с тегом `byedpi` и правило **первым** в `routing.rules`:
-  `youtube.com`, `youtu.be`, `youtube-nocookie.com`, `googlevideo.com`,
-  `ytimg.com`, `ggpht.com`, `youtubei.googleapis.com` → `byedpi`, `network: tcp`.
-- `targetStrategy = "UseIP"` заставляет Xray самому резолвить домен: у статического
-  musl-бинарника нет `/etc/resolv.conf`, поэтому имя ему передавать нельзя.
-  TLS ClientHello по-прежнему формируется приложением, так что фрагментация SNI
-  работает.
-- Системный VPN остаётся за Xray; ByeDPI — обычный userspace-процесс, который
-  поднимается при подключении и гасится при отключении или выключении тумблера
-  «Обход DPI для YouTube».
+Сейчас YouTube и остальной трафик идёт через один VLESS/Reality-туннель, где
+ограничения провайдера не действуют.
+
+- `ShieldMediaRouting.apply(config)` вставляет **первым** правилом маршрутизации
+  `ShieldConfig.MEDIA_PROXY_DOMAINS` (`youtube.com`, `youtu.be`,
+  `youtube-nocookie.com`, `googlevideo.com`, `ytimg.com`, `ggpht.com`,
+  `youtubei.googleapis.com`) на outbound `proxy` для `tcp,udp`.
+- Правило нужно потому, что пресет «обход России» иначе отправляет YouTube
+  напрямую, где DPI режет видео. Будучи первым, оно не перекрывается ни
+  пользовательскими правилами, ни catch-all.
+- Если в конфиге нет обычного outbound `proxy` (схема с policy-group), правило
+  не добавляется: группа и так ведёт весь трафик через туннель.
+- Вызов находится в `CoreConfigManager`, рядом с `ShieldDirectRouting`.
 
 ## 8. Аккаунт (Firebase Auth)
 
@@ -287,11 +288,8 @@ Email» (`createUserWithEmailAndPassword` / `signInWithEmailAndPassword`).
 adb install -r app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_arm64-v8a.apk
 adb shell am start -n io.netrun.shieldvpn/com.v2ray.ang.ui.shield.ShieldActivity
 adb logcat -s ShieldVPN
-# лог ciadpi лежит в cacheDir/byedpi.log; в release-сборке он доступен только
-# через run-as debug-варианта или root, т.к. APK не debuggable
 ```
 
 Ожидаемое поведение: экран входа → главный экран с кнопкой «Подключиться» →
-автоматический пинг списка → подключение к лучшему серверу → в логе
-`ByeDPI listening on 127.0.0.1:1080`, YouTube открывается напрямую через обход,
-остальные сайты идут через VLESS.
+автоматический пинг списка → подключение к лучшему серверу → YouTube и остальные
+сайты идут через VLESS/Reality-туннель.

@@ -31,6 +31,12 @@ from typing import Any
 try:  # запуск как пакет: python -m billing_bot.handler
     from .core import (
         DEVICE_ANDROID,
+        activation_url,
+        admin_help_text,
+        expired_text,
+        expiry_text,
+        no_subscription_text,
+        renewal_keyboard,
         DEVICE_IOS,
         device_keyboard,
         device_title,
@@ -53,6 +59,12 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from core import (  # type: ignore[no-redef]
         DEVICE_ANDROID,
+        activation_url,
+        admin_help_text,
+        expired_text,
+        expiry_text,
+        no_subscription_text,
+        renewal_keyboard,
         DEVICE_IOS,
         device_keyboard,
         device_title,
@@ -74,6 +86,13 @@ logger = logging.getLogger("shieldvpn.billing_bot")
 
 TELEGRAM_API = "https://api.telegram.org"
 LICENSE_RE = re.compile(r"SVS1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "") or default)
+    except ValueError:
+        return default
 
 #: Тарифы, если воркер ещё не ответил (сразу после старта).
 FALLBACK_PLANS: tuple[dict[str, Any], ...] = (
@@ -98,6 +117,8 @@ class BillingBot:
         incy_url: str,
         support_url: str = "",
         processed_path: Path | None = None,
+        admin_telegram_id: int = 0,
+        licenses_path: Path | None = None,
     ) -> None:
         self.token = token
         self.worker = worker
@@ -107,11 +128,18 @@ class BillingBot:
         self.incy_url = incy_url
         self.support_url = support_url
         self.processed_path = processed_path
+        self.admin_telegram_id = admin_telegram_id
+        self.licenses_path = licenses_path
         self.plans: list[dict[str, Any]] = [dict(plan) for plan in FALLBACK_PLANS]
         self.trial_days = 3
         self._plans_fetched_at = 0.0
         self._processed: set[str] = set()
+        self._licenses: dict[str, dict[str, Any]] = {}
+        self._reminder_days = _env_int("REMINDER_DAYS", 3)
+        self._reminder_interval = _env_int("REMINDER_INTERVAL_HOURS", 6) * 3600
+        self._reminded_at = 0.0
         self._load_processed()
+        self._load_licenses()
 
     # ------------------------------------------------------------------ API
 
@@ -163,6 +191,108 @@ class BillingBot:
         if isinstance(data, list):
             self._processed = {str(item) for item in data}
 
+    def _load_licenses(self) -> None:
+        if not self.licenses_path or not self.licenses_path.exists():
+            return
+        try:
+            data = json.loads(self.licenses_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict):
+            self._licenses = {
+                str(key): value
+                for key, value in data.items()
+                if isinstance(value, dict) and value.get("token")
+            }
+
+    def _save_licenses(self) -> None:
+        if not self.licenses_path:
+            return
+        try:
+            self.licenses_path.parent.mkdir(parents=True, exist_ok=True)
+            self.licenses_path.write_text(
+                json.dumps(self._licenses, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            logger.warning("не удалось сохранить лицензии аккаунтов: %s", exc)
+
+    def _remember_license(self, user_id: int, info: dict[str, Any], device: str) -> None:
+        """Последняя лицензия аккаунта: кнопка «Моя подписка» отдаёт её без воркера."""
+        token = _token_from(info)
+        if not user_id or not token or not self.licenses_path:
+            return
+        previous = self._licenses.get(str(user_id)) or {}
+        self._licenses[str(user_id)] = {
+            "token": token,
+            "device": device,
+            "expires_on": str(info.get("expires_on") or ""),
+            "days_left": int(info.get("days_left") or 0),
+            # Напоминание привязано к дате окончания: продление её меняет,
+            # поэтому новое уведомление уйдёт уже про новый срок.
+            "reminded_for": str(previous.get("reminded_for") or "")
+            if previous.get("token") == token
+            else "",
+        }
+        self._save_licenses()
+
+    # ---------------------------------------------------------------- reminders
+
+    def send_expiry_reminders(self, force: bool = False) -> int:
+        """Напоминает о конце подписки, по одному разу на каждую дату окончания.
+
+        Вызывается из цикла long polling, поэтому сеть опрашивается не чаще
+        `REMINDER_INTERVAL_HOURS` (по умолчанию раз в 6 часов).
+        """
+        now = time.time()
+        if not force and now - self._reminded_at < self._reminder_interval:
+            return 0
+        self._reminded_at = now
+        if not self._licenses:
+            return 0
+
+        sent = 0
+        for raw_id, entry in list(self._licenses.items()):
+            try:
+                chat_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            token = str(entry.get("token") or "")
+            if chat_id <= 0 or not token:
+                continue
+
+            expires_on = str(entry.get("expires_on") or "")
+            days_left = 0
+            kind = "expiry"
+            try:
+                info = self.worker.license_info(token)
+            except WorkerError as exc:
+                if exc.status != 403:  # воркер недоступен: попробуем в следующий раз
+                    logger.warning("напоминание %s отложено: %s", chat_id, exc)
+                    continue
+                kind = "expired"
+            else:
+                days_left = int(info.get("days_left") or 0)
+                expires_on = str(info.get("expires_on") or expires_on)
+                if days_left > self._reminder_days:
+                    continue
+
+            marker = f"{kind}:{expires_on}"
+            if entry.get("reminded_for") == marker:
+                continue
+            text = expired_text(expires_on) if kind == "expired" else expiry_text(days_left, expires_on)
+            try:
+                self._send(chat_id, text, renewal_keyboard())
+            except TelegramError as exc:
+                logger.warning("напоминание %s не отправлено: %s", chat_id, exc)
+                continue
+            entry["reminded_for"] = marker
+            sent += 1
+
+        if sent:
+            self._save_licenses()
+        return sent
+
     def _mark_processed(self, charge_id: str) -> bool:
         """True — платёж ещё не обрабатывался."""
         if not charge_id or charge_id in self._processed:
@@ -185,6 +315,10 @@ class BillingBot:
         offset = 0
         logger.info("бот запущен, ожидаю сообщения")
         while True:
+            try:
+                self.send_expiry_reminders()
+            except Exception:  # напоминания не должны мешать приёму сообщений
+                logger.exception("не удалось отправить напоминания")
             try:
                 result = self.api(
                     "getUpdates",
@@ -264,11 +398,20 @@ class BillingBot:
         if lowered.startswith("/help"):
             self._send(chat_id, "Выберите устройство:", device_keyboard("help"))
             return
+        if lowered.startswith("/admin"):
+            user_id = int((message.get("from") or {}).get("id") or 0)
+            self.on_admin(chat_id, user_id, text)
+            return
         if lowered.startswith("/buy") or lowered.startswith("/subscribe"):
             self._send(chat_id, "Выберите устройство:", device_keyboard("buy"))
             return
+        if lowered.startswith("/mine") or lowered.startswith("/my"):
+            user_id = int((message.get("from") or {}).get("id") or 0)
+            self.on_my_subscription(chat_id, user_id)
+            return
         if LICENSE_RE.search(text):
-            self.on_license_text(chat_id, text)
+            user_id = int((message.get("from") or {}).get("id") or 0)
+            self.on_license_text(chat_id, text, user_id)
             return
 
         self._send(
@@ -276,12 +419,13 @@ class BillingBot:
             "Я помогу оформить подписку ShieldVPN.\n\n"
             "• /start — меню и тарифы\n"
             "• /buy — купить подписку\n"
+            "• /mine — моя подписка\n"
             "• /help — как подключиться\n\n"
             "Если у вас уже есть ссылка активации, просто отправьте её сообщением.",
             main_keyboard(),
         )
 
-    def on_license_text(self, chat_id: int, text: str) -> None:
+    def on_license_text(self, chat_id: int, text: str, user_id: int = 0) -> None:
         match = LICENSE_RE.search(text or "")
         if not match:
             self._send(chat_id, "Не нашёл код в сообщении. Пришлите ссылку целиком.")
@@ -299,7 +443,95 @@ class BillingBot:
         device = str(info.get("device") or DEVICE_ANDROID)
         if device not in (DEVICE_ANDROID, DEVICE_IOS):
             device = DEVICE_ANDROID
-        self._send_license(chat_id, token, info, device)
+        self._send_license(chat_id, token, info, device, user_id)
+
+    # --------------------------------------------------------------- account
+
+    def on_my_subscription(self, chat_id: int, user_id: int) -> None:
+        stored = self._licenses.get(str(user_id))
+        if not stored:
+            self._send(chat_id, no_subscription_text(), main_keyboard())
+            return
+        info = {
+            "expires_on": stored.get("expires_on") or "",
+            "days_left": int(stored.get("days_left") or 0),
+        }
+        device = str(stored.get("device") or DEVICE_ANDROID)
+        if device not in (DEVICE_ANDROID, DEVICE_IOS):
+            device = DEVICE_ANDROID
+        # Перепроверяем у воркера: подписка могла истечь или быть отозвана.
+        try:
+            live = self.worker.license_info(str(stored.get("token") or ""))
+        except WorkerError as exc:
+            if exc.status == 403:
+                self._send(
+                    chat_id,
+                    "Подписка больше не активна. Оформите новую — это займёт минуту.",
+                    main_keyboard(),
+                )
+                self._licenses.pop(str(user_id), None)
+                return
+            logger.info("не удалось перепроверить подписку: %s", exc)
+        else:
+            info = {
+                "expires_on": str(live.get("expires_on") or info["expires_on"]),
+                "days_left": int(live.get("days_left") or info["days_left"]),
+            }
+            device = str(live.get("device") or device)
+        self._send_license(
+            chat_id,
+            str(stored.get("token") or ""),
+            info,
+            device,
+            user_id,
+        )
+
+    # --------------------------------------------------------------- admin
+
+    def on_admin(self, chat_id: int, user_id: int, text: str) -> None:
+        if not self.admin_telegram_id or user_id != self.admin_telegram_id:
+            self._send(chat_id, "Команда доступна только администратору.")
+            return
+        parts = text.split()
+        if len(parts) == 1 or parts[1].lower() == "help":
+            self._send(chat_id, admin_help_text(self.plans))
+            return
+        if parts[1].lower() == "ping":
+            self._send(chat_id, "🟢 Бот работает, воркер отвечает.")
+            return
+        if parts[1].lower() not in ("issue", "issue_license"):
+            self._send(chat_id, admin_help_text(self.plans))
+            return
+        if len(parts) < 4:
+            self._send(chat_id, admin_help_text(self.plans))
+            return
+        plan_id, device = parts[2], parts[3].lower()
+        target = int(parts[4]) if len(parts) > 4 and parts[4].isdigit() else user_id
+        if device not in (DEVICE_ANDROID, DEVICE_IOS):
+            self._send(chat_id, "Устройство: android или ios.")
+            return
+        self.refresh_plans()
+        if self.plan(plan_id) is None:
+            self._send(chat_id, admin_help_text(self.plans))
+            return
+        try:
+            info = self.worker.issue(plan_id, device)
+        except WorkerError as exc:
+            self._send(chat_id, f"Воркер отказал: {exc}")
+            return
+        token = _token_from(info)
+        if not token:
+            self._send(chat_id, "Воркер вернул ответ без лицензии.")
+            return
+        self._send_license(target, token, info, device, target)
+        if target != chat_id:
+            self._send(
+                chat_id,
+                f"Готово: <code>{plan_id}</code> / {device_title(device)} → "
+                f"<code>{target}</code>.\n"
+                f"{activation_url(self.public_base_url, token)}",
+            )
+        logger.info("админ выдал лицензию: %s/%s для %s", plan_id, device, target)
 
     # -------------------------------------------------------------- callbacks
 
@@ -317,6 +549,9 @@ class BillingBot:
 
         if data == "menu":
             self._replace(chat_id, message, self._menu_text(), main_keyboard())
+            return
+        if data == "mine":
+            self.on_my_subscription(chat_id, user_id)
             return
 
         plan_pick = parse_plan_callback(data)
@@ -421,7 +656,7 @@ class BillingBot:
             self._send(chat_id, "Сервис вернул некорректный ответ, попробуйте позже.")
             logger.error("trial без лицензии в ответе: %s", info)
             return
-        self._send_license(chat_id, token, info, device)
+        self._send_license(chat_id, token, info, device, user_id)
 
     # ------------------------------------------------------------------- plan
 
@@ -473,7 +708,7 @@ class BillingBot:
             logger.info("платёж %s уже обработан", charge_id)
             return
 
-        plan_id, device, _user_id = payload
+        plan_id, device, buyer_id = payload
         try:
             info = self.worker.issue(plan_id, device)
         except WorkerError as exc:
@@ -498,7 +733,7 @@ class BillingBot:
             )
             return
 
-        self._send_license(chat_id, token, info, device)
+        self._send_license(chat_id, token, info, device, buyer_id)
         logger.info(
             "оплата: plan=%s device=%s stars=%s expires=%s",
             plan_id,
@@ -515,7 +750,9 @@ class BillingBot:
         token: str,
         info: dict[str, Any],
         device: str,
+        user_id: int = 0,
     ) -> None:
+        self._remember_license(user_id, info, device)
         text = license_text(
             device=device,
             token=token,
@@ -550,6 +787,9 @@ def build_bot_from_env() -> BillingBot:
     if not admin_token:
         raise SystemExit("ADMIN_TOKEN не задан: бот не сможет выдавать лицензии")
     base_url = os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip()
+    # Bothost монтирует постоянный диск в DATA_DIR (/app/data): файлы рядом с
+    # кодом переживают перезапуск, но не пересборку контейнера.
+    data_dir = Path(os.getenv("DATA_DIR") or (Path(__file__).resolve().parent / "data"))
     return BillingBot(
         token=token,
         worker=WorkerClient(base_url, admin_token),
@@ -562,10 +802,11 @@ def build_bot_from_env() -> BillingBot:
         incy_url=os.getenv("INCY_URL", "https://happ.su"),
         support_url=os.getenv("SUPPORT_URL", ""),
         processed_path=Path(
-            os.getenv(
-                "PAYMENTS_FILE",
-                str(Path(__file__).resolve().parent / "data" / "payments.json"),
-            )
+            os.getenv("PAYMENTS_FILE", str(data_dir / "payments.json"))
+        ),
+        admin_telegram_id=int(os.getenv("ADMIN_TELEGRAM_ID", "0") or 0),
+        licenses_path=Path(
+            os.getenv("LICENSES_FILE", str(data_dir / "licenses.json"))
         ),
     )
 

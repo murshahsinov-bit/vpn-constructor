@@ -28,34 +28,6 @@ object ShieldPrefs {
         MmkvManager.encodeSettings(ShieldConfig.PREF_SERVER_RANKED, value)
     }
 
-    /** Local ByeDPI bypass. Enabled by default: YouTube is unusable without it in RU. */
-    fun isByeDpiEnabled(): Boolean =
-        MmkvManager.decodeSettingsBool(ShieldConfig.PREF_BYEDPI_ENABLED, true)
-
-    fun setByeDpiEnabled(value: Boolean) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_BYEDPI_ENABLED, value)
-    }
-
-    fun byeDpiArgs(): String =
-        MmkvManager.decodeSettingsString(ShieldConfig.PREF_BYEDPI_ARGS)
-            ?.takeIf { it.isNotBlank() }
-            ?: ShieldConfig.BYEDPI_DEFAULT_ARGS
-
-    fun setByeDpiArgs(value: String) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_BYEDPI_ARGS, value)
-    }
-
-    /**
-     * PID of the running ciadpi process. The app can be restarted by the system while
-     * the child process keeps running, so the pid is persisted to be able to stop the
-     * orphan instead of leaking a listener on 127.0.0.1:1080.
-     */
-    fun byeDpiPid(): Int = MmkvManager.decodeSettingsInt(ShieldConfig.PREF_BYEDPI_PID, 0)
-
-    fun setByeDpiPid(value: Int) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_BYEDPI_PID, value)
-    }
-
     // ------------------------------------------------------------------- auth
 
     fun authEmail(): String? =

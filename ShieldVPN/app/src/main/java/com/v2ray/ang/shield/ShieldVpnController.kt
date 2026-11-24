@@ -49,10 +49,6 @@ data class ShieldUiState(
     val pings: Map<String, Long> = emptyMap(),
     /** "Авто" mode: the app always dials the fastest reachable server itself. */
     val autoMode: Boolean = true,
-    /** Local ByeDPI bypass for the YouTube domains. */
-    val byeDpiEnabled: Boolean = true,
-    /** True when the ciadpi listener is actually up. */
-    val byeDpiRunning: Boolean = false,
     /** False until the daemon has been asked whether the tunnel is already up. */
     val initialized: Boolean = false,
     /** Trial or paid licence. Null until the panel has issued one. */
@@ -66,6 +62,12 @@ data class ShieldUiState(
     val needsActivation: Boolean = false,
     /** Human-readable reason for [needsActivation] or the last activation error. */
     val licenseMessage: String? = null,
+    /** Country rows for the picker: fastest reachable node per country. */
+    val countries: List<ShieldCountry> = emptyList(),
+    /** Best reachable non-Russian ping, shown on the "Авто" row. */
+    val autoPingMs: Long? = null,
+    /** Fastest reachable non-Russian server; what "Авто" will dial. */
+    val autoGuid: String? = null,
 )
 
 
@@ -82,7 +84,6 @@ class ShieldVpnController(private val context: Context) {
     private val _state = MutableStateFlow(
         ShieldUiState(
             autoConnect = ShieldPrefs.isAutoConnect(),
-            byeDpiEnabled = ShieldPrefs.isByeDpiEnabled(),
         )
     )
     val state: StateFlow<ShieldUiState> = _state.asStateFlow()
@@ -128,7 +129,6 @@ class ShieldVpnController(private val context: Context) {
             when (key) {
                 AppConfig.MSG_STATE_RUNNING -> {
                     serviceRunning = true
-                    ensureByeDpi()
                     _state.update {
                         it.copy(
                             status = ShieldStatus.Connected,
@@ -169,6 +169,9 @@ class ShieldVpnController(private val context: Context) {
                     servers = servers,
                     selectedGuid = selected?.guid ?: it.selectedGuid,
                     selectedTitle = selected?.title ?: it.selectedTitle,
+                    countries = ShieldRepository.groupCountries(servers, it.pings),
+                    autoPingMs = autoPing(servers, it.pings),
+                    autoGuid = autoGuid(servers, it.pings),
                 )
             }
             // First screen of the app: probe every node so the picker shows real
@@ -198,6 +201,9 @@ class ShieldVpnController(private val context: Context) {
                     servers = current.servers.sortedBy { server ->
                         pings[server.guid] ?: Long.MAX_VALUE
                     },
+                    countries = ShieldRepository.groupCountries(current.servers, pings),
+                    autoPingMs = autoPing(current.servers, pings),
+                    autoGuid = autoGuid(current.servers, pings),
                 )
             }
         }
@@ -214,48 +220,24 @@ class ShieldVpnController(private val context: Context) {
         }
     }
 
-    fun setByeDpiEnabled(enabled: Boolean) {
-        ShieldPrefs.setByeDpiEnabled(enabled)
-        _state.update { it.copy(byeDpiEnabled = enabled) }
-        scope.launch {
-            val connected = _state.value.status == ShieldStatus.Connected
-            val running = withContext(Dispatchers.IO) {
-                when {
-                    enabled && connected -> ShieldByeDpi.start(context)
-                    enabled -> false
-                    else -> {
-                        ShieldByeDpi.stop()
-                        false
-                    }
-                }
-            }
-            _state.update { it.copy(byeDpiRunning = running) }
-            // The byedpi rule is baked into the generated Xray config, so a live
-            // tunnel has to be rebuilt for the switch to take effect.
-            if (connected) {
-                val manualGuid = _state.value.selectedGuid.takeIf { !_state.value.autoMode }
-                connect(manualGuid)
-            }
-        }
-    }
+    /** Best reachable non-Russian ping, or null when nothing was probed. */
+    private fun autoPing(servers: List<ShieldServer>, pings: Map<String, Long>): Long? =
+        servers.asSequence()
+            .filterNot { ShieldRepository.isRussian(it) }
+            .mapNotNull { pings[it.guid]?.takeIf { ping -> ping != Long.MAX_VALUE } }
+            .minOrNull()
 
-    /** GUID of the fastest reachable server from the last latency race. */
-    private fun bestKnownGuid(): String? {
-        val pings = _state.value.pings
-        return _state.value.servers
+    /** Fastest reachable non-Russian server, or null when the race found none. */
+    private fun autoGuid(servers: List<ShieldServer>, pings: Map<String, Long>): String? =
+        servers.asSequence()
+            .filterNot { ShieldRepository.isRussian(it) }
             .mapNotNull { server -> pings[server.guid]?.let { server.guid to it } }
             .filter { it.second != Long.MAX_VALUE }
             .minByOrNull { it.second }
             ?.first
-    }
 
-    private fun ensureByeDpi() {
-        if (!ShieldPrefs.isByeDpiEnabled()) return
-        scope.launch {
-            val running = withContext(Dispatchers.IO) { ShieldByeDpi.start(context) }
-            _state.update { it.copy(byeDpiRunning = running) }
-        }
-    }
+    /** GUID of the fastest reachable non-Russian server from the last latency race. */
+    private fun bestKnownGuid(): String? = autoGuid(_state.value.servers, _state.value.pings)
 
     fun setAutoConnect(enabled: Boolean) {
         ShieldPrefs.setAutoConnect(enabled)
@@ -293,9 +275,36 @@ class ShieldVpnController(private val context: Context) {
                     it.copy(license = cached, licenseBusy = false, needsActivation = false)
                 }
                 ensureSubscription()
+                revalidateLicense()
                 return@launch
             }
             requestTrial()
+        }
+    }
+
+    /**
+     * Кэш лицензии годится для офлайна, но не заменяет проверку: после смены
+     * секрета панели или возврата оплаты старый токен получает 403. Тогда кэш
+     * (и скачанные серверы) больше не считаются подтверждением подписки.
+     */
+    private suspend fun revalidateLicense() {
+        val result = withContext(Dispatchers.IO) { runCatching { ShieldLicense.refresh() } }
+        result.onSuccess { fresh ->
+            if (fresh != null) {
+                _state.update { it.copy(license = fresh, needsActivation = !fresh.isActive) }
+            }
+        }.onFailure { error ->
+            if (ShieldLicense.isRejected(error)) {
+                LogUtil.w("ShieldVPN", "license rejected by panel, cache cleared")
+                withContext(Dispatchers.IO) { ShieldLicense.clear() }
+                _state.update {
+                    it.copy(
+                        license = null,
+                        needsActivation = true,
+                        licenseMessage = ShieldLicense.LICENSE_REJECTED,
+                    )
+                }
+            }
         }
     }
 
@@ -361,14 +370,7 @@ class ShieldVpnController(private val context: Context) {
     /** Re-checks the licence on the panel; keeps the cached one when offline. */
     fun refreshLicense() {
         if (licenseJob?.isActive == true) return
-        licenseJob = scope.launch {
-            val fresh = withContext(Dispatchers.IO) { runCatching { ShieldLicense.refresh() }.getOrNull() }
-            if (fresh != null) {
-                _state.update {
-                    it.copy(license = fresh, needsActivation = !fresh.isActive)
-                }
-            }
-        }
+        licenseJob = scope.launch { revalidateLicense() }
     }
 
     /** Downloads the subscription again without dropping the current connection. */
@@ -419,14 +421,12 @@ class ShieldVpnController(private val context: Context) {
         scope.launch {
             _state.update { it.copy(status = ShieldStatus.Disconnecting, message = null) }
             stopAndWait()
-            withContext(Dispatchers.IO) { ShieldByeDpi.stop() }
             _state.update {
                 it.copy(
                     status = ShieldStatus.Idle,
                     attempt = 0,
                     totalAttempts = 0,
                     message = null,
-                    byeDpiRunning = false,
                 )
             }
         }
@@ -454,15 +454,9 @@ class ShieldVpnController(private val context: Context) {
             )
         }
 
-        var preferred = preferredGuid ?: ShieldRepository.selectedGuid()
+        val auto = preferredGuid.isNullOrBlank()
+        var preferred = if (auto) null else preferredGuid ?: ShieldRepository.selectedGuid()
         var lastError: String? = null
-
-        // The local DPI bypass must be listening before Xray loads a config that
-        // routes the YouTube domains into it.
-        val byeDpiRunning = withContext(Dispatchers.IO) {
-            if (ShieldPrefs.isByeDpiEnabled()) ShieldByeDpi.start(context) else false
-        }
-        _state.update { it.copy(byeDpiRunning = byeDpiRunning) }
 
         for (round in 0 until ShieldConfig.CONNECT_ROUNDS) {
             val forceRefresh = round > 0
@@ -500,17 +494,33 @@ class ShieldVpnController(private val context: Context) {
                 runCatching { ShieldRepository.rankServersByLatency() }.getOrDefault(emptyList())
             }
             val pings = ranked.associate { it.guid to it.delayMs }
-            _state.update { it.copy(pings = pings) }
-            val reachable = ranked.filter { it.delayMs != Long.MAX_VALUE }.map { it.guid }
+            _state.update {
+                it.copy(
+                    pings = pings,
+                    countries = ShieldRepository.groupCountries(servers, pings),
+                    autoPingMs = autoPing(servers, pings),
+                    autoGuid = autoGuid(servers, pings),
+                )
+            }
+            val byGuid = servers.associateBy { it.guid }
+            val reachable = ranked
+                .filter { it.delayMs != Long.MAX_VALUE }
+                .filterNot { auto && byGuid[it.guid]?.let(ShieldRepository::isRussian) == true }
+                .map { it.guid }
             LogUtil.i(
                 "ShieldVPN",
                 "round $round: ${reachable.size}/${servers.size} servers reachable",
             )
-            if (preferred.isNullOrBlank() || servers.none { it.guid == preferred }) {
+            val preferredServer = servers.firstOrNull { it.guid == preferred }
+            val preferredRejected = auto && preferredServer != null &&
+                ShieldRepository.isRussian(preferredServer)
+            if (preferred.isNullOrBlank() || preferredServer == null || preferredRejected) {
                 preferred = reachable.firstOrNull()
             }
 
-            val order = buildOrder(servers, preferred, reachable)
+            // Auto never dials Russia; a manual pick may still use it.
+            val candidates = if (auto) servers.filterNot(ShieldRepository::isRussian) else servers
+            val order = buildOrder(candidates, preferred, reachable)
             _state.update { it.copy(servers = servers, totalAttempts = order.size) }
 
             if (serviceRunning) stopAndWait()

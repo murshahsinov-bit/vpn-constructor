@@ -80,45 +80,27 @@ object ShieldConfig {
     /** Set once the first-launch latency race has picked a server. */
     const val PREF_SERVER_RANKED = "shield_server_ranked"
 
-    // ------------------------------------------------------------------ ByeDPI
+    // ----------------------------------------------------------------- YouTube
 
     /**
-     * Local DPI-bypass proxy (ciadpi from hufrea/byedpi). It runs as a plain
-     * userspace process next to the Xray tunnel: the system VPN is still owned by
-     * Xray, ByeDPI is only a loopback SOCKS5 endpoint for the domains that the
-     * Russian DPI throttles (YouTube).
+     * Hosts the Russian DPI throttles.
+     *
+     * They are always pinned to the VLESS outbound. A local `ciadpi` hop cannot
+     * work here: ciadpi is a separate process, so its own sockets are captured by
+     * the Xray tun, sniffed back to `youtube.com` and routed into ciadpi again --
+     * an endless loop that hangs every video. The tunnel itself already bypasses
+     * the DPI (the foreign node is not throttled), so pinning these hosts to the
+     * proxy is both simpler and correct.
      */
-    const val BYEDPI_HOST = "127.0.0.1"
-    const val BYEDPI_PORT = 1080
-
-    /**
-     * Default ciadpi strategy. `--disorder 1` splits the first TLS record and
-     * `--auto=torst` re-tries the alternative fragmentation modes when a
-     * handshake stalls. Verified against YouTube on a Russian mobile network.
-     */
-    const val BYEDPI_DEFAULT_ARGS = "--disorder 1 --auto=torst --timeout 5"
-
-    /** Xray outbound tag for the ByeDPI hop. */
-    const val BYEDPI_OUTBOUND_TAG = "byedpi"
-
-    /**
-     * Domains that must leave the device directly (through ByeDPI) instead of using
-     * the tunnel. The YouTube app talks to `youtubei.googleapis.com` for its API and
-     * that host is not throttled, so it deliberately stays on the VLESS path: the
-     * feed then loads reliably, while the throttled media hosts still get the bypass.
-     */
-    val BYEDPI_DOMAINS = listOf(
+    val MEDIA_PROXY_DOMAINS = listOf(
         "domain:youtube.com",
         "domain:youtu.be",
         "domain:youtube-nocookie.com",
         "domain:googlevideo.com",
         "domain:ytimg.com",
         "domain:ggpht.com",
+        "domain:youtubei.googleapis.com",
     )
-
-    const val PREF_BYEDPI_ENABLED = "shield_byedpi_enabled"
-    const val PREF_BYEDPI_ARGS = "shield_byedpi_args"
-    const val PREF_BYEDPI_PID = "shield_byedpi_pid"
 
     // ------------------------------------------------------------------- auth
 
@@ -162,8 +144,11 @@ object ShieldConfig {
     const val PROBE_ATTEMPTS = 2
     const val PROBE_RETRY_DELAY_MS = 900L
 
-    /** Stop after this many servers so a broken subscription cannot loop forever. */
-    const val MAX_FAILOVER_SERVERS = 12
+    /**
+     * Stop after this many servers so a broken subscription cannot loop forever.
+     * The list itself is not limited: every reachable node is tried.
+     */
+    const val MAX_FAILOVER_SERVERS = 200
 
     /** Grace period after a stop request before the next server is started. */
     const val STOP_GRACE_MS = 400L
@@ -174,10 +159,11 @@ object ShieldConfig {
      *
      * The probe performs a TLS handshake with the node's own SNI (Reality falls
      * back to the impersonated site), so DPI-blocked nodes are dropped instead of
-     * being tried one by one.
+     * being tried one by one. Every node is probed: the limit only guards against
+     * a pathological subscription.
      */
-    const val LATENCY_PROBE_COUNT = 60
-    const val LATENCY_PARALLELISM = 16
+    const val LATENCY_PROBE_COUNT = 1000
+    const val LATENCY_PARALLELISM = 32
     const val LATENCY_PROBE_TIMEOUT_MS = 3_000
 
     /** How many full rounds (fresh subscription on the second one) connect may run. */

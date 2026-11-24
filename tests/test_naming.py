@@ -85,3 +85,25 @@ def test_pretty_name_is_idempotent():
     once = prettify_subscription(GERMANY)
     twice = prettify_subscription(once)
     assert once == twice
+
+
+def test_country_lookup_names_an_unnamed_node():
+    assert pretty_name(NO_FLAG, lambda host: "NL") == "🇳🇱 Нидерланды · TCP"
+
+
+def test_country_lookup_unknown_falls_back_to_host():
+    assert pretty_name(NO_FLAG, lambda host: None) == "Сервер · h1clayd.click · TCP"
+
+
+def test_country_lookup_beats_marketing_remark():
+    link = "vless://uuid@example.com:443?type=xhttp#AetrisVPN"
+    assert pretty_name(link, lambda host: "CN") == "🇨🇳 Китай · XHTTP"
+
+
+def test_flag_still_wins_over_lookup():
+    assert pretty_name(GERMANY, lambda host: "US") == "🇩🇪 Германия · XHTTP"
+
+
+def test_prettify_subscription_passes_lookup_through():
+    result = prettify_subscription(NO_FLAG, lambda host: "NL")
+    assert "%F0%9F%87%B3%F0%9F%87%B1" in result  # 🇳🇱 в URL-кодировке

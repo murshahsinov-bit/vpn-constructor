@@ -51,4 +51,16 @@ class ShieldLicenseTest {
         assertEquals("12 месяцев", info("m12").planTitle())
         assertEquals("Подписка", info("unknown").planTitle())
     }
+
+    @Test
+    fun rejectsOnlyPanelRefusal() {
+        val forbidden = ShieldLicense.LicenseServerException(403, "forbidden")
+        val serverError = ShieldLicense.LicenseServerException(500, "boom")
+        val offline = java.io.IOException("timeout")
+
+        assertTrue(ShieldLicense.isRejected(forbidden))
+        assertFalse(ShieldLicense.isRejected(serverError))
+        assertFalse(ShieldLicense.isRejected(offline))
+        assertFalse(ShieldLicense.isRejected(null))
+    }
 }

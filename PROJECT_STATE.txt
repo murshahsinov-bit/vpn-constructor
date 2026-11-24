@@ -1,14 +1,15 @@
 ================================================================================
 ShieldVPN — PROJECT STATE
-Обновлено: 2026-11-19 (день)
+Обновлено: 2026-11-24
 ================================================================================
 
 1. ЧТО ЭТО
 --------------------------------------------------------------------------------
 VPN-клиент на базе Xray-core (форк v2rayNG), пакет io.netrun.shieldvpn.
 Подписка: VLESS + XHTTP + Reality (Android), TCP + Reality + Vision (iOS).
-Локальный обход DPI: ciadpi (ByeDPI) на 127.0.0.1:1080, маршрутизация через
-Xray outbound `byedpi` (youtube.com, googlevideo.com, ytimg.com, ggpht.com).
+YouTube и весь трафик идут через один VLESS/Reality-туннель; ByeDPI/ciadpi из
+проекта удалён. ShieldMediaRouting держит домены YouTube на outbound `proxy`
+(подробности в разделе 5c).
 Бэкенд подписок: netrun_worker/app.py (Flask) + агрегатор aggregator/run.py.
 
 2. ИТОГ ТЕКУЩЕГО ЭТАПА
@@ -69,8 +70,8 @@ Xray outbound `byedpi` (youtube.com, googlevideo.com, ytimg.com, ggpht.com).
   поверх данных: успешно.
 - Вход: локальный e-mail qa@shieldvpn.dev (Firebase выключен), подписка
   запрошена с `?user=qa%40shieldvpn.dev`.
-- VPN: статус «Защищено», сервер Norway, Oslo | [BL], пинг 48 мс, ByeDPI
-  активен (127.0.0.1:1080), туннель поднят.
+- VPN: статус «Защищено», сервер Norway, Oslo | [BL], пинг 48 мс, туннель
+  поднят (эта строка — историческая запись до удаления ByeDPI).
 - Настройки: «Оформление» → диалог темы; выбор «Тёмная» → «Сейчас: тёмная»,
   после закрытия/переоткрытия экрана значение сохранилось; возврат к
   «Как в системе» работает.
@@ -128,8 +129,7 @@ Xray outbound `byedpi` (youtube.com, googlevideo.com, ytimg.com, ggpht.com).
 - Legacy MainActivity/AboutActivity/Drawer остались в коде для QS tile, но из
   UI ShieldVPN недоступны.
 - Домен панели подписки всегда идёт через outbound `direct`
-  (ShieldDirectRouting, правило вставляется первым). Это не зависит от ByeDPI:
-  правило добавляется в любой сгенерированный конфиг.
+  (ShieldDirectRouting, правило вставляется первым).
 
 5a. РЕКОМЕНДАЦИИ ПО ИТОГАМ АУДИТА
 --------------------------------------------------------------------------------
@@ -141,13 +141,10 @@ Xray outbound `byedpi` (youtube.com, googlevideo.com, ytimg.com, ggpht.com).
 2. Наследие v2rayNG в маршрутизации: ассеты app/src/main/assets/custom_routing_*
    содержат китайские названия правил, они видны на экране «Маршрутизация».
    Стоит заменить на 2–3 пресета ShieldVPN на русском (Обход LAN, YouTube через
-   ByeDPI, всё через VLESS) и не тянуть китайские списки в новый профиль.
-3. ByeDPI: README hufrea/byedpi рекомендует `--timeout 3` вместе с
-   `--auto=torst` (у нас 5 — фолбэк медленнее). Если DPI упорствует, добавить
-   `--tlsrec 3+s` второй группой после `--auto=torst`.
-4. Не запускались проверки: TalkBack для диалога темы, динамический цвет,
+   туннель, всё через VLESS) и не тянуть китайские списки в новый профиль.
+3. Не запускались проверки: TalkBack для диалога темы, динамический цвет,
    D-pad/клавиатурная навигация по диалогу (по гайду UI это «Not run»).
-5. Нет instrumentation-теста на connect-flow (VPN/Reality); JVM-тесты покрывают
+4. Нет instrumentation-теста на connect-flow (VPN/Reality); JVM-тесты покрывают
    только чистую логику (маршрутизация, результат обновления).
 
 
@@ -186,10 +183,22 @@ Android: `ShieldLicense.kt` (MMKV + activate/trial/refresh), `ShieldUiState`
 «Join+Telegram:@Farah_V…» в списке «Германия · XHTTP». Параметры подключения
 не меняются; имена видят и Happ/INCY.
 
+Деплой в Netrun: проект `vpn-auth` id=5849, https://vpn-auth.de1.netrun.io.
+Выкладывается скриптом `scripts/netrun_deploy.py` (обмен ключа `nru_…` на
+access-токен, PUT env, POST архива, ожидание сборки, логи). Ключ читается из
+`NETRUN_API_KEY`, значения секретов — из `.secrets/netrun.env` (в .gitignore).
+В Netrun заданы `LICENSE_SECRET`, `ADMIN_TOKEN`, `PUBLIC_BASE_URL`.
+Проверено после деплоя (2026-11-20): `/api/plans` 200 RUB + 3 тарифа,
+`POST /api/admin/issue` выдаёт лицензию, `/api/license` и `/activate/<lic>`
+200 (deep link в HTML), `/sub/incy.txt?token=…` 200 (TCP+Reality+Vision +
+fragmentPackets), `/sub/auto_happ.txt?token=…` 200 (чистые имена),
+`POST /api/trial` выдаёт 3 дня и на повторе 409.
+
 5c. ЧТО НЕ СДЕЛАНО / РИСКИ
 --------------------------------------------------------------------------------
-1. Прод-воркер старый: `/sub/incy.txt` -> 404, `/api/plans` -> 404. Нужна
-   загрузка `netrun-worker.zip` в Netrun (DEPLOY_NETRUN.md, раздел 9 и 11).
+1. Прод-воркер обновлён (`netrun-worker.zip`, id 5849, status running).
+   Без `?token=` подписки отдают 403 — это ожидаемое поведение лицензионного
+   гейта, а не 404.
 2. Google-вход не проверен: сборка без `FIREBASE_*`, `FIREBASE_ENABLED=false`,
    работает локальный вход (SHA-256 в MMKV).
 3. Живой бот не запускался: нужны `BOT_TOKEN` (BotFather) и `ADMIN_TOKEN`.
@@ -197,20 +206,119 @@ Android: `ShieldLicense.kt` (MMKV + activate/trial/refresh), `ShieldUiState`
    железу нет, токен можно передать. Следующий шаг — HWID-учёт на воркере.
 5. `data/trials.json` и `billing_bot/data/payments.json` — файлы: на нескольких
    инстансах нужен общий store (Redis/Postgres).
-6. Приложение на телефоне сейчас собрано с локальным воркером
-   (`-PSHIELD_PANEL_URL`), его лицензии подписаны `local-dev-secret` и после
-   деплоя прод-секрета станут недействительны — это ожидаемо.
+6. На телефоне стоит прод-APK 1.1.0 (PANEL_URL пустой), лицензии подписаны
+   прод-секретом воркера; локальный `-PSHIELD_PANEL_URL` больше не используется.
 7. Бренд-мусор в названиях серверов остаётся только у источников без флага и
    без читаемого текста (например «尼日利亚_111906008»).
 
+5d. РАУНД 2026-11-23: АВТОВЫБОР, СТРАНЫ, ЧИСТКА, БОТ
+--------------------------------------------------------------------------------
+Автовыбор и страны:
+- РФ исключена из автовыбора и фейловера: `ShieldRepository.isRussian()`,
+  `ShieldPrefs.autoGuid/autoPing`, `ShieldVpnController`. Серверы РФ остаются
+  в общем списке для ручного выбора, но режим «Авто» их не берёт.
+- Пикер серверов показывает страны (`ShieldCountry`): флаг, название, пинг,
+  цвет. `groupCountries()` оставляет лучший достижимый узел страны, переключатель
+  «Показать все серверы» открывает полный список. Строки — в `strings.xml`.
+- Лимиты сняты: `LATENCY_PROBE_COUNT=1000`, `LATENCY_PARALLELISM=32`,
+  `MAX_FAILOVER_SERVERS=200` — список серверов не обрезается, отсеиваются только
+  недостижимые.
+- Тесты: `ShieldCountryTest` (страны, РФ, группировка).
+
+Удаление ByeDPI:
+- Удалены `ShieldByeDpi.kt`, `ShieldByeDpiRouting.kt`, `libciadpi.so` (4 ABI),
+  константы/префы/состояние/UI-тумблер, `fetch_byedpi` из fetch-libs.sh/.ps1.
+- Причина: в режиме полного туннеля сокеты самого ciadpi попадают в `tun`,
+  Xray снова видит SNI `youtube.com` и снова шлёт их в ciadpi — трафик
+  зацикливается, YouTube не открывается.
+- Добавлен `ShieldMediaRouting.kt`: домены YouTube → `TAG_PROXY` первым правилом
+  (обход пресета «обход России»). Вызов в `CoreConfigManager`.
+- Метаданные (ru/en), лендинг `site/`, `README_SHIELD.md` обновлены: обещание
+  «встроенный ByeDPI» убрано, YouTube теперь через туннель.
+
+Бот и Bothost:
+- `billing_bot`: кнопка «Моя подписка» (перепроверка через `/api/license`,
+  403 → предложение новой), сохранение последней лицензии в `data/licenses.json`,
+  админ-команды `/admin`, `/admin ping`, `/admin issue <тариф> <android|ios>
+  [tg_id]` под `ADMIN_TELEGRAM_ID`. Тесты: 16 в `tests/test_billing_bot.py`.
+- `billing_bot/main.py` — точка входа Bothost; `scripts/build_bot_zip.py`
+  собирает `shieldvpn-bothost-bot.zip` (файлы в корне, 8 файлов, ~15.6 КБ).
+- Bothost: `main.py`, `requirements.txt` (пустой — только stdlib), архив ≤100 МБ.
+  Free: 0.25 vCPU / 256 МБ / 500 МБ; загрузка из архива — на Базовом/Pro.
+- README бота: кнопки, локальный запуск, Bothost, Telegram в РФ через наш VPN.
+
+5e. РАУНД 2026-11-24: GEOIP-ИМЕНА, YOUTUBE QUIC, БОТ НА BOTHOST
+--------------------------------------------------------------------------------
+Страны серверов без флагов:
+- `netrun_worker/geoip.py` — офлайн IP→ISO по `data/ip2country.bin.z`
+  (802 КБ, 179 411 диапазонов из ipverse/rir-ip, CC0); сеть не нужна.
+- `netrun_worker/countries.py` — ISO→русское название (249 стран, umpirsky).
+- `naming.py`: `pretty_name(link, country_lookup)`; флаг из remark важнее GeoIP,
+  GeoIP важнее маркетингового текста, иначе «Сервер · host · протокол».
+  Короткие алиасы: США, Гонконг, Макао, Южная Корея, Молдова и т. п.
+- `app.py` передаёт `geoip.country_code` в `prettify_subscription` (оба места).
+- Генераторы данных: `scripts/build_ip2country.py`, `scripts/build_country_names.py`.
+- Проверено в проде: `/sub/auto_happ.txt?token=…` — 47 имён, все со страной
+  («🇺🇸 США · XHTTP», «🇭🇰 Гонконг · TCP»), безымянных больше нет.
+- Android: `countryOf()` снимает флаг, `isRussian()` ловит флаг и названия
+  (включая Москву/Петербург); тест `ShieldCountryTest` расширен.
+
+YouTube:
+- `ShieldMediaRouting` дополнительно блокирует UDP/443 только для доменов
+  YouTube (`block`), чтобы плеер сразу падал на TCP через туннель, а не висел
+  на QUIC-рукопожатии. Остальные приложения QUIC не теряют.
+- Тесты `ShieldMediaRoutingTest` (4) на порядок правил, идемпотентность и
+  сохранение пользовательских правил после медиа-правил.
+
+Бот:
+- Напоминания об окончании подписки: за `REMINDER_DAYS` (3) дней и после
+  истечения (403 от воркера), один раз на дату; маркер `reminded_for` в
+  `licenses.json`; проверка раз в `REMINDER_INTERVAL_HOURS` (6) в цикле
+  long polling.
+- `DATA_DIR` (на Bothost `/app/data`) — постоянный диск для `licenses.json`
+  и `payments.json`; `PAYMENTS_FILE`/`LICENSES_FILE` остаются ручным override.
+- `DEPLOY_BOTHOST.md`: шаги дашборда, главный файл `main.py`, переменные,
+  лимиты Free (0.25 vCPU / 256 МБ / 500 МБ), архив ≤100 МБ (только
+  Базовый/Pro, одна тестовая нода), таблица типичных ошибок.
+- Архив пересобран: `shieldvpn-bothost-bot.zip`, 8 файлов, 17 359 байт;
+  проверен запуском из распакованного архива (без env падает на `BOT_TOKEN`).
+
+Чистка:
+- Папки-образцы `TG VPN BOT @skladmaterialov/`, `VPN BOT @skladmaterialov/`
+  перенесены за пределы репозитория в `C:\Users\el\Desktop\shieldvpn-references`.
+- Удалены `.pytest_cache` и все `__pycache__`; `netrun-worker.zip` и
+  `shieldvpn-bothost-bot.zip` остаются в `.gitignore`.
+- Референсы ботов: GitHub API (websearch вернул 402) — изучен
+  `ShapArt/vpn-bot-stars-hiddify` (Stars → провижининг → напоминания), оттуда
+  взята идея напоминаний с идемпотентными маркерами.
+
+Тесты и сборка:
+- `pytest tests -q` — 137 passed (в т. ч. `test_geoip.py`, `test_naming.py`).
+- Kotlin: 25 тестов (`ShieldCountryTest` 6, `ShieldMediaRoutingTest` 4,
+  прямые/лицензии/refresh 15) — 0 падений.
+- `assemblePlaystoreRelease` — BUILD SUCCESSFUL,
+  `ShieldVPN_1.1.0_arm64-v8a.apk` 34,1 МБ (24.11.2026 14:18).
+- Воркер задеплоен в Netrun (проект id=5849): архив 17 файлов, 790 КБ,
+  `data/ip2country.bin.z` включён; status=running.
+
 6. КОМАНДЫ
 --------------------------------------------------------------------------------
-JDK:  $env:TEMP\shieldvpn-build\jdk\jdk-21.0.13+9  (распакован из jdk21.zip)
+JDK:  $env:JAVA_HOME=$env:TEMP\shieldvpn-build\jdk21  (Temurin 21.0.13.1+2)
 SDK:  $env:ANDROID_HOME=$env:TEMP\shieldvpn-build\android-sdk
+      platform android-37.0 + build-tools 36.0.0 (переустановлен из bt36.zip:
+      каталог 36.0.0 был повреждён, оставался один package.xml)
 Build: cd ShieldVPN; .\gradlew.bat assemblePlaystoreRelease "-PABI_FILTERS=arm64-v8a"
-APK:  ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_arm64-v8a.apk
+APK:  ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.1.0_arm64-v8a.apk
 Tests: C:\Python315\python.exe -m pytest tests -q
+Bot tests: C:\Python315\python.exe -m pytest tests/test_billing_bot.py -q
+Bot zip: C:\Python315\python.exe scripts\build_bot_zip.py
+Worker zip: C:\Python315\python.exe scripts\build_worker_zip.py
+GeoIP data: C:\Python315\python.exe scripts\build_ip2country.py
+Country names: C:\Python315\python.exe scripts\build_country_names.py
 Worker local: $env:PORT=8098; C:\Python315\python.exe netrun_worker\app.py
+Deploy: $env:NETRUN_API_KEY=...; C:\Python315\python.exe scripts\netrun_deploy.py `
+          --zip netrun-worker.zip --env-file .secrets/netrun.env --comment "..."
+UI dump: C:\Python315\python.exe scripts\ui_text.py <ui.xml>  (текст + координаты)
 
 7. ЖУРНАЛ
 --------------------------------------------------------------------------------
@@ -238,3 +346,37 @@ Worker local: $env:PORT=8098; C:\Python315\python.exe netrun_worker\app.py
             (туннель tun0), список 47 серверов с новыми именами, настройки.
 2026-11-19  pytest: 120 passed. `netrun-worker.zip` пересобран (15 файлов,
             включая licensing/plans/trials/naming).
+2026-11-20  Деплой воркера в Netrun через API (`scripts/netrun_deploy.py`):
+            проект `vpn-auth` id=5849, status=running, заданы LICENSE_SECRET,
+            ADMIN_TOKEN, PUBLIC_BASE_URL. Проверены `/api/plans` (RUB, 3 тарифа),
+            `/api/admin/issue`, `/api/license`, `/activate/<lic>` (deep link),
+            `/sub/incy.txt` и `/sub/auto_happ.txt` с `?token=`, `/api/trial`
+            (3 дня, повтор 409). Без токена `/sub/*` — 403 (лицензионный гейт).
+2026-11-20  Прод-APK `ShieldVPN_1.1.0_arm64-v8a.apk` (PANEL_URL="",
+            FIREBASE_ENABLED=false, versionCode 2) собран и установлен на
+            Redmi A5 поверх старой сборки (`adb install -r`).
+2026-11-20  Добавлены `scripts/netrun_deploy.py` (деплой без MCP-клиента) и
+            `scripts/ui_text.py` (текст + координаты из uiautomator-дампа),
+            `.secrets/` в .gitignore.
+2026-11-23  Пересобран APK после удаления ByeDPI: JDK 21 восстановлен в
+            `$env:TEMP\shieldvpn-build\jdk21`, build-tools 36.0.0 переустановлен
+            из bt36.zip. `assemblePlaystoreRelease` — BUILD SUCCESSFUL.
+2026-11-23  `pytest tests -q` — 120 passed; `testPlaystoreDebugUnitTest` для
+            shield-тестов — BUILD SUCCESSFUL.
+2026-11-23  Автовыбор: РФ исключена, пикер по странам и «Показать все серверы»,
+            лимиты пинга/фейловера сняты, добавлены ShieldCountryTest.
+2026-11-23  ByeDPI удалён целиком (код, бинарники, скрипты, UI); YouTube идёт
+            через VLESS, добавлен ShieldMediaRouting. Метаданные/лендинг/README
+            синхронизированы.
+2026-11-23  Бот: «Моя подписка», сохранение лицензий, `/admin issue`; 16 тестов.
+            Собран `shieldvpn-bothost-bot.zip`, написан README для Bothost.
+2026-11-24  GeoIP-имена серверов: офлайн IP→страна (`geoip.py` +
+            `data/ip2country.bin.z`), русские названия, алиасы. Воркер
+            задеплоен в Netrun; в проде все 47 серверов со страной.
+2026-11-24  YouTube: медиа-правило блокирует QUIC только для доменов YouTube.
+            `ShieldMediaRoutingTest` (4) + расширенный `ShieldCountryTest` (6).
+2026-11-24  APK 1.1.0 пересобран (BUILD SUCCESSFUL, 34,1 МБ); pytest — 137.
+2026-11-24  Бот: напоминания о конце подписки (3 дня / после истечения),
+            `DATA_DIR` для постоянного диска Bothost, `DEPLOY_BOTHOST.md`.
+2026-11-24  Папки-образцы вынесены из репозитория, кеши удалены; архив бота
+            пересобран и проверен запуском из распакованного ZIP.

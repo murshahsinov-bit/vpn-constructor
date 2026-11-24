@@ -31,6 +31,18 @@ data class ShieldServer(
     val flag: String = "🌐",
     /** Last measured latency in milliseconds, null while it has not been probed. */
     val pingMs: Long? = null,
+    /** Country name without the protocol suffix: "Германия" for "Германия · XHTTP". */
+    val country: String = "",
+)
+
+/** One country row of the picker: the best reachable node of that country. */
+data class ShieldCountry(
+    val key: String,
+    val flag: String,
+    val name: String,
+    val serverCount: Int,
+    val bestGuid: String,
+    val bestPingMs: Long,
 )
 
 
@@ -168,8 +180,64 @@ object ShieldRepository {
             title = title,
             subtitle = describe(profile),
             flag = firstFlag(rawTitle) ?: "🌐",
+            country = countryOf(title),
         )
     }
+
+    /** "🇩🇪 Германия · XHTTP 2" → "Германия"; plain "Берлин" stays as is. */
+    internal fun countryOf(title: String): String {
+        val head = title.substringBefore(" · ").trim()
+        val flag = firstFlag(head) ?: return head
+        return head.replace(flag, "").trim().ifBlank { head }
+    }
+
+    /**
+     * Auto mode must not dial Russia: its nodes usually answer fastest, so the
+     * race would always land there, while the user wants a foreign exit.
+     */
+    internal fun isRussian(server: ShieldServer): Boolean {
+        val name = server.country.trim().lowercase()
+        return server.flag == "🇷🇺" ||
+            name == "россия" ||
+            name == "рф" ||
+            name == "russia" ||
+            name == "russian federation" ||
+            name == "москва" ||
+            name == "санкт-петербург" ||
+            name == "петербург"
+    }
+
+    /**
+     * Country rows for the picker: one row per country with its fastest reachable
+     * node. Countries whose nodes all failed the probe are hidden, so a dead list
+     * never looks selectable. Falls back to the raw list while nothing is probed.
+     */
+    internal fun groupCountries(
+        servers: List<ShieldServer>,
+        pings: Map<String, Long>,
+        hideUnreachable: Boolean = true,
+    ): List<ShieldCountry> = servers
+        .groupBy { "${it.flag}|${it.country}" }
+        .mapNotNull { (key, group) ->
+            val probed = group.mapNotNull { server ->
+                pings[server.guid]?.let { ping -> server to ping }
+            }
+            val reachable = probed
+                .filter { it.second != Long.MAX_VALUE }
+                .minByOrNull { it.second }
+            val anyUnknown = group.any { pings[it.guid] == null }
+            if (reachable == null && hideUnreachable && !anyUnknown) return@mapNotNull null
+            val best = reachable ?: probed.minByOrNull { it.second } ?: (group.first() to Long.MAX_VALUE)
+            ShieldCountry(
+                key = key,
+                flag = best.first.flag,
+                name = best.first.country.ifBlank { best.first.title },
+                serverCount = group.size,
+                bestGuid = best.first.guid,
+                bestPingMs = best.second,
+            )
+        }
+        .sortedBy { it.bestPingMs }
 
     /**
      * Country flag of a remark as an emoji string, or null when it has none.

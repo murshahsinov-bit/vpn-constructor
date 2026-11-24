@@ -16,55 +16,41 @@
 from __future__ import annotations
 
 import re
+from typing import Callable
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
-# Флаг -> страна. Покрывает всё, что встречается в текущих подписках, плюс
-# популярные направления, чтобы новые источники не выглядели «Сервер · host».
-COUNTRY_BY_FLAG = {
-    "AE": "ОАЭ",
-    "AM": "Армения",
-    "AT": "Австрия",
-    "AU": "Австралия",
-    "BG": "Болгария",
-    "BR": "Бразилия",
-    "CA": "Канада",
-    "CH": "Швейцария",
-    "CN": "Китай",
-    "CZ": "Чехия",
-    "DE": "Германия",
-    "DK": "Дания",
-    "EE": "Эстония",
-    "ES": "Испания",
-    "FI": "Финляндия",
-    "FR": "Франция",
-    "GB": "Великобритания",
-    "GE": "Грузия",
-    "HK": "Гонконг",
-    "HU": "Венгрия",
-    "IE": "Ирландия",
-    "IL": "Израиль",
-    "IN": "Индия",
-    "IS": "Исландия",
-    "IT": "Италия",
-    "JP": "Япония",
-    "KZ": "Казахстан",
-    "KR": "Южная Корея",
-    "LT": "Литва",
-    "LV": "Латвия",
-    "MD": "Молдова",
-    "NL": "Нидерланды",
-    "NO": "Норвегия",
-    "PL": "Польша",
-    "RO": "Румыния",
-    "RS": "Сербия",
-    "RU": "Россия",
-    "SE": "Швеция",
-    "SG": "Сингапур",
-    "TR": "Турция",
-    "TW": "Тайвань",
-    "UA": "Украина",
+try:  # запуск как пакет: python -m netrun_worker.app
+    from .countries import COUNTRY_BY_CODE
+except ImportError:  # запуск как скрипт из netrun_worker/
+    from countries import COUNTRY_BY_CODE  # type: ignore[no-redef]
+
+# Флаг -> страна. Полный список ISO 3166-1 alpha-2 с русскими названиями.
+COUNTRY_BY_FLAG = COUNTRY_BY_CODE
+
+# Короткие имена для частых направлений: в списке серверов «США» читается
+# лучше, чем «Соединенные Штаты», а «Гонконг (САР)» — чем канцелярит.
+COUNTRY_NAME_ALIASES = {
     "US": "США",
+    "HK": "Гонконг",
+    "MO": "Макао",
+    "TW": "Тайвань",
+    "KR": "Южная Корея",
+    "KP": "Северная Корея",
+    "MD": "Молдова",
+    "CD": "Конго",
+    "CG": "Конго",
+    "TZ": "Танзания",
+    "VG": "Британские Виргинские о-ва",
+    "VI": "Виргинские о-ва США",
 }
+
+
+def country_name(code: str) -> str | None:
+    """Русское название страны по коду (с короткими алиасами)."""
+    return COUNTRY_NAME_ALIASES.get(code) or COUNTRY_BY_FLAG.get(code)
+
+CountryLookup = Callable[[str], "str | None"]
+
 
 PROTOCOL_BY_NETWORK = {
     "tcp": "TCP",
@@ -99,6 +85,14 @@ def flag_code(text: str) -> str | None:
     if not match:
         return None
     return "".join(chr(ord(char) - 0x1F1E6 + ord("A")) for char in match.group(0))
+
+
+def flag_emoji(code: str) -> str:
+    """«DE» -> 🇩🇪 (региональные индикаторы)."""
+    if len(code) != 2 or not code.isalpha():
+        return "🌐"
+    return "".join(chr(0x1F1E6 + ord(char.upper()) - ord("A")) for char in code)
+
 
 
 def _query_value(pairs: list[str], key: str) -> str:
@@ -146,8 +140,13 @@ def _host_label(netloc: str) -> str:
     return host
 
 
-def pretty_name(link: str) -> str | None:
-    """Возвращает читаемое имя для ссылки или None, если это не share-ссылка."""
+def pretty_name(link: str, country_lookup: CountryLookup | None = None) -> str | None:
+    """Возвращает читаемое имя для ссылки или None, если это не share-ссылка.
+
+    `country_lookup` (обычно `geoip.country_code`) определяет страну по IP,
+    когда в названии источника нет флага: так «Сервер · 95.85.232.83»
+    превращается в «🇳🇱 Нидерланды · XHTTP» и попадает в свою страну в списке.
+    """
     parsed = urlsplit(link.strip())
     if not parsed.scheme or not parsed.netloc:
         return None
@@ -156,16 +155,26 @@ def pretty_name(link: str) -> str | None:
     code = flag_code(remark)
 
     if code and code in COUNTRY_BY_FLAG:
-        base = f"{_FLAG_RE.search(remark).group(0)} {COUNTRY_BY_FLAG[code]}"
+        base = f"{_FLAG_RE.search(remark).group(0)} {country_name(code)}"
     else:
-        base = _clean(_FLAG_RE.sub(" ", remark)) or _clean(remark)
+        base = ""
+        if country_lookup is not None:
+            host = (parsed.hostname or "").strip()
+            country = country_lookup(host) if host else None
+            if country and country in COUNTRY_BY_FLAG:
+                base = f"{flag_emoji(country)} {country_name(country)}"
         if not base:
-            base = f"Сервер · {_host_label(parsed.netloc)}" if _host_label(parsed.netloc) else "Сервер"
+            base = _clean(_FLAG_RE.sub(" ", remark)) or _clean(remark)
+            if not base:
+                base = f"Сервер · {_host_label(parsed.netloc)}" if _host_label(parsed.netloc) else "Сервер"
 
     return f"{base} · {_protocol(pairs)}"
 
 
-def prettify_subscription(text: bytes | str) -> str:
+def prettify_subscription(
+    text: bytes | str,
+    country_lookup: CountryLookup | None = None,
+) -> str:
     """Переписывает имена всех share-ссылок в подписке, сохраняя порядок."""
     raw = text.decode("utf-8", errors="replace") if isinstance(text, bytes) else text
     used: dict[str, int] = {}
@@ -176,7 +185,7 @@ def prettify_subscription(text: bytes | str) -> str:
         if not stripped or not _LINK_RE.match(stripped):
             output.append(line)
             continue
-        name = pretty_name(stripped) or stripped
+        name = pretty_name(stripped, country_lookup) or stripped
         count = used.get(name, 0) + 1
         used[name] = count
         unique = name if count == 1 else f"{name} {count}"

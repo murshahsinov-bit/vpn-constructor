@@ -1,0 +1,87 @@
+package com.v2ray.ang.shield
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class ShieldCountryTest {
+
+    private fun server(
+        guid: String,
+        flag: String,
+        country: String,
+        ping: Long? = null,
+    ) = ShieldServer(
+        guid = guid,
+        title = "$country · XHTTP",
+        subtitle = "TCP",
+        flag = flag,
+        pingMs = ping,
+        country = country,
+    )
+
+    @Test
+    fun parsesCountryFromRemark() {
+        assertEquals("Германия", ShieldRepository.countryOf("Германия · XHTTP 2"))
+        assertEquals("США", ShieldRepository.countryOf("США · TCP"))
+        assertEquals("Берлин", ShieldRepository.countryOf("Берлин"))
+    }
+
+    @Test
+    fun stripsFlagFromCountry() {
+        assertEquals("Германия", ShieldRepository.countryOf("🇩🇪 Германия · XHTTP"))
+        assertEquals("США", ShieldRepository.countryOf("🇺🇸 США · XHTTP 3"))
+        assertEquals("Россия", ShieldRepository.countryOf("🇷🇺 Россия · TCP"))
+    }
+
+    @Test
+    fun detectsRussianNodes() {
+        assertTrue(ShieldRepository.isRussian(server("a", "🇷🇺", "Россия")))
+        assertTrue(ShieldRepository.isRussian(server("b", "🌐", "Russia")))
+        assertTrue(ShieldRepository.isRussian(server("c", "🌐", "РФ")))
+        assertFalse(ShieldRepository.isRussian(server("d", "🇩🇪", "Германия")))
+    }
+
+    @Test
+    fun countryRowKeepsFastestReachableNode() {
+        val servers = listOf(
+            server("de-1", "🇩🇪", "Германия"),
+            server("de-2", "🇩🇪", "Германия"),
+            server("us-1", "🇺🇸", "США"),
+        )
+        val pings = mapOf("de-1" to 120L, "de-2" to 80L, "us-1" to 200L)
+
+        val countries = ShieldRepository.groupCountries(servers, pings)
+
+        assertEquals(listOf("🇩🇪|Германия", "🇺🇸|США"), countries.map { it.key })
+        assertEquals("de-2", countries.first().bestGuid)
+        assertEquals(80L, countries.first().bestPingMs)
+        assertEquals(2, countries.first().serverCount)
+    }
+
+    @Test
+    fun hidesCountriesWhoseEveryNodeFailed() {
+        val servers = listOf(
+            server("de-1", "🇩🇪", "Германия"),
+            server("us-1", "🇺🇸", "США"),
+        )
+        val pings = mapOf("de-1" to 90L, "us-1" to Long.MAX_VALUE)
+
+        val countries = ShieldRepository.groupCountries(servers, pings)
+
+        assertEquals(1, countries.size)
+        assertEquals("de-1", countries.single().bestGuid)
+    }
+
+    @Test
+    fun keepsRowsBeforeFirstProbe() {
+        val servers = listOf(server("de-1", "🇩🇪", "Германия"))
+
+        val countries = ShieldRepository.groupCountries(servers, emptyMap())
+
+        assertEquals(1, countries.size)
+        assertEquals("de-1", countries.single().bestGuid)
+        assertEquals(Long.MAX_VALUE, countries.single().bestPingMs)
+    }
+}

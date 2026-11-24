@@ -41,8 +41,6 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAutoMode(enabled: Boolean) = controller.setAutoMode(enabled)
 
-    fun setByeDpiEnabled(enabled: Boolean) = controller.setByeDpiEnabled(enabled)
-
     fun reportPermissionDenied() = controller.reportPermissionDenied()
 
     override fun onCleared() {

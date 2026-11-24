@@ -123,7 +123,8 @@ payload = {"v":1,"sub":"…","plan":"trial|m1|m3|m12","dev":"android|ios","iat":
 6. Опубликовать лендинг (`site/`): цены подтянутся с воркера, при недоступности
    останутся значения из HTML.
 7. Обновить `BOT_URL` в `ShieldConfig.kt`, если username бота отличается от
-   `shieldvpn_bot`, и пересобрать APK.
+   `shieldvpn_bot`, и пересобрать APK. Тот же username зашит в ссылки лендинга
+   (`site/index.html`, `https://t.me/shieldvpn_bot`) — замените его там же.
 
 ## 8. Ограничения и риски
 

@@ -55,6 +55,7 @@ import requests
 from flask import Flask, Response, jsonify, request
 
 try:  # запуск как пакет: python -m netrun_worker.app
+    from .geoip import country_code
     from .licensing import (
         LicenseError,
         PLAN_TRIAL,
@@ -66,6 +67,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
+    from geoip import country_code  # type: ignore[no-redef]
     from licensing import (  # type: ignore[no-redef]
         LicenseError,
         PLAN_TRIAL,
@@ -451,7 +453,7 @@ def build_incy_subscription(data: bytes) -> str:
             links.append(prepared)
     if not links:
         return ""
-    return prettify_subscription("\n".join(links))
+    return prettify_subscription("\n".join(links), country_code)
 
 
 # ---------------------------------------------------------------------------
@@ -983,7 +985,7 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
     mimetype = "application/json" if asset.kind == "json" else "text/plain"
     if asset.kind != "json":
         # Рекламные названия из публичных подписок заменяются на «🇩🇪 Германия · XHTTP».
-        data = prettify_subscription(data).encode("utf-8")
+        data = prettify_subscription(data, country_code).encode("utf-8")
     response = Response(data, mimetype=mimetype)
     if asset.kind == "json":
         response.headers["Content-Type"] = "application/json"
