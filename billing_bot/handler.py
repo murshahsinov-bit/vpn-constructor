@@ -206,13 +206,13 @@ PHOTO_KEYS: tuple[str, ...] = (
     "welcome", "plans", "android", "iphone", "subscription", "support", "payment",
 )
 PHOTO_CAPTIONS: dict[str, str] = {
-    "welcome": "🛡 ShieldVPN",
-    "plans": "📋 Выберите тариф",
-    "android": "🤖 Android",
-    "iphone": "🍎 iPhone / iPad",
-    "subscription": "🔑 Моя подписка",
-    "support": "💬 Поддержка",
-    "payment": "🧾 Оплата",
+    "welcome": "ShieldVPN",
+    "plans": "Выберите тариф",
+    "android": "Android",
+    "iphone": "iPhone / iPad",
+    "subscription": "Моя подписка",
+    "support": "Поддержка",
+    "payment": "Оплата",
 }
 #: Telegram считает длину caption после разбора сущностей; с запасом держим
 #: короткий caption, а полный текст всегда уходит отдельным sendMessage.
@@ -983,7 +983,7 @@ class BillingBot:
         if method == PAY_STARS:
             return  # счёт уже показан сообщением sendInvoice
         text = (
-            f"🧾 Счёт на <b>{plan['title']}</b> ({device_title(device)}) создан.\n"
+            f"Счёт на <b>{plan['title']}</b> ({device_title(device)}) создан.\n"
             f"Сумма: <b>{result.amount} {result.currency}</b>\n\n"
             "Оплатите и нажмите «Проверить оплату» — лицензия придёт сюда же."
         )
@@ -1215,7 +1215,7 @@ class BillingBot:
             if not self.apk_path:
                 self._send(chat_id, "APK временно недоступен, попробуйте позже.", client_keyboard())
                 return
-            caption = "🤖 <b>ShieldVPN для Android</b> — установочный APK во вложении."
+            caption = "<b>ShieldVPN для Android</b> — установочный APK во вложении."
             if token:
                 caption += (
                     "\n\nПосле установки вставьте ссылку активации:\n"
@@ -1298,7 +1298,7 @@ class BillingBot:
                 if len(text) <= PHOTO_CAPTION_LIMIT:
                     self.api_photo(chat_id, path, text, keyboard)
                     return
-                self.api_photo(chat_id, path, PHOTO_CAPTIONS.get(photo, "🛡 ShieldVPN"))
+                self.api_photo(chat_id, path, PHOTO_CAPTIONS.get(photo, "ShieldVPN"))
             except TelegramError as exc:
                 logger.warning("не удалось отправить фото %s: %s", photo, exc)
         self._send(chat_id, text, keyboard)

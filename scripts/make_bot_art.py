@@ -1,7 +1,12 @@
 """Создаёт фирменные PNG для экранов Telegram-бота ShieldVPN.
 
-Только стандартная библиотека: крошечный растеризатор + PNG-кодер.
-Это позволяет воспроизводить картинки без внешних API и без зависимостей.
+Только стандартная библиотека: компактный растеризатор + PNG-кодер.
+Это позволяет воспроизводить картинки без внешних API и зависимостей.
+
+Арт-дирекшн (см. .opencode/skills/bot-visual-assets): матовый обсидиан
+#090D16, стеклянные поверхности #111827, один изумрудный акцент #10B981,
+мягкое студийное освещение, чистый воздух вокруг объекта. Никакого текста,
+букв, матриц, неона и замочков.
 
 Запуск: python scripts/make_bot_art.py
 Результат: assets/bot/*.png
@@ -18,13 +23,14 @@ SIZE = 1024
 SS = 2  # суперсэмплинг: рисуем в 2x и усредняем
 W = H = SIZE * SS
 
-TOP = (7, 11, 24)
-BOTTOM = (13, 25, 54)
-BLUE = (47, 107, 255)
-CYAN = (56, 214, 255)
-LIGHT = (226, 241, 255)
-CARD = (11, 22, 50)
-NAVY = (8, 15, 34)
+BG = (9, 13, 22)          # #090D16
+SURFACE = (17, 24, 39)    # #111827
+SURFACE_LIGHT = (26, 35, 53)
+EMERALD = (16, 185, 129)  # #10B981
+MINT = (110, 231, 183)
+DEEP = (4, 47, 46)
+WHITE = (226, 241, 255)
+SLATE = (100, 116, 139)
 
 
 def n(x: float, y: float) -> tuple[float, float]:
@@ -59,8 +65,9 @@ class Canvas:
     def __init__(self) -> None:
         self.buf = bytearray()
         for y in range(H):
-            t = y / max(1, H - 1)
-            row = bytes(int(TOP[i] + (BOTTOM[i] - TOP[i]) * t) for i in range(3))
+            # Почти ровный фон: допустим только +/-1 уровень для мягкого света.
+            lift = 1 if y < H * 0.45 else 0
+            row = bytes(BG[i] + lift for i in range(3))
             self.buf.extend(row * W)
 
     def blend(self, x: float, y: float, color: tuple[int, int, int], alpha: int = 255) -> None:
@@ -138,7 +145,7 @@ class Canvas:
                         width / 2, color, alpha)
 
     def glow(self, cx: float, cy: float, radius: float,
-             color: tuple[int, int, int], strength: int = 90) -> None:
+             color: tuple[int, int, int], strength: int = 40) -> None:
         r2 = radius * radius
         for y in range(max(0, int(cy - radius)), min(H, int(cy + radius) + 1)):
             dy = y + 0.5 - cy
@@ -149,11 +156,12 @@ class Canvas:
                     falloff = 1 - math.sqrt(d2) / radius
                     self.blend(x, y, color, int(strength * falloff * falloff))
 
-    def dots(self) -> None:
-        for gy in range(1, 8):
-            for gx in range(1, 8):
-                x, y = n(gx / 8, gy / 8)
-                self.circle(x, y, SS * 2, CYAN, 26)
+    def microgrid(self) -> None:
+        """Почти невидимая сетка: убирает бандинг на больших тёмных полях."""
+        step = 96 * SS
+        for p in range(step, W, step):
+            self.rect(p, 0, p + SS, H, SLATE, 4)
+            self.rect(0, p, W, p + SS, SLATE, 4)
 
     def finish(self) -> bytearray:
         out = bytearray(SIZE * SIZE * 3)
@@ -170,157 +178,155 @@ class Canvas:
                               + self.buf[i1 + 1] + self.buf[i1 + 4]) // 4
                 out[j + 2] = (self.buf[i0 + 2] + self.buf[i0 + 5]
                               + self.buf[i1 + 2] + self.buf[i1 + 5]) // 4
+        # детерминированный шум +/-1 уровень против бандинга
+        seed = 0x9E3779B9
+        for j in range(0, len(out), 3):
+            seed = (1103515245 * seed + 12345) & 0x7FFFFFFF
+            delta = ((seed >> 16) & 3) - 1
+            for k in range(3):
+                v = out[j + k] + delta
+                out[j + k] = 0 if v < 0 else 255 if v > 255 else v
         return out
 
 
-def shield(c: Canvas, cx: float, cy: float, w: float, h: float,
-           outer: tuple[int, int, int], inner: tuple[int, int, int]) -> None:
+def glass(c: Canvas, x0: float, y0: float, x1: float, y1: float,
+          radius: float, alpha: int = 230, border: int = 85) -> None:
+    """Стеклянная карточка: тонкая изумрудная кромка + мягкий верхний блик."""
+    c.rrect(*n(x0 - 0.004, y0 - 0.004), *n(x1 + 0.004, y1 + 0.004),
+            radius * W + SS, EMERALD, border)
+    c.rrect(*n(x0, y0), *n(x1, y1), radius * W, SURFACE, alpha)
+    c.rrect(*n(x0 + 0.012, y0 + 0.008), *n(x1 - 0.012, y0 + 0.026),
+            radius * W * 0.5, WHITE, 14)
+
+
+def shield(c: Canvas, cx: float, cy: float, w: float, h: float) -> None:
+    """Матовый стеклянный щит с изумрудной кромкой (не замочек)."""
     cxp, cyp = n(cx, cy)
     wp, hp = w * W, h * H
     pts = [(cxp - wp / 2, cyp - hp * 0.45), (cxp + wp / 2, cyp - hp * 0.45)]
     for i in range(1, 25):
         t = i / 24
-        pts.append(((1 - t) ** 2 * (cxp + wp / 2) + 2 * (1 - t) * t * (cxp + wp / 2) + t * t * cxp,
-                    (1 - t) ** 2 * (cyp - hp * 0.45) + 2 * (1 - t) * t * (cyp + hp * 0.15) + t * t * (cyp + hp * 0.55)))
+        pts.append(((1 - t) ** 2 * (cxp + wp / 2)
+                    + 2 * (1 - t) * t * (cxp + wp / 2) + t * t * cxp,
+                    (1 - t) ** 2 * (cyp - hp * 0.45)
+                    + 2 * (1 - t) * t * (cyp + hp * 0.15) + t * t * (cyp + hp * 0.55)))
     for i in range(1, 25):
         t = i / 24
-        pts.append(((1 - t) ** 2 * cxp + 2 * (1 - t) * t * (cxp - wp / 2) + t * t * (cxp - wp / 2),
-                    (1 - t) ** 2 * (cyp + hp * 0.55) + 2 * (1 - t) * t * (cyp + hp * 0.15) + t * t * (cyp - hp * 0.45)))
-    c.polygon(pts, outer)
-    inner_pts = [(cxp + (x - cxp) * 0.86, cyp + (y - cyp) * 0.86) for x, y in pts]
-    c.polygon(inner_pts, inner)
+        pts.append(((1 - t) ** 2 * cxp
+                    + 2 * (1 - t) * t * (cxp - wp / 2) + t * t * (cxp - wp / 2),
+                    (1 - t) ** 2 * (cyp + hp * 0.55)
+                    + 2 * (1 - t) * t * (cyp + hp * 0.15) + t * t * (cyp - hp * 0.45)))
+    c.polygon(pts, EMERALD, 140)
+    inner = [(cxp + (x - cxp) * 0.94, cyp + (y - cyp) * 0.94) for x, y in pts]
+    c.polygon(inner, SURFACE, 242)
+    core = [(cxp + (x - cxp) * 0.78, cyp + (y - cyp) * 0.78) for x, y in pts]
+    c.polygon(core, EMERALD, 16)
 
 
-def star(c: Canvas, cx: float, cy: float, outer: float, inner: float,
-         color: tuple[int, int, int]) -> None:
-    cxp, cyp = n(cx, cy)
-    pts = []
-    for i in range(10):
-        radius = outer * W if i % 2 == 0 else inner * W
-        a = -math.pi / 2 + math.pi * i / 5
-        pts.append((cxp + math.cos(a) * radius, cyp + math.sin(a) * radius))
-    c.polygon(pts, color)
+def wave(c: Canvas, cy: float, x0: float, x1: float, amp: float,
+         color: tuple[int, int, int] = EMERALD, alpha: int = 220) -> None:
+    prev = None
+    for i in range(81):
+        t = i / 80
+        x = x0 + (x1 - x0) * t
+        y = cy + amp * math.sin(t * math.pi * 3)
+        point = n(x, y)
+        if prev is not None:
+            c.line(*prev, *point, SS * 2.4, color, alpha)
+        prev = point
 
 
 def welcome() -> Canvas:
     c = Canvas()
-    c.dots()
-    cx, cy = n(0.5, 0.5)
-    c.glow(cx, cy, 0.36 * W, CYAN, 55)
-    for radius, alpha in ((0.30, 70), (0.38, 45), (0.46, 25)):
-        c.ring(cx, cy, radius * W, SS * 3, BLUE if radius < 0.4 else CYAN, alpha)
-    shield(c, 0.5, 0.49, 0.42, 0.50, BLUE, NAVY)
-    c.polygon([n(0.36, 0.47), n(0.64, 0.40), n(0.53, 0.64), n(0.49, 0.54)], LIGHT)
-    c.polygon([n(0.49, 0.54), n(0.53, 0.64), n(0.47, 0.57)], BLUE)
-    c.line(*n(0.40, 0.49), *n(0.58, 0.44), SS * 2, CYAN, 180)
+    c.microgrid()
+    cx, cy = n(0.5, 0.51)
+    c.glow(cx, cy, 0.30 * W, EMERALD, 40)
+    c.ring(cx, cy, 0.29 * W, SS * 2, EMERALD, 62)
+    c.ring(cx, cy, 0.35 * W, SS, MINT, 26)
+    shield(c, 0.5, 0.51, 0.34, 0.40)
+    c.line(*n(0.41, 0.40), *n(0.59, 0.36), SS * 2, WHITE, 42)
     return c
 
 
 def plans() -> Canvas:
     c = Canvas()
-    c.dots()
-    c.glow(*n(0.5, 0.62), 0.42 * W, BLUE, 45)
-    cards = [(0.11, 0.42, 0.33, 0.74), (0.38, 0.30, 0.62, 0.74), (0.67, 0.21, 0.89, 0.74)]
+    c.microgrid()
+    c.glow(*n(0.5, 0.57), 0.34 * W, EMERALD, 26)
+    cards = [(0.20, 0.44, 0.38, 0.72), (0.41, 0.32, 0.59, 0.72),
+             (0.62, 0.40, 0.80, 0.72)]
     for x0, y0, x1, y1 in cards:
-        c.rrect(*n(x0 - 0.007, y0 - 0.007), *n(x1 + 0.007, y1 + 0.007), SS * 12, BLUE, 210)
-        c.rrect(*n(x0, y0), *n(x1, y1), SS * 10, CARD)
-    star(c, 0.22, 0.50, 0.045, 0.020, CYAN)
-    c.rrect(*n(0.44, 0.47), *n(0.56, 0.57), SS * 7, CYAN)
-    c.rect(*n(0.44, 0.50), *n(0.56, 0.515), BLUE)
-    c.rrect(*n(0.44, 0.545), *n(0.49, 0.558), SS * 2, LIGHT)
-    shield(c, 0.78, 0.49, 0.10, 0.12, CYAN, CARD)
-    c.line(*n(0.14, 0.64), *n(0.30, 0.64), SS * 4, BLUE, 150)
-    c.line(*n(0.42, 0.64), *n(0.58, 0.64), SS * 4, CYAN, 180)
-    c.line(*n(0.70, 0.64), *n(0.86, 0.64), SS * 4, CYAN, 220)
+        glass(c, x0, y0, x1, y1, 0.022)
+        c.circle(*n((x0 + x1) / 2, y0 + 0.055), SS * 7, EMERALD, 190)
+        c.line(*n(x0 + 0.03, y1 - 0.055), *n(x1 - 0.03, y1 - 0.055),
+               SS * 2, EMERALD, 110)
     return c
 
 
 def android() -> Canvas:
     c = Canvas()
-    c.dots()
-    c.glow(*n(0.46, 0.52), 0.40 * W, BLUE, 50)
-    c.rrect(*n(0.28, 0.14), *n(0.60, 0.88), SS * 24, BLUE)
-    c.rrect(*n(0.30, 0.17), *n(0.58, 0.85), SS * 20, CARD)
-    c.rrect(*n(0.42, 0.18), *n(0.46, 0.19), SS * 4, NAVY)
-    shield(c, 0.44, 0.44, 0.16, 0.20, CYAN, NAVY)
-    c.rrect(*n(0.34, 0.68), *n(0.54, 0.73), SS * 5, BLUE, 200)
-    c.rrect(*n(0.34, 0.76), *n(0.49, 0.79), SS * 4, CYAN, 150)
-    c.rrect(*n(0.64, 0.34), *n(0.86, 0.62), SS * 8, LIGHT)
-    c.polygon([n(0.78, 0.34), n(0.86, 0.42), n(0.78, 0.42)], BLUE)
-    for y in (0.48, 0.53, 0.58):
-        c.rect(*n(0.68, y), *n(0.82, y + 0.012), BLUE, 150)
-    c.line(*n(0.75, 0.22), *n(0.75, 0.46), SS * 9, CYAN)
-    c.polygon([n(0.75, 0.52), n(0.70, 0.43), n(0.80, 0.43)], CYAN)
+    c.microgrid()
+    c.glow(*n(0.5, 0.5), 0.32 * W, EMERALD, 30)
+    glass(c, 0.35, 0.14, 0.65, 0.86, 0.045, alpha=244, border=65)
+    c.rrect(*n(0.37, 0.17), *n(0.63, 0.83), 0.038 * W, BG, 238)
+    cx, cy = n(0.5, 0.50)
+    c.ring(cx, cy, 0.10 * W, SS * 4, EMERALD, 190)
+    c.ring(cx, cy, 0.075 * W, SS, MINT, 80)
+    c.circle(cx, cy, SS * 5, EMERALD, 230)
+    c.rrect(*n(0.65, 0.34), *n(0.656, 0.43), SS * 4, SLATE, 160)
     return c
 
 
 def iphone() -> Canvas:
     c = Canvas()
-    c.dots()
-    c.glow(*n(0.5, 0.5), 0.38 * W, CYAN, 50)
-    c.rrect(*n(0.34, 0.13), *n(0.66, 0.89), SS * 26, BLUE)
-    c.rrect(*n(0.36, 0.15), *n(0.64, 0.87), SS * 22, CARD)
-    c.rrect(*n(0.46, 0.16), *n(0.54, 0.185), SS * 6, NAVY)
-    c.rrect(*n(0.40, 0.26), *n(0.48, 0.33), SS * 6, BLUE)
-    c.rrect(*n(0.52, 0.26), *n(0.60, 0.33), SS * 6, CYAN)
-    c.rrect(*n(0.42, 0.46), *n(0.58, 0.56), SS * 10, BLUE)
-    c.circle(*n(0.54, 0.51), SS * 17, LIGHT)
-    c.rrect(*n(0.40, 0.66), *n(0.60, 0.70), SS * 4, CYAN, 170)
-    c.rrect(*n(0.40, 0.75), *n(0.55, 0.78), SS * 4, BLUE, 170)
+    c.microgrid()
+    c.glow(*n(0.5, 0.5), 0.30 * W, EMERALD, 28)
+    glass(c, 0.36, 0.14, 0.64, 0.86, 0.05, alpha=240, border=60)
+    c.rrect(*n(0.38, 0.17), *n(0.62, 0.83), 0.042 * W, BG, 238)
+    c.rrect(*n(0.46, 0.185), *n(0.54, 0.205), SS * 6, SURFACE_LIGHT, 255)
+    wave(c, 0.50, 0.41, 0.59, 0.026)
+    c.circle(*n(0.5, 0.71), SS * 6, EMERALD, 180)
     return c
 
 
 def subscription() -> Canvas:
     c = Canvas()
-    c.dots()
+    c.microgrid()
     cx, cy = n(0.5, 0.5)
-    c.glow(cx, cy, 0.40 * W, BLUE, 50)
-    c.ring(cx, cy, 0.40 * W, SS * 5, CYAN, 160)
-    for i in range(12):
-        a = 2 * math.pi * i / 12
-        c.circle(cx + math.cos(a) * 0.40 * W, cy + math.sin(a) * 0.40 * W,
-                 SS * 6, LIGHT, 170)
-    shield(c, 0.5, 0.50, 0.32, 0.38, BLUE, NAVY)
-    c.circle(*n(0.5, 0.47), SS * 25, LIGHT)
-    c.polygon([n(0.487, 0.49), n(0.513, 0.49), n(0.525, 0.59), n(0.475, 0.59)], LIGHT)
-    c.line(*n(0.5, 0.5), *n(0.5, 0.31), SS * 4, CYAN, 190)
-    c.line(*n(0.5, 0.5), *n(0.64, 0.55), SS * 4, CYAN, 190)
+    c.glow(cx, cy, 0.28 * W, EMERALD, 38)
+    c.ring(cx, cy, 0.23 * W, SS * 5, EMERALD, 180)
+    c.circle(cx, cy, 0.21 * W, SURFACE, 250)
+    c.ring(cx, cy, 0.19 * W, SS, MINT, 75)
+    c.line(*n(0.455, 0.505), *n(0.492, 0.545), SS * 8, EMERALD, 240)
+    c.line(*n(0.492, 0.545), *n(0.568, 0.455), SS * 8, EMERALD, 240)
     return c
 
 
 def support() -> Canvas:
     c = Canvas()
-    c.dots()
-    c.glow(*n(0.5, 0.48), 0.40 * W, CYAN, 48)
-    c.rrect(*n(0.18, 0.30), *n(0.78, 0.68), SS * 14, BLUE)
-    c.rrect(*n(0.19, 0.31), *n(0.77, 0.67), SS * 11, CARD)
-    c.polygon([n(0.24, 0.66), n(0.24, 0.78), n(0.36, 0.66)], BLUE)
-    cx, cy = n(0.48, 0.48)
-    c.ring(cx, cy, 0.20 * W, SS * 14, LIGHT, 230,
-           arc=(math.radians(195), math.radians(345)))
-    c.rrect(*n(0.26, 0.45), *n(0.33, 0.59), SS * 9, CYAN)
-    c.rrect(*n(0.63, 0.45), *n(0.70, 0.59), SS * 9, CYAN)
-    c.circle(*n(0.48, 0.66), SS * 13, LIGHT)
-    shield(c, 0.75, 0.19, 0.14, 0.17, CYAN, NAVY)
+    c.microgrid()
+    cx, cy = n(0.5, 0.47)
+    c.glow(cx, cy, 0.30 * W, EMERALD, 26)
+    c.ring(cx, cy, 0.17 * W, SS * 13, SURFACE_LIGHT, 250,
+           arc=(math.pi, 2 * math.pi))
+    c.ring(cx, cy, 0.17 * W, SS * 2, EMERALD, 95,
+           arc=(math.pi, 2 * math.pi))
+    glass(c, 0.30, 0.45, 0.38, 0.64, 0.022)
+    glass(c, 0.62, 0.45, 0.70, 0.64, 0.022)
+    c.circle(*n(0.66, 0.545), SS * 6, EMERALD, 220)
     return c
 
 
 def payment() -> Canvas:
     c = Canvas()
-    c.dots()
-    cx, cy = n(0.5, 0.5)
-    c.glow(cx, cy, 0.34 * W, BLUE, 48)
-    shield(c, 0.5, 0.50, 0.24, 0.30, BLUE, NAVY)
-    c.circle(*n(0.5, 0.48), SS * 12, CYAN)
-    c.rrect(*n(0.14, 0.17), *n(0.36, 0.32), SS * 8, CYAN)
-    c.rect(*n(0.14, 0.215), *n(0.36, 0.245), BLUE)
-    c.circle(*n(0.73, 0.26), SS * 46, CYAN)
-    c.polygon([n(0.73, 0.19), n(0.79, 0.26), n(0.73, 0.33), n(0.67, 0.26)], NAVY)
-    star(c, 0.26, 0.75, 0.085, 0.038, LIGHT)
-    wx, wy = n(0.74, 0.74)
-    for radius in (0.045, 0.085, 0.125):
-        c.ring(wx, wy, radius * W, SS * 6, CYAN, 210,
-               arc=(math.radians(210), math.radians(330)))
+    c.microgrid()
+    c.glow(*n(0.58, 0.5), 0.30 * W, EMERALD, 26)
+    glass(c, 0.20, 0.31, 0.80, 0.69, 0.032, alpha=232, border=95)
+    c.rrect(*n(0.26, 0.42), *n(0.34, 0.56), 0.010 * W, EMERALD, 95)
+    wx, wy = n(0.68, 0.50)
+    for radius in (0.035, 0.065, 0.095):
+        c.ring(wx, wy, radius * W, SS * 3, EMERALD, 185,
+               arc=(-0.9, 0.9))
+    c.line(*n(0.26, 0.62), *n(0.42, 0.62), SS * 2, MINT, 85)
     return c
 
 

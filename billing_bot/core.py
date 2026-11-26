@@ -124,10 +124,10 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
         for plan in plans
     )
     return (
-        "🛡 <b>ShieldVPN</b> — собственная сеть серверов в Европе и США.\n\n"
-        "⚡ Автовыбор узла по пингу, YouTube без замедления, "
+        "<b>ShieldVPN</b> — собственная сеть серверов в Европе и США.\n\n"
+        "Автовыбор узла по пингу, YouTube без замедления, "
         "подключение в одно касание.\n\n"
-        f"🎁 Пробный период: <b>{trial_days} дня</b>, один раз на аккаунт.\n\n"
+        f"Пробный период: <b>{trial_days} дня</b>, один раз на аккаунт.\n\n"
         f"Тарифы:\n{prices}\n\n"
         "Выберите, что нужно:"
     )
@@ -136,33 +136,33 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
 def main_keyboard(support_url: str = "") -> dict[str, Any]:
     rows: list[list[dict[str, Any]]] = [
         [
-            {"text": "🎁 Пробный период", "callback_data": "trial:pick"},
-            {"text": "💳 Купить подписку", "callback_data": "buy:pick"},
+            {"text": "Пробный период", "callback_data": "trial:pick"},
+            {"text": "Купить подписку", "callback_data": "buy:pick"},
         ],
         [
-            {"text": "🔑 Моя подписка", "callback_data": "mine"},
-            {"text": "📱 Как подключиться", "callback_data": "help:pick"},
+            {"text": "Моя подписка", "callback_data": "mine"},
+            {"text": "Как подключиться", "callback_data": "help:pick"},
         ],
         [
-            {"text": "👤 Кабинет", "callback_data": "cabinet"},
-            {"text": "🎟 Промокод", "callback_data": "promo:input"},
+            {"text": "Кабинет", "callback_data": "cabinet"},
+            {"text": "Промокод", "callback_data": "promo:input"},
         ],
     ]
     if support_url:
-        rows.append([{"text": "💬 Поддержка", "url": support_url}])
+        rows.append([{"text": "Поддержка", "url": support_url}])
     return {"inline_keyboard": rows}
 
 
 def device_keyboard(action: str) -> dict[str, Any]:
     rows = [
         [
-            {"text": "🤖 Android", "callback_data": f"{action}:{DEVICE_ANDROID}"},
-            {"text": "🍏 iPhone / iPad", "callback_data": f"{action}:{DEVICE_IOS}"},
+            {"text": "Android", "callback_data": f"{action}:{DEVICE_ANDROID}"},
+            {"text": "iPhone / iPad", "callback_data": f"{action}:{DEVICE_IOS}"},
         ]
     ]
     if action == "help":
-        rows.append([{"text": "🌐 Incy на Android", "callback_data": "help:incy"}])
-    rows.append([{"text": "← Назад", "callback_data": "menu"}])
+        rows.append([{"text": "Incy на Android", "callback_data": "help:incy"}])
+    rows.append([{"text": "Назад", "callback_data": "menu"}])
     return {"inline_keyboard": rows}
 
 
@@ -173,9 +173,9 @@ def plans_keyboard(
         [{"text": plan_button_text(plan), "callback_data": f"plan:{plan['id']}:{device}"}]
         for plan in plans
     ]
-    back = [{"text": "← Назад", "callback_data": "buy:pick"}]
+    back = [{"text": "Назад", "callback_data": "buy:pick"}]
     if support_url:
-        back.append({"text": "💬 Поддержка", "url": support_url})
+        back.append({"text": "Поддержка", "url": support_url})
     rows.append(back)
     return {"inline_keyboard": rows}
 
@@ -185,29 +185,29 @@ def payment_method_keyboard(plan_id: str, device: str) -> dict[str, Any]:
         "inline_keyboard": [
             [
                 {
-                    "text": "💳 Оплатить СБП",
+                    "text": "Оплатить СБП",
                     "callback_data": f"pay:{PAY_SBP}:{plan_id}:{device}",
                 }
             ],
             [
                 {
-                    "text": "₿ Оплатить криптой",
+                    "text": "Оплатить криптовалютой",
                     "callback_data": f"pay:{PAY_CRYPTO}:{plan_id}:{device}",
                 }
             ],
             [
                 {
-                    "text": "💳 Оплатить картой (WATA)",
+                    "text": "Оплатить картой (WATA)",
                     "callback_data": f"pay:{PAY_WATA}:{plan_id}:{device}",
                 }
             ],
             [
                 {
-                    "text": "⭐ Оплатить звёздами",
+                    "text": "Оплатить звёздами ⭐",
                     "callback_data": f"pay:{PAY_STARS}:{plan_id}:{device}",
                 }
             ],
-            [{"text": "← Другой тариф", "callback_data": "buy:pick"}],
+            [{"text": "Другой тариф", "callback_data": "buy:pick"}],
         ]
     }
 
@@ -215,10 +215,10 @@ def payment_method_keyboard(plan_id: str, device: str) -> dict[str, Any]:
 def payment_link_keyboard(url: str) -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "💳 Перейти к оплате", "url": url}],
+            [{"text": "Перейти к оплате", "url": url}],
             [
                 {"text": "🔄 Проверить оплату", "callback_data": "check:link"},
-                {"text": "← В меню", "callback_data": "menu"},
+                {"text": "В меню", "callback_data": "menu"},
             ],
         ]
     }
@@ -228,7 +228,7 @@ def check_keyboard(row_id: int) -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [{"text": "🔄 Проверить оплату", "callback_data": f"check:{int(row_id)}"}],
-            [{"text": "← В меню", "callback_data": "menu"}],
+            [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
 
@@ -236,8 +236,8 @@ def check_keyboard(row_id: int) -> dict[str, Any]:
 def trial_used_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "💳 Купить подписку", "callback_data": "buy:pick"}],
-            [{"text": "← В меню", "callback_data": "menu"}],
+            [{"text": "Купить подписку", "callback_data": "buy:pick"}],
+            [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
 
@@ -308,7 +308,7 @@ def parse_payment_payload(payload: str) -> tuple[str, str, int] | None:
 
 def incy_caveat() -> str:
     return (
-        "⚠️ Incy — совместимый клиент, но подключение через него может быть "
+        "Incy — совместимый клиент, но подключение через него может быть "
         "нестабильным: нет автовыбора узла по пингу и готовой настройки под "
         "YouTube. Наше приложение работает предсказуемее."
     )
@@ -319,10 +319,10 @@ def client_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
-                {"text": "🛡 ShieldVPN (APK)", "callback_data": "platform:apk"},
-                {"text": "🌐 Incy", "callback_data": "platform:incy"},
+                {"text": "ShieldVPN (APK)", "callback_data": "platform:apk"},
+                {"text": "Incy", "callback_data": "platform:incy"},
             ],
-            [{"text": "← В меню", "callback_data": "menu"}],
+            [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
 
@@ -331,14 +331,14 @@ def cabinet_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
-                {"text": "🔑 Моя подписка", "callback_data": "mine"},
-                {"text": "🧾 История платежей", "callback_data": "history"},
+                {"text": "Моя подписка", "callback_data": "mine"},
+                {"text": "История платежей", "callback_data": "history"},
             ],
             [
-                {"text": "🎟 Промокод", "callback_data": "promo:input"},
-                {"text": "👥 Приглашения", "callback_data": "referral"},
+                {"text": "Промокод", "callback_data": "promo:input"},
+                {"text": "Приглашения", "callback_data": "referral"},
             ],
-            [{"text": "← В меню", "callback_data": "menu"}],
+            [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
 
@@ -346,9 +346,9 @@ def cabinet_keyboard() -> dict[str, Any]:
 def promo_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "💳 Выбрать тариф", "callback_data": "buy:pick"}],
-            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
-            [{"text": "← В меню", "callback_data": "menu"}],
+            [{"text": "Выбрать тариф", "callback_data": "buy:pick"}],
+            [{"text": "Кабинет", "callback_data": "cabinet"}],
+            [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
 
@@ -356,8 +356,8 @@ def promo_keyboard() -> dict[str, Any]:
 def history_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "💳 Купить подписку", "callback_data": "buy:pick"}],
-            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
+            [{"text": "Купить подписку", "callback_data": "buy:pick"}],
+            [{"text": "Кабинет", "callback_data": "cabinet"}],
         ]
     }
 
@@ -365,11 +365,11 @@ def history_keyboard() -> dict[str, Any]:
 def referral_keyboard(link: str) -> dict[str, Any]:
     rows: list[list[dict[str, Any]]] = []
     if link:
-        rows.append([{"text": "🔗 Поделиться ссылкой", "url": link}])
+        rows.append([{"text": "Поделиться ссылкой", "url": link}])
     rows.extend(
         [
-            [{"text": "🎁 Промокод", "callback_data": "promo:input"}],
-            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
+            [{"text": "Промокод", "callback_data": "promo:input"}],
+            [{"text": "Кабинет", "callback_data": "cabinet"}],
         ]
     )
     return {"inline_keyboard": rows}
@@ -397,7 +397,7 @@ def license_text(
         details = "\n".join(parts) + "\n\n"
     if device == DEVICE_ANDROID:
         app_link = (
-            "1. Нажмите кнопку «🛡 ShieldVPN (APK)» ниже — бот пришлёт "
+            "1. Нажмите кнопку «ShieldVPN (APK)» ниже — бот пришлёт "
             "установочный файл.\n\n"
             "2. Установите его и на экране активации вставьте ссылку:\n"
             f"<code>{activate}</code>\n\n"
@@ -413,7 +413,7 @@ def license_text(
         incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy")
         happ_sub = subscription_url(base_url, token, DEVICE_IOS, "happ")
         app_link = (
-            "🍏 <b>iPhone / iPad</b> — подписка для INCY:\n\n"
+            "<b>iPhone / iPad</b> — подписка для INCY:\n\n"
             f"<code>{incy_sub}</code>\n\n"
             f"Скачать INCY: {incy_url}\n\n"
             "Happ (альтернатива):\n"
@@ -426,7 +426,7 @@ def license_text(
         )
 
     return (
-        f"✅ Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n"
+        f"Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n"
         f"{details}\n{app_link}{extra}\n\n"
         "Сохраните это сообщение: по нему можно восстановить доступ."
     )
@@ -436,7 +436,7 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
     activate = activation_url(base_url, token)
     if client == "apk":
         return (
-            "🤖 <b>ShieldVPN для Android</b>\n\n"
+            "<b>ShieldVPN для Android</b>\n\n"
             "APK уже отправлен файлом выше — ссылки на скачивание нет, "
             "файл работает без интернета после установки.\n\n"
             "Откройте приложение и вставьте ссылку активации:\n"
@@ -444,7 +444,7 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
             "Серверы и маршрутизация YouTube настроятся автоматически."
         )
     return (
-        "🌐 <b>INCY</b>\n\n"
+        "<b>INCY</b>\n\n"
         f"Скачайте: {incy_url}\n\n"
         "Добавьте подписку:\n"
         f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n\n"
@@ -466,12 +466,12 @@ def no_subscription_text() -> str:
 
 def subscription_status_text(days_left: int, expires_on: str) -> str:
     if days_left > 0:
-        return f"✅ Активна до {expires_on} (осталось {days_left} дн.)"
-    return f"⌛ Истекла{f' ({expires_on})' if expires_on else ''}"
+        return f"Активна до {expires_on} (осталось {days_left} дн.)"
+    return f"Истекла{f' ({expires_on})' if expires_on else ''}"
 
 
 def payment_history_text(rows: Iterable[Mapping[str, Any]]) -> str:
-    lines = ["🧾 <b>История платежей</b>"]
+    lines = ["<b>История платежей</b>"]
     seen: set[tuple[str, str, str]] = set()
     for row in rows:
         provider = str(row["provider"])
@@ -505,7 +505,7 @@ def cabinet_text(
     support_url: str,
 ) -> str:
     lines = [
-        "👤 <b>Кабинет ShieldVPN</b>",
+        "<b>Кабинет ShieldVPN</b>",
         subscription_status_text(days_left, expires_on),
         f"Оплаченных подписок: {payments_count}",
         f"Приглашено друзей: {referrals}",
@@ -526,7 +526,7 @@ def cabinet_text(
 
 def referral_text(count: int, link: str, bot_username: str) -> str:
     lines = [
-        "👥 <b>Приглашения</b>",
+        "<b>Приглашения</b>",
         f"Вы пригласили: {count}",
         "За каждого друга, который купит подписку, вы получаете бонусные дни.",
     ]
@@ -539,7 +539,7 @@ def referral_text(count: int, link: str, bot_username: str) -> str:
 
 def promo_text(code: str, percent: int, bonus_days: int) -> str:
     lines = [
-        "🎟 <b>Промокод применён</b>",
+        "<b>Промокод применён</b>",
         f"Код: <code>{html.escape(code)}</code>",
         f"Скидка: {int(percent)}% на все тарифы.",
     ]
@@ -552,9 +552,9 @@ def promo_text(code: str, percent: int, bonus_days: int) -> str:
 def expiry_text(days_left: int, expires_on: str) -> str:
     """Напоминание за несколько дней до конца подписки."""
     if days_left <= 1:
-        head = "⏰ <b>Подписка заканчивается сегодня</b>"
+        head = "<b>Подписка заканчивается сегодня</b>"
     else:
-        head = f"⏰ <b>Подписка заканчивается через {days_left} дн.</b>"
+        head = f"<b>Подписка заканчивается через {days_left} дн.</b>"
     tail = f" (до {expires_on})" if expires_on else ""
     return (
         f"{head}{tail}.\n\n"
@@ -566,7 +566,7 @@ def expiry_text(days_left: int, expires_on: str) -> str:
 def expired_text(expires_on: str) -> str:
     tail = f" (истекла {expires_on})" if expires_on else ""
     return (
-        f"⌛ <b>Подписка закончилась</b>{tail}.\n\n"
+        f"<b>Подписка закончилась</b>{tail}.\n\n"
         "Продлите её, чтобы снова подключиться к серверам ShieldVPN."
     )
 
@@ -574,7 +574,7 @@ def expired_text(expires_on: str) -> str:
 def renewal_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "💳 Продлить подписку", "callback_data": "buy:pick"}],
+            [{"text": "Продлить подписку", "callback_data": "buy:pick"}],
         ]
     }
 
@@ -601,18 +601,18 @@ def admin_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
-                {"text": "📊 Сводка", "callback_data": "admin:stats"},
-                {"text": "🧾 Платежи", "callback_data": "admin:payments"},
+                {"text": "Сводка", "callback_data": "admin:stats"},
+                {"text": "Платежи", "callback_data": "admin:payments"},
             ],
             [
-                {"text": "📢 Рассылка", "callback_data": "admin:broadcast"},
-                {"text": "🔑 Выдать", "callback_data": "admin:issue"},
+                {"text": "Рассылка", "callback_data": "admin:broadcast"},
+                {"text": "Выдать", "callback_data": "admin:issue"},
             ],
             [
-                {"text": "🩺 Проверка", "callback_data": "admin:ping"},
-                {"text": "ℹ️ Команды", "callback_data": "admin:help"},
+                {"text": "Проверка", "callback_data": "admin:ping"},
+                {"text": "Команды", "callback_data": "admin:help"},
             ],
-            [{"text": "💾 Бэкап", "callback_data": "admin:backup"}],
+            [{"text": "Бэкап", "callback_data": "admin:backup"}],
         ]
     }
 
@@ -627,8 +627,8 @@ def admin_issue_keyboard(plans: Iterable[Plan], device: str = "") -> dict[str, A
     else:
         rows = [
             [
-                {"text": "🤖 Android", "callback_data": f"admin:issue:{device}:android"},
-                {"text": "🍏 iOS", "callback_data": f"admin:issue:{device}:ios"},
+                {"text": "Android", "callback_data": f"admin:issue:{device}:android"},
+                {"text": "iOS", "callback_data": f"admin:issue:{device}:ios"},
             ]
         ]
     rows.append([{"text": "Отмена", "callback_data": "admin:help"}])
@@ -639,8 +639,8 @@ def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") 
     tail = f"\n\nПоддержка: {html.escape(support_url)}" if support_url else ""
     if device == DEVICE_ANDROID:
         return (
-            "🤖 <b>Android — рекомендуемый способ</b>\n\n"
-            "1. Нажмите кнопку «🛡 ShieldVPN (APK)» — бот пришлёт APK файлом.\n"
+            "<b>Android — рекомендуемый способ</b>\n\n"
+            "1. Нажмите кнопку «ShieldVPN (APK)» — бот пришлёт APK файлом.\n"
             "2. Разрешите установку из неизвестных источников.\n"
             "3. Откройте приложение и вставьте ссылку активации из бота.\n"
             "4. Нажмите «Подключиться» и разрешите VPN.\n\n"
@@ -648,7 +648,7 @@ def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") 
             f"Incy: {incy_url}{tail}"
         )
     return (
-        "🍏 <b>iPhone / iPad</b>\n\n"
+        "<b>iPhone / iPad</b>\n\n"
         "1. Установите INCY:\n"
         f"{incy_url}\n"
         "2. Скопируйте ссылку подписки из бота (она уже для INCY).\n"

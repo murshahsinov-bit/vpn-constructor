@@ -1075,3 +1075,20 @@ def test_logging_safety_redacts_tokens_and_secrets():
     assert redacted["data"][0]["password"] == "<redacted>"
     assert TOKEN not in safe_exception(ValueError(f"bad {TOKEN}"))
 
+
+def test_all_seven_visuals_are_present_and_wired(tmp_path):
+    from billing_bot import handler as handler_module
+
+    expected = {
+        "welcome": "welcome.png", "plans": "plans.png", "android": "android.png",
+        "iphone": "iphone.png", "subscription": "subscription.png",
+        "support": "support.png", "payment": "payment.png",
+    }
+    assert set(handler_module.PHOTO_KEYS) == set(expected)
+
+    bot = RecordingBot(FakeWorker(), tmp_path)  # type: ignore[arg-type]
+    for key, filename in expected.items():
+        assert bot.photos[key].is_file(), key
+        bot._send_visual(7, "Проверка экрана", None, key)
+    assert [name for _chat, name, _cap, _kb in bot.photo_sends] == list(expected.values())
+
