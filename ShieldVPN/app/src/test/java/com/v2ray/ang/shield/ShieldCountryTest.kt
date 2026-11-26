@@ -84,4 +84,22 @@ class ShieldCountryTest {
         assertEquals("de-1", countries.single().bestGuid)
         assertEquals(Long.MAX_VALUE, countries.single().bestPingMs)
     }
+
+    @Test
+    fun countryDrilldownListsItsNodesFastestFirst() {
+        val servers = listOf(
+            server("de-1", "🇩🇪", "Германия"),
+            server("us-1", "🇺🇸", "США"),
+            server("de-2", "🇩🇪", "Германия"),
+            server("de-3", "🇩🇪", "Германия"),
+            server("us-2", "🇺🇸", "США"),
+        )
+        val pings = mapOf("de-1" to 210L, "de-2" to 95L, "us-1" to 130L)
+        val germany = ShieldRepository.groupCountries(servers, pings)
+            .first { it.name == "Германия" }
+
+        val nodes = ShieldRepository.serversInCountry(servers, pings, germany)
+
+        assertEquals(listOf("de-2", "de-1", "de-3"), nodes.map { it.guid })
+    }
 }

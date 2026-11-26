@@ -125,7 +125,7 @@ object ShieldConfig {
     const val PREF_LICENSE_DEVICE_ID = "shield_license_device_id"
 
     /** Panel upgrade page shown when the trial is over or was already used. */
-    const val BOT_URL = "https://t.me/shieldvpn_bot"
+    const val BOT_URL = "https://t.me/taskovpnbot"
 
     /**
      * Data-plane probe endpoint, requested through the tunnel with a plain HTTP

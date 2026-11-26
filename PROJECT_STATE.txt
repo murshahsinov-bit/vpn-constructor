@@ -1,6 +1,6 @@
 ================================================================================
 ShieldVPN — PROJECT STATE
-Обновлено: 2026-11-24
+Обновлено: 2026-11-26
 ================================================================================
 
 1. ЧТО ЭТО
@@ -311,6 +311,42 @@ YouTube:
 - Netrun Free усыпляет воркер (`status=sleeping`, первый запрос 503 ~1,5 с,
   повтор — 200). Бот и приложение теперь это переживают без потери платежа.
 
+5f. РАУНД 2026-11-26: TELEGRAM-КНОПКА, MTPROTO-ПРОКСИ, СВОБОДНЫЙ ХОСТИНГ
+--------------------------------------------------------------------------------
+- Получен BOT_TOKEN (@taskovpnbot, «TASKO | VPN»). Он лежит только в
+  `.secrets/netrun.env` и `.secrets/bot.env`; в Git и логи не попадает.
+- Воркер (Netrun id=5849, продеплоен 26.11):
+  * `POST /api/bot/issue` — выдача лицензии по заголовку `X-Bot-Token`,
+    `POST /api/admin/issue` принимает и админский секрет, и токен бота;
+  * `GET /api/telegram/proxies` — до 16 живых MTProto-прокси из каталога
+    `tgmtproxy.github.io/mtproxy/proxies.json`, кэш 30 минут, встроенный
+    список на случай недоступности каталога;
+  * env: `LICENSE_SECRET`, `ADMIN_TOKEN`, `PUBLIC_BASE_URL`, `BOT_TOKEN`,
+    `BOT_URL=https://t.me/taskovpnbot`. `/api/plans` отдаёт `links.bot`.
+- Бот больше не требует `ADMIN_TOKEN`: WorkerClient ходит в `/api/bot/issue`
+  с `X-Bot-Token` (BOT_TOKEN подставляет платформа). Локальный запуск через
+  xray-прокси `127.0.0.1:10808` проверен: `getUpdates` без 409/ошибок.
+  `pytest tests -q` — 141 passed (добавлены 2 теста WorkerClient).
+- Android:
+  * `ShieldTelegram.kt` — `TelegramProxy` (`tg://proxy`), кэш каталога 6 ч,
+    TCP-гонка первых 8 прокси, 4 встроенных сервера, `tp`-проверка;
+  * `ShieldVpnController.openTelegram()` → `ShieldTelegramPlan`:
+    туннель уже поднят → открыть Telegram; есть живой прокси → `tg://proxy`;
+    нет прокси → поднять VPN и открыть Telegram; нет Telegram → telegram.org;
+  * на главном экране карточка «Telegram · Через прокси, а если он
+    недоступен — через VPN»;
+  * `ShieldConfig.BOT_URL` → `https://t.me/taskovpnbot`;
+  * `ShieldTelegramTest` (5) — ссылка, кодирование, секрет, порт, бандл.
+  * `assemblePlaystoreRelease` — BUILD SUCCESSFUL, shield-тесты зелёные.
+- Хостинг бота: выбран **Northflank Sandbox** (2 сервиса, всегда включён,
+  без карты). Подготовлены `DEPLOY_FREE_HOST.md`, `billing_bot/Dockerfile`
+  (DATA_DIR=/app/data) и корневой `.dockerignore`. Bothost остаётся
+  запасным вариантом.
+- Чистка: удалены скачанные референсы (`mtproxy-main`,
+  `telegram-proxy-collector-main`, `tg-ws-proxy-main`,
+  `tg-ws-proxy-android-main`), `run-*.log`, `shieldvpn-bothost-bot.zip`,
+  `.pytest_cache`. `AGENTS.md` и папки-образцы не коммитятся (.gitignore).
+
 6. КОМАНДЫ
 --------------------------------------------------------------------------------
 JDK:  $env:JAVA_HOME=$env:TEMP\shieldvpn-build\jdk21  (Temurin 21.0.13.1+2)
@@ -393,3 +429,12 @@ UI dump: C:\Python315\python.exe scripts\ui_text.py <ui.xml>  (текст + ко
 2026-11-24  Холодный старт Netrun: оплаты не теряются (`pending.json`), `trial`
             с повтором, `ShieldLicense` повторяет 503. pytest — 139 passed,
             APK 1.1.0 пересобран, архив бота 18 559 байт.
+2026-11-26  Бот запущен локально через xray-прокси: `getMe` → @taskovpnbot,
+            `getUpdates` без ошибок, лог «бот запущен, ожидаю сообщения».
+2026-11-26  Воркер: `POST /api/bot/issue` + `GET /api/telegram/proxies`;
+            задеплоен в Netrun (16 прокси в ответе, bot issue 200, BOT_URL).
+2026-11-26  Android: карточка Telegram + `tg://proxy`/VPN-фолбэк, кэш 6 ч,
+            встроенный список; `ShieldTelegramTest` (5), сборка успешна.
+2026-11-26  Выбран Northflank Sandbox; `DEPLOY_FREE_HOST.md`, Dockerfile,
+            `.dockerignore`. Референсы и логи удалены из рабочей копии.
+

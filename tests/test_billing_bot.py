@@ -421,3 +421,36 @@ def test_payment_with_permanent_error_asks_support(tmp_path):
 
     assert "поддержку" in bot.texts()
     assert bot._pending == {}
+
+
+def test_worker_client_uses_admin_token_when_configured(monkeypatch):
+    from billing_bot.worker_client import WorkerClient
+
+    calls = []
+    client = WorkerClient("https://example", admin_token="ADM", bot_token="BOT")
+    monkeypatch.setattr(
+        client,
+        "_request",
+        lambda method, path, body=None, headers=None: calls.append((method, path, headers)) or {},
+    )
+
+    client.issue("m1", "android")
+
+    assert calls == [("POST", "/api/admin/issue", {"X-Admin-Token": "ADM"})]
+
+
+def test_worker_client_falls_back_to_bot_token(monkeypatch):
+    from billing_bot.worker_client import WorkerClient
+
+    calls = []
+    client = WorkerClient("https://example", bot_token="BOT")
+    monkeypatch.setattr(
+        client,
+        "_request",
+        lambda method, path, body=None, headers=None: calls.append((method, path, headers)) or {},
+    )
+
+    client.issue("m3", "ios")
+
+    assert calls == [("POST", "/api/bot/issue", {"X-Bot-Token": "BOT"})]
+

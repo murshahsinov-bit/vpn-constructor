@@ -5,6 +5,12 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY billing_bot/ /app/
 
-ENV PYTHONUNBUFFERED=1
+# Боту хватает стандартной библиотеки: pip install не нужен, образ собирается
+# за секунды и не тянет уязвимые зависимости.
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    DATA_DIR=/app/data
+
+RUN mkdir -p /app/data
 
 CMD ["python", "handler.py"]

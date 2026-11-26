@@ -5,6 +5,7 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -66,6 +67,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -87,8 +90,11 @@ import com.v2ray.ang.shield.ShieldAuthState
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
 import com.v2ray.ang.shield.ShieldLicenseInfo
+import com.v2ray.ang.shield.ShieldRepository
 import com.v2ray.ang.shield.ShieldServer
 import com.v2ray.ang.shield.ShieldStatus
+import com.v2ray.ang.shield.ShieldTelegram
+import com.v2ray.ang.shield.ShieldTelegramPlan
 import com.v2ray.ang.shield.ShieldUiState
 import com.v2ray.ang.shield.ShieldViewModel
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
@@ -155,6 +161,10 @@ class ShieldActivity : HelperBaseComponentActivity() {
         val auth by ShieldAuth.state.collectAsStateWithLifecycle()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
+        LaunchedEffect(Unit) {
+            viewModel.telegramPlan.collect { plan -> handleTelegramPlan(plan) }
+        }
+
         BackHandler { moveTaskToBack(false) }
 
         if (!auth.signedIn) {
@@ -213,6 +223,7 @@ class ShieldActivity : HelperBaseComponentActivity() {
                 }
             },
             onPingAll = viewModel::pingAll,
+            onTelegram = viewModel::openTelegram,
             onSelectAuto = {
                 viewModel.setAutoMode(true)
                 requestConnect(null)
@@ -279,6 +290,63 @@ class ShieldActivity : HelperBaseComponentActivity() {
         }
     }
 
+    // ----------------------------------------------------------------- Telegram
+
+    /**
+     * Telegram launch policy, in order of cost:
+     *
+     * 1. tunnel already up -> just open the app, its traffic is already proxied;
+     * 2. a live MTProto proxy -> hand it to Telegram with `tg://proxy`;
+     * 3. nothing reachable -> connect the VPN and open Telegram after it.
+     *
+     * The proxy path never touches our servers, so it is preferred while the
+     * tunnel is down.
+     */
+    private fun handleTelegramPlan(plan: ShieldTelegramPlan) {
+        when (plan) {
+            is ShieldTelegramPlan.NotInstalled -> {
+                toast(R.string.shield_telegram_missing)
+                runCatching { startActivity(ShieldTelegram.storeIntent()) }
+            }
+
+            is ShieldTelegramPlan.VpnReady -> launchTelegram()
+
+            is ShieldTelegramPlan.Proxy -> {
+                toast(R.string.shield_telegram_proxy_ready)
+                val intent = ShieldTelegram.proxyIntent(this, plan.proxy)
+                if (intent == null) launchTelegram() else runCatching { startActivity(intent) }
+                    .onFailure { launchTelegram() }
+            }
+
+            is ShieldTelegramPlan.NeedsVpn -> {
+                toast(R.string.shield_telegram_proxy_none)
+                requestConnect(null)
+                lifecycleScope.launch {
+                    withTimeoutOrNull(TELEGRAM_CONNECT_WAIT_MS) {
+                        viewModel.state.first {
+                            it.status == ShieldStatus.Connected || it.status == ShieldStatus.Error
+                        }
+                    }
+                    launchTelegram()
+                }
+            }
+        }
+    }
+
+    private fun launchTelegram() {
+        val intent = ShieldTelegram.launchIntent(this)
+        if (intent == null) {
+            toast(R.string.shield_telegram_missing)
+            runCatching { startActivity(ShieldTelegram.storeIntent()) }
+            return
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun toast(id: Int) {
+        Toast.makeText(this, getString(id), Toast.LENGTH_SHORT).show()
+    }
+
     private fun signInWithGoogle() {
         if (!ShieldAuth.state.value.firebaseAvailable || ShieldAuth.webClientId().isBlank()) {
             return
@@ -318,6 +386,9 @@ private val AccentAmber = Color(0xFFF59E0B)
 private val TextMuted = Color(0xFF94A3B8)
 private val CardBackground = Color(0xFF16213A)
 private val FieldBackground = Color(0xFF0F1829)
+
+/** How long the Telegram action waits for the tunnel before opening the app anyway. */
+private const val TELEGRAM_CONNECT_WAIT_MS = 18_000L
 
 // ----------------------------------------------------------------------- gate
 
@@ -677,6 +748,7 @@ private fun ShieldScreen(
     accountEmail: String?,
     onToggle: () -> Unit,
     onPingAll: () -> Unit,
+    onTelegram: () -> Unit,
     onSelectAuto: () -> Unit,
     onSelectServer: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -815,6 +887,10 @@ private fun ShieldScreen(
                 onClick = { showServerPicker = true },
             )
 
+            Spacer(Modifier.height(12.dp))
+
+            TelegramCard(onClick = onTelegram)
+
             Spacer(Modifier.weight(1f))
 
             ToggleRow(
@@ -876,6 +952,42 @@ private fun ShieldScreen(
                 showServerPicker = false
                 onSelectServer(guid)
             },
+        )
+    }
+}
+
+@Composable
+private fun TelegramCard(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardBackground)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = "✈️", fontSize = 22.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.shield_telegram),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.shield_telegram_hint),
+                color = TextMuted,
+                fontSize = 11.sp,
+            )
+        }
+        Text(
+            text = stringResource(R.string.shield_telegram_open),
+            color = AccentGreen,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -1110,6 +1222,11 @@ private fun ServerPickerSheet(
     onSelect: (String) -> Unit,
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var openCountryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val openCountry = countries.firstOrNull { it.key == openCountryKey }
+    val countryServers = remember(openCountry, servers, pings) {
+        openCountry?.let { ShieldRepository.serversInCountry(servers, pings, it) }.orEmpty()
+    }
     val selectedKey = servers.firstOrNull { it.guid == selectedGuid }
         ?.let { "${it.flag}|${it.country}" }
     ModalBottomSheet(
@@ -1144,17 +1261,46 @@ private fun ServerPickerSheet(
                 .heightIn(max = 480.dp)
                 .padding(bottom = 24.dp),
         ) {
-            item(key = "auto") {
-                ServerRow(
-                    flag = "⚡",
-                    title = stringResource(R.string.shield_auto_best),
-                    subtitle = stringResource(R.string.shield_auto_mode_hint),
-                    pingMs = autoPingMs,
-                    selected = autoMode,
-                    onClick = onSelectAuto,
-                )
+            if (openCountry == null) {
+                item(key = "auto") {
+                    ServerRow(
+                        flag = "⚡",
+                        title = stringResource(R.string.shield_auto_best),
+                        subtitle = stringResource(R.string.shield_auto_mode_hint),
+                        pingMs = autoPingMs,
+                        selected = autoMode,
+                        onClick = onSelectAuto,
+                    )
+                }
             }
-            if (showAll) {
+            if (openCountry != null) {
+                item(key = "back") {
+                    TextButton(
+                        onClick = { openCountryKey = null },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shield_back_to_countries),
+                            color = AccentGreen,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+            if (openCountry != null) {
+                items(countryServers, key = { it.guid }) { server ->
+                    ServerRow(
+                        flag = server.flag,
+                        title = server.title,
+                        subtitle = server.subtitle,
+                        pingMs = pings[server.guid],
+                        selected = !autoMode && server.guid == selectedGuid,
+                        onClick = { onSelect(server.guid) },
+                    )
+                }
+            } else if (showAll) {
                 items(servers, key = { it.guid }) { server ->
                     ServerRow(
                         flag = server.flag,
@@ -1181,25 +1327,27 @@ private fun ServerPickerSheet(
                         },
                         pingMs = country.bestPingMs.takeIf { it != Long.MAX_VALUE },
                         selected = !autoMode && country.key == selectedKey,
-                        onClick = { onSelect(country.bestGuid) },
+                        onClick = { openCountryKey = country.key },
                     )
                 }
             }
-            item(key = "toggle") {
-                TextButton(
-                    onClick = { showAll = !showAll },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (showAll) R.string.shield_show_countries
-                            else R.string.shield_show_all_servers,
-                        ),
-                        color = AccentGreen,
-                        fontSize = 13.sp,
-                    )
+            if (openCountry == null) {
+                item(key = "toggle") {
+                    TextButton(
+                        onClick = { showAll = !showAll },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (showAll) R.string.shield_show_countries
+                                else R.string.shield_show_all_servers,
+                            ),
+                            color = AccentGreen,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }

@@ -240,6 +240,27 @@ object ShieldRepository {
         .sortedBy { it.bestPingMs }
 
     /**
+     * Every node of one country, fastest first — the drill-down behind a country
+     * row. Unprobed nodes go last instead of disappearing: the user asked for the
+     * whole country, not just the nodes that already answered.
+     */
+    internal fun serversInCountry(
+        servers: List<ShieldServer>,
+        pings: Map<String, Long>,
+        country: ShieldCountry,
+    ): List<ShieldServer> = servers
+        .filter { server ->
+            server.flag == country.flag &&
+                server.country.ifBlank { server.title } == country.name
+        }
+        .sortedWith(
+            compareBy(
+                { pings[it.guid] ?: Long.MAX_VALUE },
+                { it.title },
+            ),
+        )
+
+    /**
      * Country flag of a remark as an emoji string, or null when it has none.
      *
      * Implemented by scanning code points instead of a regex: the flag is a pair of

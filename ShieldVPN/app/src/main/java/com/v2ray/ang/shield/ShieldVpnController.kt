@@ -17,8 +17,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -91,10 +94,15 @@ class ShieldVpnController(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val events = Channel<Int>(Channel.UNLIMITED)
 
+    /** Result of [openTelegram]: the UI performs the actual intents. */
+    private val _telegramPlan = MutableSharedFlow<ShieldTelegramPlan>(extraBufferCapacity = 1)
+    val telegramPlan: SharedFlow<ShieldTelegramPlan> = _telegramPlan.asSharedFlow()
+
     private var attachCount = 0
     private var connectJob: Job? = null
     private var pingJob: Job? = null
     private var licenseJob: Job? = null
+    private var telegramJob: Job? = null
     private var serviceRunning = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -256,6 +264,30 @@ class ShieldVpnController(private val context: Context) {
                     .onFailure { LogUtil.w("ShieldVPN", "subscription prefetch failed: ${it.message}") }
             }
             refreshServers()
+        }
+    }
+
+    // ------------------------------------------------------------------ telegram
+
+    /**
+     * «Открыть Telegram»: сначала самый дешёвый путь — MTProto-прокси, который
+     * забирает у нас только мессенджер. Если ни один прокси не отвечает, UI
+     * поднимает полный туннель. Когда туннель уже поднят, прокси не нужен вовсе.
+     */
+    fun openTelegram() {
+        if (telegramJob?.isActive == true) return
+        telegramJob = scope.launch {
+            val plan = withContext(Dispatchers.IO) {
+                when {
+                    !ShieldTelegram.isInstalled(context) -> ShieldTelegramPlan.NotInstalled
+                    _state.value.status == ShieldStatus.Connected -> ShieldTelegramPlan.VpnReady
+                    else -> {
+                        val proxy = ShieldTelegram.firstReachable(ShieldTelegram.load())
+                        if (proxy != null) ShieldTelegramPlan.Proxy(proxy) else ShieldTelegramPlan.NeedsVpn
+                    }
+                }
+            }
+            _telegramPlan.emit(plan)
         }
     }
 

@@ -43,6 +43,12 @@
 
     <!-- v2: пинг и режим -->
     <string name="shield_ping_all">Пинг серверов</string>
+    <string name="shield_telegram">Telegram</string>
+    <string name="shield_telegram_hint">Через прокси, а если он недоступен — через VPN</string>
+    <string name="shield_telegram_open">Открыть</string>
+    <string name="shield_telegram_missing">Telegram не установлен — открываю страницу загрузки</string>
+    <string name="shield_telegram_proxy_ready">Прокси найден. Включите его в Telegram — трафик пойдёт через прокси</string>
+    <string name="shield_telegram_proxy_none">Прокси недоступны — включаю VPN</string>
     <string name="shield_ping_unknown">—</string>
     <string name="shield_ping_offline">офлайн</string>
     <string name="shield_ping_value">%1$d мс</string>
@@ -591,9 +597,9 @@
 
     <string name="routing_preset_china_whitelist">China Whitelist</string>
     <string name="routing_preset_china_blacklist">China Blacklist</string>
-    <string name="routing_preset_global">Global</string>
+    <string name="routing_preset_global">All traffic through the tunnel</string>
     <string name="routing_preset_iran_whitelist">Iran Whitelist</string>
-    <string name="routing_preset_russia_whitelist">Russia Whitelist</string>
+    <string name="routing_preset_russia_whitelist">Russian sites direct</string>
 
     <string-array name="vpn_bypass_lan">
         <item>Follow config</item>
@@ -668,4 +674,5 @@
     <string name="shield_country_servers_unknown">%1$d серверов</string>
     <string name="shield_show_all_servers">Показать все серверы</string>
     <string name="shield_show_countries">Только страны</string>
+    <string name="shield_back_to_countries">← Все страны</string>
 </resources>

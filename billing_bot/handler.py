@@ -886,15 +886,15 @@ def build_bot_from_env() -> BillingBot:
     if not token:
         raise SystemExit("BOT_TOKEN не задан")
     admin_token = os.getenv("ADMIN_TOKEN", "").strip()
-    if not admin_token:
-        raise SystemExit("ADMIN_TOKEN не задан: бот не сможет выдавать лицензии")
+    # ADMIN_TOKEN нужен только ручной админке. Без него бот подтверждает себя
+    # воркеру собственным BOT_TOKEN — его подставляет платформа хостинга.
     base_url = os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip()
     # Bothost монтирует постоянный диск в DATA_DIR (/app/data): файлы рядом с
     # кодом переживают перезапуск, но не пересборку контейнера.
     data_dir = Path(os.getenv("DATA_DIR") or (Path(__file__).resolve().parent / "data"))
     return BillingBot(
         token=token,
-        worker=WorkerClient(base_url, admin_token),
+        worker=WorkerClient(base_url, admin_token=admin_token, bot_token=token),
         public_base_url=base_url,
         apk_url=os.getenv(
             "APK_URL",

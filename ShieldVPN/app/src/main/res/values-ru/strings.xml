@@ -507,9 +507,9 @@
 
     <string name="routing_preset_china_whitelist">Белый список Китая</string>
     <string name="routing_preset_china_blacklist">Чёрный список Китая</string>
-    <string name="routing_preset_global">Общие</string>
+    <string name="routing_preset_global">Весь трафик через туннель</string>
     <string name="routing_preset_iran_whitelist">Белый список Ирана</string>
-    <string name="routing_preset_russia_whitelist">Белый список России</string>
+    <string name="routing_preset_russia_whitelist">Российские сайты — напрямую</string>
 
     <string-array name="vpn_bypass_lan">
         <item>Как в профиле</item>

@@ -56,7 +56,41 @@ object SettingsManager {
             val rulesetList = getPresetRoutingRulesets(context)
             MmkvManager.encodeRoutingRulesets(rulesetList)
         }
+        migrateRoutingRulesets(context)
     }
+
+    /**
+     * Replaces the stock v2rayNG "bypass China" ruleset seeded by earlier builds.
+     * Those rules send Chinese IPs, domains and DNS servers direct, which makes no
+     * sense for this build and showed up as Chinese labels in the routing screen.
+     */
+    private fun migrateRoutingRulesets(context: Context) {
+        val migrationKey = "routing_preset_global_migrated"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
+            return
+        }
+
+        val exist = MmkvManager.decodeRoutingRulesets()
+        val legacyChinaPreset = exist?.any { it.remarks in LEGACY_CHINA_REMARKS } == true
+
+        if (legacyChinaPreset) {
+            getPresetRoutingRulesets(context)?.let { preset ->
+                val locked = exist.orEmpty().filter { it.locked == true }
+                MmkvManager.encodeRoutingRulesets((locked + preset).toMutableList())
+            }
+        }
+
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    /** Remarks that only the legacy v2rayNG China preset used. */
+    private val LEGACY_CHINA_REMARKS = setOf(
+        "绕过中国公共DNSIP",
+        "绕过中国公共DNS域名",
+        "绕过中国IP",
+        "绕过中国域名",
+        "代理Google",
+    )
 
     /**
      * Get preset routing rulesets.
@@ -64,7 +98,7 @@ object SettingsManager {
      * @param type The routing preset type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.WHITE): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.GLOBAL): MutableList<RulesetItem>? {
         val assets = Utils.readTextFromAssets(context, type.fileName)
         if (TextUtils.isEmpty(assets)) {
             return null

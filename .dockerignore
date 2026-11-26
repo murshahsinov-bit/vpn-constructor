@@ -1,0 +1,30 @@
+# Контекст сборки — корень репозитория, но образу нужен только billing_bot/.
+# Исключаем APK-проект, секреты и скачанные референсы, чтобы сборка на
+# бесплатном хостинге занимала секунды.
+.git
+.github
+.gitignore
+.secrets
+.env
+ShieldVPN
+mtproxy-main
+telegram-proxy-collector-main
+tg-ws-proxy-main
+tg-ws-proxy-android-main
+TG VPN BOT @skladmaterialov
+VPN BOT @skladmaterialov
+netrun_worker
+aggregator
+tests
+docs
+scripts
+*.log
+run-*.log
+*.zip
+*.tar.gz
+__pycache__
+*.pyc
+.venv
+venv
+.opencode
+opencode.json

@@ -13,6 +13,8 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     val state = controller.state
 
+    val telegramPlan = controller.telegramPlan
+
     init {
         controller.attach()
     }
@@ -36,6 +38,8 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshServers() = controller.refreshServers()
 
     fun pingAll() = controller.pingAll()
+
+    fun openTelegram() = controller.openTelegram()
 
     fun setAutoConnect(enabled: Boolean) = controller.setAutoConnect(enabled)
 

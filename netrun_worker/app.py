@@ -690,6 +690,48 @@ SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
 #: Ручная выдача лицензий для тестов и поддержки (заголовок X-Admin-Token).
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
 
+#: Токен бота. Платформы хостинга (Netrun, Bothost) сами кладут `BOT_TOKEN` в
+#: окружение контейнера, поэтому боту не нужен отдельный секрет в публичном
+#: репозитории: он подтверждает себя этим же токеном (заголовок X-Bot-Token).
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+
+#: Откуда брать живой список MTProto-прокси для кнопки «Telegram».
+TELEGRAM_PROXY_SOURCE = os.getenv(
+    "TELEGRAM_PROXY_SOURCE",
+    "https://tgmtproxy.github.io/mtproxy/proxies.json",
+).strip()
+TELEGRAM_PROXY_TTL = _env_int("TELEGRAM_PROXY_TTL", 1800)
+
+#: Если каталог недоступен, приложение всё равно получает проверенные записи.
+TELEGRAM_PROXY_FALLBACK: list[dict[str, Any]] = [
+    {
+        "server": "haven.tealbriar.xyz",
+        "port": 8443,
+        "secret": "ee161a50ae8c2609a3df6daa30ca2dfb9f786170692e6f7a6f6e2e7275",
+        "ours": True,
+    },
+    {
+        "server": "phoenix.tealbriar.xyz",
+        "port": 8443,
+        "secret": "ee161a50ae8c2609a3df6daa30ca2dfb9f786170692e6f7a6f6e2e7275",
+        "ours": True,
+    },
+    {
+        "server": "pine.tealbriar.xyz",
+        "port": 8443,
+        "secret": "ee161a50ae8c2609a3df6daa30ca2dfb9f786170692e6f7a6f6e2e7275",
+        "ours": True,
+    },
+    {
+        "server": "saturn.tealbriar.xyz",
+        "port": 8443,
+        "secret": "ee161a50ae8c2609a3df6daa30ca2dfb9f786170692e6f7a6f6e2e7275",
+        "ours": True,
+    },
+]
+_TELEGRAM_PROXY_LOCK = threading.Lock()
+_TELEGRAM_PROXY_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
+
 #: Учёт выданных триалов. Путь можно переопределить в Netrun.
 TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(BASE_DIR / "data" / "trials.json")))
 
@@ -1305,13 +1347,35 @@ def api_trial() -> tuple[Response, int] | Response:
 
 @app.post("/api/admin/issue")
 def api_admin_issue() -> tuple[Response, int] | Response:
-    """Ручная выдача лицензии: поддержка и тесты без бота."""
-    if not ADMIN_TOKEN:
+    """Ручная выдача лицензии: поддержка, бот и тесты без админки."""
+    if not ADMIN_TOKEN and not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not _staff_authorized():
+        return jsonify({"error": "forbidden"}), 403
+    return _issue_license_response()
+
+
+@app.post("/api/bot/issue")
+def api_bot_issue() -> tuple[Response, int] | Response:
+    """Тот же выпуск лицензии, но только по токену бота (X-Bot-Token)."""
+    if not BOT_TOKEN:
         return jsonify({"error": "not found"}), 404
     if not secrets.compare_digest(
-        request.headers.get("X-Admin-Token", ""), ADMIN_TOKEN
+        request.headers.get("X-Bot-Token", ""), BOT_TOKEN
     ):
         return jsonify({"error": "forbidden"}), 403
+    return _issue_license_response()
+
+
+def _staff_authorized() -> bool:
+    admin = request.headers.get("X-Admin-Token", "")
+    if ADMIN_TOKEN and secrets.compare_digest(admin, ADMIN_TOKEN):
+        return True
+    bot = request.headers.get("X-Bot-Token", "")
+    return bool(BOT_TOKEN) and secrets.compare_digest(bot, BOT_TOKEN)
+
+
+def _issue_license_response() -> tuple[Response, int] | Response:
     if not LICENSE_SECRET:
         return jsonify({"error": "licensing is not configured"}), 503
 
@@ -1333,6 +1397,102 @@ def api_admin_issue() -> tuple[Response, int] | Response:
     )
     payload = verify_license(LICENSE_SECRET, token)
     return jsonify(_activation_payload(token, payload))
+
+
+# ------------------------------------------------------------------ Telegram
+
+
+def _telegram_proxy_url(server: Any, port: Any, secret: Any) -> str:
+    return (
+        "tg://proxy?server="
+        + quote(str(server), safe="")
+        + f"&port={int(port)}&secret="
+        + quote(str(secret), safe="")
+    )
+
+
+def _normalise_telegram_proxy(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    server = str(raw.get("server") or "").strip()
+    secret = str(raw.get("secret") or "").strip()
+    try:
+        port = int(raw.get("port") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not server or not (1 <= port <= 65535):
+        return None
+    if not re.fullmatch(r"[0-9a-fA-F]{16,64}", secret):
+        return None
+    return {
+        "server": server,
+        "port": port,
+        "secret": secret,
+        "ours": bool(raw.get("ours")),
+        "url": _telegram_proxy_url(server, port, secret),
+    }
+
+
+def _fetch_telegram_proxies() -> list[dict[str, Any]]:
+    response = requests.get(
+        TELEGRAM_PROXY_SOURCE,
+        timeout=6,
+        headers={"User-Agent": "shieldvpn-worker/1.0", "Accept": "application/json"},
+    )
+    response.raise_for_status()
+    payload = response.json()
+    raw_items = payload.get("proxies") if isinstance(payload, dict) else payload
+    items: list[dict[str, Any]] = []
+    seen: set[tuple[str, int]] = set()
+    for entry in raw_items or []:
+        status = str(entry.get("status") or "up").lower() if isinstance(entry, dict) else ""
+        if status not in {"up", "ok", "alive"}:
+            continue
+        item = _normalise_telegram_proxy(entry)
+        if item is None:
+            continue
+        key = (str(item["server"]).lower(), int(item["port"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(item)
+    # Свои домены — первыми: у них FakeTLS с чужим SNI и предсказуемая скорость.
+    items.sort(key=lambda item: (0 if item["ours"] else 1, 0 if item["port"] == 443 else 1))
+    return items[:16]
+
+
+def _telegram_proxies() -> list[dict[str, Any]]:
+    now = time.monotonic()
+    with _TELEGRAM_PROXY_LOCK:
+        cached = _TELEGRAM_PROXY_CACHE
+        if cached["items"] and now - float(cached["at"]) < TELEGRAM_PROXY_TTL:
+            return list(cached["items"])
+        try:
+            items = _fetch_telegram_proxies()
+        except Exception as exc:  # сеть каталога не должна ломать приложение
+            logger.warning("telegram proxies: каталог недоступен (%s)", exc)
+            items = []
+        if not items:
+            items = [
+                item
+                for item in (
+                    _normalise_telegram_proxy(raw)
+                    for raw in TELEGRAM_PROXY_FALLBACK
+                )
+                if item is not None
+            ]
+        if items:
+            _TELEGRAM_PROXY_CACHE.update({"at": now, "items": items})
+        else:
+            items = list(cached["items"])
+        return list(items)
+
+
+@app.get("/api/telegram/proxies")
+def api_telegram_proxies() -> Response:
+    items = _telegram_proxies()
+    return jsonify({"count": len(items), "proxies": items})
+
 
 
 @app.get("/activate/<token>")

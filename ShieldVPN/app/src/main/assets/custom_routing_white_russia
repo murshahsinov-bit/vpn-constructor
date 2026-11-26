@@ -1,40 +1,40 @@
 [
   {
-    "remarks": "Bypass bittorrent",
+    "remarks": "BitTorrent — напрямую",
     "outboundTag": "direct",
     "protocol": [
       "bittorrent"
     ]
   },
   {
-    "remarks": "Block udp443",
+    "remarks": "Блокировать QUIC (UDP/443)",
     "outboundTag": "block",
     "port": "443",
     "network": "udp"
   },
   {
-    "remarks": "Direct LAN IP",
+    "remarks": "Локальная сеть — напрямую",
     "outboundTag": "direct",
     "ip": [
       "geoip:private"
     ]
   },
   {
-    "remarks": "Direct LAN domains",
+    "remarks": "Локальные домены — напрямую",
     "outboundTag": "direct",
     "domain": [
       "geosite:private"
     ]
   },
   {
-    "remarks": "Bypass Russia domains",
+    "remarks": "Российские сайты — напрямую",
     "outboundTag": "direct",
     "domain": [
       "geosite:category-ru"
     ]
   },
   {
-    "remarks": "Bypass Russia IP",
+    "remarks": "Российские IP — напрямую",
     "outboundTag": "direct",
     "ip": [
        "geoip:ru"
