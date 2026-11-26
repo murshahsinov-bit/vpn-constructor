@@ -114,6 +114,21 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
       service → добавить `BOT_TOKEN` → проверить `/start` и `/admin`.
     - Документ `DEPLOY_FREE_HOST.md` исправлен: карта для верификации нужна,
       публичный URL вебхука зафиксирован.
+[-] Пользователь подтвердил: карты нет, нужен хостинг без карты. Northflank
+    поэтому отброшен (форма осталась во вкладке, сервис не создан).
+[-] Netrun тоже не подходит: `netrun_whoami` показывает Free, projects_limit=1
+    (занят воркером `vpn-auth`) и `bots run only on Pro and Max plans`.
+[~] Выбран Bothost Free: 1 бот 24/7, 0.25 vCPU / 256 МБ / 0.5 GB SSD, карта
+    не требуется (`https://bothost.ru/free-hosting`). На Free загрузка ZIP
+    недоступна, поэтому задеплоить надо из Git.
+[+] Создан публичный репозиторий `murshahsinov-bit/shieldvpn-billing-bot`
+    (https://github.com/murshahsinov-bit/shieldvpn-billing-bot): содержимое
+    `billing_bot/` лежит в корне, `main.py` — entrypoint. Коммит `c585205`
+    запушен в `main` (9 файлов, без секретов).
+[-] Ожидается регистрация пользователя на Bothost (`https://bothost.ru/register`,
+    вкладка открыта): имя, email, пароль, согласие — вводит владелец. После
+    этого: создать Telegram-бота из Git, задать `BOT_TOKEN` и остальные env,
+    запустить и проверить `/start`, `/admin`, выдачу лицензии.
 
 3. ПРОВЕРКИ
 --------------------------------------------------------------------------------
