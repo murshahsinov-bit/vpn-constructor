@@ -53,10 +53,15 @@ class ShieldTelegramTest {
     }
 
     @Test
-    fun `plan never requires proxy settings in Telegram`() {
-        assertTrue(ShieldTelegram.plan(false, false) is ShieldTelegramPlan.NotInstalled)
-        assertTrue(ShieldTelegram.plan(true, true) is ShieldTelegramPlan.VpnReady)
-        assertTrue(ShieldTelegram.plan(true, false) is ShieldTelegramPlan.NeedsVpn)
+    fun `plan prefers a reachable proxy over the tunnel`() {
+        val proxy = TelegramProxy("node.example", 443, "ee161a50ae8c2609a3df6daa30ca2dfb")
+
+        assertTrue(ShieldTelegram.plan(false, proxy, false) is ShieldTelegramPlan.NotInstalled)
+        val useProxy = ShieldTelegram.plan(true, proxy, true)
+        assertTrue(useProxy is ShieldTelegramPlan.UseProxy)
+        assertEquals(proxy, (useProxy as ShieldTelegramPlan.UseProxy).proxy)
+        assertTrue(ShieldTelegram.plan(true, null, true) is ShieldTelegramPlan.VpnReady)
+        assertTrue(ShieldTelegram.plan(true, null, false) is ShieldTelegramPlan.NeedsVpn)
     }
 
     @Test

@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Catalogue fetch + reachability race must never keep the UI waiting forever. */
+private const val TELEGRAM_PROXY_DECISION_MS = 12_000L
+
 enum class ShieldStatus {
     Idle,
     Connecting,
@@ -270,14 +273,34 @@ class ShieldVpnController(private val context: Context) {
     // ------------------------------------------------------------------ telegram
 
     /**
-     * «Открыть Telegram» без настроек в самом Telegram: если туннель поднят —
-     * просто открываем клиент, иначе поднимаем его сами и затем открываем чат.
+     * Telegram first tries the MTProto proxy from the combiner. Only when no
+     * proxy accepts a TCP connection do we fall back to the VPN tunnel: if it is
+     * already up we just open the client, otherwise we raise it ourselves.
+     *
+     * Catalogue loading and the reachability race are blocking, so they run on
+     * IO with a hard deadline; a hung catalogue can never block the UI.
      */
     fun openTelegram() {
         if (telegramJob?.isActive == true) return
         telegramJob = scope.launch {
+            val installed = withContext(Dispatchers.IO) {
+                ShieldTelegram.isInstalled(context)
+            }
+            if (!installed) {
+                _telegramPlan.emit(ShieldTelegramPlan.NotInstalled)
+                return@launch
+            }
+
+            val proxy = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(TELEGRAM_PROXY_DECISION_MS) {
+                    runCatching {
+                        ShieldTelegram.firstReachable(ShieldTelegram.load())
+                    }.getOrNull()
+                }
+            }
             val plan = ShieldTelegram.plan(
-                isInstalled = ShieldTelegram.isInstalled(context),
+                isInstalled = true,
+                proxy = proxy,
                 vpnConnected = _state.value.status == ShieldStatus.Connected,
             )
             _telegramPlan.emit(plan)

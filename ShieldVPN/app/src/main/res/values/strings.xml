@@ -44,10 +44,10 @@
     <!-- v2: пинг и режим -->
     <string name="shield_ping_all">Пинг серверов</string>
     <string name="shield_telegram">Telegram</string>
-    <string name="shield_telegram_hint">Подключаем защиту сами — без настроек в Telegram</string>
-    <string name="shield_telegram_open">Открыть</string>
+    <string name="shield_telegram_hint">Прокси из комбайна подключим сами — без настроек в Telegram</string>
+    <string name="shield_telegram_proxy">Подключаю Telegram через MTProto-прокси</string>
     <string name="shield_telegram_missing">Telegram не установлен — открываю страницу загрузки</string>
-    <string name="shield_telegram_connecting">Подключаю ShieldVPN и открываю Telegram</string>
+    <string name="shield_telegram_connecting">Прокси недоступен — подключаю ShieldVPN и открываю Telegram</string>
     <string name="shield_ping_unknown">—</string>
     <string name="shield_ping_offline">офлайн</string>
     <string name="shield_ping_value">%1$d мс</string>

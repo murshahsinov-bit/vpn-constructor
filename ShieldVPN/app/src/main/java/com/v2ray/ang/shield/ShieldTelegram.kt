@@ -144,12 +144,18 @@ object ShieldTelegram {
     fun bundled(): List<TelegramProxy> = BUNDLED
 
     /**
-     * One-tap plan. The official Telegram client cannot apply an MTProto proxy
-     * without the user confirming it, so the primary button uses the tunnel we
-     * control: no proxy fields, no Telegram settings, no extra dialogs.
+     * One-tap plan. A reachable MTProto proxy from the combiner always wins:
+     * Telegram applies it to its own traffic and the rest of the phone keeps
+     * using the VPN tunnel as usual. The tunnel is only raised when no proxy
+     * answers, so the user never has to enter proxy settings by hand.
      */
-    fun plan(isInstalled: Boolean, vpnConnected: Boolean): ShieldTelegramPlan = when {
+    fun plan(
+        isInstalled: Boolean,
+        proxy: TelegramProxy?,
+        vpnConnected: Boolean,
+    ): ShieldTelegramPlan = when {
         !isInstalled -> ShieldTelegramPlan.NotInstalled
+        proxy != null -> ShieldTelegramPlan.UseProxy(proxy)
         vpnConnected -> ShieldTelegramPlan.VpnReady
         else -> ShieldTelegramPlan.NeedsVpn
     }
@@ -261,7 +267,10 @@ object ShieldTelegram {
 
 /** What the app should do after the user asked for Telegram. */
 sealed class ShieldTelegramPlan {
-    /** The tunnel is already up: Telegram traffic goes through it. */
+    /** A reachable combiner proxy was found: hand it to Telegram via `tg://proxy`. */
+    data class UseProxy(val proxy: TelegramProxy) : ShieldTelegramPlan()
+
+    /** No proxy answered and the tunnel is already up: open the client as-is. */
     object VpnReady : ShieldTelegramPlan()
 
     /** The tunnel is down: connect it, then open Telegram automatically. */

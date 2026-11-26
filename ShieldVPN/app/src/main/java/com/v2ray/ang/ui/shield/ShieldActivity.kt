@@ -293,14 +293,20 @@ class ShieldActivity : HelperBaseComponentActivity() {
     // ----------------------------------------------------------------- Telegram
 
     /**
-     * Telegram launch policy: never ask the user to configure a proxy inside
-     * Telegram. The tunnel is raised by us and the client opens on its own.
+     * Telegram launch policy: use the MTProto proxy from the combiner whenever
+     * one answers; the VPN tunnel is only a fallback when every proxy is down.
+     * The user never types proxy settings into Telegram.
      */
     private fun handleTelegramPlan(plan: ShieldTelegramPlan) {
         when (plan) {
             is ShieldTelegramPlan.NotInstalled -> {
                 toast(R.string.shield_telegram_missing)
                 runCatching { startActivity(ShieldTelegram.storeIntent()) }
+            }
+
+            is ShieldTelegramPlan.UseProxy -> {
+                toast(R.string.shield_telegram_proxy)
+                launchTelegram(ShieldTelegram.proxyIntent(this, plan.proxy))
             }
 
             is ShieldTelegramPlan.VpnReady -> launchTelegram()
@@ -320,8 +326,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
         }
     }
 
-    private fun launchTelegram() {
-        val intent = ShieldTelegram.launchIntent(this)
+    private fun launchTelegram(proxyIntent: Intent? = null) {
+        val intent = proxyIntent ?: ShieldTelegram.launchIntent(this)
         if (intent == null) {
             toast(R.string.shield_telegram_missing)
             runCatching { startActivity(ShieldTelegram.storeIntent()) }
@@ -970,12 +976,6 @@ private fun TelegramCard(onClick: () -> Unit) {
                 fontSize = 11.sp,
             )
         }
-        Text(
-            text = stringResource(R.string.shield_telegram_open),
-            color = AccentGreen,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }
 

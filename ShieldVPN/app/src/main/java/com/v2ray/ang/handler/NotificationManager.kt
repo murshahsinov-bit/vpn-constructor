@@ -17,7 +17,6 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.helper.NotificationHelper
-import com.v2ray.ang.ui.main.MainActivity
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,8 +68,13 @@ object NotificationManager {
 
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-        val startMainIntent = Intent(service, MainActivity::class.java)
-        val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
+        // The notification must return to the ShieldVPN screen, not the legacy
+        // v2rayNG MainActivity. The launcher intent always resolves to the
+        // activity declared as MAIN in the manifest, so it survives renames.
+        val startMainIntent = service.packageManager.getLaunchIntentForPackage(service.packageName)
+        val contentPendingIntent = startMainIntent?.let {
+            PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, it, flags)
+        }
 
         val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
         stopV2RayIntent.`package` = AppConfig.ANG_PACKAGE
