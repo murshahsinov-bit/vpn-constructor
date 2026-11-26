@@ -4,7 +4,7 @@ import json
 import pytest
 
 from billing_bot import core
-from billing_bot.handler import BillingBot
+from billing_bot.handler import BillingBot, TelegramError
 from billing_bot.worker_client import WorkerError
 
 PLANS = [
@@ -254,6 +254,21 @@ def test_license_message_lookup(tmp_path):
 
     assert worker.license_calls == [TOKEN]
     assert "Подписка активна" in bot.texts()
+
+
+def test_stale_callback_is_still_executed(tmp_path):
+    class StaleAnswerBot(RecordingBot):
+        def api(self, method, payload):
+            if method == "answerCallbackQuery":
+                raise TelegramError("answerCallbackQuery: HTTP 400 QUERY_ID_INVALID")
+            return super().api(method, payload)
+
+    bot = StaleAnswerBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("trial:pick"))
+
+    assert "Пробный период" in bot.texts()
+    assert "Выберите устройство" in bot.texts()
 
 
 def test_help_and_unknown_commands(tmp_path):

@@ -174,7 +174,15 @@ class BillingBot:
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 body = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:  # сеть/HTTP: Telegram вернёт ошибку в теле
+        except urllib.error.HTTPError as exc:  # Telegram кладёт описание в тело
+            description = ""
+            try:
+                payload = json.loads(exc.read().decode("utf-8"))
+                description = str(payload.get("description") or "")
+            except Exception:
+                pass
+            raise TelegramError(f"{method}: HTTP {exc.code} {description}") from exc
+        except Exception as exc:  # сеть: ошибки парсить нечего
             raise TelegramError(f"{method}: {exc}") from exc
         if not body.get("ok"):
             raise TelegramError(f"{method}: {body.get('description')}")
@@ -667,7 +675,12 @@ class BillingBot:
         data = str(callback.get("data") or "")
 
         if callback_id:
-            self.api("answerCallbackQuery", {"callback_query_id": callback_id})
+            # Кнопка может быть нажата, пока бот был недоступен: Telegram
+            # отклоняет старый query_id. Саму команду всё равно выполняем.
+            try:
+                self.api("answerCallbackQuery", {"callback_query_id": callback_id})
+            except TelegramError as exc:
+                logger.warning("не удалось подтвердить кнопку: %s", exc)
         if not chat_id:
             return
 

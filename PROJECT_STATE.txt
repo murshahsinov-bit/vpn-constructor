@@ -437,4 +437,16 @@ UI dump: C:\Python315\python.exe scripts\ui_text.py <ui.xml>  (текст + ко
             встроенный список; `ShieldTelegramTest` (5), сборка успешна.
 2026-11-26  Выбран Northflank Sandbox; `DEPLOY_FREE_HOST.md`, Dockerfile,
             `.dockerignore`. Референсы и логи удалены из рабочей копии.
-
+2026-11-26  Проверка на телефоне (Redmi A5, adb 9b010059305331323800b48455645c):
+            APC 1.1.0 переустановлен, tun0=10.10.14.1/30, сервер Германия XHTTP
+            81 мс, «Обновить подписку» → 60 серверов. Проверены «Сменить»
+            (pull-down стран), «Пинг серверов», карточка Telegram (открылся
+            org.telegram.messenger), «Дополнительные настройки» → тема и
+            RoutingSettingActivity. FATAL EXCEPTION в logcat нет.
+2026-11-26  Бот @taskovpnbot проверен end-to-end через Telegram на телефоне:
+            /start → «Пробный период» → Android → лицензия на 3 дня; воркер
+            подтвердил valid=true, plan=trial, device=android; повторная выдача
+            даёт корректный 409. Исправлено: устаревший callback_query больше
+            не роняет обработку (answerCallbackQuery — неблокирующий),
+            HTTPError Telegram читает описание из тела. pytest — 142 passed.
+            Локальный xray-прокси бота переключён на живой outbound proxy-tcp-45.
