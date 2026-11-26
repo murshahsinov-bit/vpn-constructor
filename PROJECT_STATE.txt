@@ -84,6 +84,9 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
 [+] Тесты: `pytest tests -q` → 151 passed (добавлены create_payment, отказ
     неверной подписи, отказ неверной суммы, идемпотентность, mapping статусов
     и границу частоты опроса). Сборка Kotlin/APK в этом этапе не трогалась.
+[+] Коммит `ce2da7d` (feat: add WATA card payments with signed webhooks)
+    запушен в `origin/main` после `git pull origin main --rebase`. Локальная
+    правка `opencode.json` в коммит не включена.
 
 [-] В проде новый код бота ещё не задеплоен: live `@taskovpnbot` работает на
     старой версии (только Stars, без СБП/крипты/WATA/админки).
