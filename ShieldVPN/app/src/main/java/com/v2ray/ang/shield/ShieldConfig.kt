@@ -6,9 +6,9 @@ import java.net.URLEncoder
 /**
  * Single source of truth for everything that is specific to this branded build.
  *
- * The client no longer ships with a shared subscription token. After the account
- * gate the panel URL is derived from the signed-in Firebase UID (or the e-mail
- * address in local mode), so revoking one account never affects the others.
+ * The client no longer ships with a shared subscription token. The panel URL is
+ * derived from the signed licence (`SVS1…`) saved after activation, so one
+ * user's licence never affects the others and no account is required.
  */
 object ShieldConfig {
 

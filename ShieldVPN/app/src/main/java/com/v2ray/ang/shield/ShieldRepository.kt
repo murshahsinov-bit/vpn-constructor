@@ -33,6 +33,10 @@ data class ShieldServer(
     val pingMs: Long? = null,
     /** Country name without the protocol suffix: "Германия" for "Германия · XHTTP". */
     val country: String = "",
+    /** Connection details revealed only on a long press in the server picker. */
+    val address: String = "",
+    val port: String = "",
+    val sni: String = "",
 )
 
 /** One country row of the picker: the best reachable node of that country. */
@@ -170,22 +174,92 @@ object ShieldRepository {
     fun servers(): List<ShieldServer> = serverGuids().mapNotNull { guid ->
         val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
         val rawTitle = profile.remarks.ifBlank { "Сервер" }
-        val title = stripLeadingDecorations(rawTitle).trim().ifBlank { rawTitle }
+        val title = cleanServerName(rawTitle)
         ShieldServer(
             guid = guid,
             title = title,
             subtitle = describe(profile),
             flag = firstFlag(rawTitle) ?: "🌐",
             country = countryOf(title),
+            address = profile.server.orEmpty(),
+            port = profile.serverPort.orEmpty(),
+            sni = profile.sni.orEmpty(),
         )
     }
 
     /** "🇩🇪 Германия · XHTTP 2" → "Германия"; plain "Берлин" stays as is. */
     internal fun countryOf(title: String): String {
-        val head = title.substringBefore(" · ").trim()
+        val head = cleanServerName(title).substringBefore(" · ").trim()
         val flag = firstFlag(head) ?: return head
         return head.replace(flag, "").trim().ifBlank { head }
     }
+
+    /**
+     * Drops decoration that subscription authors put into remarks: flags and
+     * separators, marketing blocks ("🔥Join+Telegram:…") and trailing tags like
+     * "| [BL]". The result is a plain country/city name for the picker.
+     */
+    internal fun cleanServerName(text: String): String {
+        var result = stripLeadingDecorations(text)
+        result = result.replace(
+            Regex("""(?i).*join\+\s*telegram:\S*\s*"""),
+            "",
+        )
+        result = stripLeadingDecorations(result)
+        result = result.replace(Regex("""\|?\s*\[[^\]]{1,16}\]\s*$"""), "")
+        result = result.replace(Regex("""(?i)\s*[|·]?\s*v2cross(?:\.com)?\s*$"""), "")
+        // An IP is connection metadata, not a country/city name. It belongs in
+        // the long-press details only, never in the picker or the home card.
+        result = IPV4.replace(result, "")
+        result = IPV6.replace(result, "")
+        result = normalizeSeparators(result)
+        result = result.replace(
+            Regex(
+                """\s*·\s*(XHTTP|TCP|VLESS|WS|GRPC|H2|HTTP|QUIC|KCP)\b\s*\d*\s*$""",
+                RegexOption.IGNORE_CASE,
+            ),
+            "",
+        )
+        result = result.replace(Regex("""(?i)\s*[|·]?\s*v2cross(?:\.com)?\s*$"""), "")
+        val normalized = normalizeSeparators(result).ifBlank { "Сервер" }
+        return NAME_ALIASES[normalized] ?: normalized
+    }
+
+    /** Subscription authors sometimes label nodes with Chinese country names. */
+    private val NAME_ALIASES = mapOf(
+        "美国" to "США",
+        "爱沙尼亚" to "Эстония",
+        "德国" to "Германия",
+        "英国" to "Великобритания",
+        "法国" to "Франция",
+        "日本" to "Япония",
+        "韩国" to "Южная Корея",
+        "荷兰" to "Нидерланды",
+        "加拿大" to "Канада",
+        "新加坡" to "Сингапур",
+        "瑞士" to "Швейцария",
+        "波兰" to "Польша",
+        "瑞典" to "Швеция",
+        "西班牙" to "Испания",
+        "意大利" to "Италия",
+        "土耳其" to "Турция",
+        "巴西" to "Бразилия",
+        "印度" to "Индия",
+        "乌克兰" to "Украина",
+        "俄罗斯" to "Россия",
+        "香港" to "Гонконг",
+        "台湾" to "Тайвань",
+    )
+
+    private val IPV4 = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+    private val IPV6 = Regex("""\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\b""")
+
+    private fun normalizeSeparators(value: String): String =
+        Regex("""(?:\s*·\s*)+""").replace(value, " · ")
+            .trimStart { it.isWhitespace() || (!it.isLetterOrDigit() && it.code > 0x2000) }
+            .trim()
+            .trim('|', '·', '-', ' ', '\u00a0')
+            .trim()
 
     /**
      * Auto mode must not dial Russia: its nodes usually answer fastest, so the
@@ -234,6 +308,19 @@ object ShieldRepository {
             )
         }
         .sortedBy { it.bestPingMs }
+
+    /**
+     * Country rows plus their nodes, keyed by [ShieldCountry.key]. Computed by the
+     * controller off the main thread so a composable never touches the repository.
+     */
+    internal fun countryGroups(
+        servers: List<ShieldServer>,
+        pings: Map<String, Long>,
+        hideUnreachable: Boolean = true,
+    ): Pair<List<ShieldCountry>, Map<String, List<ShieldServer>>> {
+        val countries = groupCountries(servers, pings, hideUnreachable)
+        return countries to countries.associate { it.key to serversInCountry(servers, pings, it) }
+    }
 
     /**
      * Every node of one country, fastest first — the drill-down behind a country
@@ -531,12 +618,10 @@ object ShieldRepository {
         }
     }
 
+    /** A neutral transport tag only: the picker must not leak IP, port or SNI. */
     private fun describe(profile: ProfileItem): String {
-        val address = AngConfigManager.generateDescription(profile)
-        val protocol = profile.configType.name
         val transport = profile.network?.takeIf { it.isNotBlank() }?.uppercase()
-        return listOfNotNull(protocol, transport, address.ifBlank { null })
-            .joinToString(" · ")
+        return transport ?: profile.configType.name
     }
 
     private fun readFully(input: InputStream, buffer: ByteArray): Boolean {

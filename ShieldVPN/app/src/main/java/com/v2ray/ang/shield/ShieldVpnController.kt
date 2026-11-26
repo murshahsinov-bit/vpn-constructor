@@ -70,6 +70,8 @@ data class ShieldUiState(
     val licenseMessage: String? = null,
     /** Country rows for the picker: fastest reachable node per country. */
     val countries: List<ShieldCountry> = emptyList(),
+    /** Nodes behind each country row, keyed by [ShieldCountry.key]. */
+    val countryServers: Map<String, List<ShieldServer>> = emptyMap(),
     /** Best reachable non-Russian ping, shown on the "Авто" row. */
     val autoPingMs: Long? = null,
     /** Fastest reachable non-Russian server; what "Авто" will dial. */
@@ -175,12 +177,16 @@ class ShieldVpnController(private val context: Context) {
         scope.launch {
             val servers = withContext(Dispatchers.IO) { ShieldRepository.servers() }
             val selected = withContext(Dispatchers.IO) { ShieldRepository.selectedServer() }
+            val groups = withContext(Dispatchers.Default) {
+                ShieldRepository.countryGroups(servers, _state.value.pings)
+            }
             _state.update {
                 it.copy(
                     servers = servers,
                     selectedGuid = selected?.guid ?: it.selectedGuid,
                     selectedTitle = selected?.title ?: it.selectedTitle,
-                    countries = ShieldRepository.groupCountries(servers, it.pings),
+                    countries = groups.first,
+                    countryServers = groups.second,
                     autoPingMs = autoPing(servers, it.pings),
                     autoGuid = autoGuid(servers, it.pings),
                 )
@@ -205,16 +211,19 @@ class ShieldVpnController(private val context: Context) {
                 runCatching { ShieldRepository.rankServersByLatency() }.getOrDefault(emptyList())
             }
             val pings = ranked.associate { it.guid to it.delayMs }
-            _state.update { current ->
-                current.copy(
+            val sorted = _state.value.servers.sortedBy { pings[it.guid] ?: Long.MAX_VALUE }
+            val groups = withContext(Dispatchers.Default) {
+                ShieldRepository.countryGroups(sorted, pings)
+            }
+            _state.update {
+                it.copy(
                     pinging = false,
                     pings = pings,
-                    servers = current.servers.sortedBy { server ->
-                        pings[server.guid] ?: Long.MAX_VALUE
-                    },
-                    countries = ShieldRepository.groupCountries(current.servers, pings),
-                    autoPingMs = autoPing(current.servers, pings),
-                    autoGuid = autoGuid(current.servers, pings),
+                    servers = sorted,
+                    countries = groups.first,
+                    countryServers = groups.second,
+                    autoPingMs = autoPing(sorted, pings),
+                    autoGuid = autoGuid(sorted, pings),
                 )
             }
         }
@@ -434,7 +443,13 @@ class ShieldVpnController(private val context: Context) {
                 withContext(Dispatchers.IO) { ShieldPrefs.setServerRanked(false) }
                 refreshServers()
                 _state.update {
-                    it.copy(message = context.getString(R.string.shield_subscription_refreshed, count))
+                    it.copy(
+                        message = context.resources.getQuantityString(
+                            R.plurals.shield_subscription_refreshed,
+                            count,
+                            count,
+                        ),
+                    )
                 }
             }.onFailure { error ->
                 _state.update { it.copy(message = error.message ?: "Ошибка обновления подписки") }
@@ -542,10 +557,14 @@ class ShieldVpnController(private val context: Context) {
                 runCatching { ShieldRepository.rankServersByLatency() }.getOrDefault(emptyList())
             }
             val pings = ranked.associate { it.guid to it.delayMs }
+            val groups = withContext(Dispatchers.Default) {
+                ShieldRepository.countryGroups(servers, pings)
+            }
             _state.update {
                 it.copy(
                     pings = pings,
-                    countries = ShieldRepository.groupCountries(servers, pings),
+                    countries = groups.first,
+                    countryServers = groups.second,
                     autoPingMs = autoPing(servers, pings),
                     autoGuid = autoGuid(servers, pings),
                 )

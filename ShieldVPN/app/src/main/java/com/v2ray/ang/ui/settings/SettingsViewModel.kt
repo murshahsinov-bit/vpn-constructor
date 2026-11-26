@@ -11,9 +11,11 @@ import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.shield.ShieldRepository
 import com.v2ray.ang.ui.base.BaseViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class SettingsViewModel(application: Application) : BaseViewModel(application) {
@@ -25,6 +27,10 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
     private val _lastUpdated = MutableStateFlow(0L)
     val lastUpdated = _lastUpdated.asStateFlow()
 
+    /** Auto-connect on cold start; moved here from the main screen. */
+    private val _autoConnect = MutableStateFlow(true)
+    val autoConnect = _autoConnect.asStateFlow()
+
     suspend fun refreshSystemVpnSettingsAvailability() {
         _systemVpnSettingsAvailable.value = withContext(Dispatchers.IO) {
             // Android exposes the VPN page, not a direct link to the Always-on VPN switch.
@@ -35,6 +41,17 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
     /** Reads the cached subscription timestamp so the screen can show it. */
     suspend fun loadSubscriptionState() {
         _lastUpdated.value = withContext(Dispatchers.IO) { cachedLastUpdated() }
+    }
+
+    suspend fun loadConnectionState() {
+        _autoConnect.value = withContext(Dispatchers.IO) { ShieldPrefs.isAutoConnect() }
+    }
+
+    fun setAutoConnect(enabled: Boolean) {
+        _autoConnect.value = enabled
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { ShieldPrefs.setAutoConnect(enabled) }
+        }
     }
 
     /**
@@ -54,7 +71,7 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
                     ShieldPrefs.setServerRanked(false)
                     _lastUpdated.value = cachedLastUpdated()
                 }
-                toastSuccess(getString(R.string.shield_subscription_refreshed, count))
+                toastSuccess(getQuantityString(R.plurals.shield_subscription_refreshed, count, count))
             }.onFailure { error ->
                 toastError(error.message ?: getString(R.string.shield_subscription_failed))
             }

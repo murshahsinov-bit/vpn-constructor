@@ -13,7 +13,6 @@
     <string name="shield_status_connected">Защищено</string>
     <string name="shield_status_disconnecting">Отключение…</string>
     <string name="shield_status_error">Ошибка подключения</string>
-    <string name="shield_server_title">Сервер</string>
     <string name="shield_change_server">Сменить</string>
     <string name="shield_servers_title">Выбор сервера</string>
     <string name="shield_refresh">Обновить подписку</string>
@@ -23,15 +22,19 @@
     <string name="shield_permission_denied">Разрешение VPN не выдано</string>
     <string name="shield_advanced">Дополнительные настройки</string>
     <string name="shield_loading_subscription">Загрузка подписки…</string>
-    <string name="shield_subscription_refreshed">Подписка обновлена: %1$d серверов</string>
-    <string name="shield_auto_connecting">Автоподключение…</string>
+    <plurals name="shield_subscription_refreshed">
+        <item quantity="one">Подписка обновлена: %1$d сервер</item>
+        <item quantity="few">Подписка обновлена: %1$d сервера</item>
+        <item quantity="many">Подписка обновлена: %1$d серверов</item>
+        <item quantity="other">Подписка обновлена: %1$d сервера</item>
+    </plurals>
     <string name="shield_ranking_servers">Выбираем самый быстрый сервер…</string>
     <string name="shield_failover_searching">Ищем рабочий сервер…</string>
 
     <!-- v2: пинг и режим -->
     <string name="shield_ping_all">Пинг серверов</string>
     <string name="shield_telegram">Telegram</string>
-    <string name="shield_telegram_hint">Прокси из комбайна подключим сами — без настроек в Telegram</string>
+    <string name="shield_telegram_hint">Откроется через ShieldVPN — настраивать ничего не нужно</string>
     <string name="shield_telegram_proxy">Подключаю Telegram через MTProto-прокси</string>
     <string name="shield_telegram_missing">Telegram не установлен — открываю страницу загрузки</string>
     <string name="shield_telegram_connecting">Прокси недоступен — подключаю ShieldVPN и открываю Telegram</string>
@@ -42,11 +45,6 @@
     <string name="shield_mode_manual">ВРУЧНУЮ</string>
     <string name="shield_auto_best">Лучший сервер</string>
     <string name="shield_auto_mode_hint">Выбирается автоматически по пингу</string>
-
-    <!-- v2: ByeDPI -->
-    <string name="shield_byedpi">Обход DPI для YouTube</string>
-    <string name="shield_byedpi_hint">Локальный ByeDPI · 127.0.0.1:1080</string>
-    <string name="shield_byedpi_active">Обход DPI активен · YouTube напрямую</string>
 
     <!-- ShieldVPN settings screen -->
     <string name="shield_settings_title">Настройки ShieldVPN</string>
@@ -79,9 +77,16 @@
     <string name="shield_license_activating">Активируем…</string>
     <string name="shield_license_try_free">Попробовать бесплатно</string>
     <string name="shield_license_buy">Купить подписку</string>
-    <string name="shield_license_trial_used">Пробный период уже использован на этом устройстве. Оформите подписку в боте.</string>
     <string name="shield_license_checking">Проверяем подписку…</string>
-    <string name="shield_license_success">Подписка активирована</string>
+
+    <!-- Redesigned shell: actions and server details -->
+    <string name="shield_open_settings">Открыть настройки</string>
+    <string name="shield_server_details">Подробности сервера</string>
+    <string name="shield_server_details_hint">Нажмите и удерживайте сервер, чтобы увидеть адрес</string>
+    <string name="shield_server_address">Адрес: %1$s</string>
+    <string name="shield_server_port">Порт: %1$s</string>
+    <string name="shield_server_sni">SNI: %1$s</string>
+    <string name="shield_close">Закрыть</string>
 
     <string name="app_tile_first_use">Add a profile in the app before using this feature.</string>
     <string name="navigation_drawer_open">Open navigation drawer</string>
@@ -656,8 +661,18 @@
     <string name="sub_info_traffic" translatable="false">%1$s / %2$s</string>
     <string name="sub_info_unlimited">Unlimited</string>
 
-    <string name="shield_country_servers">%1$d серверов · %2$d мс</string>
-    <string name="shield_country_servers_unknown">%1$d серверов</string>
+    <plurals name="shield_country_servers">
+        <item quantity="one">%1$d сервер · %2$d мс</item>
+        <item quantity="few">%1$d сервера · %2$d мс</item>
+        <item quantity="many">%1$d серверов · %2$d мс</item>
+        <item quantity="other">%1$d сервера · %2$d мс</item>
+    </plurals>
+    <plurals name="shield_country_servers_unknown">
+        <item quantity="one">%1$d сервер</item>
+        <item quantity="few">%1$d сервера</item>
+        <item quantity="many">%1$d серверов</item>
+        <item quantity="other">%1$d сервера</item>
+    </plurals>
     <string name="shield_show_all_servers">Показать все серверы</string>
     <string name="shield_show_countries">Только страны</string>
     <string name="shield_back_to_countries">← Все страны</string>

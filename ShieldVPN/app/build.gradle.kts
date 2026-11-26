@@ -204,6 +204,8 @@ dependencies {
     // Compose Libraries
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
+    // Vector icons as drawables (module-qualified R); no Kotlin code is added.
+    implementation(libs.icons.lucide.android)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
@@ -220,9 +222,10 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.okhttp)
 
-    // Compile-time only: CameraX/WorkManager need ListenableFuture on the
-    // compile classpath. Keep the explicit Guava even without the account SDK.
-    compileOnly("com.google.guava:guava:33.6.0-android")
+    // WorkManager, CameraX and ProfileInstaller implement ListenableFuture at
+    // runtime. Ship the tiny 1.0 interface artifact: an empty stub makes ART
+    // fail to load AbstractResolvableFuture (NoClassDefFoundError).
+    implementation("com.google.guava:listenablefuture:1.0")
 
     // Reactive and Utility Libraries
     implementation(libs.kotlinx.coroutines.android)
@@ -255,16 +258,4 @@ dependencies {
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
-}
-
-// Keep the intentionally empty "listenablefuture" stub: Guava (added above for
-// the compile classpath) already provides the interface, so packaging both would
-// duplicate classes.
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "com.google.guava" && requested.name == "listenablefuture") {
-            useVersion("9999.0-empty-to-avoid-conflict-with-guava")
-            because("Guava provides ListenableFuture; the stub avoids duplicate classes")
-        }
-    }
 }

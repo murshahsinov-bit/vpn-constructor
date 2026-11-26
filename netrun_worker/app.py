@@ -9,7 +9,7 @@ Netrun worker: выдаёт подписку только клиентам с д
     GET /sub/auto_happ.txt?token=<token>      — share-ссылки для Happ
     GET /sub/whitelist.txt?token=<token>      — whitelist-ссылки для INCY
     GET /sub/whitelist_happ.txt?token=<token> — whitelist-ссылки для Happ
-    GET /sub/incy.txt?user=<uid>|token=<token> — iOS: только TCP+Reality+Vision
+    GET /sub/incy.txt?token=<license>         — iOS: только TCP+Reality+Vision
     GET /sub/webrtc.txt?token=<token>         — ручная инструкция WebRTC
     GET /api/plans                            — тарифы в рублях и Stars
     GET /api/license?token=<license>           — проверка лицензии
@@ -17,9 +17,10 @@ Netrun worker: выдаёт подписку только клиентам с д
     POST /api/trial                           — пробный период на устройство
     GET /activate/<license>                   — короткая ссылка активации
 
-Авторизация: персональный `token` (clients.json) или `user` — Firebase UID либо
-e-mail из приложения ShieldVPN. `user` не истекает: доступом управляет аккаунт
-Firebase, а не статический токен в APK.
+Авторизация: подписанная лицензия `?token=SVS1…` (или персональный `token` из
+clients.json). Срок действия и тариф зашиты в токен; в приложении нет аккаунтов,
+e-mail и Firebase. `?user=` — выключенный по умолчанию миграционный путь
+(`ALLOW_USER_AUTH=1`), в проде не используется.
 
 Источники данных:
     clients.json              — база клиентов (файл или CLIENTS_JSON)

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import com.v2ray.ang.ui.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.compose.PreferenceGroupHeader
 import com.v2ray.ang.ui.compose.SelectListDialog
 import com.v2ray.ang.ui.compose.SettingsMenuItem
+import com.v2ray.ang.ui.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.compose.ThemeManager
 import com.v2ray.ang.ui.compose.verticalScrollbar
 import com.v2ray.ang.ui.routing.RoutingSettingActivity
@@ -51,8 +53,8 @@ import java.util.Date
  *
  * Everything that used to live in the v2rayNG settings — Telegram channels,
  * certificate management, third-party licences, GitHub links, transport knobs —
- * is deliberately gone. A user can change the theme, refresh the per-account
- * subscription, open the routing rules and read the app version.
+ * is deliberately gone. A user can change the theme, control auto-connect,
+ * refresh the licensed subscription, open the routing rules and read the version.
  */
 class SettingsActivity : BaseComponentActivity() {
 
@@ -60,7 +62,10 @@ class SettingsActivity : BaseComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lifecycleScope.launch { viewModel.loadSubscriptionState() }
+        lifecycleScope.launch {
+            viewModel.loadSubscriptionState()
+            viewModel.loadConnectionState()
+        }
     }
 
     @Composable
@@ -86,6 +91,7 @@ private fun ShieldSettingsScreen(
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val lastUpdated by viewModel.lastUpdated.collectAsStateWithLifecycle()
+    val autoConnect by viewModel.autoConnect.collectAsStateWithLifecycle()
 
     var themeMode by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
     var themeDialogVisible by remember { mutableStateOf(false) }
@@ -151,6 +157,12 @@ private fun ShieldSettingsScreen(
             }
 
             PreferenceGroupHeader(stringResource(R.string.shield_settings_subscription))
+            SettingsSwitchItem(
+                icon = painterResource(com.composables.icons.lucide.R.drawable.lucide_ic_zap),
+                title = stringResource(R.string.shield_auto_connect),
+                checked = autoConnect,
+                onCheckedChange = viewModel::setAutoConnect,
+            )
             SettingsMenuItem(
                 title = stringResource(R.string.shield_refresh),
                 subtitle = updatedSummary?.let {

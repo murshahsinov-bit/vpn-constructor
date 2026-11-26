@@ -9,14 +9,26 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,28 +39,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,15 +74,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +103,7 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
 import com.v2ray.ang.shield.ShieldLicenseInfo
-import com.v2ray.ang.shield.ShieldRepository
+import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.shield.ShieldServer
 import com.v2ray.ang.shield.ShieldStatus
 import com.v2ray.ang.shield.ShieldTelegram
@@ -100,10 +121,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * The only user-facing screen of ShieldVPN.
  *
- * Flow: activation link -> one big connect button -> server picker ("Авто" by
+ * Flow: activation link -> one layered connect button -> server picker ("Авто" by
  * default). There is no e-mail/account gate: a licence token from the bot is the
- * only credential. The picker shows a flag, the node name and the measured
- * latency, and "Авто" always dials the fastest reachable node.
+ * only credential. Technical controls live in Settings; the picker shows only
+ * clean country names, a neutral transport tag and the measured latency.
  */
 class ShieldActivity : HelperBaseComponentActivity() {
 
@@ -191,16 +212,13 @@ class ShieldActivity : HelperBaseComponentActivity() {
                     else -> requestConnect(null)
                 }
             },
-            onPingAll = viewModel::pingAll,
             onTelegram = viewModel::openTelegram,
             onSelectAuto = {
                 viewModel.setAutoMode(true)
                 requestConnect(null)
             },
             onSelectServer = { guid -> requestConnect(guid) },
-            onRefresh = viewModel::refreshSubscription,
-            onAutoConnectChange = viewModel::setAutoConnect,
-            onOpenAdvanced = {
+            onOpenSettings = {
                 startActivity(Intent(this, SettingsActivity::class.java))
             },
         )
@@ -212,7 +230,7 @@ class ShieldActivity : HelperBaseComponentActivity() {
         if (autoConnectHandled) return
         autoConnectHandled = true
         lifecycleScope.launch {
-            val autoConnect = withContext(Dispatchers.IO) { com.v2ray.ang.shield.ShieldPrefs.isAutoConnect() }
+            val autoConnect = withContext(Dispatchers.IO) { ShieldPrefs.isAutoConnect() }
             if (!autoConnect) return@launch
 
             val ready = withTimeoutOrNull(2_500) { viewModel.state.first { it.initialized } }
@@ -244,7 +262,7 @@ class ShieldActivity : HelperBaseComponentActivity() {
         viewModel.connect(preferredGuid)
     }
 
-    // -------------------------------------------------------------------- Google
+    // ----------------------------------------------------------- Bot / activation
 
     /** Opens the sales bot: trial, plans and Stars payments live there. */
     private fun openBot() {
@@ -304,35 +322,34 @@ class ShieldActivity : HelperBaseComponentActivity() {
     }
 }
 
-// ---------------------------------------------------------------------- theme
+// ---------------------------------------------------------------------- design
 
-private val BackgroundTop = Color(0xFF0B1220)
-private val BackgroundBottom = Color(0xFF111C33)
-private val AccentGreen = Color(0xFF22C55E)
-private val AccentGreenDark = Color(0xFF15803D)
-private val AccentRed = Color(0xFFEF4444)
-private val AccentAmber = Color(0xFFF59E0B)
-private val TextMuted = Color(0xFF94A3B8)
-private val CardBackground = Color(0xFF16213A)
-private val FieldBackground = Color(0xFF0F1829)
+private val ScreenTop = Color(0xFF090D16)
+private val ScreenBottom = Color(0xFF0C1322)
+private val CardBg = Color(0xFF111827)
+private val BorderQuiet = Color.White.copy(alpha = 0.08f)
+private val Accent = Color(0xFF10B981)
+private val AccentDeep = Color(0xFF042F2E)
+private val Neutral = Color(0xFF64748B)
+private val CtaInk = Color(0xFF042F2E)
+private val TextPrimary = Color(0xFFF8FAFC)
+private val TextMuted = Color.White.copy(alpha = 0.6f)
+private val Danger = Color(0xFFF87171)
+private val Warning = Color(0xFFF59E0B)
 
 /** How long the Telegram action waits for the tunnel before opening the app anyway. */
 private const val TELEGRAM_CONNECT_WAIT_MS = 18_000L
 
-// ------------------------------------------------------------------ inputs
-
-@Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    focusedContainerColor = FieldBackground,
-    unfocusedContainerColor = FieldBackground,
-    focusedBorderColor = AccentGreen,
-    unfocusedBorderColor = Color(0xFF25344F),
-    focusedLabelColor = AccentGreen,
-    unfocusedLabelColor = TextMuted,
-    cursorColor = AccentGreen,
-)
+/** Lucide icons are shipped as Android vector drawables (module-qualified R). */
+private object ShieldIcons {
+    val Settings = com.composables.icons.lucide.R.drawable.lucide_ic_settings
+    val Chevron = com.composables.icons.lucide.R.drawable.lucide_ic_chevron_right
+    val Globe = com.composables.icons.lucide.R.drawable.lucide_ic_globe
+    val Send = com.composables.icons.lucide.R.drawable.lucide_ic_send
+    val Key = com.composables.icons.lucide.R.drawable.lucide_ic_key_round
+    val Zap = com.composables.icons.lucide.R.drawable.lucide_ic_zap
+    val External = com.composables.icons.lucide.R.drawable.lucide_ic_external_link
+}
 
 // ------------------------------------------------------------ licence gate
 
@@ -360,122 +377,198 @@ private fun ShieldActivationScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))),
+            .background(Brush.verticalGradient(listOf(ScreenTop, ScreenBottom))),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = 28.dp, vertical = 28.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                ShieldMark(modifier = Modifier.size(36.dp), fill = Accent, check = ScreenTop)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(Modifier.height(40.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, BorderQuiet),
+            ) {
+                Column(Modifier.padding(20.dp)) {
                     Text(
-                        text = stringResource(R.string.app_name),
-                        color = Color.White,
+                        text = stringResource(R.string.shield_license_title),
+                        color = TextPrimary,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = stringResource(R.string.shield_tagline),
+                        text = stringResource(R.string.shield_license_explain),
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
+
+                    AnimatedVisibility(
+                        visible = state.licenseMessage != null,
+                        enter = fadeIn() + slideInVertically { it / 3 },
+                        exit = fadeOut() + slideOutVertically { it / 3 },
+                    ) {
+                        state.licenseMessage?.let { message ->
+                            Text(
+                                text = message,
+                                color = Warning,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = CardBg,
+                        border = BorderStroke(1.dp, BorderQuiet),
+                    ) {
+                        TextField(
+                            value = link,
+                            onValueChange = { link = it },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.shield_license_hint),
+                                    color = TextMuted,
+                                    fontSize = 14.sp,
+                                )
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                focusedPlaceholderColor = TextMuted,
+                                unfocusedPlaceholderColor = TextMuted,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                cursorColor = Accent,
+                            ),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { onActivate(link) },
+                        enabled = !state.licenseBusy && link.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Accent,
+                            contentColor = CtaInk,
+                            disabledContainerColor = Accent.copy(alpha = 0.35f),
+                            disabledContentColor = CtaInk.copy(alpha = 0.6f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(ShieldIcons.Key),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (state.licenseBusy) {
+                                stringResource(R.string.shield_license_activating)
+                            } else {
+                                stringResource(R.string.shield_license_activate)
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(32.dp))
-            ShieldMark(modifier = Modifier.size(64.dp), fill = AccentGreen, check = BackgroundTop)
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = stringResource(R.string.shield_license_title),
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.shield_license_explain),
-                color = TextMuted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-
-            state.licenseMessage?.let { message ->
-                Text(
-                    text = message,
-                    color = AccentAmber,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-            }
-
-            OutlinedTextField(
-                value = link,
-                onValueChange = { link = it },
-                label = { Text(stringResource(R.string.shield_license_hint)) },
-                singleLine = false,
-                minLines = 2,
-                colors = fieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
-            )
-
-            Button(
-                onClick = { onActivate(link) },
-                enabled = !state.licenseBusy && link.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .heightIn(min = 52.dp),
-            ) {
-                Text(
-                    text = if (state.licenseBusy) {
-                        stringResource(R.string.shield_license_activating)
-                    } else {
-                        stringResource(R.string.shield_license_activate)
-                    },
-                    color = BackgroundTop,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            TextButton(
+            OutlinedButton(
                 onClick = onTrial,
                 enabled = !state.licenseBusy,
-                modifier = Modifier.padding(top = 4.dp),
+                border = BorderStroke(1.dp, Accent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
+                Icon(
+                    painter = painterResource(ShieldIcons.Zap),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.shield_license_try_free),
-                    color = TextMuted,
-                    fontSize = 13.sp,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Medium,
                 )
             }
 
-            Button(
-                onClick = onBuy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CardBackground,
-                    contentColor = Color.White,
-                ),
+            Spacer(Modifier.height(12.dp))
+
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp),
+                    .clickable(role = Role.Button, onClick = onBuy)
+                    .semantics(mergeDescendants = true) { role = Role.Button },
+                shape = RoundedCornerShape(16.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, BorderQuiet),
             ) {
-                Text(
-                    text = stringResource(R.string.shield_license_buy),
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(ShieldIcons.External),
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.shield_license_buy),
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(ShieldIcons.Chevron),
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -488,27 +581,24 @@ private fun ShieldActivationScreen(
 private fun ShieldScreen(
     state: ShieldUiState,
     onToggle: () -> Unit,
-    onPingAll: () -> Unit,
     onTelegram: () -> Unit,
     onSelectAuto: () -> Unit,
     onSelectServer: (String) -> Unit,
-    onRefresh: () -> Unit,
-    onAutoConnectChange: (Boolean) -> Unit,
-    onOpenAdvanced: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var showServerPicker by remember { mutableStateOf(false) }
 
     val accent = when (state.status) {
-        ShieldStatus.Connected -> AccentGreen
-        ShieldStatus.Error -> AccentRed
-        ShieldStatus.Connecting, ShieldStatus.Disconnecting -> AccentAmber
-        ShieldStatus.Idle -> AccentGreen
+        ShieldStatus.Connected -> Accent
+        ShieldStatus.Error -> Danger
+        ShieldStatus.Connecting, ShieldStatus.Disconnecting -> Warning
+        ShieldStatus.Idle -> Accent
     }
     val accentDark = when (state.status) {
-        ShieldStatus.Connected -> AccentGreenDark
-        ShieldStatus.Error -> Color(0xFF991B1B)
-        ShieldStatus.Connecting, ShieldStatus.Disconnecting -> Color(0xFFB45309)
-        ShieldStatus.Idle -> Color(0xFF166534)
+        ShieldStatus.Connected -> AccentDeep
+        ShieldStatus.Error -> Color(0xFF7F1D1D)
+        ShieldStatus.Connecting, ShieldStatus.Disconnecting -> Color(0xFF8A5A0B)
+        ShieldStatus.Idle -> Color(0xFF14432F)
     }
 
     val buttonLabel = when (state.status) {
@@ -533,12 +623,13 @@ private fun ShieldScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))),
+            .background(Brush.verticalGradient(listOf(ScreenTop, ScreenBottom))),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -548,20 +639,32 @@ private fun ShieldScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.app_name),
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        text = stringResource(R.string.shield_tagline),
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        text = licenseLabel(state.license),
-                        color = if (state.license?.isActive == true) AccentGreen else AccentAmber,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                    Surface(
+                        modifier = Modifier.padding(top = 8.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = CardBg,
+                        border = BorderStroke(1.dp, BorderQuiet),
+                    ) {
+                        Text(
+                            text = licenseLabel(state.license),
+                            color = if (state.license?.isActive == true) Accent else Warning,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        painter = painterResource(ShieldIcons.Settings),
+                        contentDescription = stringResource(R.string.shield_open_settings),
+                        tint = TextMuted,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -573,97 +676,58 @@ private fun ShieldScreen(
                 accent = accent,
                 accentDark = accentDark,
                 pulsing = state.status == ShieldStatus.Connecting,
+                connected = state.status == ShieldStatus.Connected,
                 enabled = state.status != ShieldStatus.Disconnecting,
                 onClick = onToggle,
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
             Text(
                 text = statusText,
-                color = if (state.status == ShieldStatus.Error) AccentRed else Color.White,
-                fontSize = 18.sp,
+                color = if (state.status == ShieldStatus.Error) Danger else TextPrimary,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
 
             if (state.status == ShieldStatus.Connecting && state.totalAttempts > 0) {
                 Text(
-                    text = stringResource(
-                        R.string.shield_attempt,
-                        state.attempt,
-                        state.totalAttempts,
-                    ),
+                    text = stringResource(R.string.shield_attempt, state.attempt, state.totalAttempts),
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
 
-            state.message?.let { message ->
-                Text(
-                    text = message,
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            AnimatedVisibility(
+                visible = state.message != null,
+                enter = fadeIn() + slideInVertically { it / 3 },
+                exit = fadeOut() + slideOutVertically { it / 3 },
+            ) {
+                state.message?.let { message ->
+                    Text(
+                        text = message,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(24.dp))
 
             ServerCard(
                 autoMode = state.autoMode,
                 flag = active?.flag ?: "🌐",
                 title = active?.title ?: stringResource(R.string.shield_auto_best),
+                tag = active?.subtitle.orEmpty(),
                 pingMs = activePing,
                 pinging = state.pinging,
                 onClick = { showServerPicker = true },
             )
 
-            Spacer(Modifier.height(12.dp))
-
-            TelegramCard(onClick = onTelegram)
-
             Spacer(Modifier.weight(1f))
-
-            ToggleRow(
-                title = stringResource(R.string.shield_auto_connect),
-                subtitle = null,
-                checked = state.autoConnect,
-                onCheckedChange = onAutoConnectChange,
-            )
-
-            // Two short actions share a row; the long "advanced settings" label gets
-            // its own full-width row, otherwise it is squeezed into a vertical stack.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            ) {
-                TextButton(onClick = onPingAll) {
-                    Text(
-                        text = stringResource(R.string.shield_ping_all),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                    )
-                }
-                TextButton(onClick = onRefresh) {
-                    Text(
-                        text = stringResource(R.string.shield_refresh),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-            TextButton(
-                onClick = onOpenAdvanced,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.shield_advanced),
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                )
-            }
         }
     }
 
@@ -671,6 +735,7 @@ private fun ShieldScreen(
         ServerPickerSheet(
             servers = state.servers,
             countries = state.countries,
+            countryServers = state.countryServers,
             pings = state.pings,
             autoPingMs = state.autoPingMs,
             selectedGuid = state.selectedGuid,
@@ -685,66 +750,10 @@ private fun ShieldScreen(
                 showServerPicker = false
                 onSelectServer(guid)
             },
-        )
-    }
-}
-
-@Composable
-private fun TelegramCard(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardBackground)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Button }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = "✈️", fontSize = 22.sp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.shield_telegram),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.shield_telegram_hint),
-                color = TextMuted,
-                fontSize = 11.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String?,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = Color.White, fontSize = 13.sp)
-            subtitle?.let {
-                Text(text = it, color = TextMuted, fontSize = 11.sp)
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = AccentGreen,
-            ),
+            onTelegram = {
+                showServerPicker = false
+                onTelegram()
+            },
         )
     }
 }
@@ -757,55 +766,83 @@ private fun ConnectButton(
     accent: Color,
     accentDark: Color,
     pulsing: Boolean,
+    connected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val animatedAlpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.6f,
+    val haptic = LocalHapticFeedback.current
+    val transition = rememberInfiniteTransition(label = "connect")
+    val pulse by transition.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 0.42f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_100),
+            animation = tween(durationMillis = 1_400),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "pulseAlpha",
+        label = "pulse",
     )
-    val haloAlpha = if (pulsing) animatedAlpha else 0.25f
+    val glow = if (pulsing) pulse else if (connected) 0.20f else 0.12f
+    val scaleTarget = if (pulsing) 1f + pulse * 0.04f else 1f
+    val scale by animateFloatAsState(
+        targetValue = scaleTarget,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 240f),
+        label = "connectScale",
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (connected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.20f),
+        animationSpec = tween(durationMillis = 300),
+        label = "connectRing",
+    )
 
     Box(
         modifier = Modifier
-            .size(240.dp)
+            .size(208.dp)
+            .scale(scale)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    listOf(accent.copy(alpha = haloAlpha), Color.Transparent),
+                    listOf(accent.copy(alpha = glow), Color.Transparent),
                 ),
             )
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick,
-            ),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
+        // Hairline concentric ring around the disc.
         Box(
             modifier = Modifier
-                .size(184.dp)
+                .size(180.dp)
+                .border(width = 1.dp, color = ringColor, shape = CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(148.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(accent, accentDark))),
+                .background(
+                    Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.96f), accent, accentDark),
+                    ),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ShieldMark(
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(48.dp),
                     fill = Color.White,
                     check = accentDark,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = label,
-                    color = Color.White,
-                    fontSize = 15.sp,
+                    color = CtaInk,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -852,6 +889,7 @@ private fun ServerCard(
     autoMode: Boolean,
     flag: String,
     title: String,
+    tag: String,
     pingMs: Long?,
     pinging: Boolean,
     onClick: () -> Unit,
@@ -859,45 +897,52 @@ private fun ServerCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = CardBackground,
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button },
+        shape = RoundedCornerShape(16.dp),
+        color = CardBg,
+        border = BorderStroke(1.dp, BorderQuiet),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = flag, fontSize = 24.sp)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp),
-                ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = flag, fontSize = 22.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (autoMode) {
+                        stringResource(R.string.shield_mode_auto)
+                    } else {
+                        stringResource(R.string.shield_mode_manual)
+                    },
+                    color = Accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (tag.isNotBlank()) {
                     Text(
-                        text = if (autoMode) {
-                            stringResource(R.string.shield_mode_auto)
-                        } else {
-                            stringResource(R.string.shield_mode_manual)
-                        },
-                        color = AccentGreen,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = tag,
+                        color = TextMuted,
+                        fontSize = 11.sp,
                     )
                 }
-                PingLabel(pingMs = pingMs, pinging = pinging)
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.shield_change_server),
-                color = TextMuted,
-                fontSize = 11.sp,
+            PingLabel(pingMs = pingMs, pinging = pinging)
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(ShieldIcons.Chevron),
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -908,7 +953,7 @@ private fun PingLabel(pingMs: Long?, pinging: Boolean) {
     if (pinging && pingMs == null) {
         CircularProgressIndicator(
             modifier = Modifier.size(14.dp),
-            color = AccentAmber,
+            color = Warning,
             strokeWidth = 2.dp,
         )
         return
@@ -918,27 +963,39 @@ private fun PingLabel(pingMs: Long?, pinging: Boolean) {
         pingMs == Long.MAX_VALUE -> stringResource(R.string.shield_ping_offline)
         else -> stringResource(R.string.shield_ping_value, pingMs)
     }
-    Text(
-        text = text,
-        color = pingColor(pingMs),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
+    val color = pingColor(pingMs)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+    }
 }
 
 private fun pingColor(pingMs: Long?): Color = when {
     pingMs == null -> TextMuted
-    pingMs == Long.MAX_VALUE -> AccentRed
-    pingMs < 180 -> AccentGreen
-    pingMs < 450 -> AccentAmber
-    else -> AccentRed
+    pingMs == Long.MAX_VALUE -> Danger
+    pingMs < 180 -> Accent
+    pingMs < 450 -> Warning
+    else -> Danger
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ServerPickerSheet(
     servers: List<ShieldServer>,
     countries: List<ShieldCountry>,
+    countryServers: Map<String, List<ShieldServer>>,
     pings: Map<String, Long>,
     autoPingMs: Long?,
     selectedGuid: String?,
@@ -947,40 +1004,48 @@ private fun ServerPickerSheet(
     onDismiss: () -> Unit,
     onSelectAuto: () -> Unit,
     onSelect: (String) -> Unit,
+    onTelegram: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val resources = LocalContext.current.resources
     var showAll by rememberSaveable { mutableStateOf(false) }
     var openCountryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val openCountry = countries.firstOrNull { it.key == openCountryKey }
-    val countryServers = remember(openCountry, servers, pings) {
-        openCountry?.let { ShieldRepository.serversInCountry(servers, pings, it) }.orEmpty()
-    }
+    var details by remember { mutableStateOf<ShieldServer?>(null) }
+    val nodes = openCountryKey?.let(countryServers::get).orEmpty()
     val selectedKey = servers.firstOrNull { it.guid == selectedGuid }
         ?.let { "${it.flag}|${it.country}" }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardBackground,
+        containerColor = CardBg,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.shield_servers_title),
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (pinging) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    color = AccentGreen,
-                    strokeWidth = 2.dp,
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.shield_servers_title),
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                if (pinging) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Accent,
+                        strokeWidth = 2.dp,
+                    )
+                }
             }
+            Text(
+                text = stringResource(R.string.shield_server_details_hint),
+                color = TextMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
         }
 
         LazyColumn(
@@ -988,10 +1053,10 @@ private fun ServerPickerSheet(
                 .heightIn(max = 480.dp)
                 .padding(bottom = 24.dp),
         ) {
-            if (openCountry == null) {
+            if (openCountryKey == null) {
                 item(key = "auto") {
                     ServerRow(
-                        flag = "⚡",
+                        icon = ShieldIcons.Zap,
                         title = stringResource(R.string.shield_auto_best),
                         subtitle = stringResource(R.string.shield_auto_mode_hint),
                         pingMs = autoPingMs,
@@ -1000,7 +1065,7 @@ private fun ServerPickerSheet(
                     )
                 }
             }
-            if (openCountry != null) {
+            if (openCountryKey != null) {
                 item(key = "back") {
                     TextButton(
                         onClick = { openCountryKey = null },
@@ -1010,44 +1075,60 @@ private fun ServerPickerSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.shield_back_to_countries),
-                            color = AccentGreen,
+                            color = Accent,
                             fontSize = 13.sp,
                         )
                     }
                 }
             }
-            if (openCountry != null) {
-                items(countryServers, key = { it.guid }) { server ->
+            if (openCountryKey != null) {
+                items(nodes, key = { it.guid }) { server ->
                     ServerRow(
+                        icon = null,
                         flag = server.flag,
                         title = server.title,
                         subtitle = server.subtitle,
                         pingMs = pings[server.guid],
                         selected = !autoMode && server.guid == selectedGuid,
                         onClick = { onSelect(server.guid) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            details = server
+                        },
                     )
                 }
             } else if (showAll) {
                 items(servers, key = { it.guid }) { server ->
                     ServerRow(
+                        icon = null,
                         flag = server.flag,
                         title = server.title,
                         subtitle = server.subtitle,
                         pingMs = pings[server.guid],
                         selected = !autoMode && server.guid == selectedGuid,
                         onClick = { onSelect(server.guid) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            details = server
+                        },
                     )
                 }
             } else {
                 items(countries, key = { it.key }) { country ->
                     ServerRow(
+                        icon = null,
                         flag = country.flag,
                         title = country.name,
                         subtitle = if (country.bestPingMs == Long.MAX_VALUE) {
-                            stringResource(R.string.shield_country_servers_unknown, country.serverCount)
+                            resources.getQuantityString(
+                                R.plurals.shield_country_servers_unknown,
+                                country.serverCount,
+                                country.serverCount,
+                            )
                         } else {
-                            stringResource(
-                                R.string.shield_country_servers,
+                            resources.getQuantityString(
+                                R.plurals.shield_country_servers,
+                                country.serverCount,
                                 country.serverCount,
                                 country.bestPingMs,
                             )
@@ -1058,7 +1139,7 @@ private fun ServerPickerSheet(
                     )
                 }
             }
-            if (openCountry == null) {
+            if (openCountryKey == null) {
                 item(key = "toggle") {
                     TextButton(
                         onClick = { showAll = !showAll },
@@ -1071,41 +1152,121 @@ private fun ServerPickerSheet(
                                 if (showAll) R.string.shield_show_countries
                                 else R.string.shield_show_all_servers,
                             ),
-                            color = AccentGreen,
+                            color = Accent,
                             fontSize = 13.sp,
                         )
                     }
                 }
+                item(key = "telegram") {
+                    ServerRow(
+                        icon = ShieldIcons.Send,
+                        title = stringResource(R.string.shield_telegram),
+                        subtitle = stringResource(R.string.shield_telegram_hint),
+                        pingMs = null,
+                        selected = false,
+                        onClick = onTelegram,
+                    )
+                }
             }
         }
     }
+
+    details?.let { server ->
+        AlertDialog(
+            onDismissRequest = { details = null },
+            title = {
+                Text(
+                    text = stringResource(R.string.shield_server_details),
+                    color = TextPrimary,
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = server.title,
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.shield_server_address,
+                            server.address.ifBlank { "—" },
+                        ),
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.shield_server_port,
+                            server.port.ifBlank { "—" },
+                        ),
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.shield_server_sni,
+                            server.sni.ifBlank { "—" },
+                        ),
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { details = null }) {
+                    Text(text = stringResource(R.string.shield_close), color = Accent)
+                }
+            },
+            containerColor = CardBg,
+            titleContentColor = TextPrimary,
+            textContentColor = TextMuted,
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ServerRow(
-    flag: String,
+    icon: Int? = null,
+    flag: String = "",
     title: String,
     subtitle: String,
     pingMs: Long?,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .combinedClickable(
+                enabled = true,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = flag, fontSize = 22.sp)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp),
-        ) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = Accent,
+                modifier = Modifier.size(22.dp),
+            )
+        } else if (flag.isNotBlank()) {
+            Text(text = flag, fontSize = 22.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = Color.White,
+                color = TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
@@ -1125,9 +1286,9 @@ private fun ServerRow(
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(AccentGreen),
+                    .background(Accent),
             )
         }
     }

@@ -1077,4 +1077,94 @@ Docker локально отсутствует — Dockerfile собран то�
        подготовить отчёт. БЛОКЕР на старте: `mobile_list_available_devices`
        вернул пусто и `adb devices` тоже пустой — локальный телефон не виден;
        удалённое облачное устройство нельзя брать без согласия пользователя.
-[~] Шаг 1 выполняется: план зафиксирован,further actions — по шагам ниже.
+Шаг 1. ВЫПОЛНЕНО (-stripped): локальный коммит `e70e2bf` с планом зафиксирован
+       (opencode.json не вошёл). Аудит субагента: удалены 27 мёртвых файлов —
+       `ProcessService.kt`, 24 неиспользуемых drawable/mipmap/font, 2 старых
+       скриншота логина, пустой `database.db`; из strings.xml убраны 7 неисполь-
+       зуемых ключей (в т. ч. ByeDPI/127.0.0.1). Исправлены устаревшие упомина-
+       ния Firebase/e-mail/Google в HAPP_INCY.md, MONETIZATION.md, README.md,
+       netrun_worker/app.py, ShieldConfig.kt, network_security_config.xml;
+       username бота актуализирован на `@taskovpnbot`. Миграционный `?user=`
+       код в воркере сохранён (выключен по умолчанию, покрыт тестами).
+       Контрольная сборка `testPlaystoreDebugUnitTest` — BUILD SUCCESSFUL.
+Шаг 2. ВЫПОЛНЕНО: через context7/Maven Central сверены Compose Animation,
+       Brush.radialGradient и Lucide; выбрана минимальная зависимость
+       `com.composables:icons-lucide-android:2.2.1` (только drawable, без Kotlin).
+       Встроены пульсация статуса, haptic-отклик, animateFloat/ColorAsState,
+       AnimatedVisibility и плавные переходы состояний.
+Шаг 3. ВЫПОЛНЕНО: ShieldActivity переписана — многослойная кнопка с radial
+       gradient и кольцом 1.dp, палитра #090D16/#111827, сетка 16/12/8.dp,
+       технические кнопки и тумблер убраны (автоподключение перенесено в
+       SettingsActivity); шторка серверов показывает чистые имена, нейтральные
+       теги XHTTP/TCP, пинг с tnum и цветной точкой, адрес/порт/SNI по long
+       press; экран активации — Surface с обводкой White@0.08f и радиусом 14.dp,
+       контрастная CTA. ShieldRepository.cleanServerName() вырезает Join+Telegram
+       и | [BL]; подробности сервера добавлены в ShieldServer. JVM-тесты:
+       183 теста, 0 failures (добавлен тест cleanServerName).
+Шаг 4. В РАБОТЕ: телефон подключён (`9b010059305331323800b48455645c`, Redmi A5,
+       Android 15) виден и в adb, и через mobile MCP. Финальные
+       `testPlaystoreDebugUnitTest` + `assemblePlaystoreRelease
+       "-PABI_FILTERS=arm64-v8a"` — BUILD SUCCESSFUL, 186 тестов / 0 failures /
+       0 errors. APK 31 856 593 байт установлен через `adb install -r`; копия
+       для бота обновлена в `assets/ShieldVPN.apk`. `pytest tests -q` —
+       175 passed; `compileall` — без ошибок.
+
+ИСПРАВЛЕНО ПО ХОДУ ШАГА 4 (найдено на устройстве):
+- Раньше главная карточка показывала сырой IP (`Сервер · 31.58.191.93`):
+  `cleanServerName()` теперь вырезает IPv4/IPv6 и нормализует разделители.
+- В шторке оставались китайские названия и бренд `V2CROSS.COM`: добавлены
+  NAME_ALIASES (美国→США, 爱沙尼亚→Эстония и т. д.) и вырезание бренда.
+- Строка Telegram «Прокси из комбайна…» заменена на нейтральную
+  «Откроется через ShieldVPN — настраивать ничего не нужно». Склонение
+  «1 серверов/2 серверов» заменено на `<plurals>` (1 сервер, 2 сервера,
+  5 серверов) в шторке и тосте обновления подписки.
+- Ранее найденный runtime-краш `NoClassDefFoundError:
+  androidx.concurrent.futures.AbstractResolvableFuture` устранён заменой
+  stub-зависимости на `com.google.guava:listenablefuture:1.0`; после фикса
+  FATAL EXCEPTION в логах нет.
+
+ПРОВЕРЕНО НА УСТРОЙСТВЕ (accessibility tree + скриншоты в `docs/screenshots/`):
+- `audit-main.png` — главный экран: только топбар, бейдж «Пробный период · 3 дн.»,
+  кнопка 148.dp, карточка сервера; технических кнопок/тумблеров нет.
+- `audit-server-sheet.png`, `audit-server-sheet-bottom.png`,
+  `audit-country-nodes.png` — шторка: «Лучший сервер», страны с чистым
+  названием и пингом, «Показать все серверы», отдельная строка Telegram.
+- `audit-server-details.png` — long press показывает адрес/порт/SNI в диалоге.
+- `audit-settings.png` — «Автоподключение при запуске» переключается и
+  сохраняет состояние между открытиями; остальные разделы без падений.
+- `audit-activation.png`, `audit-activation-keyboard.png`,
+  `audit-activation-keyboard-scrolled.png` — активация: поля Surface с
+  обводкой, валидация неверной ссылки, IME не перекрывает CTA после скролла.
+- `audit-deeplink-activated.png`, `audit-trial-activated.png`,
+  `audit-connected.png`, `audit-disconnected.png` — deep link `SVS1…` и кнопка
+  «Попробовать бесплатно» ведут на главный экран, подключение/отключение
+  работают; tun0 UP, inet 10.10.14.1/30; GoLog показывает accepted [socks ->
+  proxy]. Секреты и выданные лицензии в отчёт не попадали.
+- `adb logcat -T '11-26 20:49:00.000'`: нет FATAL EXCEPTION,
+  NoClassDefFoundError, SSLHandshakeException, AbstractResolvableFuture.
+
+ЧИСТКА (аудит артефактов, только проверенное):
+- Ранее удалены 27 мёртвых файлов (шаг 1) + 7 неиспользуемых строк.
+- После финальной сборки удалены только regenerable-кеши: `ShieldVPN/app/build`
+  (533 МБ), `ShieldVPN/.gradle` (16 МБ), `ShieldVPN/build`, `ShieldVPN/.kotlin`,
+  `.pytest_cache` и `__pycache__` вне пяти справочных каталогов. Следующая
+  сборка будет полной, JDK/SDK находятся в `$env:TEMP\shieldvpn-build`.
+- Сохранены: `assets/ShieldVPN.apk` (копия для бота), `netrun-worker.zip`,
+  `shieldvpn-bothost-bot.zip`, все `DEPLOY_*.md`, `libv2ray.aar`, `*.dat`,
+  пять справочных каталогов (gitignored, не трогались), локальные секреты.
+- `netrun-worker.zip` сейчас содержит более старый APK и код воркера: перед
+  деплоем в Netrun его нужно пересобрать `scripts\build_worker_zip.py`.
+  Публикация в Netrun и живые платежи — по отдельному запросу, не выполнялись.
+
+NOT RUN / ОГРАНИЧЕНИЯ (согласно UI-гайду, скриншот проверяет только внешний вид):
+- TalkBack и озвученные ярлыки/состояния, порядок фокуса — Not run.
+- Клавиатурная и D-pad-навигация, Enter/Space по всем строкам — Not run.
+- Dynamic color enabled/disabled, светлая/тёмная тема после редизайна — Not run.
+- Activity recreation/сохранение `rememberSaveable` после редизайна — Not run.
+- Визуальный осмотр сохранённых PNG глазами в текущей сессии — Not run
+  (модель не принимает image input); состояние проверялось через
+  accessibility tree, сами PNG сохранены для пользователя.
+- Реальные ключи WATA/ЮKassa/CryptoPay, живые платежи и отправка APK ботом
+  после этого редизайна — Not run.
+
+Коммит и пуш финального этапа — следующий шаг; хеш будет дописан после пуша.
