@@ -199,7 +199,9 @@ def glass(c: Canvas, x0: float, y0: float, x1: float, y1: float,
             radius * W * 0.5, WHITE, 14)
 
 
-def shield(c: Canvas, cx: float, cy: float, w: float, h: float) -> None:
+def shield(c: Canvas, cx: float, cy: float, w: float, h: float,
+           border_alpha: int = 140, fill_alpha: int = 242,
+           core_alpha: int = 16) -> None:
     """Матовый стеклянный щит с изумрудной кромкой (не замочек)."""
     cxp, cyp = n(cx, cy)
     wp, hp = w * W, h * H
@@ -216,11 +218,11 @@ def shield(c: Canvas, cx: float, cy: float, w: float, h: float) -> None:
                     + 2 * (1 - t) * t * (cxp - wp / 2) + t * t * (cxp - wp / 2),
                     (1 - t) ** 2 * (cyp + hp * 0.55)
                     + 2 * (1 - t) * t * (cyp + hp * 0.15) + t * t * (cyp - hp * 0.45)))
-    c.polygon(pts, EMERALD, 140)
+    c.polygon(pts, EMERALD, border_alpha)
     inner = [(cxp + (x - cxp) * 0.94, cyp + (y - cyp) * 0.94) for x, y in pts]
-    c.polygon(inner, SURFACE, 242)
+    c.polygon(inner, SURFACE, fill_alpha)
     core = [(cxp + (x - cxp) * 0.78, cyp + (y - cyp) * 0.78) for x, y in pts]
-    c.polygon(core, EMERALD, 16)
+    c.polygon(core, EMERALD, core_alpha)
 
 
 def wave(c: Canvas, cy: float, x0: float, x1: float, amp: float,
@@ -330,6 +332,56 @@ def payment() -> Canvas:
     return c
 
 
+def avatar() -> Canvas:
+    """Квадратная аватарка бота: крупный матовый щит, чистый тёмный фон."""
+    c = Canvas()
+    cx, cy = n(0.5, 0.50)
+    c.glow(cx, cy, 0.34 * W, EMERALD, 34)
+    c.ring(cx, cy, 0.40 * W, SS * 3, EMERALD, 95)
+    shield(c, 0.5, 0.50, 0.40, 0.46,
+           border_alpha=240, fill_alpha=248, core_alpha=60)
+    c.line(*n(0.40, 0.38), *n(0.60, 0.33), SS * 2, WHITE, 70)
+    return c
+
+
+def downsample_half(pixels: bytearray) -> bytearray:
+    """1024 -> 512 без сглаживания: суперсэмплинг уже сделан в finish()."""
+    side = SIZE // 2
+    out = bytearray(side * side * 3)
+    for y in range(side):
+        for x in range(side):
+            src = ((y * 2 * SIZE) + x * 2) * 3
+            dst = (y * side + x) * 3
+            out[dst : dst + 3] = pixels[src : src + 3]
+    return out
+
+
+def description_banner(source: Path) -> bytearray:
+    """Кадрирует квадратную обложку в 640x360 для description photo BotFather."""
+    data = source.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, chunks = 8, []
+    while pos < len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        kind = data[pos + 4 : pos + 8]
+        if kind == b"IDAT":
+            chunks.append(data[pos + 8 : pos + 8 + length])
+        pos += length + 12
+    raw = zlib.decompress(b"".join(chunks))
+    stride = SIZE * 3
+    crop_h = SIZE * 9 // 16
+    y0 = (SIZE - crop_h) // 2
+    out = bytearray(640 * 360 * 3)
+    for y in range(360):
+        sy = y0 + y * crop_h // 360
+        row = sy * (stride + 1) + 1
+        for x in range(640):
+            sx = x * SIZE // 640
+            src, dst = row + sx * 3, (y * 640 + x) * 3
+            out[dst : dst + 3] = raw[src : src + 3]
+    return out
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, draw in (
@@ -341,6 +393,12 @@ def main() -> None:
         path = OUT / f"{name}.png"
         write_png(path, SIZE, SIZE, canvas.finish())
         print(f"{path.name}: {path.stat().st_size // 1024} KiB")
+    path = OUT / "avatar.png"
+    write_png(path, SIZE // 2, SIZE // 2, downsample_half(avatar().finish()))
+    print(f"{path.name}: {path.stat().st_size // 1024} KiB")
+    path = OUT / "description.png"
+    write_png(path, 640, 360, description_banner(OUT / "welcome.png"))
+    print(f"{path.name}: {path.stat().st_size // 1024} KiB")
 
 
 if __name__ == "__main__":

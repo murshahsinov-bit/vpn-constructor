@@ -1274,3 +1274,21 @@ B) Работа через мобильный интернет (4G/5G): тран
 - Секреты в Netrun уже были сохранены, новые значения не передавались и нигде
   не выводились. Вебхук Telegram не перерегистрировался и не удалялся.
 - Повторной загрузки после таймаута не делалось, чтобы не создать лишнюю версию.
+
+15. АВАТАРКА И КАРТОЧКИ @taskovpnbot В BOTFATHER (2026-11-26)
+--------------------------------------------------------------------------------
+- `image-gen` снова упёрся в лимит Pollinations (402 FREE_LIMIT), поэтому
+  аватарка сделана офлайн-генератором: `scripts/make_bot_art.py` теперь
+  дополнительно выдаёт `assets/bot/avatar.png` (512x512, 88.6% тёмного фона,
+  98.8% чистых краёв) и `assets/bot/description.png` (640x360, кадрированный
+  `welcome.png`) для description photo. Требование BotFather 640x360 соблюдено.
+- Через BotFather на телефоне (Redmi A5) выставлены: Botpic — новая аватарка
+  (`Success! Profile photo updated`), Name «TASKO | VPN», About, Description,
+  5 команд (`start`, `menu`, `buy`, `mine`, `help`) и description photo. `/admin`
+  в список команд не добавлен.
+- Итоговая карточка `/mybots → @taskovpnbot → Edit Bot` (21:30): Name
+  «TASKO | VPN», About/Description с тарифами и способами оплаты,
+  `Description picture: 🖼 has a description photo`, `Botpic: 🖼 has a botpic`,
+  `Commands: 5 commands`. Секреты и токен в переписке не выводились.
+- Повторного деплоя в Netrun не потребовалось: код бота не менялся, картинки
+  живут на стороне Telegram. `netrun-worker.zip` оставлен предыдущей сборки.
