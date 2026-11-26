@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 import urllib.error
 import urllib.parse
@@ -44,6 +45,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         main_keyboard,
         admin_keyboard,
         check_keyboard,
+        client_keyboard,
         incy_caveat,
         license_keyboard,
         parse_callback,
@@ -96,6 +98,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         main_keyboard,
         admin_keyboard,
         check_keyboard,
+        client_keyboard,
         incy_caveat,
         license_keyboard,
         parse_callback,
@@ -142,6 +145,14 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _apk_path_from_env() -> Path:
+    """APK лежит рядом с воркером; ссылку на скачивание не используем."""
+    configured = os.getenv("APK_FILE", "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    return Path(__file__).resolve().parent.parent / "assets" / "ShieldVPN.apk"
+
+
 def _retry_worker(call: Any, attempts: int = 3) -> Any:
     """Повторяет запрос к воркеру, если он ещё просыпается (503/сеть)."""
     delay = 2
@@ -175,7 +186,7 @@ class BillingBot:
         token: str,
         worker: WorkerClient,
         public_base_url: str,
-        apk_url: str,
+        apk_path: Path | None,
         happ_url: str,
         incy_url: str,
         support_url: str = "",
@@ -189,7 +200,7 @@ class BillingBot:
         self.token = token
         self.worker = worker
         self.public_base_url = public_base_url.rstrip("/")
-        self.apk_url = apk_url
+        self.apk_path = Path(apk_path) if apk_path else None
         self.happ_url = happ_url
         self.incy_url = incy_url
         self.support_url = support_url
@@ -252,6 +263,66 @@ class BillingBot:
         if not body.get("ok"):
             raise TelegramError(f"{method}: {body.get('description')}")
         return body.get("result")
+
+    def api_document(
+        self,
+        chat_id: int,
+        path: Path,
+        caption: str,
+        keyboard: dict[str, Any] | None = None,
+    ) -> None:
+        """Отправить APK именно файлом: без ссылки и внешнего хостинга."""
+        if not path.is_file():
+            raise TelegramError(f"APK не найден: {path.name}")
+        boundary = f"----shieldvpn{secrets.token_hex(12)}"
+        chunks: list[bytes] = []
+
+        def add_field(name: str, value: Any) -> None:
+            if isinstance(value, str):
+                encoded = value.encode("utf-8")
+            else:
+                encoded = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            chunks.append(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+            )
+            chunks.append(encoded + b"\r\n")
+
+        add_field("chat_id", str(chat_id))
+        add_field("caption", caption)
+        add_field("parse_mode", "HTML")
+        if keyboard:
+            add_field("reply_markup", keyboard)
+        chunks.append(f"--{boundary}\r\n".encode())
+        chunks.append(
+            (
+                f'Content-Disposition: form-data; name="document"; filename="{path.name}"\r\n'
+                "Content-Type: application/vnd.android.package-archive\r\n\r\n"
+            ).encode()
+        )
+        chunks.append(path.read_bytes())
+        chunks.append(b"\r\n")
+        chunks.append(f"--{boundary}--\r\n".encode())
+
+        request = urllib.request.Request(
+            f"{TELEGRAM_API}/bot{self.token}/sendDocument",
+            data=b"".join(chunks),
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            description = ""
+            try:
+                description = str(json.loads(exc.read().decode("utf-8")).get("description") or "")
+            except Exception:
+                pass
+            raise TelegramError(f"sendDocument: HTTP {exc.code} {description}") from exc
+        except Exception as exc:
+            # В исключении может быть URL с токеном — наружу только тип ошибки.
+            raise TelegramError(f"sendDocument: {type(exc).__name__}") from exc
+        if not body.get("ok"):
+            raise TelegramError(f"sendDocument: {body.get('description')}")
 
     # ------------------------------------------------------------------ plans
 
@@ -793,13 +864,25 @@ class BillingBot:
     def _send_platform(self, chat_id: int, user_id: int, client: str) -> None:
         stored = self._licenses.get(str(user_id)) or {}
         token = str(stored.get("token") or "")
+        if client == "apk":
+            if not self.apk_path:
+                self._send(chat_id, "APK временно недоступен, попробуйте позже.", client_keyboard())
+                return
+            caption = "🤖 <b>ShieldVPN для Android</b> — установочный APK во вложении."
+            if token:
+                caption += (
+                    "\n\nПосле установки вставьте ссылку активации:\n"
+                    f"<code>{activation_url(self.public_base_url, token)}</code>"
+                )
+            self.api_document(chat_id, self.apk_path, caption, client_keyboard())
+            return
         if not token:
-            self._send(chat_id, "Откройте «Моя подписка», чтобы получить ссылку.", main_keyboard())
+            self._send(chat_id, "Откройте «Моя подписка», чтобы получить ссылку.", client_keyboard())
             return
         self._send(
             chat_id,
-            platform_text(client, token, self.public_base_url, self.apk_url, self.incy_url),
-            main_keyboard(),
+            platform_text(client, token, self.public_base_url, self.incy_url),
+            client_keyboard(),
         )
 
     # ------------------------------------------------------------------ router
@@ -914,7 +997,7 @@ class BillingBot:
     def on_my_subscription(self, chat_id: int, user_id: int) -> None:
         stored = self._licenses.get(str(user_id))
         if not stored:
-            self._send(chat_id, no_subscription_text(), main_keyboard())
+            self._send(chat_id, no_subscription_text(), client_keyboard())
             return
         info = {
             "expires_on": stored.get("expires_on") or "",
@@ -1125,8 +1208,8 @@ class BillingBot:
         if action == "help" and value in (DEVICE_ANDROID, DEVICE_IOS):
             self._send(
                 chat_id,
-                help_text(value, self.apk_url, self.happ_url, self.incy_url),
-                main_keyboard(),
+                help_text(value, self.happ_url, self.incy_url),
+                client_keyboard() if value == DEVICE_ANDROID else main_keyboard(),
             )
             return
 
@@ -1272,15 +1355,10 @@ class BillingBot:
             base_url=self.public_base_url,
             expires_on=str(info.get("expires_on") or ""),
             days_left=int(info.get("days_left") or 0),
-            apk_url=self.apk_url,
             happ_url=self.happ_url,
             incy_url=self.incy_url,
         )
-        keyboard = (
-            license_keyboard(device)
-            if user_id and device == DEVICE_ANDROID
-            else main_keyboard()
-        )
+        keyboard = license_keyboard(device) if device == DEVICE_ANDROID else main_keyboard()
         self._send(chat_id, text, keyboard)
 
 
@@ -1333,10 +1411,7 @@ def build_bot_from_env() -> BillingBot:
         token=token,
         worker=WorkerClient(base_url, admin_token=admin_token, bot_token=token),
         public_base_url=base_url,
-        apk_url=os.getenv(
-            "APK_URL",
-            "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest",
-        ),
+        apk_path=_apk_path_from_env(),
         happ_url=os.getenv("HAPP_ANDROID_URL", "https://happ.su"),
         incy_url=os.getenv("INCY_URL", "https://happ.su"),
         support_url=os.getenv("SUPPORT_URL", ""),

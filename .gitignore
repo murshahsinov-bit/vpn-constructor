@@ -69,6 +69,9 @@ billing_bot/data/*
 shieldvpn-bothost-bot.zip
 netrun-worker.zip
 
+# APK для отправки файлом из бота (копируется из сборки перед деплоем)
+netrun_worker/assets/*.apk
+
 # Локальные заметки и папки-образцы, которые не входят в проект
 AGENTS.md
 TG VPN BOT @skladmaterialov/

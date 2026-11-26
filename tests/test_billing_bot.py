@@ -63,10 +63,10 @@ def test_payment_payload_roundtrip_and_validation():
 
 def test_license_text_differs_for_android_and_ios():
     android = core.license_text(
-        "android", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"
+        "android", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy"
     )
     ios = core.license_text(
-        "ios", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"
+        "ios", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy"
     )
 
     assert "/activate/" in android
@@ -128,16 +128,19 @@ def _activation(plan: str, device: str) -> dict:
 
 class RecordingBot(BillingBot):
     def __init__(self, worker: FakeWorker, tmp_path) -> None:
+        apk = tmp_path / "ShieldVPN.apk"
+        apk.write_bytes(b"fake-apk")
         super().__init__(
             token="123:abc",
             worker=worker,  # type: ignore[arg-type]
             public_base_url="https://example.test",
-            apk_url="https://example.test/app.apk",
+            apk_path=apk,
             happ_url="https://happ.su",
             incy_url="https://incy.app",
             processed_path=tmp_path / "payments.json",
         )
         self.sent: list[tuple[int, str, dict | None]] = []
+        self.documents: list[tuple[int, str, dict | None]] = []
         self.other: list[tuple[str, dict]] = []
 
     def api(self, method, payload):
@@ -149,6 +152,10 @@ class RecordingBot(BillingBot):
             return True
         self.other.append((method, payload))
         return True
+
+    def api_document(self, chat_id, path, caption, keyboard=None):
+        self.documents.append((chat_id, caption, keyboard))
+        return None
 
     def texts(self) -> str:
         return "\n".join(text for _chat, text, _kb in self.sent)
@@ -365,6 +372,95 @@ def test_admin_help_lists_plan_ids(tmp_path):
 
     assert "m1" in bot.texts()
     assert "/admin issue" in bot.texts()
+
+
+def _callbacks(keyboard: dict) -> list[str]:
+    return [
+        button["callback_data"]
+        for row in keyboard["inline_keyboard"]
+        for button in row
+        if "callback_data" in button
+    ]
+
+
+def test_android_license_shows_both_clients_without_apk_link(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("trial:android"))
+
+    markup = bot.sent[-1][2]
+    assert "platform:apk" in _callbacks(markup)
+    assert "platform:incy" in _callbacks(markup)
+    assert "APK" in bot.texts()
+    assert "app.apk" not in bot.texts()
+
+
+def test_platform_apk_sends_document_with_activation(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+    bot.handle_update(callback_update("trial:android"))
+
+    bot.handle_update(callback_update("platform:apk"))
+
+    assert len(bot.documents) == 1
+    _chat, caption, keyboard = bot.documents[0]
+    assert "ShieldVPN" in caption
+    assert "/activate/" in caption
+    assert "platform:apk" in _callbacks(keyboard)
+    assert "platform:incy" in _callbacks(keyboard)
+    assert not any("app.apk" in text for _chat_id, text, _ in bot.sent)
+
+
+def test_client_buttons_available_without_license_and_in_help(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+    bot.handle_update(callback_update("mine"))
+    assert "platform:apk" in _callbacks(bot.sent[-1][2])
+
+    bot.handle_update(callback_update("help:android"))
+    assert "platform:apk" in _callbacks(bot.sent[-1][2])
+    assert "platform:incy" in _callbacks(bot.sent[-1][2])
+
+
+def test_api_document_sends_real_multipart_file(monkeypatch, tmp_path):
+    from billing_bot import handler as handler_module
+
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def read(self):
+            return b'{"ok":true,"result":{}}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["type"] = request.headers.get("Content-type") or ""
+        captured["body"] = request.data
+        return FakeResponse()
+
+    monkeypatch.setattr(handler_module.urllib.request, "urlopen", fake_urlopen)
+    apk = tmp_path / "ShieldVPN.apk"
+    apk.write_bytes(b"fake-apk")
+    bot = BillingBot(
+        token="123:abc",
+        worker=FakeWorker(),  # type: ignore[arg-type]
+        public_base_url="https://example.test",
+        apk_path=apk,
+        happ_url="https://happ.su",
+        incy_url="https://incy.app",
+    )
+
+    bot.api_document(7, apk, "APK во вложении", core.client_keyboard())
+
+    body = bytes(captured["body"])
+    assert "/sendDocument" in str(captured["url"])
+    assert str(captured["type"]).startswith("multipart/form-data; boundary=")
+    assert b'name="document"; filename="ShieldVPN.apk"' in body
+    assert b"fake-apk" in body
+    assert b"platform:incy" in body
 
 
 def test_mine_command_replays_saved_license(tmp_path):
@@ -634,9 +730,9 @@ def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
 def test_marketing_text_never_mentions_free_servers():
     texts = [
         core.start_text(PLANS, 3),
-        core.license_text("android", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"),
-        core.license_text("ios", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"),
-        core.help_text("android", "apk", "happ", "incy"),
+        core.license_text("android", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy"),
+        core.license_text("ios", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy"),
+        core.help_text("android", "happ", "incy"),
         core.no_subscription_text(),
     ]
     joined = "\n".join(texts).lower()

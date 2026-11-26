@@ -246,23 +246,34 @@ def incy_caveat() -> str:
     )
 
 
+def client_keyboard() -> dict[str, Any]:
+    """Клиенты Android: бот присылает APK файлом, Incy — совместимый клиент."""
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🛡 ShieldVPN (APK)", "callback_data": "platform:apk"},
+                {"text": "🌐 Incy", "callback_data": "platform:incy"},
+            ],
+            [{"text": "← В меню", "callback_data": "menu"}],
+        ]
+    }
+
+
 def license_text(
     device: str,
     token: str,
     base_url: str,
     expires_on: str,
     days_left: int,
-    apk_url: str,
     happ_url: str,
     incy_url: str,
 ) -> str:
     activate = activation_url(base_url, token)
     if device == DEVICE_ANDROID:
-        sub = subscription_url(base_url, token, DEVICE_ANDROID, "happ")
         app_link = (
-            "1. Установите приложение ShieldVPN (рекомендуемый способ):\n"
-            f"{apk_url}\n\n"
-            "2. Откройте его и на экране активации вставьте эту ссылку:\n"
+            "1. Нажмите кнопку «🛡 ShieldVPN (APK)» ниже — бот пришлёт "
+            "установочный файл.\n\n"
+            "2. Установите его и на экране активации вставьте ссылку:\n"
             f"<code>{activate}</code>\n\n"
             "Приложение само подтянет серверы и настроит маршрутизацию YouTube."
         )
@@ -295,18 +306,13 @@ def license_text(
     )
 
 
-def platform_text(
-    client: str,
-    token: str,
-    base_url: str,
-    apk_url: str,
-    incy_url: str,
-) -> str:
+def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
     activate = activation_url(base_url, token)
     if client == "apk":
         return (
             "🤖 <b>ShieldVPN для Android</b>\n\n"
-            f"Скачайте: {apk_url}\n\n"
+            "APK уже отправлен файлом выше — ссылки на скачивание нет, "
+            "файл работает без интернета после установки.\n\n"
             "Откройте приложение и вставьте ссылку активации:\n"
             f"<code>{activate}</code>\n\n"
             "Серверы и маршрутизация YouTube настроятся автоматически."
@@ -321,21 +327,7 @@ def platform_text(
 
 
 def license_keyboard(device: str) -> dict[str, Any]:
-    if device == DEVICE_ANDROID:
-        return {
-            "inline_keyboard": [
-                [
-                    {"text": "🤖 Наше приложение", "callback_data": "platform:apk"},
-                    {"text": "🌐 Через Incy", "callback_data": "platform:incy"},
-                ],
-                [{"text": "← В меню", "callback_data": "menu"}],
-            ]
-        }
-    return {
-        "inline_keyboard": [
-            [{"text": "← В меню", "callback_data": "menu"}],
-        ]
-    }
+    return client_keyboard() if device == DEVICE_ANDROID else main_keyboard()
 
 
 def no_subscription_text() -> str:
@@ -410,12 +402,11 @@ def admin_keyboard() -> dict[str, Any]:
     }
 
 
-def help_text(device: str, apk_url: str, happ_url: str, incy_url: str) -> str:
+def help_text(device: str, happ_url: str, incy_url: str) -> str:
     if device == DEVICE_ANDROID:
         return (
             "🤖 <b>Android — рекомендуемый способ</b>\n\n"
-            "1. Скачайте ShieldVPN:\n"
-            f"{apk_url}\n"
+            "1. Нажмите кнопку «🛡 ShieldVPN (APK)» — бот пришлёт APK файлом.\n"
             "2. Разрешите установку из неизвестных источников.\n"
             "3. Откройте приложение и вставьте ссылку активации из бота.\n"
             "4. Нажмите «Подключиться» и разрешите VPN.\n\n"
