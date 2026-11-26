@@ -1048,5 +1048,11 @@ Docker локально отсутствует — Dockerfile собран то�
     (проверен листинг: 7 PNG + APK), `shieldvpn-bothost-bot.zip` 18 файлов.
     Not run: визуальный осмотр PNG и живой `sendPhoto` в Telegram (нет
     просмотра изображений моделью и нет запроса на публикацию в Netrun).
-[~] Шаг 7 (git pull/rebase, коммит, пуш) — выполняется; публикация в Netrun
-    5849 по отдельному запросу, секреты и webhook не трогать.
+[+] Шаг 7 выполнен. `git pull origin main --rebase` — уже актуально; коммит
+    f081eb3 `feat: link-only activation in app and visual bot screens` запушен
+    в `origin/main` (0702072..f081eb3). Локальная правка `opencode.json`
+    сохранена и в коммит не вошла. Публикация архива в Netrun (проект 5849)
+    по отдельному запросу; webhook и секреты не трогать.
+[~] Остаётся по запросу: деплой обновлённого `netrun-worker.zip` и живая
+    проверка отправки фото/APK в Telegram. Без телефона Not run: UI-проверки
+    Android, системный диалог VPN, TalkBack, deep link на устройстве.
