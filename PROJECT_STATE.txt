@@ -219,10 +219,22 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
            добавлена через «Из буфера», группа `VPN Constructor`, системный
            диалог VPN подтверждён, статус «ПОДКЛЮЧЕН», tun0 UP
            (26.26.26.1/30), ошибок в logcat нет.
-[~] Шаг 7 (ревизия проекта) в работе: найдены неотслеживаемые каталоги
-    сторонних ботов (`XRay-bot-master`, `botVPN-master`, `remna-shop-main`,
-    `remnawave-bedolaga-telegram-bot-main`, `vless-shopbot-main`, ~47 МБ).
-    Удаление только после проверки ссылок/импортов. `opencode.json` не трогать.
+[+] Шаг 7 (ревизия проекта) выполнен. Проверены импорты, workflows, docs и
+    скрипты; удалено только то, что не используется текущей системой:
+      - скачанные сторонние боты `XRay-bot-master/`, `botVPN-master/`,
+        `remna-shop-main/`, `remnawave-bedolaga-telegram-bot-main/`,
+        `vless-shopbot-main/` (~47 МБ, не в Git, ссылок не найдено);
+      - мёртвые экспериментальные каталоги `experimental/`, `sources_local/`,
+        `relay/`, `shared/` (импортов вне своих каталогов нет; активная схема —
+        `aggregator/run.py`, `/sub/auto*`, секрет `RU_RELAY_LINK`);
+      - устаревшие артефакты `CHANGED_CODE.md`, `docker-compose.yml`,
+        `scripts/start_all.sh`, `web/static/index.html`, `web/nginx.conf`,
+        `web/subscriptions/experimental.json`, `.pytest_cache/`.
+    Сохранены рабочие `netrun_worker/`, `billing_bot/`, `ShieldVPN/`,
+    `aggregator/`, `tests/`, `scripts/`, `site/`, `web/subscriptions/`, `docs/`,
+    `metadata/`, root docs, ZIP-артефакты деплоя и локальные секреты.
+    `opencode.json` (локальная правка пользователя) не трогался.
+    После удаления `pytest tests -q` → 165 passed.
 
 3. ПРОВЕРКИ
 --------------------------------------------------------------------------------

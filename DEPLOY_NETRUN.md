@@ -292,7 +292,12 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@shie
 | `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.35 |
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
-| `APK_URL`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | Ссылки в `/api/plans` |
+| `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. Остальное — ссылки в `/api/plans` |
+
+APK для бота кладётся в `assets/ShieldVPN.apk` перед публикацией (или задаётся
+через `APK_FILE`). В боте кнопка «🛡 ShieldVPN (APK)» присылает именно файл,
+а не ссылку; вторая кнопка — «🌐 Incy». `APK_URL` в `/api/plans` оставлен для
+совместимости со старыми клиентами.
 
 `LICENSE_SECRET` не хранится в приложении: клиент получает уже подписанный
 токен. Смените секрет — все старые лицензии станут недействительными.
