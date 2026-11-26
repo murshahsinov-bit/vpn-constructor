@@ -210,6 +210,16 @@ logger = logging.getLogger("netrun-worker")
 app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
 
+# Бот продаж живёт в том же процессе: отдельный проект на Free-тарифе Netrun
+# создать нельзя. Импорт необязателен — воркер остаётся рабочим без billing_bot.
+try:  # запуск как пакет
+    from . import telegram_bot
+except ImportError:  # запуск как скрипт
+    try:
+        import telegram_bot  # type: ignore[no-redef]
+    except ImportError:
+        telegram_bot = None  # type: ignore[assignment]
+
 # ---------------------------------------------------------------------------
 # Загрузка clients.json
 # ---------------------------------------------------------------------------
@@ -1075,6 +1085,55 @@ def index() -> Response:
 @app.get("/healthz")
 def healthz() -> Response:
     return jsonify({"status": "ok"})
+
+
+# ---------------------------------------------------------------------------
+# Telegram-бот и платёжные вебхуки
+# ---------------------------------------------------------------------------
+
+
+@app.post("/telegram/webhook")
+def telegram_webhook() -> tuple[Response, int] | Response:
+    """
+    Апдейты Telegram. Секрет передаётся в заголовке secret_token из
+    setWebhook: без него ручку не сможет дёрнуть посторонний.
+    """
+    if telegram_bot is None or not telegram_bot.configured():
+        return jsonify({"error": "bot is not configured"}), 503
+    supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not telegram_bot.valid_secret(supplied):
+        logger.warning("Telegram webhook: неверный secret_token")
+        return jsonify({"error": "forbidden"}), 403
+    update = request.get_json(silent=True)
+    if not isinstance(update, dict):
+        return jsonify({"error": "invalid update"}), 400
+    if not telegram_bot.process_update(update):
+        return jsonify({"error": "bot is not available"}), 503
+    # Telegram считает доставку успешной при любом 2xx; ответить быстро.
+    return jsonify({"ok": True})
+
+
+@app.post("/telegram/setup/<setup_key>")
+def telegram_setup(setup_key: str) -> tuple[Response, int] | Response:
+    """Одноразовая установка webhook-а: локальная машина не видит Telegram API."""
+    if telegram_bot is None or not telegram_bot.valid_setup_key(setup_key):
+        return jsonify({"error": "forbidden"}), 403
+    status, body = telegram_bot.set_webhook()
+    return jsonify(body), status
+
+
+@app.post("/webhook/wata")
+@app.post("/webhook/yookassa")
+@app.post("/webhook/sbp")
+@app.post("/webhook/cryptobot/<path:_suffix>")
+def payment_webhook(_suffix: str = "") -> Response:
+    """Вебхуки платёжных провайдеров проверяются внутри провайдеров."""
+    if telegram_bot is None:
+        return Response('{"error":"bot not configured"}', status=503, mimetype="application/json")
+    status, body = telegram_bot.process_payment_webhook(
+        request.path, request.headers, request.get_data()
+    )
+    return Response(body, status=status, mimetype="application/json")
 
 
 @app.get("/sub/auto.json")

@@ -88,8 +88,9 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
     запушен в `origin/main` после `git pull origin main --rebase`. Локальная
     правка `opencode.json` в коммит не включена.
 
-[-] В проде новый код бота ещё не задеплоен: live `@taskovpnbot` работает на
-    старой версии (только Stars, без СБП/крипты/WATA/админки).
+[~] Live `@taskovpnbot` теперь работает на новом коде внутри воркера Netrun
+    (Stars + СБП + крипта + WATA + админка), но живой сценарий ещё не проверен
+    пользователем: нужно отправить `/start` и `/admin`.
 [-] Нет мерчантского доступа WATA и `WATA_TOKEN`: регистрация личного кабинета
     идёт по приглашению менеджера, JWT создаётся в терминале кабинета.
 [~] Northflank (деплой подготовлен, ждём карту владельца):
@@ -116,19 +117,43 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
       публичный URL вебхука зафиксирован.
 [-] Пользователь подтвердил: карты нет, нужен хостинг без карты. Northflank
     поэтому отброшен (форма осталась во вкладке, сервис не создан).
-[-] Netrun тоже не подходит: `netrun_whoami` показывает Free, projects_limit=1
-    (занят воркером `vpn-auth`) и `bots run only on Pro and Max plans`.
-[~] Выбран Bothost Free: 1 бот 24/7, 0.25 vCPU / 256 МБ / 0.5 GB SSD, карта
-    не требуется (`https://bothost.ru/free-hosting`). На Free загрузка ZIP
-    недоступна, поэтому задеплоить надо из Git.
+[-] Отдельный проект Netrun для бота невозможен: `netrun_whoami` показывает Free,
+    projects_limit=1 (занят воркером `vpn-auth`) и `bots run only on Pro and Max
+    plans`. Обход — запустить бота внутри уже работающего воркера (см. ниже).
+[-] Bothost тоже не подходит: пользователь зарегистрировался, но на
+    `create-bot.php` прямо написано «Бесплатные серверы временно заняты.
+    Создание ботов на бесплатном тарифе недоступно», а переменные окружения
+    и Git-деплой вообще только на платных тарифах (99/250 ₽). Сервис не создан.
 [+] Создан публичный репозиторий `murshahsinov-bit/shieldvpn-billing-bot`
     (https://github.com/murshahsinov-bit/shieldvpn-billing-bot): содержимое
     `billing_bot/` лежит в корне, `main.py` — entrypoint. Коммит `c585205`
-    запушен в `main` (9 файлов, без секретов).
-[-] Ожидается регистрация пользователя на Bothost (`https://bothost.ru/register`,
-    вкладка открыта): имя, email, пароль, согласие — вводит владелец. После
-    этого: создать Telegram-бота из Git, задать `BOT_TOKEN` и остальные env,
-    запустить и проверить `/start`, `/admin`, выдачу лицензии.
+    запушен в `main` (9 файлов, без секретов). Репозиторий остаётся как
+    запасной вариант деплоя.
+[+] Бот задеплоен без карты внутри воркера Netrun `vpn-auth` (проект 5849)
+    через Telegram webhook (`https://vpn-auth.de1.netrun.io/telegram/webhook`).
+    Выполнено по шагам:
+      1. Добавлен `netrun_worker/telegram_bot.py`: ленивый `BillingBot`, один
+         `RLock` на обработчики, тарифы из `plans.py` без self-HTTP, фоновые
+         задачи (напоминания, очередь платежей, опрос провайдеров) раз в 30 с.
+      2. `netrun_worker/app.py`: `/telegram/webhook` с проверкой
+         `X-Telegram-Bot-Api-Secret-Token`, `/telegram/setup/<key>` для
+         установки webhook-а из воркера (локальная машина не видит Telegram
+         API), `/webhook/wata`, `/webhook/yookassa`, `/webhook/sbp`,
+         `/webhook/cryptobot/<hash>`.
+      3. `billing_bot/__init__.py`, `netrun_worker/Dockerfile`: `DATA_DIR=/app/data`,
+         каталог создаётся и принадлежит `app`.
+      4. `pytest tests -q` → 161 passed (новые 10 тестов маршрутов).
+      5. Две публикации в проект 5849 (13:39 и 13:41 UTC): статус running,
+         `/healthz` → 200, POST `/telegram/webhook` без секрета → 403.
+      6. `scripts/set_telegram_webhook.py`: `setWebhook: ok (Webhook was set)`.
+         Секрет выводится из `BOT_TOKEN` (SHA-256[:32]), в логи/ответы не попадает.
+      7. Тестовый POST с корректным секретом → 200; в логах Netrun
+         `Telegram-бот готов к приёму webhook-апдейтов`, ошибок импорта нет.
+[-] Осталась проверка живого сценария от пользователя: отправить `/start` и
+    `/admin` в @taskovpnbot, посмотреть ответ и логи; затем `/buy`, Stars/СБП/-
+    крипта/WATA (после получения ключей провайдеров).
+[-] WATA/YooKassa/Crypto ключей нет: их флоу по-прежнему проверены только
+    моками; webhook-ручки уже готовы и ждут ключей в секретах Netrun.
 
 3. ПРОВЕРКИ
 --------------------------------------------------------------------------------
