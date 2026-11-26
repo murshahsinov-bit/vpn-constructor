@@ -92,19 +92,28 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
     старой версии (только Stars, без СБП/крипты/WATA/админки).
 [-] Нет мерчантского доступа WATA и `WATA_TOKEN`: регистрация личного кабинета
     идёт по приглашению менеджера, JWT создаётся в терминале кабинета.
-[~] Northflank: пользователь зарегистрировался; через расширение браузера
-    выполнен вход по GitHub OAuth, открыт проект `muradshakhsinov's team` /
-    `default`, выбран регион `us-central`. Для деплоя из репозитория нужно
-    привязать GitHub (Integrations → Git providers → Link GitHub).
-    GitHub потребовал sudo-подтверждение: на вкладке
-    `github.com/settings/installations/...` запущена отправка 8-значного кода
-    на почту пользователя. Ожидается ввод кода пользователем — без доступа к
-    его почте продолжить нельзя. После подтверждения: создать Service из
-    `murshahsinov-bit/vpn-constructor` (Dockerfile `billing_bot/Dockerfile`,
-    context — корень репозитория), задать секреты `BOT_TOKEN`, `DATA_DIR`,
-    `PUBLIC_BASE_URL`, WATA-переменные, включить `WEBHOOK_ENABLED`/порт 8080,
-    задеплоить и проверить `/start` + `/admin`.
-    Порядок действий — в `DEPLOY_FREE_HOST.md`.
+[~] Northflank (деплой подготовлен, ждём карту владельца):
+    - вход по GitHub OAuth выполнен; GitHub-приложение Northflank привязано
+      только к репозиторию `murshahsinov-bit/vpn-constructor` (sudo-код из
+      почты введён пользователем);
+    - проект `muradshakhsinov's team` / `default`, регион `us-central`;
+    - форма сервиса `shieldvpn-bot` заполнена: Combined, репозиторий
+      `vpn-constructor`, ветка `main`, Dockerfile `/billing_bot/Dockerfile`,
+      build context `/` (Dockerfile проверен Northflank), план nf-compute-10
+      (0.1 vCPU / 256 МБ), CI включён;
+    - публичный порт 8080/HTTP (`p01`, домен
+      `p01--shieldvpn-bot--7xmb858nb98p.code.run`) для вебхуков;
+    - runtime-переменные: `DATA_DIR`, `PUBLIC_BASE_URL`, `APK_URL`,
+      `HAPP_ANDROID_URL`, `INCY_URL`, `WEBHOOK_ENABLED=true`, `WEBHOOK_PORT=8080`.
+      `BOT_TOKEN` в форму не введён: секрет из `.secrets/bot.env` нельзя
+      безопасно передать через инструмент браузера — владелец добавит его
+      в Secrets после создания сервиса; WATA-переменные — после получения JWT.
+    - БЛОКЕР: внизу формы «Payment method required» — Northflank просит карту
+      для верификации аккаунта (списаний нет по словам формы). Карту вводит
+      пользователь, агент платёжные данные не трогает. После этого — Create
+      service → добавить `BOT_TOKEN` → проверить `/start` и `/admin`.
+    - Документ `DEPLOY_FREE_HOST.md` исправлен: карта для верификации нужна,
+      публичный URL вебхука зафиксирован.
 
 3. ПРОВЕРКИ
 --------------------------------------------------------------------------------
