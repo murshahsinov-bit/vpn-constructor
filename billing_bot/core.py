@@ -11,6 +11,9 @@
 
 from __future__ import annotations
 
+import html
+import re
+from datetime import datetime
 from typing import Any, Iterable, Mapping
 from urllib.parse import quote
 
@@ -30,6 +33,13 @@ PAYMENT_TITLES = {
     PAY_CRYPTO: "Криптовалюта",
     PAY_WATA: "Карта через WATA",
 }
+
+#: Промокод: только буквы/цифры и подчёркивание, 3–24 символа.
+PROMO_RE = re.compile(r"^[A-Za-z0-9_]{3,24}$")
+PROMO_MAX_PERCENT = 90
+PROMO_MAX_DAYS = 365
+#: Бонус пригласившему за первого оплаченного друга (добавляется к следующей лицензии).
+REFERRAL_BONUS_DAYS = 3
 
 Plan = Mapping[str, Any]
 
@@ -59,10 +69,45 @@ def format_price(price_rub: int) -> str:
     return f"{int(price_rub)} ₽"
 
 
+def parse_start_referral(text: str) -> int:
+    """Возвращает ID пригласившего из deep link `/start ref_12345`."""
+    match = re.match(r"^/start(?:@[\w_]+)?[\s_]+(?:ref_?)?(\d+)$", str(text).strip(), re.I)
+    if not match:
+        return 0
+    try:
+        return int(match.group(1))
+    except ValueError:
+        return 0
+
+
+def referral_link(bot_username: str, user_id: int) -> str:
+    username = str(bot_username or "").strip().lstrip("@")
+    if not username or user_id <= 0:
+        return ""
+    return f"https://t.me/{username}?start=ref{int(user_id)}"
+
+
+def apply_promo_to_plan(plan: Plan, promo: Mapping[str, Any]) -> dict[str, Any]:
+    """Копия тарифа со скидкой; исходные тарифы воркера не изменяются."""
+    percent = max(0, min(PROMO_MAX_PERCENT, int(promo.get("percent") or 0)))
+    result = dict(plan)
+    rub = int(plan.get("price_rub") or 0)
+    stars = int(plan.get("price_stars") or 0)
+    result["price_rub"] = max(1, round(rub * (100 - percent) / 100))
+    result["price_stars"] = max(1, round(stars * (100 - percent) / 100))
+    result["title"] = f"{plan.get('title', '')} (−{percent}%)".strip()
+    result["promo"] = str(promo.get("code") or "")
+    result["bonus_days"] = max(0, min(PROMO_MAX_DAYS, int(promo.get("bonus_days") or 0)))
+    return result
+
+
 def plan_button_text(plan: Plan) -> str:
+    price = int(plan["price_rub"])
+    days = int(plan.get("days") or 0)
+    per_day = f" · {format_price(max(1, round(price / days)))}/день" if days > 0 else ""
     return (
-        f"{plan['title']} — {format_price(int(plan['price_rub']))} "
-        f"({int(plan.get('price_stars') or 0)} ⭐)"
+        f"{plan['title']} — {format_price(price)} "
+        f"({int(plan.get('price_stars') or 0)} ⭐){per_day}"
     )
 
 
@@ -88,19 +133,24 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
     )
 
 
-def main_keyboard() -> dict[str, Any]:
-    return {
-        "inline_keyboard": [
-            [
-                {"text": "🎁 Пробный период", "callback_data": "trial:pick"},
-                {"text": "💳 Купить подписку", "callback_data": "buy:pick"},
-            ],
-            [
-                {"text": "🔑 Моя подписка", "callback_data": "mine"},
-                {"text": "📱 Как подключиться", "callback_data": "help:pick"},
-            ],
-        ]
-    }
+def main_keyboard(support_url: str = "") -> dict[str, Any]:
+    rows: list[list[dict[str, Any]]] = [
+        [
+            {"text": "🎁 Пробный период", "callback_data": "trial:pick"},
+            {"text": "💳 Купить подписку", "callback_data": "buy:pick"},
+        ],
+        [
+            {"text": "🔑 Моя подписка", "callback_data": "mine"},
+            {"text": "📱 Как подключиться", "callback_data": "help:pick"},
+        ],
+        [
+            {"text": "👤 Кабинет", "callback_data": "cabinet"},
+            {"text": "🎟 Промокод", "callback_data": "promo:input"},
+        ],
+    ]
+    if support_url:
+        rows.append([{"text": "💬 Поддержка", "url": support_url}])
+    return {"inline_keyboard": rows}
 
 
 def device_keyboard(action: str) -> dict[str, Any]:
@@ -116,12 +166,17 @@ def device_keyboard(action: str) -> dict[str, Any]:
     return {"inline_keyboard": rows}
 
 
-def plans_keyboard(device: str, plans: Iterable[Plan]) -> dict[str, Any]:
+def plans_keyboard(
+    device: str, plans: Iterable[Plan], support_url: str = ""
+) -> dict[str, Any]:
     rows = [
         [{"text": plan_button_text(plan), "callback_data": f"plan:{plan['id']}:{device}"}]
         for plan in plans
     ]
-    rows.append([{"text": "← Назад", "callback_data": "buy:pick"}])
+    back = [{"text": "← Назад", "callback_data": "buy:pick"}]
+    if support_url:
+        back.append({"text": "💬 Поддержка", "url": support_url})
+    rows.append(back)
     return {"inline_keyboard": rows}
 
 
@@ -220,21 +275,34 @@ def parse_pay_callback(data: str) -> tuple[str, str, str] | None:
     return method, plan_id, device
 
 
-def payment_payload(plan_id: str, device: str, user_id: int) -> str:
-    return f"v1|{plan_id}|{device}|{int(user_id)}"
+def payment_payload(plan_id: str, device: str, user_id: int, promo: str = "") -> str:
+    """`v1|тариф|устройство|ID`; промокод добавляется fifth полем только при скидке."""
+    base = f"v1|{plan_id}|{device}|{int(user_id)}"
+    code = re.sub(r"[^A-Za-z0-9_]", "", str(promo or ""))[:24]
+    return f"{base}|{code}" if code else base
 
 
-def parse_payment_payload(payload: str) -> tuple[str, str, int] | None:
+def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
+    """Разбирает и старый формат, и формат с промокодом."""
     parts = (payload or "").split("|")
-    if len(parts) != 4 or parts[0] != "v1":
+    if len(parts) not in (4, 5) or parts[0] != "v1":
         return None
-    _, plan_id, device, raw_user = parts
+    _, plan_id, device, raw_user = parts[:4]
     if not plan_id or device not in DEVICES:
         return None
     try:
         user_id = int(raw_user)
     except ValueError:
         return None
+    promo = parts[4] if len(parts) == 5 else ""
+    return plan_id, device, user_id, promo
+
+
+def parse_payment_payload(payload: str) -> tuple[str, str, int] | None:
+    parsed = parse_payment_payload_ex(payload)
+    if parsed is None:
+        return None
+    plan_id, device, user_id, _promo = parsed
     return plan_id, device, user_id
 
 
@@ -259,6 +327,54 @@ def client_keyboard() -> dict[str, Any]:
     }
 
 
+def cabinet_keyboard() -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🔑 Моя подписка", "callback_data": "mine"},
+                {"text": "🧾 История платежей", "callback_data": "history"},
+            ],
+            [
+                {"text": "🎟 Промокод", "callback_data": "promo:input"},
+                {"text": "👥 Приглашения", "callback_data": "referral"},
+            ],
+            [{"text": "← В меню", "callback_data": "menu"}],
+        ]
+    }
+
+
+def promo_keyboard() -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [{"text": "💳 Выбрать тариф", "callback_data": "buy:pick"}],
+            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
+            [{"text": "← В меню", "callback_data": "menu"}],
+        ]
+    }
+
+
+def history_keyboard() -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [{"text": "💳 Купить подписку", "callback_data": "buy:pick"}],
+            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
+        ]
+    }
+
+
+def referral_keyboard(link: str) -> dict[str, Any]:
+    rows: list[list[dict[str, Any]]] = []
+    if link:
+        rows.append([{"text": "🔗 Поделиться ссылкой", "url": link}])
+    rows.extend(
+        [
+            [{"text": "🎁 Промокод", "callback_data": "promo:input"}],
+            [{"text": "👤 Кабинет", "callback_data": "cabinet"}],
+        ]
+    )
+    return {"inline_keyboard": rows}
+
+
 def license_text(
     device: str,
     token: str,
@@ -267,8 +383,18 @@ def license_text(
     days_left: int,
     happ_url: str,
     incy_url: str,
+    plan: str = "",
+    issued_on: str = "",
 ) -> str:
     activate = activation_url(base_url, token)
+    details = ""
+    if plan or issued_on:
+        parts = []
+        if plan:
+            parts.append(f"Тариф: <code>{html.escape(str(plan))}</code>")
+        if issued_on:
+            parts.append(f"Выдана: {html.escape(str(issued_on))}")
+        details = "\n".join(parts) + "\n\n"
     if device == DEVICE_ANDROID:
         app_link = (
             "1. Нажмите кнопку «🛡 ShieldVPN (APK)» ниже — бот пришлёт "
@@ -300,8 +426,8 @@ def license_text(
         )
 
     return (
-        f"✅ Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n\n"
-        f"{app_link}{extra}\n\n"
+        f"✅ Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n"
+        f"{details}\n{app_link}{extra}\n\n"
         "Сохраните это сообщение: по нему можно восстановить доступ."
     )
 
@@ -336,6 +462,91 @@ def no_subscription_text() -> str:
         "Возьмите пробный период на 3 дня или оформите подписку — "
         "ссылка активации придёт сюда же."
     )
+
+
+def subscription_status_text(days_left: int, expires_on: str) -> str:
+    if days_left > 0:
+        return f"✅ Активна до {expires_on} (осталось {days_left} дн.)"
+    return f"⌛ Истекла{f' ({expires_on})' if expires_on else ''}"
+
+
+def payment_history_text(rows: Iterable[Mapping[str, Any]]) -> str:
+    lines = ["🧾 <b>История платежей</b>"]
+    seen: set[tuple[str, str, str]] = set()
+    for row in rows:
+        provider = str(row["provider"])
+        plan_id = str(row["plan_id"])
+        try:
+            when = datetime.fromtimestamp(int(row["created_at"])).strftime("%d.%m.%Y %H:%M")
+        except (TypeError, ValueError, OSError):
+            when = ""
+        key = (provider, plan_id, when[:16])
+        if key in seen:
+            continue
+        seen.add(key)
+        title = PAYMENT_TITLES.get(provider, provider)
+        amount = html.escape(str(row["amount"]))
+        currency = html.escape(str(row["currency"]))
+        status = html.escape(str(row["status"]))
+        lines.append(f"• {when} — {title}, {plan_id}: {amount} {currency} [{status}]")
+    if len(lines) == 1:
+        lines.append("Платежей пока нет.")
+    return "\n".join(lines)
+
+
+def cabinet_text(
+    *,
+    days_left: int,
+    expires_on: str,
+    payments_count: int,
+    referrals: int,
+    promo: str,
+    referral_link_value: str,
+    support_url: str,
+) -> str:
+    lines = [
+        "👤 <b>Кабинет ShieldVPN</b>",
+        subscription_status_text(days_left, expires_on),
+        f"Оплаченных подписок: {payments_count}",
+        f"Приглашено друзей: {referrals}",
+    ]
+    if promo:
+        lines.append(f"Активный промокод: <code>{html.escape(promo)}</code>")
+    else:
+        lines.append("Промокод: не применён")
+    if referral_link_value:
+        lines.append(
+            "\nВаша ссылка для приглашений:\n"
+            f"<code>{html.escape(referral_link_value)}</code>"
+        )
+    if support_url:
+        lines.append(f"\nПоддержка: {html.escape(support_url)}")
+    return "\n".join(lines)
+
+
+def referral_text(count: int, link: str, bot_username: str) -> str:
+    lines = [
+        "👥 <b>Приглашения</b>",
+        f"Вы пригласили: {count}",
+        "За каждого друга, который купит подписку, вы получаете бонусные дни.",
+    ]
+    if link:
+        lines.append(f"\nВаша ссылка:\n<code>{html.escape(link)}</code>")
+    elif bot_username:
+        lines.append(f"\nБот: @{html.escape(str(bot_username).lstrip('@'))}")
+    return "\n".join(lines)
+
+
+def promo_text(code: str, percent: int, bonus_days: int) -> str:
+    lines = [
+        "🎟 <b>Промокод применён</b>",
+        f"Код: <code>{html.escape(code)}</code>",
+        f"Скидка: {int(percent)}% на все тарифы.",
+    ]
+    if bonus_days:
+        lines.append(f"Бонус: +{int(bonus_days)} дн. к подписке после оплаты.")
+    lines.append("\nВыберите тариф — цена уже с учётом скидки.")
+    return "\n".join(lines)
 
 
 def expiry_text(days_left: int, expires_on: str) -> str:
@@ -378,6 +589,9 @@ def admin_help_text(plans: Iterable[Plan]) -> str:
         "<code>/admin broadcast &lt;текст&gt;</code> — рассылка\n"
         "<code>/admin whoami</code> — ваш Telegram ID\n"
         "<code>/admin ping</code> — проверка воркера\n"
+        "<code>/admin backup</code> — архив состояния файлом\n"
+        "<code>/admin promo add CODE PERCENT [DAYS] [USES]</code>\n"
+        "<code>/admin promo list</code>, <code>/admin promo off CODE</code>\n"
         "<code>/admin issue &lt;тариф&gt; &lt;android|ios&gt; [telegram_id]</code>\n"
         f"Тарифы: {ids}"
     )
@@ -398,11 +612,31 @@ def admin_keyboard() -> dict[str, Any]:
                 {"text": "🩺 Проверка", "callback_data": "admin:ping"},
                 {"text": "ℹ️ Команды", "callback_data": "admin:help"},
             ],
+            [{"text": "💾 Бэкап", "callback_data": "admin:backup"}],
         ]
     }
 
 
-def help_text(device: str, happ_url: str, incy_url: str) -> str:
+def admin_issue_keyboard(plans: Iterable[Plan], device: str = "") -> dict[str, Any]:
+    """Шаг 1 мастера выдачи: тариф; шаг 2: устройство."""
+    if not device:
+        rows = [
+            [{"text": str(plan["title"]), "callback_data": f"admin:issue:{plan['id']}"}]
+            for plan in plans
+        ]
+    else:
+        rows = [
+            [
+                {"text": "🤖 Android", "callback_data": f"admin:issue:{device}:android"},
+                {"text": "🍏 iOS", "callback_data": f"admin:issue:{device}:ios"},
+            ]
+        ]
+    rows.append([{"text": "Отмена", "callback_data": "admin:help"}])
+    return {"inline_keyboard": rows}
+
+
+def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") -> str:
+    tail = f"\n\nПоддержка: {html.escape(support_url)}" if support_url else ""
     if device == DEVICE_ANDROID:
         return (
             "🤖 <b>Android — рекомендуемый способ</b>\n\n"
@@ -411,7 +645,7 @@ def help_text(device: str, happ_url: str, incy_url: str) -> str:
             "3. Откройте приложение и вставьте ссылку активации из бота.\n"
             "4. Нажмите «Подключиться» и разрешите VPN.\n\n"
             f"{incy_caveat()}\n"
-            f"Incy: {incy_url}"
+            f"Incy: {incy_url}{tail}"
         )
     return (
         "🍏 <b>iPhone / iPad</b>\n\n"
@@ -420,5 +654,5 @@ def help_text(device: str, happ_url: str, incy_url: str) -> str:
         "2. Скопируйте ссылку подписки из бота (она уже для INCY).\n"
         "3. В приложении выберите «Добавить подписку» и вставьте ссылку.\n"
         "4. Подключитесь к ближайшему серверу.\n\n"
-        f"Happ (альтернатива): {happ_url}"
+        f"Happ (альтернатива): {happ_url}{tail}"
     )

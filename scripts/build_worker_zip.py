@@ -2,8 +2,13 @@
 """Собирает `netrun-worker.zip` для деплоя воркера в Netrun.
 
 В архиве файлы лежат в корне (Netrun ждёт `app.py` и `Dockerfile` сверху), а не
-в папке `netrun_worker/`. Состояние (`data/trials.json`, `clients.json`,
-`auto.json`) в архив не попадает: это данные конкретной установки.
+в папке `netrun_worker/`. Вместе с воркером уезжает Telegram-бот: Netrun Free
+не позволяет держать отдельный long-polling процесс, поэтому бот принимает
+апдейты через `/telegram/webhook` внутри того же приложения.
+
+Состояние (`data/trials.json`, `clients.json`, `auto.json`) в архив не попадает:
+это данные конкретной установки. APK для выдачи кладётся отдельно в
+`assets/ShieldVPN.apk` — если файл есть, он тоже включается в архив.
 
 Запуск: C:\\Python315\\python.exe scripts\\build_worker_zip.py
 """
@@ -16,9 +21,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "netrun_worker"
 TARGET = ROOT / "netrun-worker.zip"
+BOT_SOURCE = ROOT / "billing_bot"
 
 INCLUDE = [
     "app.py",
+    "telegram_bot.py",
     "licensing.py",
     "plans.py",
     "trials.py",
@@ -38,16 +45,40 @@ INCLUDE = [
     "whitelist_all_happ.txt",
 ]
 
+# Бот в деплое — пакет, а не Set/app: telegram_bot.py импортирует
+# `billing_bot.handler`, поэтому нужен `__init__.py` и все модули.
+BOT_INCLUDE = [
+    "__init__.py",
+    "main.py",
+    "handler.py",
+    "core.py",
+    "payments.py",
+    "worker_client.py",
+    "logging_safety.py",
+    "validators.py",
+    "requirements.txt",
+    ".env.example",
+    "README.md",
+]
+
+APK = ROOT / "assets" / "ShieldVPN.apk"
+
 
 def main() -> None:
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
+    missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
     if missing:
         raise SystemExit(f"нет файлов: {', '.join(missing)}")
     with zipfile.ZipFile(TARGET, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in INCLUDE:
             archive.write(SOURCE / name, name)
+        for name in BOT_INCLUDE:
+            archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
+        if APK.is_file():
+            archive.write(APK, "assets/ShieldVPN.apk")
+    count = len(INCLUDE) + len(BOT_INCLUDE) + int(APK.is_file())
     size = TARGET.stat().st_size
-    print(f"{TARGET.name}: {len(INCLUDE)} файлов, {size / 1024:.0f} КБ")
+    print(f"{TARGET.name}: {count} файлов, {size / 1024:.0f} КБ")
 
 
 if __name__ == "__main__":

@@ -131,6 +131,59 @@ class PaymentStore:
             )
             """
         )
+        # «Франкенштейн»: промокоды, рефералы и служебные настройки живут
+        # в той же SQLite-базе, что и платежи — без отдельной БД и зависимостей.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS promos (
+                code TEXT PRIMARY KEY,
+                percent INTEGER NOT NULL,
+                bonus_days INTEGER NOT NULL DEFAULT 0,
+                max_uses INTEGER NOT NULL DEFAULT 0,
+                used INTEGER NOT NULL DEFAULT 0,
+                expires_at INTEGER NOT NULL DEFAULT 0,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS promo_uses (
+                code TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                payment_id INTEGER NOT NULL DEFAULT 0,
+                used_at INTEGER NOT NULL,
+                PRIMARY KEY (code, user_id)
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_promos (
+                user_id INTEGER PRIMARY KEY,
+                code TEXT NOT NULL,
+                applied_at INTEGER NOT NULL
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS referrals (
+                user_id INTEGER PRIMARY KEY,
+                referrer_id INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """
+        )
         self.conn.commit()
 
     def create(
@@ -293,6 +346,183 @@ class PaymentStore:
         )
         self.conn.commit()
 
+    def remove_admin(self, telegram_id: int) -> None:
+        self.conn.execute("DELETE FROM admins WHERE telegram_id=?", (int(telegram_id),))
+        self.conn.commit()
+
+    # ------------------------------------------------------------- promo codes
+
+    def add_promo(
+        self, code: str, percent: int, bonus_days: int = 0, max_uses: int = 0
+    ) -> None:
+        self.conn.execute(
+            """INSERT OR REPLACE INTO promos
+               (code, percent, bonus_days, max_uses, used, expires_at, active, created_at)
+               VALUES (?, ?, ?, ?, 0, 0, 1, ?)""",
+            (
+                str(code).strip().upper(),
+                int(percent),
+                int(bonus_days),
+                int(max_uses),
+                int(time.time()),
+            ),
+        )
+        self.conn.commit()
+
+    def list_promos(self, limit: int = 20) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM promos ORDER BY created_at DESC LIMIT ?", (int(limit),)
+        ).fetchall()
+
+    def get_promo(self, code: str, user_id: int = 0) -> sqlite3.Row | None:
+        normalized = str(code).strip().upper()
+        if not normalized:
+            return None
+        row = self.conn.execute(
+            "SELECT * FROM promos WHERE code=? AND active=1", (normalized,)
+        ).fetchone()
+        if row is None:
+            return None
+        if int(row["expires_at"] or 0) and int(row["expires_at"]) < int(time.time()):
+            return None
+        if int(row["max_uses"] or 0) and int(row["used"] or 0) >= int(row["max_uses"]):
+            return None
+        if user_id and self.conn.execute(
+            "SELECT 1 FROM promo_uses WHERE code=? AND user_id=?",
+            (normalized, int(user_id)),
+        ).fetchone():
+            return None
+        return row
+
+    def disable_promo(self, code: str) -> bool:
+        cursor = self.conn.execute(
+            "UPDATE promos SET active=0 WHERE code=?", (str(code).strip().upper(),)
+        )
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_promo(self, code: str) -> bool:
+        normalized = str(code).strip().upper()
+        cursor = self.conn.execute("DELETE FROM promos WHERE code=?", (normalized,))
+        self.conn.execute("DELETE FROM promo_uses WHERE code=?", (normalized,))
+        self.conn.execute("DELETE FROM user_promos WHERE code=?", (normalized,))
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def use_promo(self, code: str, user_id: int, payment_id: int = 0) -> bool:
+        """Списывает одно применение; повтор для того же пользователя — no-op."""
+        normalized = str(code).strip().upper()
+        if not normalized:
+            return False
+        cursor = self.conn.execute(
+            """INSERT OR IGNORE INTO promo_uses(code, user_id, payment_id, used_at)
+               VALUES (?, ?, ?, ?)""",
+            (normalized, int(user_id), int(payment_id), int(time.time())),
+        )
+        if not cursor.rowcount:
+            return False
+        self.conn.execute("UPDATE promos SET used=used+1 WHERE code=?", (normalized,))
+        self.conn.execute(
+            """UPDATE promos SET active=0
+               WHERE code=? AND max_uses>0 AND used>=max_uses""",
+            (normalized,),
+        )
+        self.conn.commit()
+        return True
+
+    def set_user_promo(self, user_id: int, code: str) -> None:
+        self.conn.execute(
+            """INSERT INTO user_promos(user_id, code, applied_at) VALUES (?, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET code=excluded.code,
+               applied_at=excluded.applied_at""",
+            (int(user_id), str(code).strip().upper(), int(time.time())),
+        )
+        self.conn.commit()
+
+    def get_user_promo(self, user_id: int) -> str:
+        row = self.conn.execute(
+            "SELECT code FROM user_promos WHERE user_id=?", (int(user_id),)
+        ).fetchone()
+        return str(row["code"]) if row else ""
+
+    def clear_user_promo(self, user_id: int) -> None:
+        self.conn.execute("DELETE FROM user_promos WHERE user_id=?", (int(user_id),))
+        self.conn.commit()
+
+    # --------------------------------------------------------------- referrals
+
+    def add_referral(self, user_id: int, referrer_id: int) -> bool:
+        if not user_id or not referrer_id or int(user_id) == int(referrer_id):
+            return False
+        cursor = self.conn.execute(
+            "INSERT OR IGNORE INTO referrals(user_id, referrer_id, created_at) VALUES (?, ?, ?)",
+            (int(user_id), int(referrer_id), int(time.time())),
+        )
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def referrals_count(self, referrer_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM referrals WHERE referrer_id=?", (int(referrer_id),)
+        ).fetchone()
+        return int(row["n"]) if row else 0
+
+    def referred_by(self, user_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT referrer_id FROM referrals WHERE user_id=?", (int(user_id),)
+        ).fetchone()
+        return int(row["referrer_id"]) if row else 0
+
+    def add_referral_bonus(self, referrer_id: int, days: int) -> None:
+        if not referrer_id or days <= 0:
+            return
+        key = f"refbonus:{int(referrer_id)}"
+        current = self.bounded_referral_bonus(referrer_id)
+        self.set_setting(key, str(min(365, current + int(days))))
+
+    def bounded_referral_bonus(self, referrer_id: int) -> int:
+        try:
+            return max(0, min(365, int(self.get_setting(f"refbonus:{int(referrer_id)}", "0"))))
+        except (TypeError, ValueError):
+            return 0
+
+    def take_referral_bonus(self, referrer_id: int) -> int:
+        """Списываем накопленные дни один раз — при выдаче следующей лицензии."""
+        days = self.bounded_referral_bonus(referrer_id)
+        if days:
+            self.set_setting(f"refbonus:{int(referrer_id)}", "0")
+        return days
+
+    # ------------------------------------------------------------ user report
+
+    def recent_for_user(self, user_id: int, limit: int = 5) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            """SELECT * FROM payments WHERE user_id=?
+               ORDER BY id DESC LIMIT ?""",
+            (int(user_id), int(limit)),
+        ).fetchall()
+
+    def paid_count_for_user(self, user_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM payments WHERE user_id=? AND status='paid'",
+            (int(user_id),),
+        ).fetchone()
+        return int(row["n"]) if row else 0
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.conn.execute(
+            "INSERT INTO settings(key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(key), str(value)),
+        )
+        self.conn.commit()
+
+    def get_setting(self, key: str, default: str = "") -> str:
+        row = self.conn.execute(
+            "SELECT value FROM settings WHERE key=?", (str(key),)
+        ).fetchone()
+        return str(row["value"]) if row else default
+
 
 class PaymentProvider:
     """Единый интерфейс: создать счёт, проверить статус, принять вебхук."""
@@ -315,6 +545,7 @@ class PaymentProvider:
         device: str,
         chat_id: int,
         user_id: int,
+        promo: str = "",
     ) -> PaymentResult:
         raise NotImplementedError
 
@@ -344,7 +575,7 @@ class StarsProvider(PaymentProvider):
     def configured(self) -> bool:
         return True
 
-    def create_payment(self, plan, device, chat_id, user_id) -> PaymentResult:
+    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
         try:
             from .core import device_title, payment_payload
         except ImportError:  # запуск как скрипт
@@ -352,6 +583,7 @@ class StarsProvider(PaymentProvider):
 
         stars = int(plan.get("price_stars") or 1)
         external_id = f"invoice-{chat_id}-{plan['id']}-{int(time.time() * 1000)}"
+        payload = payment_payload(str(plan["id"]), device, chat_id, promo)
         result = self.store.create(
             self.name,
             external_id,
@@ -361,7 +593,7 @@ class StarsProvider(PaymentProvider):
             user_id,
             str(stars),
             "XTR",
-            payload=payment_payload(str(plan["id"]), device, chat_id),
+            payload=payload,
         )
         self.send_invoice(
             {
@@ -371,7 +603,7 @@ class StarsProvider(PaymentProvider):
                     f"Доступ на {plan['days']} дней для {device_title(device)}. "
                     "Обход DPI для YouTube и автовыбор серверов."
                 ),
-                "payload": payment_payload(str(plan["id"]), device, chat_id),
+                "payload": payload,
                 "currency": "XTR",
                 "prices": [{"label": str(plan["title"]), "amount": stars}],
             }
@@ -428,10 +660,11 @@ class SBPProvider(PaymentProvider):
     def matches(self, path: str) -> bool:
         return path.rstrip("/") in ("/webhook/yookassa", "/webhook/sbp")
 
-    def create_payment(self, plan, device, chat_id, user_id) -> PaymentResult:
+    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
         price = int(plan.get("price_rub") or 0)
         key = hashlib.sha256(
-            f"sbp|{plan['id']}|{device}|{int(user_id)}|{int(time.time() // 86400)}".encode()
+            f"sbp|{plan['id']}|{device}|{int(user_id)}|{price}|{promo}|"
+            f"{int(time.time() // 86400)}".encode()
         ).hexdigest()
         response = _json_request(
             f"{self.api_url}/payments",
@@ -463,6 +696,7 @@ class SBPProvider(PaymentProvider):
             user_id,
             str(price),
             "RUB",
+            payload=str(promo or ""),
         )
         self.store.log(result.row_id, "created", payment_id)
         return PaymentResult(result.row_id, payment_id, url, str(price), "RUB", result.duplicate)
@@ -596,20 +830,21 @@ class CryptoProvider(PaymentProvider):
             rate = float(self.config.get("ton_rub_rate") or 350.0)
         return f"{max(rub / rate, 0.01):.2f}"
 
-    def create_payment(self, plan, device, chat_id, user_id) -> PaymentResult:
+    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
         try:
             from .core import payment_payload
         except ImportError:  # запуск как скрипт
             from core import payment_payload  # type: ignore[no-redef]
 
         amount = self._rub_to_asset(int(plan.get("price_rub") or 0))
+        payload = payment_payload(str(plan["id"]), device, chat_id, promo)
         result = self._call(
             "createInvoice",
             {
                 "asset": self.asset,
                 "amount": amount,
                 "description": f"ShieldVPN — {plan['title']}",
-                "payload": payment_payload(str(plan["id"]), device, chat_id),
+                "payload": payload,
                 "expires_in": 3600,
                 "allow_comments": False,
                 "allow_anonymous": True,
@@ -627,7 +862,15 @@ class CryptoProvider(PaymentProvider):
             or ""
         )
         payment = self.store.create(
-            self.name, invoice_id, str(plan["id"]), device, chat_id, user_id, amount, self.asset
+            self.name,
+            invoice_id,
+            str(plan["id"]),
+            device,
+            chat_id,
+            user_id,
+            amount,
+            self.asset,
+            payload=payload,
         )
         self.store.log(payment.row_id, "created", invoice_id)
         return PaymentResult(
@@ -867,7 +1110,7 @@ class WataProvider(PaymentProvider):
         self._key_fetched_at = now
         return value
 
-    def create_payment(self, plan, device, chat_id, user_id) -> PaymentResult:
+    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
         price = int(plan.get("price_rub") or 0)
         order_id = (
             f"sv-{int(chat_id)}-{plan['id']}-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
@@ -908,7 +1151,7 @@ class WataProvider(PaymentProvider):
             user_id,
             amount,
             self.currency,
-            payload=link_id,
+            payload=str(promo or "") or link_id,
         )
         self.store.log(result.row_id, "created", external_id)
         return PaymentResult(result.row_id, external_id, url, amount, self.currency, result.duplicate)

@@ -76,3 +76,11 @@ netrun_worker/assets/*.apk
 AGENTS.md
 TG VPN BOT @skladmaterialov/
 VPN BOT @skladmaterialov/
+
+# Исходники пяти ботов, возвращённые пользователем как материал для
+# «франкенштейна». Остаются на диске, но не попадают в деплой/коммиты.
+remnawave-bedolaga-telegram-bot-main/
+remna-shop-main/
+vless-shopbot-main/
+botVPN-master/
+XRay-bot-master/

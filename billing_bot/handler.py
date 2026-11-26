@@ -21,10 +21,14 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
+import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -58,12 +62,30 @@ try:  # запуск как пакет: python -m billing_bot.handler
         PAY_STARS,
         PAY_WATA,
         PAYMENT_TITLES,
+        PROMO_MAX_DAYS,
+        REFERRAL_BONUS_DAYS,
+        admin_issue_keyboard,
+        PROMO_MAX_PERCENT,
+        PROMO_RE,
+        apply_promo_to_plan,
+        cabinet_keyboard,
+        cabinet_text,
+        history_keyboard,
         parse_payment_payload,
+        parse_payment_payload_ex,
         parse_plan_callback,
+        parse_start_referral,
+        payment_history_text,
         payment_payload,
         plan_by_id,
         plans_keyboard,
+        promo_keyboard,
+        promo_text,
+        referral_keyboard,
+        referral_link,
+        referral_text,
         start_text,
+        subscription_status_text,
         trial_used_keyboard,
     )
     from .payments import (
@@ -111,12 +133,30 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         PAY_STARS,
         PAY_WATA,
         PAYMENT_TITLES,
+        PROMO_MAX_DAYS,
+        REFERRAL_BONUS_DAYS,
+        admin_issue_keyboard,
+        PROMO_MAX_PERCENT,
+        PROMO_RE,
+        apply_promo_to_plan,
+        cabinet_keyboard,
+        cabinet_text,
+        history_keyboard,
         parse_payment_payload,
+        parse_payment_payload_ex,
         parse_plan_callback,
+        parse_start_referral,
+        payment_history_text,
         payment_payload,
         plan_by_id,
         plans_keyboard,
+        promo_keyboard,
+        promo_text,
+        referral_keyboard,
+        referral_link,
+        referral_text,
         start_text,
+        subscription_status_text,
         trial_used_keyboard,
     )
     from payments import (  # type: ignore[no-redef]
@@ -131,6 +171,13 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         make_webhook_server,
     )
     from worker_client import WorkerClient, WorkerError  # type: ignore[no-redef]
+
+try:
+    from .logging_safety import safe_exception, safe_text
+    from .validators import bounded_int, promo_code, safe_html
+except ImportError:  # запуск как скрипт
+    from logging_safety import safe_exception, safe_text  # type: ignore[no-redef]
+    from validators import bounded_int, promo_code, safe_html  # type: ignore[no-redef]
 
 logger = logging.getLogger("shieldvpn.billing_bot")
 
@@ -163,7 +210,9 @@ def _retry_worker(call: Any, attempts: int = 3) -> Any:
             transient = exc.status == 0 or exc.status >= 500
             if attempt == attempts or not transient:
                 raise
-            logger.warning("воркер недоступен (попытка %s/%s): %s", attempt, attempts, exc)
+            logger.warning(
+                "воркер недоступен (попытка %s/%s): %s", attempt, attempts, safe_text(exc)
+            )
             time.sleep(delay)
             delay = min(delay * 2, 10)
     raise RuntimeError("unreachable")
@@ -222,10 +271,18 @@ class BillingBot:
         self._load_licenses()
         self._load_pending()
 
-        self.store = PaymentStore(payments_db_path or ":memory:")
+        db_path = payments_db_path or ":memory:"
+        self._payments_db_path = (
+            Path(db_path) if str(db_path) != ":memory:" and db_path else None
+        )
+        self.store = PaymentStore(db_path)
         self._webhook_config = dict(webhook_config or {})
         self._webhook_server = None
         self._awaiting_broadcast: set[int] = set()
+        self._awaiting_promo: set[int] = set()
+        # Мастер выдачи: user_id → {"plan": …, "device": …} на втором шаге.
+        self._awaiting_issue: dict[int, dict[str, str]] = {}
+        self._bot_username = ""
         saved_admins = self.store.admins()
         if not self.admin_telegram_id and saved_admins:
             self.admin_telegram_id = saved_admins[0]
@@ -258,8 +315,8 @@ class BillingBot:
             except Exception:
                 pass
             raise TelegramError(f"{method}: HTTP {exc.code} {description}") from exc
-        except Exception as exc:  # сеть: ошибки парсить нечего
-            raise TelegramError(f"{method}: {exc}") from exc
+        except Exception as exc:  # сеть: в исключении может быть URL с токеном
+            raise TelegramError(f"{method}: {safe_exception(exc)}") from exc
         if not body.get("ok"):
             raise TelegramError(f"{method}: {body.get('description')}")
         return body.get("result")
@@ -270,8 +327,9 @@ class BillingBot:
         path: Path,
         caption: str,
         keyboard: dict[str, Any] | None = None,
+        content_type: str = "application/vnd.android.package-archive",
     ) -> None:
-        """Отправить APK именно файлом: без ссылки и внешнего хостинга."""
+        """Отправить файл (по умолчанию APK) через sendDocument."""
         if not path.is_file():
             raise TelegramError(f"APK не найден: {path.name}")
         boundary = f"----shieldvpn{secrets.token_hex(12)}"
@@ -296,7 +354,7 @@ class BillingBot:
         chunks.append(
             (
                 f'Content-Disposition: form-data; name="document"; filename="{path.name}"\r\n'
-                "Content-Type: application/vnd.android.package-archive\r\n\r\n"
+                f"Content-Type: {content_type}\r\n\r\n"
             ).encode()
         )
         chunks.append(path.read_bytes())
@@ -317,7 +375,7 @@ class BillingBot:
                 description = str(json.loads(exc.read().decode("utf-8")).get("description") or "")
             except Exception:
                 pass
-            raise TelegramError(f"sendDocument: HTTP {exc.code} {description}") from exc
+            raise TelegramError(f"sendDocument: HTTP {exc.code} {safe_text(description)}") from exc
         except Exception as exc:
             # В исключении может быть URL с токеном — наружу только тип ошибки.
             raise TelegramError(f"sendDocument: {type(exc).__name__}") from exc
@@ -332,7 +390,7 @@ class BillingBot:
         try:
             payload = self.worker.plans()
         except WorkerError as exc:
-            logger.warning("тарифы не получены, работаю на локальной копии: %s", exc)
+            logger.warning("тарифы не получены, работаю на локальной копии: %s", safe_text(exc))
             return
         plans = payload.get("plans")
         if isinstance(plans, list) and plans:
@@ -343,6 +401,51 @@ class BillingBot:
     def plan(self, plan_id: str) -> dict[str, Any] | None:
         found = plan_by_id(self.plans, plan_id)
         return dict(found) if found else None
+
+    # ------------------------------------------------------- promo / referral
+
+    def _effective_plan(
+        self, plan_id: str, user_id: int = 0, promo: str = ""
+    ) -> tuple[dict[str, Any] | None, str, int]:
+        """Тариф с учётом промокода: (тариф, код, бонусные дни)."""
+        plan = self.plan(plan_id)
+        if plan is None:
+            return None, "", 0
+        code = promo_code(promo) if promo else ""
+        if not code and user_id:
+            code = promo_code(self.store.get_user_promo(int(user_id)))
+        if not code:
+            return plan, "", 0
+        row = self.store.get_promo(code, int(user_id))
+        if row is None:
+            if user_id and self.store.get_user_promo(int(user_id)) == code:
+                self.store.clear_user_promo(int(user_id))
+            return plan, "", 0
+        discounted = apply_promo_to_plan(plan, dict(row))
+        return discounted, code, int(discounted.get("bonus_days") or 0)
+
+    @staticmethod
+    def _promo_from_payload(value: Any) -> str:
+        raw = str(value or "").strip()
+        parsed = parse_payment_payload_ex(raw)
+        if parsed is not None:
+            return promo_code(parsed[3])
+        return promo_code(raw)
+
+    def _get_bot_username(self) -> str:
+        if self._bot_username:
+            return self._bot_username
+        try:
+            me = self.api("getMe", {})
+        except Exception as exc:  # ссылка без username — не критично
+            logger.info("getMe недоступен: %s", safe_text(exc))
+            return ""
+        if isinstance(me, dict):
+            self._bot_username = str(me.get("username") or "").strip().lstrip("@")
+        return self._bot_username
+
+    def _referral_link(self, user_id: int) -> str:
+        return referral_link(self._get_bot_username(), int(user_id))
 
     # ------------------------------------------------------------- idempotency
 
@@ -393,6 +496,8 @@ class BillingBot:
             "device": device,
             "expires_on": str(info.get("expires_on") or ""),
             "days_left": int(info.get("days_left") or 0),
+            "plan": str(info.get("plan") or ""),
+            "issued_at": int(info.get("issued_at") or 0),
             # Напоминание привязано к дате окончания: продление её меняет,
             # поэтому новое уведомление уйдёт уже про новый срок.
             "reminded_for": str(previous.get("reminded_for") or "")
@@ -433,7 +538,7 @@ class BillingBot:
                 info = self.worker.license_info(token)
             except WorkerError as exc:
                 if exc.status != 403:  # воркер недоступен: попробуем в следующий раз
-                    logger.warning("напоминание %s отложено: %s", chat_id, exc)
+                    logger.warning("напоминание %s отложено: %s", chat_id, safe_text(exc))
                     continue
                 kind = "expired"
             else:
@@ -506,16 +611,46 @@ class BillingBot:
         device: str,
         chat_id: int,
         buyer_id: int,
+        promo: str = "",
+        extra_days: int = 0,
     ) -> None:
         self._pending[charge_id] = {
             "plan": plan_id,
             "device": device,
             "chat_id": chat_id,
             "buyer_id": buyer_id,
+            "promo": promo_code(promo),
+            "extra_days": max(0, min(365, int(extra_days or 0))),
             "attempts": 0,
             "created_at": int(time.time()),
         }
         self._save_pending()
+
+    def _notify_admins_payment(
+        self, plan_id: str, device: str, buyer_id: int, provider: str, amount: Any = ""
+    ) -> None:
+        """Оплата видна оператору сразу; ссылку/лицензию в лог не пишем."""
+        admins = set(self.store.admins())
+        if self.admin_telegram_id:
+            admins.add(int(self.admin_telegram_id))
+        if not admins:
+            return
+        title = PAYMENT_TITLES.get(str(provider), str(provider))
+        amount_text = f" — {html.escape(str(amount))}" if amount else ""
+        text = (
+            f"💰 <b>Новая опла ShieldVPN</b>\n"
+            f"Тариф: <code>{html.escape(str(plan_id))}</code>, "
+            f"устройство: {html.escape(str(device))}\n"
+            f"Способ: {html.escape(title)}{amount_text}\n"
+            f"Покупатель: <code>{int(buyer_id)}</code>"
+        )
+        for admin_id in admins:
+            if admin_id <= 0:
+                continue
+            try:
+                self._send(admin_id, text)
+            except TelegramError as exc:
+                logger.warning("админу %s не отправлено уведомление: %s", admin_id, exc)
 
     def _fulfill_pending(self, force: bool = False) -> int:
         """Выдаёт лицензии по оплаченным счетам, которые не удалось выдать сразу.
@@ -539,15 +674,22 @@ class BillingBot:
                 device = DEVICE_ANDROID
             chat_id = int(entry.get("chat_id") or 0)
             buyer_id = int(entry.get("buyer_id") or 0)
+            extra_days = max(0, min(365, int(entry.get("extra_days") or 0)))
             try:
-                info = self.worker.issue(plan_id, device)
+                # Старые worker-клиенты принимают только два аргумента:
+                # без бонуса поведение остаётся прежним.
+                info = (
+                    self.worker.issue(plan_id, device, extra_days=extra_days)
+                    if extra_days
+                    else self.worker.issue(plan_id, device)
+                )
             except WorkerError as exc:
                 if exc.status == 0 or exc.status >= 500:
                     entry["attempts"] = int(entry.get("attempts") or 0) + 1
                     entry["last_error"] = str(exc)[:200]
-                    logger.warning("платёж %s ждёт воркер: %s", charge_id, exc)
+                    logger.warning("платёж %s ждёт воркер: %s", charge_id, safe_text(exc))
                     continue
-                logger.error("платёж %s: постоянная ошибка: %s", charge_id, exc)
+                logger.error("платёж %s: постоянная ошибка: %s", charge_id, safe_text(exc))
                 if chat_id:
                     self._send(
                         chat_id,
@@ -565,6 +707,13 @@ class BillingBot:
                 continue
             if chat_id:
                 self._send_license(chat_id, token, info, device, buyer_id)
+            self._notify_admins_payment(
+                plan_id,
+                device,
+                buyer_id,
+                charge_id.split(":", 1)[0],
+                entry.get("amount", ""),
+            )
             self._pending.pop(charge_id, None)
             delivered += 1
             logger.info("платёж %s выдан (попыток: %s)", charge_id, entry.get("attempts"))
@@ -666,15 +815,45 @@ class BillingBot:
         charge_id = f"{provider.name}:{event.external_id}"
         if not self._mark_processed(charge_id) or charge_id in self._pending:
             return False
+        plan_id = str(row["plan_id"])
+        device = str(row["device"])
+        buyer_id = int(row["user_id"])
+        promo = self._promo_from_payload(row["payload"])
+        _plan, code, bonus_days = self._effective_plan(plan_id, buyer_id, promo)
+        if code and self.store.use_promo(code, buyer_id, int(row["id"])):
+            self.store.clear_user_promo(buyer_id)
+        extra_days = bonus_days + self.store.take_referral_bonus(buyer_id)
         self._queue_payment(
             charge_id,
-            str(row["plan_id"]),
-            str(row["device"]),
+            plan_id,
+            device,
             int(row["chat_id"]),
-            int(row["user_id"]),
+            buyer_id,
+            promo=code,
+            extra_days=extra_days,
         )
+        self._pending[charge_id]["amount"] = str(row["amount"])
+        self._save_pending()
+        self._credit_referrer(buyer_id)
         self._fulfill_pending(force=True)
         return True
+
+    def _credit_referrer(self, buyer_id: int) -> None:
+        """Первая покупка друга даёт пригласившему бонус к следующей лицензии."""
+        referrer_id = self.store.referred_by(int(buyer_id))
+        if not referrer_id or referrer_id == int(buyer_id):
+            return
+        if self.store.paid_count_for_user(int(buyer_id)) != 1:
+            return
+        self.store.add_referral_bonus(referrer_id, REFERRAL_BONUS_DAYS)
+        try:
+            self._send(
+                referrer_id,
+                f"👥 Ваш друг (ID <code>{int(buyer_id)}</code>) оформил подписку. "
+                f"К вашей следующей лицензии добавлено +{REFERRAL_BONUS_DAYS} дн.",
+            )
+        except TelegramError as exc:
+            logger.info("рефереру %s не отправлено уведомление: %s", referrer_id, exc)
 
     def poll_provider_payments(self) -> int:
         """Резервный путь без публичного домена: спрашиваем статус у API сами."""
@@ -704,9 +883,9 @@ class BillingBot:
         device: str,
     ) -> None:
         self.refresh_plans()
-        plan = self.plan(plan_id)
+        plan, promo, _bonus_days = self._effective_plan(plan_id, user_id)
         if plan is None:
-            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard())
+            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard(self.support_url))
             return
         provider = self.providers.get(method)
         if provider is None or not provider.configured():
@@ -717,9 +896,9 @@ class BillingBot:
             )
             return
         try:
-            result = provider.create_payment(plan, device, chat_id, user_id)
+            result = provider.create_payment(plan, device, chat_id, user_id, promo=promo)
         except Exception as exc:
-            logger.warning("счёт %s не создан: %s", method, exc)
+            logger.warning("счёт %s не создан: %s", method, safe_text(exc))
             self._send(
                 chat_id,
                 "Не удалось создать счёт. Попробуйте другой способ оплаты.",
@@ -757,11 +936,11 @@ class BillingBot:
             if found and int(found["chat_id"]) == chat_id:
                 row = found
         if row is None:
-            self._send(chat_id, "Счёт не найден. Оформите новый.", main_keyboard())
+            self._send(chat_id, "Счёт не найден. Оформите новый.", main_keyboard(self.support_url))
             return
         provider = self.providers.get(str(row["provider"]))
         if provider is None or not provider.configured():
-            self._send(chat_id, "Проверка недоступна, попробуйте позже.", main_keyboard())
+            self._send(chat_id, "Проверка недоступна, попробуйте позже.", main_keyboard(self.support_url))
             return
         status = provider.check_status(str(row["external_id"]))
         if status == "paid":
@@ -774,7 +953,7 @@ class BillingBot:
             self._send(chat_id, "Оплата подтверждена — лицензия уже отправлена.")
         elif status == "canceled":
             self.store.set_status(int(row["id"]), "canceled")
-            self._send(chat_id, "Счёт отменён. Оформите новый.", main_keyboard())
+            self._send(chat_id, "Счёт отменён. Оформите новый.", main_keyboard(self.support_url))
         else:
             self._send(
                 chat_id,
@@ -829,6 +1008,13 @@ class BillingBot:
                 for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA)
             )
         )
+        last_backup = self.store.get_setting("last_backup_at")
+        if last_backup:
+            try:
+                when = datetime.fromtimestamp(int(last_backup)).strftime("%d.%m.%Y %H:%M")
+                lines.append(f"Последний бэкап: {when}")
+            except (TypeError, ValueError, OSError):
+                pass
         self._send(chat_id, "\n".join(lines), admin_keyboard())
 
     def _admin_payments(self, chat_id: int) -> None:
@@ -845,6 +1031,91 @@ class BillingBot:
                 )
             text = "\n".join(lines)
         self._send(chat_id, text, admin_keyboard())
+
+    def _admin_backup(self, chat_id: int) -> None:
+        """Архив состояния бота тем же sendDocument, что и APK."""
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        with tempfile.TemporaryDirectory(prefix="shieldvpn-backup-") as tmp:
+            folder = Path(tmp)
+            archive = folder / f"shieldvpn-{stamp}.tar.gz"
+            db_copy = folder / "payments.sqlite3"
+            target = sqlite3.connect(str(db_copy))
+            try:
+                self.store.conn.backup(target)
+            finally:
+                target.close()
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(db_copy, arcname="payments.sqlite3")
+                for label, path in (
+                    ("processed.json", self.processed_path),
+                    ("licenses.json", self.licenses_path),
+                    ("pending.json", self.pending_path),
+                ):
+                    if path and Path(path).is_file():
+                        tar.add(Path(path), arcname=label)
+            self.store.set_setting("last_backup_at", str(int(time.time())))
+            self.api_document(
+                chat_id,
+                archive,
+                f"💾 <b>Бэкап ShieldVPN</b> от {stamp}.\n"
+                "В архиве: платежи, обработанные счета, лицензии и очередь выдачи.",
+                None,
+                content_type="application/gzip",
+            )
+        logger.info("админу %s отправлен бэкап состояния", chat_id)
+
+    def _admin_promo(self, chat_id: int, args: list[str]) -> None:
+        if len(args) < 2 or args[1].lower() == "list":
+            rows = self.store.list_promos(20)
+            lines = ["🎟 <b>Промокоды</b>"]
+            for row in rows:
+                lines.append(
+                    f"<code>{html.escape(str(row['code']))}</code>: "
+                    f"-{int(row['percent'])}%, +{int(row['bonus_days'])} дн., "
+                    f"{int(row['used'])}/{int(row['max_uses'] or 0)}, "
+                    f"{'on' if int(row['active']) else 'off'}"
+                )
+            if len(lines) == 1:
+                lines.append("Промокодов нет.")
+            self._send(chat_id, "\n".join(lines), admin_keyboard())
+            return
+        action = args[1].lower()
+        if action in ("off", "delete", "del") and len(args) >= 3:
+            code = promo_code(args[2])
+            changed = (
+                self.store.disable_promo(code)
+                if action == "off"
+                else self.store.delete_promo(code)
+            )
+            self._send(
+                chat_id,
+                f"Промокод <code>{html.escape(code)}</code> "
+                + ("отключён" if changed else "не найден") + ".",
+                admin_keyboard(),
+            )
+            return
+        if action != "add" or len(args) < 4:
+            self._send(chat_id, admin_help_text(self.plans), admin_keyboard())
+            return
+        code = promo_code(args[2])
+        percent = bounded_int(args[3], 1, PROMO_MAX_PERCENT, 0)
+        days = bounded_int(args[4], 0, PROMO_MAX_DAYS, 0) if len(args) > 4 else 0
+        uses = bounded_int(args[5], 0, 10000, 0) if len(args) > 5 else 0
+        if not code or not percent:
+            self._send(
+                chat_id,
+                "Формат: <code>/admin promo add CODE 10 [дни] [лимит]</code>, "
+                f"скидка 1–{PROMO_MAX_PERCENT}%.",
+                admin_keyboard(),
+            )
+            return
+        self.store.add_promo(code, percent, days, uses)
+        self._send(
+            chat_id,
+            f"Готово: <code>{html.escape(code)}</code> — −{percent}%, "
+            f"+{days} дн., лимит {uses or 'без ограничений'}.",
+            admin_keyboard(),
+        )
 
     def _broadcast(self, chat_id: int, text: str) -> None:
         targets = {int(row["chat_id"]) for row in self.store.recent(500)}
@@ -939,8 +1210,93 @@ class BillingBot:
                 self._broadcast(chat_id, text)
             return
 
+        if user_id in self._awaiting_issue:
+            step = self._awaiting_issue.pop(user_id, {})
+            if text.lower() in ("отмена", "cancel"):
+                self._send(chat_id, "Выдача отменена.", admin_keyboard())
+                return
+            try:
+                target_id = int(text)
+            except ValueError:
+                self._send(chat_id, "Нужен числовой Telegram ID. Попробуйте ещё раз.")
+                return
+            if not self._is_admin(user_id):
+                self._send(chat_id, "Команда доступна только администратору.")
+                return
+            self._finish_admin_issue(chat_id, step, target_id or user_id)
+            return
+
+        if user_id in self._awaiting_promo and not lowered.startswith("/"):
+            self._awaiting_promo.discard(user_id)
+            code = promo_code(text)
+            row = self.store.get_promo(code, user_id) if code else None
+            if row is None:
+                self._send(
+                    chat_id,
+                    "Промокод не найден, уже использован или закончился. "
+                    "Проверьте написание и попробуйте ещё раз.",
+                    promo_keyboard(),
+                )
+                return
+            self.store.set_user_promo(user_id, code)
+            self._send(
+                chat_id,
+                promo_text(code, int(row["percent"]), int(row["bonus_days"] or 0)),
+                promo_keyboard(),
+            )
+            return
+
+        if lowered.startswith("/promo"):
+            parts = text.split(None, 1)
+            if len(parts) == 2:
+                code = promo_code(parts[1])
+                row = self.store.get_promo(code, user_id) if code else None
+                if row is not None:
+                    self.store.set_user_promo(user_id, code)
+                    self._send(
+                        chat_id,
+                        promo_text(code, int(row["percent"]), int(row["bonus_days"] or 0)),
+                        promo_keyboard(),
+                    )
+                    return
+            self._awaiting_promo.add(user_id)
+            self._send(chat_id, "Пришлите промокод сообщением (3–24 буквы или цифры).")
+            return
+
         if lowered.startswith("/start") or lowered.startswith("/menu"):
-            self._send(chat_id, self._menu_text(), main_keyboard())
+            referrer_id = parse_start_referral(text)
+            if referrer_id and referrer_id != user_id:
+                if self.store.add_referral(user_id, referrer_id):
+                    self._send(
+                        chat_id,
+                        f"👥 Вы пришли по приглашению пользователя <code>{referrer_id}</code>. "
+                        f"За вашу первую покупку он получит +{REFERRAL_BONUS_DAYS} дн.",
+                    )
+            stored = self._licenses.get(str(user_id)) or {}
+            days_left = int(stored.get("days_left") or 0)
+            status = ""
+            if days_left > 0:
+                status = (
+                    "\n\n"
+                    + subscription_status_text(days_left, str(stored.get("expires_on") or ""))
+                )
+            self._send(
+                chat_id,
+                self._menu_text() + status,
+                main_keyboard(self.support_url),
+            )
+            return
+        if lowered.startswith("/renew") or lowered.startswith("/extend"):
+            self._send(chat_id, "Выберите устройство и тариф для продления:", device_keyboard("buy"))
+            return
+        if lowered.startswith("/cabinet"):
+            self.on_cabinet(chat_id, user_id)
+            return
+        if lowered.startswith("/history"):
+            self.on_history(chat_id, user_id)
+            return
+        if lowered.startswith("/referral"):
+            self.on_referral(chat_id, user_id)
             return
         if lowered.startswith("/help"):
             self._send(chat_id, "Выберите устройство:", device_keyboard("help"))
@@ -969,7 +1325,7 @@ class BillingBot:
             "• /mine — моя подписка\n"
             "• /help — как подключиться\n\n"
             "Если у вас уже есть ссылка активации, просто отправьте её сообщением.",
-            main_keyboard(),
+            main_keyboard(self.support_url),
         )
 
     def on_license_text(self, chat_id: int, text: str, user_id: int = 0) -> None:
@@ -1002,6 +1358,8 @@ class BillingBot:
         info = {
             "expires_on": stored.get("expires_on") or "",
             "days_left": int(stored.get("days_left") or 0),
+            "plan": stored.get("plan") or "",
+            "issued_at": int(stored.get("issued_at") or 0),
         }
         device = str(stored.get("device") or DEVICE_ANDROID)
         if device not in (DEVICE_ANDROID, DEVICE_IOS):
@@ -1014,7 +1372,7 @@ class BillingBot:
                 self._send(
                     chat_id,
                     "Подписка больше не активна. Оформите новую — это займёт минуту.",
-                    main_keyboard(),
+                    main_keyboard(self.support_url),
                 )
                 self._licenses.pop(str(user_id), None)
                 return
@@ -1023,6 +1381,8 @@ class BillingBot:
             info = {
                 "expires_on": str(live.get("expires_on") or info["expires_on"]),
                 "days_left": int(live.get("days_left") or info["days_left"]),
+                "plan": str(live.get("plan") or info["plan"]),
+                "issued_at": int(live.get("issued_at") or info["issued_at"]),
             }
             device = str(live.get("device") or device)
         self._send_license(
@@ -1033,7 +1393,74 @@ class BillingBot:
             user_id,
         )
 
+    # -------------------------------------------------------------- cabinet
+
+    def on_cabinet(self, chat_id: int, user_id: int) -> None:
+        stored = self._licenses.get(str(user_id)) or {}
+        self._send(
+            chat_id,
+            cabinet_text(
+                days_left=int(stored.get("days_left") or 0),
+                expires_on=str(stored.get("expires_on") or ""),
+                payments_count=self.store.paid_count_for_user(user_id),
+                referrals=self.store.referrals_count(user_id),
+                promo=self.store.get_user_promo(user_id),
+                referral_link_value=self._referral_link(user_id),
+                support_url=self.support_url,
+            ),
+            cabinet_keyboard(),
+        )
+
+    def on_history(self, chat_id: int, user_id: int) -> None:
+        rows = self.store.recent_for_user(user_id, 10)
+        self._send(
+            chat_id,
+            payment_history_text(rows),
+            history_keyboard(),
+        )
+
+    def on_referral(self, chat_id: int, user_id: int) -> None:
+        self._send(
+            chat_id,
+            referral_text(
+                self.store.referrals_count(user_id),
+                self._referral_link(user_id),
+                self._get_bot_username(),
+            ),
+            referral_keyboard(self._referral_link(user_id)),
+        )
+
     # --------------------------------------------------------------- admin
+
+    def _finish_admin_issue(
+        self, chat_id: int, step: dict[str, str], target_id: int
+    ) -> None:
+        plan_id = str(step.get("plan") or "")
+        device = str(step.get("device") or DEVICE_ANDROID)
+        if device not in (DEVICE_ANDROID, DEVICE_IOS):
+            device = DEVICE_ANDROID
+        self.refresh_plans()
+        if self.plan(plan_id) is None:
+            self._send(chat_id, "Тариф не найден.", admin_keyboard())
+            return
+        try:
+            info = self.worker.issue(plan_id, device)
+        except WorkerError as exc:
+            self._send(chat_id, f"Воркер отказал: {safe_text(exc)}", admin_keyboard())
+            return
+        token = _token_from(info)
+        if not token:
+            self._send(chat_id, "Воркер вернул ответ без лицензии.", admin_keyboard())
+            return
+        self._send_license(target_id, token, info, device, target_id)
+        if target_id != chat_id:
+            self._send(
+                chat_id,
+                f"Готово: <code>{html.escape(plan_id)}</code> / {device_title(device)} → "
+                f"<code>{int(target_id)}</code>.",
+                admin_keyboard(),
+            )
+        logger.info("админ выдал лицензию: %s/%s для %s", plan_id, device, target_id)
 
     def on_admin(self, chat_id: int, user_id: int, text: str) -> None:
         self._claim_admin(user_id)
@@ -1050,7 +1477,7 @@ class BillingBot:
                 self.worker.plans()
                 status = "воркер отвечает"
             except WorkerError as exc:
-                status = f"воркер не отвечает: {exc}"
+                status = f"воркер не отвечает: {safe_text(exc)}"
             self._send(chat_id, f"🟢 Бот работает, {status}.", admin_keyboard())
             return
         if command == "whoami":
@@ -1061,6 +1488,12 @@ class BillingBot:
             return
         if command == "payments":
             self._admin_payments(chat_id)
+            return
+        if command == "backup":
+            self._admin_backup(chat_id)
+            return
+        if command == "promo":
+            self._admin_promo(chat_id, parts[1:])
             return
         if command == "broadcast":
             message = text.split(None, 2)
@@ -1121,10 +1554,50 @@ class BillingBot:
             return
 
         if data == "menu":
-            self._replace(chat_id, message, self._menu_text(), main_keyboard())
+            self._replace(
+                chat_id, message, self._menu_text(), main_keyboard(self.support_url)
+            )
             return
         if data == "mine":
             self.on_my_subscription(chat_id, user_id)
+            return
+        if data == "cabinet":
+            self.on_cabinet(chat_id, user_id)
+            return
+        if data == "history":
+            self.on_history(chat_id, user_id)
+            return
+        if data == "referral":
+            self.on_referral(chat_id, user_id)
+            return
+        if data == "promo:input":
+            self._awaiting_promo.add(user_id)
+            self._send(chat_id, "Пришлите промокод сообщением (3–24 буквы или цифры).")
+            return
+
+        if data.startswith("admin:issue"):
+            self._claim_admin(user_id)
+            if not self._is_admin(user_id):
+                self._send(chat_id, "Команда доступна только администратору.")
+                return
+            parts = data.split(":")
+            if len(parts) == 2:
+                self._send(chat_id, "Выберите тариф:", admin_issue_keyboard(self.plans))
+            elif len(parts) == 3 and self.plan(parts[2]) is not None:
+                self._send(
+                    chat_id,
+                    f"Тариф <code>{html.escape(parts[2])}</code>. Выберите устройство:",
+                    admin_issue_keyboard(self.plans, device=parts[2]),
+                )
+            elif len(parts) == 4 and self.plan(parts[2]) is not None:
+                device = parts[3] if parts[3] in (DEVICE_ANDROID, DEVICE_IOS) else DEVICE_ANDROID
+                self._awaiting_issue[user_id] = {"plan": parts[2], "device": device}
+                self._send(
+                    chat_id,
+                    "Пришлите Telegram ID получателя (или свой, чтобы получить лицензию).",
+                )
+            else:
+                self._send(chat_id, admin_help_text(self.plans), admin_keyboard())
             return
 
         if data.startswith("admin:"):
@@ -1140,12 +1613,14 @@ class BillingBot:
             elif action == "broadcast":
                 self._awaiting_broadcast.add(user_id)
                 self._send(chat_id, "Пришлите следующим сообщением текст рассылки.")
+            elif action == "backup":
+                self._admin_backup(chat_id)
             elif action == "ping":
                 try:
                     self.worker.plans()
                     status = "воркер отвечает"
                 except WorkerError as exc:
-                    status = f"воркер не отвечает: {exc}"
+                    status = f"воркер не отвечает: {safe_text(exc)}"
                 self._send(chat_id, f"🟢 Бот работает, {status}.", admin_keyboard())
             else:
                 self._send(chat_id, admin_help_text(self.plans), admin_keyboard())
@@ -1165,17 +1640,17 @@ class BillingBot:
             return
 
         if data == "help:incy":
-            self._send(chat_id, incy_caveat() + f"\n\nКлиент: {self.incy_url}", main_keyboard())
+            self._send(chat_id, incy_caveat() + f"\n\nКлиент: {self.incy_url}", main_keyboard(self.support_url))
             return
 
         plan_pick = parse_plan_callback(data)
         if plan_pick is not None:
-            self.on_plan(chat_id, *plan_pick)
+            self.on_plan(chat_id, *plan_pick, user_id=user_id)
             return
 
         parsed = parse_callback(data)
         if parsed is None:
-            self._send(chat_id, "Кнопка устарела, откройте меню заново.", main_keyboard())
+            self._send(chat_id, "Кнопка устарела, откройте меню заново.", main_keyboard(self.support_url))
             return
         action, value = parsed
 
@@ -1198,8 +1673,8 @@ class BillingBot:
             self._send(
                 chat_id,
                 f"<b>{device_title(value)}</b>\n\nВыберите тариф. "
-                "СБП, криптовалюта или звёзды Telegram — на ваш выбор.",
-                plans_keyboard(value, self.plans),
+                "СБП, криптовалюта, звёзды Telegram и карта — на ваш выбор.",
+                plans_keyboard(value, self.plans, self.support_url),
             )
             return
         if action == "help" and value == "pick":
@@ -1208,12 +1683,14 @@ class BillingBot:
         if action == "help" and value in (DEVICE_ANDROID, DEVICE_IOS):
             self._send(
                 chat_id,
-                help_text(value, self.happ_url, self.incy_url),
-                client_keyboard() if value == DEVICE_ANDROID else main_keyboard(),
+                help_text(value, self.happ_url, self.incy_url, self.support_url),
+                client_keyboard() if value == DEVICE_ANDROID else main_keyboard(self.support_url),
             )
             return
 
-        self._send(chat_id, self._menu_text(), main_keyboard())
+        self._send(
+            chat_id, self._menu_text(), main_keyboard(self.support_url)
+        )
 
     def _replace(
         self,
@@ -1274,15 +1751,19 @@ class BillingBot:
 
     # ------------------------------------------------------------------- plan
 
-    def on_plan(self, chat_id: int, plan_id: str, device: str) -> None:
+    def on_plan(self, chat_id: int, plan_id: str, device: str, user_id: int = 0) -> None:
         self.refresh_plans()
-        plan = self.plan(plan_id)
+        plan, promo, bonus_days = self._effective_plan(plan_id, user_id)
         if plan is None:
-            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard())
+            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard(self.support_url))
             return
+        note = f"\nПромокод <code>{html.escape(promo)}</code> применён." if promo else ""
+        if bonus_days:
+            note += f"\nБонус: +{bonus_days} дн. к подписке после оплаты."
         self._send(
             chat_id,
-            f"<b>{plan['title']}</b> — {plan['price_rub']} ₽\n\n"
+            f"<b>{plan['title']}</b> — {plan['price_rub']} ₽ / "
+            f"{int(plan.get('price_stars') or 0)} ⭐{note}\n\n"
             "Выберите способ оплаты:",
             payment_method_keyboard(plan_id, device),
         )
@@ -1302,7 +1783,7 @@ class BillingBot:
         chat_id = int((message.get("chat") or {}).get("id") or 0)
         payment = message.get("successful_payment") or {}
         charge_id = str(payment.get("telegram_payment_charge_id") or "")
-        payload = parse_payment_payload(str(payment.get("invoice_payload") or ""))
+        payload = parse_payment_payload_ex(str(payment.get("invoice_payload") or ""))
         if not payload or not chat_id:
             logger.warning("платёж без валидного payload: %s", charge_id)
             return
@@ -1310,9 +1791,9 @@ class BillingBot:
             logger.info("платёж %s уже обработан", charge_id)
             return
 
-        plan_id, device, buyer_id = payload
+        plan_id, device, buyer_id, promo = payload
         row = self.store.find_pending_stars(chat_id, plan_id)
-        plan = self.plan(plan_id)
+        plan, code, bonus_days = self._effective_plan(plan_id, buyer_id, promo)
         expected = int((plan or {}).get("price_stars") or 0)
         actual = int(payment.get("total_amount") or 0)
         if row is not None and expected and actual != expected:
@@ -1329,7 +1810,21 @@ class BillingBot:
             self.store.log(int(row["id"]), "paid", charge_id)
         if charge_id in self._pending:
             return
-        self._queue_payment(charge_id, plan_id, device, chat_id, buyer_id)
+        if code and self.store.use_promo(code, buyer_id, int(row["id"]) if row else 0):
+            self.store.clear_user_promo(buyer_id)
+        extra_days = bonus_days + self.store.take_referral_bonus(buyer_id)
+        self._queue_payment(
+            charge_id,
+            plan_id,
+            device,
+            chat_id,
+            buyer_id,
+            promo=code,
+            extra_days=extra_days,
+        )
+        self._pending[charge_id]["amount"] = str(payment.get("total_amount") or "")
+        self._save_pending()
+        self._credit_referrer(buyer_id)
         self._fulfill_pending(force=True)
         logger.info(
             "оплата: plan=%s device=%s stars=%s",
@@ -1349,6 +1844,13 @@ class BillingBot:
         user_id: int = 0,
     ) -> None:
         self._remember_license(user_id, info, device)
+        try:
+            issued_at = int(info.get("issued_at") or 0)
+            issued_on = (
+                datetime.fromtimestamp(issued_at).strftime("%d.%m.%Y") if issued_at > 0 else ""
+            )
+        except (TypeError, ValueError, OSError):
+            issued_on = ""
         text = license_text(
             device=device,
             token=token,
@@ -1357,8 +1859,10 @@ class BillingBot:
             days_left=int(info.get("days_left") or 0),
             happ_url=self.happ_url,
             incy_url=self.incy_url,
+            plan=str(info.get("plan") or ""),
+            issued_on=issued_on,
         )
-        keyboard = license_keyboard(device) if device == DEVICE_ANDROID else main_keyboard()
+        keyboard = license_keyboard(device) if device == DEVICE_ANDROID else main_keyboard(self.support_url)
         self._send(chat_id, text, keyboard)
 
 
@@ -1413,7 +1917,7 @@ def build_bot_from_env() -> BillingBot:
         public_base_url=base_url,
         apk_path=_apk_path_from_env(),
         happ_url=os.getenv("HAPP_ANDROID_URL", "https://happ.su"),
-        incy_url=os.getenv("INCY_URL", "https://happ.su"),
+        incy_url=os.getenv("INCY_URL", "https://incy.app"),
         support_url=os.getenv("SUPPORT_URL", ""),
         processed_path=Path(
             os.getenv("PAYMENTS_FILE", str(data_dir / "payments.json"))

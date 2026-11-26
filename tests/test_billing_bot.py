@@ -82,6 +82,7 @@ class FakeWorker:
     def __init__(self) -> None:
         self.trial_calls: list[tuple[str, str]] = []
         self.issue_calls: list[tuple[str, str]] = []
+        self.issue_extras: list[int] = []
         self.license_calls: list[str] = []
         self.trial_error: WorkerError | None = None
         self.issue_error: WorkerError | None = None
@@ -98,8 +99,9 @@ class FakeWorker:
             raise self.trial_error
         return _activation("trial", device)
 
-    def issue(self, plan_id, device):
+    def issue(self, plan_id, device, extra_days=0):
         self.issue_calls.append((plan_id, device))
+        self.issue_extras.append(int(extra_days or 0))
         if self.issue_error:
             raise self.issue_error
         if self.issue_fail_times:
@@ -153,7 +155,7 @@ class RecordingBot(BillingBot):
         self.other.append((method, payload))
         return True
 
-    def api_document(self, chat_id, path, caption, keyboard=None):
+    def api_document(self, chat_id, path, caption, keyboard=None, content_type=None):
         self.documents.append((chat_id, caption, keyboard))
         return None
 
@@ -860,4 +862,138 @@ def test_wata_status_check_maps_statuses_and_respects_rate_limit(tmp_path, monke
     assert provider.check_status("ord-2") == "canceled"
     assert provider.check_status("ord-3") == "pending"  # 1 запрос / 30 с
     assert len(calls) == 2
+
+
+# ------------------------------------------------- «франкенштейн» из пяти ботов
+
+
+def _stars_update(charge_id: str, payload: str, amount: int, chat_id: int) -> dict:
+    return {
+        "message": {
+            "chat": {"id": chat_id},
+            "successful_payment": {
+                "telegram_payment_charge_id": charge_id,
+                "invoice_payload": payload,
+                "total_amount": amount,
+                "currency": "XTR",
+            },
+        }
+    }
+
+
+def test_promo_discounts_stars_and_adds_bonus_days(tmp_path):
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    bot.store.add_promo("WELCOME", 50, 7, 10)
+
+    bot.handle_update(message_update("/promo WELCOME"))
+    assert "50%" in bot.texts()
+
+    bot.handle_update(callback_update("pay:stars:m3:ios"))
+    invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
+    assert invoice["prices"][0]["amount"] == 130  # 259 ⭐ со скидкой 50%
+    assert invoice["payload"] == "v1|m3|ios|7|WELCOME"
+
+    bot.handle_update(_stars_update("charge-promo", invoice["payload"], 130, 7))
+
+    assert worker.issue_calls == [("m3", "ios")]
+    assert worker.issue_extras == [7]
+    assert bot.store.get_promo("WELCOME", 7) is None  # применение списано
+    assert "/activate/" in bot.texts()
+
+
+def test_referral_bonus_is_credited_to_referrer_and_used_once(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(message_update("/start ref7", chat_id=999, user_id=999))
+    assert bot.store.referred_by(999) == 7
+
+    bot.store.create(
+        "stars", "charge-ref-1", "m1", "android", 999, 999, "111", "XTR", status="paid"
+    )
+    bot.handle_update(
+        _stars_update("charge-ref-1", "v1|m1|android|999", 111, 999)
+    )
+    assert bot.store.bounded_referral_bonus(7) == 3
+    assert any(chat == 7 and "Ваш друг" in text for chat, text, _ in bot.sent)
+
+    bot.store.create(
+        "stars", "charge-ref-2", "m1", "android", 7, 7, "111", "XTR", status="paid"
+    )
+    bot.handle_update(_stars_update("charge-ref-2", "v1|m1|android|7", 111, 7))
+
+    assert worker.issue_extras == [0, 3]
+    assert bot.store.bounded_referral_bonus(7) == 0
+
+
+def test_cabinet_history_and_referral_screens(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+    bot.store.create(
+        "stars", "c-1", "m1", "android", 7, 42, "111", "XTR", status="paid"
+    )
+    bot.store.set_user_promo(42, "WELCOME")
+    bot._bot_username = "taskovpnbot"
+
+    bot.handle_update(callback_update("cabinet"))
+    assert "Кабинет ShieldVPN" in bot.texts()
+    assert "WELCOME" in bot.texts()
+
+    bot.handle_update(callback_update("history"))
+    assert "История платежей" in bot.texts()
+    assert "Звёзды Telegram" in bot.texts()
+
+    bot.handle_update(callback_update("referral"))
+    assert "taskovpnbot" in bot.texts()
+    assert "referral_keyboard" not in bot.texts()
+
+
+def test_admin_backup_and_promo_commands(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(message_update("/admin promo add WELCOME 25 7 2", user_id=42))
+    assert "−25%" in bot.texts()
+    row = bot.store.get_promo("WELCOME", 0)
+    assert row is not None and int(row["bonus_days"]) == 7
+
+    bot.handle_update(message_update("/admin promo list", user_id=42))
+    assert "WELCOME" in bot.texts()
+
+    bot.handle_update(message_update("/admin backup", user_id=42))
+    assert len(bot.documents) == 1
+    assert "Бэкап" in bot.documents[0][1]
+    assert bot.store.get_setting("last_backup_at").isdigit()
+
+    bot.handle_update(message_update("/admin promo off WELCOME", user_id=42))
+    assert bot.store.get_promo("WELCOME", 0) is None
+
+
+def test_admin_issue_wizard_uses_buttons_and_id(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(callback_update("admin:issue", user_id=42))
+    callbacks = [b["callback_data"] for row in bot.sent[-1][2]["inline_keyboard"] for b in row]
+    assert "admin:issue:m1" in callbacks
+
+    bot.handle_update(callback_update("admin:issue:m1", user_id=42))
+    callbacks = [b["callback_data"] for row in bot.sent[-1][2]["inline_keyboard"] for b in row]
+    assert "admin:issue:m1:android" in callbacks
+
+    bot.handle_update(callback_update("admin:issue:m1:android", user_id=42))
+    bot.handle_update(message_update("999", user_id=42))
+
+    assert worker.issue_calls == [("m1", "android")]
+    assert any(chat == 999 and "/activate/" in text for chat, text, _ in bot.sent)
+
+
+def test_logging_safety_redacts_tokens_and_secrets():
+    from billing_bot.logging_safety import safe_exception, safe_text, safe_value
+
+    assert "SVS1." not in safe_text(f"activate?token={TOKEN}&x=1")
+    redacted = safe_value({"X-Bot-Token": "secret", "data": [{"password": "p"}]})
+    assert redacted["X-Bot-Token"] == "<redacted>"
+    assert redacted["data"][0]["password"] == "<redacted>"
+    assert TOKEN not in safe_exception(ValueError(f"bad {TOKEN}"))
 

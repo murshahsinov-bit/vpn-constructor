@@ -164,6 +164,30 @@ def test_admin_issue_returns_license(sales, monkeypatch):
     assert body["device"] == "ios"
 
 
+def test_admin_issue_adds_capped_bonus_days(sales, monkeypatch):
+    from netrun_worker.licensing import verify_license
+
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+
+    response = sales.post(
+        "/api/admin/issue",
+        json={"plan": "m1", "device": "android", "extra_days": 7},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+
+    assert response.status_code == 200
+    payload = verify_license(SECRET, response.get_json()["token"])
+    assert (payload["exp"] - payload["iat"]) // 86_400 == 37  # 30 + 7
+
+    capped = sales.post(
+        "/api/admin/issue",
+        json={"plan": "m1", "device": "android", "extra_days": 10_000},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+    payload = verify_license(SECRET, capped.get_json()["token"])
+    assert (payload["exp"] - payload["iat"]) // 86_400 == 395  # 30 + лимит 365
+
+
 def test_activation_page_renders_license(sales):
     token = issue_license(SECRET, sub="abc", plan="m1", device="android", days=30)
 

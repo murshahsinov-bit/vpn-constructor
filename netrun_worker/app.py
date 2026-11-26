@@ -693,7 +693,7 @@ APK_URL = os.getenv(
 ).strip()
 HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
 HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
-INCY_URL = os.getenv("INCY_URL", "https://happ.su").strip()
+INCY_URL = os.getenv("INCY_URL", "https://incy.app").strip()
 BOT_URL = os.getenv("BOT_URL", "").strip()
 SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
 
@@ -1446,13 +1446,19 @@ def _issue_license_response() -> tuple[Response, int] | Response:
     device = str(data.get("device") or DEVICE_ANDROID).strip().lower()
     if device not in VALID_DEVICES:
         return jsonify({"error": "unsupported device"}), 400
+    # Бонусные дни от промокодов и рефералов выдаёт воркер: бот не имеет
+    # LICENSE_SECRET и не может изменить уже подписанную лицензию.
+    try:
+        extra_days = max(0, min(365, int(data.get("extra_days") or 0)))
+    except (TypeError, ValueError):
+        extra_days = 0
 
     token = issue_license(
         LICENSE_SECRET,
         sub=secrets.token_hex(8),
         plan=str(plan["id"]),
         device=device,
-        days=int(plan["days"]),
+        days=int(plan["days"]) + extra_days,
     )
     payload = verify_license(LICENSE_SECRET, token)
     return jsonify(_activation_payload(token, payload))

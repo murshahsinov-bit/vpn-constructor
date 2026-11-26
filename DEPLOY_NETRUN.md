@@ -292,7 +292,7 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@shie
 | `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.35 |
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
-| `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. Остальное — ссылки в `/api/plans` |
+| `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. `INCY_URL` по умолчанию `https://incy.app` (не `happ.su`). Остальное — ссылки в `/api/plans` |
 
 APK для бота кладётся в `assets/ShieldVPN.apk` перед публикацией (или задаётся
 через `APK_FILE`). В боте кнопка «🛡 ShieldVPN (APK)» присылает именно файл,
@@ -309,9 +309,12 @@ GET  /api/plans                  → тарифы в рублях + цена в 
 GET  /api/license?token=<lic>    → проверка лицензии
 POST /api/activate               → {"link": "..."} → данные лицензии
 POST /api/trial                  → {"device":"android","device_id":"..."} → лицензия
-POST /api/admin/issue            → {"plan":"m1","device":"android"} + X-Admin-Token
+POST /api/admin/issue            → {"plan":"m1","device":"android","extra_days":7} + X-Admin-Token
 GET  /activate/<lic>             → HTML-страница активации и deep link
 ```
+
+`extra_days` — бонусные дни от промокодов/рефералов; воркер ограничивает его
+365 днями и добавляет к сроку тарифа (бот не подписывает лицензии сам).
 
 `/sub/*` теперь принимает `?token=<lic>` (лицензия) наравне с `?token=<token>`
 из `clients.json`. `?user=` работает только при `ALLOW_USER_AUTH=1`.
@@ -336,7 +339,18 @@ $r.subscription_url     # ссылка подписки с лицензией
 
 ### 11.4. Бот продаж
 
-Бот живёт отдельно от воркера (`billing_bot/`), но использует его API:
+В проде бот работает **внутри воркера**: `netrun_worker/telegram_bot.py`
+лениво импортирует `billing_bot.handler` и принимает апдейты через
+`POST /telegram/webhook`. Отдельный сервис на Netrun Free невозможен — воркер
+засыпает и не сможет держать long polling. Секрет вебхука и setup-ключ
+вычисляются из `BOT_TOKEN`, но в логи и ответы не попадают.
+
+В архиве деплоя рядом с `app.py` должны лежать `telegram_bot.py` и пакет
+`billing_bot/` (с `__init__.py`, `main.py`, `handler.py`, `core.py`,
+`payments.py`, `worker_client.py`, `logging_safety.py`, `validators.py`).
+APK кладётся в `assets/ShieldVPN.apk` и выдаётся только `sendDocument`.
+
+Для локальной отладки бот можно поднять отдельно:
 
 ```bash
 export BOT_TOKEN=...        # @BotFather

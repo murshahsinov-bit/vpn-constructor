@@ -14,6 +14,11 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+try:  # запуск как пакет
+    from .logging_safety import safe_text
+except ImportError:  # запуск как скрипт
+    from logging_safety import safe_text  # type: ignore[no-redef]
+
 
 class WorkerError(RuntimeError):
     def __init__(self, message: str, status: int = 0, payload: dict[str, Any] | None = None) -> None:
@@ -71,7 +76,7 @@ class WorkerClient:
                 payload=payload,
             ) from exc
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            raise WorkerError(f"worker is unreachable: {exc}") from exc
+            raise WorkerError(f"worker is unreachable: {safe_text(exc)}") from exc
 
     def plans(self) -> dict[str, Any]:
         return self._request("GET", "/api/plans")
@@ -79,7 +84,9 @@ class WorkerClient:
     def trial(self, device: str, device_id: str) -> dict[str, Any]:
         return self._request("POST", "/api/trial", {"device": device, "device_id": device_id})
 
-    def issue(self, plan_id: str, device: str) -> dict[str, Any]:
+    def issue(
+        self, plan_id: str, device: str, extra_days: int = 0
+    ) -> dict[str, Any]:
         # Воркер принимает либо админский секрет, либо токен самого бота:
         # на бесплатных хостингах нет переменных окружения, а BOT_TOKEN
         # платформа подставляет сама — отдельный секрет хранить негде.
@@ -87,10 +94,13 @@ class WorkerClient:
             headers = {"X-Admin-Token": self.admin_token}
         else:
             headers = {"X-Bot-Token": self.bot_token}
+        body: dict[str, Any] = {"plan": plan_id, "device": device}
+        if extra_days:
+            body["extra_days"] = int(extra_days)
         return self._request(
             "POST",
             "/api/bot/issue" if not self.admin_token else "/api/admin/issue",
-            {"plan": plan_id, "device": device},
+            body,
             headers,
         )
 
