@@ -9,6 +9,7 @@
 Состояние (`data/trials.json`, `clients.json`, `auto.json`) в архив не попадает:
 это данные конкретной установки. APK для выдачи кладётся отдельно в
 `assets/ShieldVPN.apk` — если файл есть, он тоже включается в архив.
+Картинки для экранов бота лежат в `assets/bot/*.png` и уезжают вместе с ним.
 
 Запуск: C:\\Python315\\python.exe scripts\\build_worker_zip.py
 """
@@ -62,11 +63,24 @@ BOT_INCLUDE = [
 ]
 
 APK = ROOT / "assets" / "ShieldVPN.apk"
+BOT_PHOTOS = [
+    "welcome.png",
+    "plans.png",
+    "android.png",
+    "iphone.png",
+    "subscription.png",
+    "support.png",
+    "payment.png",
+]
 
 
 def main() -> None:
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
     missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
+    missing += [
+        f"assets/bot/{name}" for name in BOT_PHOTOS
+        if not (ROOT / "assets" / "bot" / name).is_file()
+    ]
     if missing:
         raise SystemExit(f"нет файлов: {', '.join(missing)}")
     with zipfile.ZipFile(TARGET, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -74,9 +88,11 @@ def main() -> None:
             archive.write(SOURCE / name, name)
         for name in BOT_INCLUDE:
             archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
+        for name in BOT_PHOTOS:
+            archive.write(ROOT / "assets" / "bot" / name, f"assets/bot/{name}")
         if APK.is_file():
             archive.write(APK, "assets/ShieldVPN.apk")
-    count = len(INCLUDE) + len(BOT_INCLUDE) + int(APK.is_file())
+    count = len(INCLUDE) + len(BOT_INCLUDE) + len(BOT_PHOTOS) + int(APK.is_file())
     size = TARGET.stat().st_size
     print(f"{TARGET.name}: {count} файлов, {size / 1024:.0f} КБ")
 

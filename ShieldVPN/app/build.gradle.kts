@@ -12,24 +12,6 @@ android {
     namespace = "com.v2ray.ang"
     compileSdk = 37
 
-    // Firebase credentials are optional: without them the app runs the local
-    // account mode (see ShieldAuth). CI injects them from repository secrets.
-    val localProperties = Properties().apply {
-        val file = rootProject.file("local.properties")
-        if (file.exists()) file.inputStream().use { load(it) }
-    }
-    fun secret(name: String): String =
-        (findProperty(name) as? String)?.takeIf { it.isNotBlank() }
-            ?: localProperties.getProperty(name, "").orEmpty()
-
-    val firebaseApiKey = secret("FIREBASE_API_KEY")
-    val firebaseAppId = secret("FIREBASE_APP_ID")
-    val firebaseProjectId = secret("FIREBASE_PROJECT_ID")
-    val firebaseWebClientId = secret("FIREBASE_WEB_CLIENT_ID")
-    val firebaseEnabled = firebaseApiKey.isNotBlank() &&
-        firebaseAppId.isNotBlank() &&
-        firebaseProjectId.isNotBlank()
-
     // Local end-to-end tests: point the app at a worker running on the phone's
     // localhost (adb reverse tcp:8098 tcp:8098) instead of the production panel.
     // Empty (default) keeps the hard-coded production host.
@@ -43,11 +25,6 @@ android {
         versionCode = 2
         versionName = "1.1.0"
 
-        buildConfigField("boolean", "FIREBASE_ENABLED", firebaseEnabled.toString())
-        buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
-        buildConfigField("String", "FIREBASE_WEB_CLIENT_ID", "\"$firebaseWebClientId\"")
         buildConfigField("String", "PANEL_URL", "\"$panelUrl\"")
 
         // One universal APK for phones (arm64 + armeabi-v7a): the Xray core is ~33 MB per
@@ -243,16 +220,8 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.okhttp)
 
-    // Accounts: Firebase Auth + Firestore (Spark plan, free tier)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
-
-    // Compile-time only: Firebase puts Guava on the runtime classpath but not on
-    // the compile classpath, which is where ListenableFuture has to come from.
+    // Compile-time only: CameraX/WorkManager need ListenableFuture on the
+    // compile classpath. Keep the explicit Guava even without the account SDK.
     compileOnly("com.google.guava:guava:33.6.0-android")
 
     // Reactive and Utility Libraries
@@ -288,12 +257,9 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
 
-// Firebase upgrades com.google.guava:listenablefuture to the intentionally empty
-// "9999.0-empty-to-avoid-conflict-with-guava" stub and exposes Guava itself only
-// on the runtime classpath. Kotlin then cannot see ListenableFuture, which breaks
-// CameraX/WorkManager compilation. Guava ships the interface, so the compile
-// classpath gets it explicitly while packaging keeps the empty stub (no duplicate
-// classes).
+// Keep the intentionally empty "listenablefuture" stub: Guava (added above for
+// the compile classpath) already provides the interface, so packaging both would
+// duplicate classes.
 configurations.configureEach {
     resolutionStrategy.eachDependency {
         if (requested.group == "com.google.guava" && requested.name == "listenablefuture") {

@@ -62,10 +62,10 @@ data class ShieldUiState(
     /** True while a trial request or an activation is in flight. */
     val licenseBusy: Boolean = false,
     /**
-     * True when the app has no usable licence. The UI then shows the activation
-     * screen instead of the connect button.
+     * True until a usable licence is known. The UI shows the activation screen
+     * from the first frame — the only way in is the link from the bot.
      */
-    val needsActivation: Boolean = false,
+    val needsActivation: Boolean = true,
     /** Human-readable reason for [needsActivation] or the last activation error. */
     val licenseMessage: String? = null,
     /** Country rows for the picker: fastest reachable node per country. */
@@ -310,9 +310,9 @@ class ShieldVpnController(private val context: Context) {
     // ------------------------------------------------------------------ license
 
     /**
-     * Called after sign-in. A stored, still valid licence wins; otherwise the app
+     * Called on start. A stored, still valid licence wins; otherwise the app
      * asks the panel for the free trial once per device. When the trial is already
-     * used the UI switches to the activation screen.
+     * used the UI stays on the activation screen.
      */
     fun ensureLicense() {
         if (licenseJob?.isActive == true) return

@@ -60,7 +60,7 @@ object ShieldRepository {
     private const val LOOPBACK_HOST = "127.0.0.1"
 
     /**
-     * Makes sure the per-account subscription exists and its profiles are imported.
+     * Makes sure the licensed subscription exists and its profiles are imported.
      *
      * @param forceRefresh re-download even when profiles are already stored.
      * @param failOnRefreshError report a refused/empty download instead of silently
@@ -77,20 +77,16 @@ object ShieldRepository {
         // core launch. Cheap: they are only copied on the very first run.
         ShieldGeoAssets.ensure(AngApplication.application)
 
-        // The panel is asked with the signed licence token. The account-based
-        // `?user=` URL stays only as a migration path for builds that have no
-        // licence yet (the worker can keep it enabled with ALLOW_USER_AUTH).
+        // The panel is asked with the signed licence token only. There is no
+        // account login in the app: the activation link from the bot is the only
+        // credential, so a missing licence must never fall back to `?user=`.
         val license = ShieldLicense.cached()
         if (license != null && !license.isActive) {
             error("Срок подписки истёк. Продлите её в боте и активируйте новую ссылку.")
         }
         val subscriptionUrl = license?.let { ShieldConfig.licenseSubscriptionUrl(it.token) }
             ?.takeIf { it.isNotBlank() }
-            ?: run {
-                val account = ShieldPrefs.subscriptionUser()
-                    ?: error("Войдите в аккаунт, чтобы загрузить подписку")
-                ShieldConfig.subscriptionUrl(account)
-            }
+            ?: error("Вставьте ссылку активации из бота, чтобы загрузить подписку")
         if (subscriptionUrl.isBlank()) error("Не удалось построить адрес подписки")
 
         val stored = MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID)
@@ -126,7 +122,7 @@ object ShieldRepository {
                     "fail=${result.failureCount}",
             )
             if (isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)) {
-                error("Не удалось обновить подписку. Проверьте интернет и аккаунт.")
+                error("Не удалось обновить подписку. Проверьте интернет и ссылку активации.")
             }
         }
 
@@ -139,7 +135,7 @@ object ShieldRepository {
     }
 
     /**
-     * Forces a re-download for the signed-in account.
+     * Forces a re-download for the licensed device.
      *
      * Unlike [ensureSubscription] this fails when the panel refuses the request
      * or returns an empty list, so the settings screen cannot report a stale

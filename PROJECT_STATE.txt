@@ -914,3 +914,139 @@ Docker локально отсутствует — Dockerfile собран то�
 проверялись, только моки); Docker локально отсутствует — Dockerfile не собран
 фактически, проверен по содержимому. Новый код бота не задеплоен — в проде
 по-прежнему Stars-only.
+
+9. ПОИСК VPS ДЛЯ ОБХОДА БЕЛЫХ СПИСКОВ (2026-11-26,research only)
+--------------------------------------------------------------------------------
+[+] Запрос пользователя: найти бесплатные российские и зарубежные VPS для
+    обхода белых списков. `websearch` недоступен (HTTP 402); использованы
+    browser/Yandex и официальные страницы провайдеров/облаков.
+[+] Важно: «бесплатный» в результатах почти всегда = trial/промо/кредиты с
+    картой или телефоном; постоянно бесплатных российских VPS нет.
+    Сам по себе VPS не обходит белые списки: схема проекта —
+    клиент → RU relay (VLESS Reality, SNI=gosuslugi.ru) → зарубежный VPS
+    (`aggregator/run.py:_process_whitelist`, `RU_RELAY_LINK`, `wl-relay`,
+    `dialerProxy`). РФ исключена из автовыбора; whitelist живёт отдельно в
+    `/sub/whitelist.json`, `/sub/whitelist.txt`, `/sub/whitelist_happ.txt`.
+[+] РФ-кандидаты на роль RU relay:
+    - Reg.ru Free Tier: 1 vCPU / 1 ГБ / 10 ГБ SSD, root, публичный IP, 3 мес.,
+      1 сервер на аккаунт, обязательны идентификация и пополнение от 700 ₽
+      (баланс должен быть положительным). Москва/СПб/Самара. Лучший по сроку.
+    - SpaceWeb (sweb.ru): free VDS 3 дня, root, 10 Мбит/с, без SMTP,
+      подтверждение телефона, Москва/СПб; на странице free-тарифов стояло
+      «Распродано» — доступность надо проверять при заказе.
+    - RUVDS: trial 3 дня, любая конфигурация до 3000 ₽/мес, все локации,
+      1 IP, безлимитный трафик; привязка карты через Paymaster и автосписание
+      после 3 дней, если не удалить сервер заранее.
+    - Timeweb Cloud: тестовый период 5 дней только для физических серверов
+      после согласования с менеджером, без платежных данных; VDS/облако —
+      минимальное пополнение 500 ₽, отдельного бесплатного trial нет.
+    - VDSina: тестового периода нет, но посуточная оплата — дешёвый запасной
+      вариант, не «бесплатно».
+[+] Зарубежные кандидаты на роль outbound (RU в авто-выборе не участвует):
+    - Oracle Cloud Always Free: постоянно бесплатно 2 ARM OCPU / 12 ГБ
+      (VM.Standard.A1.Flex) либо 2 × AMD E2.1.Micro (1 ГБ, 50 Мбит/с),
+      10 ТБ исходящего трафика/мес; только home region, возможен
+      «out of host capacity», idle-рекламация при <20% CPU/сети/памяти 7 дней.
+      Лучший вариант для постоянного foreign outbound.
+    - AWS Free Tier (новая регистрация с 10.2026): $100 сразу + до $100 за
+      задания, 6 мес.; карта для большинства не нужна, по истечении аккаунт
+      приостанавливается. Подходит как долгий, но конечный outbound.
+    - Google Cloud: $300 / 90 дней (карта и проверка личности), плюс
+      постоянно бесплатный e2-micro только в США (us-west1/us-central1/
+      us-east1), 30 ГБ диска и всего 1 ГБ egress/мес — для VPN-трафика
+      бесплатный e2-micro непригоден, trial-кредиты годятся временно.
+    - Azure: $200 / 30 дней + 750 ч/мес B1s/B2pts v2/B2ats v2 в течение
+      12 мес.; обязательны карта/телефон, после 30 дней нужен pay-as-you-go.
+    - Axioma Cloud: 6 не-RU локаций (Limburg, Warsaw, LA, Tokyo, Mumbai,
+      Sydney), Nano €6/мес, безлимитный трафик; промокод TRY3DAYS (100% на
+      3 дня) в актуальных официальных страницах не подтверждён.
+[+] Оговорки: бесплатные/trial-аккаунты часто лимитируют трафик, блокируют
+    прокси/VPN по ToS и имеют плохую репутацию IP; для relay критичен
+    именно SNI из whitelist (`gosuslugi.ru`), а не сам провайдер. Перед
+    продакшеном нужно проверить реальное прохождение первого прыжка и
+    доступность RU-ноды по `passed`/`semi-passed`, иначе агрегатор не
+    перезаписывает `whitelist.json` (`allow_without_relay: false`).
+[+] Код в этом этапе не менялся; тесты/сборка не запускались (research only).
+    Следующий шаг по запросу пользователя — выбрать конкретного провайдера
+    и только после подтверждения добавить RU_RELAY_LINK / источник outbound.
+
+10. ПЛАН: ТОЛЬКО ВХОД ПО ССЫЛКЕ + ВИЗУАЛИЗАЦИЯ БОТА (2026-11-26)
+--------------------------------------------------------------------------------
+[~] Запрос пользователя: убрать из Android-приложения вход через e-mail и
+    вообще какие-либо аккаунты, оставить только activation-ссылку из бота;
+    визуализировать бота, добавить изображения во все основные экраны,
+    изображения создать, если их нет. Без телефона, проверки локальные.
+    Пошаговый план с проверкой после каждого шага:
+      1. Зафиксировать текущие флоу входа/активации в Android и все места
+         использования e-mail/UID/Firebase; проверить Git-статус (сделано:
+         `PROJECT_STATE.txt` и `opencode.json` — локальные правки, в коммит
+         не брать `opencode.json`).
+      2. Переписать стартовый экран ShieldVPN: вместо входа по e-mail —
+         сразу экран активации по ссылке; убрать поля e-mail/пароля и
+         зависимость подписки от `user`, оставить `?token=<лицензия>`.
+      3. Обновить тесты и строковые ресурсы; прогнать JVM-тесты и сборку
+         `assemblePlaystoreRelease`.
+      4. Собрать набор фирменных изображений для бота (приветствие, тарифы,
+         подключение Android/iPhone, моя подписка, поддержка) и сохранить
+         их в `assets/`.
+      5. Добавить в `billing_bot` отправку фото через `sendPhoto` (stdlib
+         multipart, как `sendDocument`), подключить изображения ко всем
+         основным сообщениям; не ломать APK `sendDocument` и 4 способа оплаты.
+      6. Обновить `scripts/build_worker_zip.py`, docs и тесты; прогнать
+         `pytest tests -q`, `compileall`, сборку worker-архива.
+      7. Обновить `PROJECT_STATE.txt`, `git pull origin main --rebase`,
+         коммит и пуш (без `opencode.json`); по запросу пользователя -
+         публикация в Netrun 5849 без изменения секретов и webhook-а.
+    Ограничения: токены/секреты не логировать; в пользовательских текстах
+    нейтральные формулировки; пять каталогов исходников не трогать.
+[+] Подшаг 4 (альтернатива): встроенный генератор изображений отказал
+    (Insufficient balance, pay-as-you-go). Вместо него добавлен
+    `scripts/make_bot_art.py` — растеризатор на чистом stdlib + PNG-кодер,
+    без pip-зависимостей и внешних API. Сгенерированы 7 файлов 1024x1024 в
+    `assets/bot/`: welcome, plans, android, iphone, subscription, support,
+    payment (~180 КБ суммарно, без текста на изображениях). Проверены размеры
+    и корректность PNG-заголовков; визуальный просмотр моделью недоступен.
+[+] Шаг 1–3 (Android) выполнены. Удалён экран входа (`ShieldLoginScreen`) и
+    Google/e-mail-кнопки, `signInWithGoogle()`, все `ShieldAuth*`,
+    `PREF_AUTH_*`, `subscriptionUrl(user)` и fallback на `?user=`;
+    `ShieldRepository.ensureSubscription()` теперь требует только лицензионный
+    токен. `ShieldActivity` стартует сразу с экрана активации; deep link
+    `shieldvpn://activate?token=…` работает без аккаунта. Убраны Firebase,
+    Credentials/googleid-зависимости и buildConfig-поля, `ShieldAuth.kt`
+    удалён. `ShieldUiState.needsActivation` по умолчанию `true`; добавлен
+    `ShieldEntryStateTest` (2 теста). Обновлён `README_SHIELD.md` §8.
+    Проверки: `testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` —
+    34 теста, 0 failures; `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a`
+    — BUILD SUCCESSFUL. APK:
+    `ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.1.0_arm64-v8a.apk`.
+    Not run (нет телефона): TalkBack/фокус/клавиатура, IME-проход формы,
+    реальный cold start и deep link на устройстве.
+[+] Шаг 5 (бот) выполнен. В `billing_bot/handler.py` добавлены `PHOTO_KEYS`,
+    `_photo_path_from_env()` (поддерживает layouts Netrun и Bothost,
+    override `PHOTO_<KEY>`), общий stdlib-multipart `_upload()`, `api_photo()`
+    (`sendPhoto`, поле `photo`, caption ≤1024, timeout 20 с) и `_send_visual()`.
+    Картинки подключены к /start и меню, тарифам и выбору устройства, покупке
+    и оплате, «Моей подписке», кабинету/рефералам, platform-экранам, help,
+   при выдаче лицензии и триала. Короткие тексты уходят подписью к фото, длинные
+    (в частности лицензия со ссылкой активации) — отдельным sendMessage.
+    Фото best-effort: при ошибке или отсутствии файла текст и кнопки не теряются.
+    APK по-прежнему отправляется только `api_document()` / `sendDocument`.
+[+] Шаг 6 выполнен. Обновлены `scripts/build_worker_zip.py` (в архив вошли
+    7 PNG из `assets/bot/` и `assets/ShieldVPN.apk`), `scripts/build_bot_zip.py`
+    (добавлены `logging_safety.py`, `validators.py` и те же картинки),
+    `billing_bot/.env.example`, `billing_bot/README.md`, `DEPLOY_NETRUN.md`,
+    корневой `README.md` (убраны Firebase Auth, e-mail/Google, устаревшие
+    скриншоты входа), `ShieldVPN/gradle/libs.versions.toml` (удалены неисполь-
+    зуемые firebase/credentials/googleid), `.gitignore` (`assets/*.apk`).
+    APK 1.1.0 (30 793 591 байт) скопирован в `assets/ShieldVPN.apk`.
+    Тесты: `pytest tests -q` → 175 passed (добавлены реальный multipart-
+    тест `sendPhoto`, проверка фото на основных экранах и фолбэк на текст);
+    `compileall -q billing_bot netrun_worker scripts tests` — без ошибок;
+    Gradle `testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` —
+    34 теста, 0 failures + `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a`
+    — BUILD SUCCESSFUL. Архивы: `netrun-worker.zip` 37 файлов / 29 970 КБ
+    (проверен листинг: 7 PNG + APK), `shieldvpn-bothost-bot.zip` 18 файлов.
+    Not run: визуальный осмотр PNG и живой `sendPhoto` в Telegram (нет
+    просмотра изображений моделью и нет запроса на публикацию в Netrun).
+[~] Шаг 7 (git pull/rebase, коммит, пуш) — выполняется; публикация в Netrun
+    5849 по отдельному запросу, секреты и webhook не трогать.

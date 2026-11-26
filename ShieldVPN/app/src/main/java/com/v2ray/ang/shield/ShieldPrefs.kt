@@ -28,51 +28,6 @@ object ShieldPrefs {
         MmkvManager.encodeSettings(ShieldConfig.PREF_SERVER_RANKED, value)
     }
 
-    // ------------------------------------------------------------------- auth
-
-    fun authEmail(): String? =
-        MmkvManager.decodeSettingsString(ShieldConfig.PREF_AUTH_EMAIL)?.takeIf { it.isNotBlank() }
-
-    fun setAuthEmail(value: String?) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_AUTH_EMAIL, value ?: "")
-    }
-
-    fun authName(): String? =
-        MmkvManager.decodeSettingsString(ShieldConfig.PREF_AUTH_NAME)?.takeIf { it.isNotBlank() }
-
-    fun setAuthName(value: String?) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_AUTH_NAME, value ?: "")
-    }
-
-    /** Firebase UID; absent in local (non-Firebase) mode. */
-    fun authUid(): String? =
-        MmkvManager.decodeSettingsString(ShieldConfig.PREF_AUTH_UID)?.takeIf { it.isNotBlank() }
-
-    fun setAuthUid(value: String?) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_AUTH_UID, value ?: "")
-    }
-
-    /**
-     * Account identifier sent to the panel as `?user=`: UID when Firebase is
-     * configured, e-mail otherwise. Null while nobody is signed in.
-     */
-    fun subscriptionUser(): String? = authUid() ?: authEmail()
-
-    /** SHA-256 of the local password. Only used when Firebase is not configured. */
-    fun authSecret(): String? =
-        MmkvManager.decodeSettingsString(ShieldConfig.PREF_AUTH_SECRET)?.takeIf { it.isNotBlank() }
-
-    fun setAuthSecret(value: String?) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_AUTH_SECRET, value ?: "")
-    }
-
-    fun isSignedIn(): Boolean =
-        MmkvManager.decodeSettingsBool(ShieldConfig.PREF_AUTH_SIGNED_IN, false)
-
-    fun setSignedIn(value: Boolean) {
-        MmkvManager.encodeSettings(ShieldConfig.PREF_AUTH_SIGNED_IN, value)
-    }
-
     // ---------------------------------------------------------------- license
 
     fun licenseToken(): String? =

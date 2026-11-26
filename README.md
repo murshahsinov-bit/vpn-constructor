@@ -350,13 +350,12 @@ xray-knife http -f web/subscriptions/auto_all.txt -t 50 -o check.json \
 /sub/webrtc.txt
 ```
 
-Все маршруты требуют `?token=<TOKEN>` и отдают заголовки `profile-title`,
-`profile-update-interval`, `subscription-userinfo`, `hide-url` и другие
-Happ/INCY-параметры. Приложение ShieldVPN не хранит токен: после входа оно
-запрашивает `/sub/auto_happ.txt?user=<UID>` (Firebase UID либо e-mail в
-локальном режиме). Валидный по формату `user` получает `200`, иначе `403`.
-Криптографическая проверка Firebase ID Token — следующий шаг: для неё нужен
-`FIREBASE_PROJECT_ID` и сервисный аккаунт.
+Все маршруты требуют `?token=<TOKEN>` (лицензия `SVS1…` или старый токен
+подписки) и отдают заголовки `profile-title`, `profile-update-interval`,
+`subscription-userinfo`, `hide-url` и другие Happ/INCY-параметры. Приложение
+ShieldVPN запрашивает `/sub/auto_happ.txt?token=<лицензия>`; аккаунтов,
+e-mail/пароля и Firebase в нём нет. `?user=` оставлен только как миграционный
+режим воркера (`ALLOW_USER_AUTH=1`).
 
 ## Ограничения
 
@@ -383,14 +382,14 @@ python app.py                     # http://127.0.0.1:8080
 # ShieldVPN (Android-клиент)
 
 `ShieldVPN/` — форк v2rayNG с одним экраном «Подключиться», умным автовыбором
-серверов, локальным обходом DPI для YouTube и входом по аккаунту. Подробности
-архитектуры — в [ShieldVPN/README_SHIELD.md](ShieldVPN/README_SHIELD.md).
+серверов, локальным обходом DPI для YouTube и активацией по ссылке из бота.
+Подробности архитектуры — в [ShieldVPN/README_SHIELD.md](ShieldVPN/README_SHIELD.md).
 
 ## Скриншоты
 
-| Главный экран | Выбор сервера | Вход |
+| Главный экран | Выбор сервера | Активация |
 |---|---|---|
-| ![Главный экран](docs/screenshots/app-main.png) | ![Выбор сервера](docs/screenshots/app-servers.png) | ![Вход](docs/screenshots/app-login.png) |
+| ![Главный экран](docs/screenshots/app-main.png) | ![Выбор сервера](docs/screenshots/app-servers.png) | ![Активация](docs/screenshots/device-activation-required.png) |
 
 [Лендинг `site/` целиком](docs/screenshots/site.png).
 
@@ -441,41 +440,15 @@ cd ShieldVPN
 | Секрет | Назначение |
 |---|---|
 | `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | release-подпись; без них APK подписывается debug-ключом |
-| `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_CLIENT_ID` | включает реальный Firebase Auth |
 
-## Firebase Auth (бесплатный Spark-план)
+## Вход только по ссылке активации
 
-1. Создайте проект в [console.firebase.google.com](https://console.firebase.google.com) и добавьте Android-приложение с пакетом `io.netrun.shieldvpn`.
-2. **Authentication → Sign-in method**: включите *Email/Password*; для Google включите *Google*, укажите support email и добавьте SHA-1 отпечаток ключа, которым подписан APK
-   (`keytool -list -v -keystore shield-release.jks -alias shieldvpn`).
-3. **Firestore Database** → создать базу (production mode). Коллекция `users/{uid}` создаётся приложением автоматически, правила можно начать с:
-
-   ```text
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{uid} {
-         allow read, write: if request.auth != null && request.auth.uid == uid;
-       }
-     }
-   }
-   ```
-
-4. Пропишите ключи в `ShieldVPN/local.properties` (файл в `.gitignore`) или передайте `-P`-параметрами:
-
-   ```properties
-   FIREBASE_API_KEY=AIza...
-   FIREBASE_APP_ID=1:1234567890:android:abcdef
-   FIREBASE_PROJECT_ID=shieldvpn-xxxx
-   FIREBASE_WEB_CLIENT_ID=1234567890-xxxx.apps.googleusercontent.com
-   ```
-
-5. Пересоберите APK. Признак включённого Firebase — `BuildConfig.FIREBASE_ENABLED == true`;
-   без ключей приложение работает в локальном режиме (пароль хранится как SHA-256 в MMKV,
-   кнопка Google неактивна, в UI показывается предупреждение).
-
-`google-services.json` не нужен: `FirebaseOptions` собирается из `BuildConfig` в
-`AngApplication`, поэтому одни и те же исходники собираются и с Firebase, и без него.
+В приложении нет аккаунтов, e-mail/пароля, Google-входа и Firebase. Первый
+экран — «Активация подписки»: вставьте ссылку из бота `@taskovpnbot` или
+откройте `shieldvpn://activate?token=SVS1…`. Токен лицензии используется и для
+`/sub/auto_happ.txt?token=…`, и для `/api/license`. Пробный период привязан к
+`deviceId`, а не к аккаунту. Сборка APK не требует никаких ключей, кроме
+release-подписи.
 
 ## F-Droid и IzzyOnDroid
 
@@ -483,13 +456,13 @@ cd ShieldVPN
 - Метаданные для магазинов — в [`metadata/`](metadata) (Fastlane-структура: `en-US`, `ru`, иконка, скриншоты, changelog с именем `versionCode`).
 - Пакет `io.netrun.shieldvpn` уникален, display name и иконка отличаются от v2rayNG.
 - `android:usesCleartextTraffic` в манифесте не используется; вместо него — `res/xml/network_security_config.xml` с комментарием, зачем разрешён cleartext (локальный прокси и HTTP-подписки).
-- Firebase — проприетарная зависимость, но она нужна только для входа по аккаунту; IzzyOnDroid это допускает. Сборка без ключей Firebase работает автономно.
+- Сторонних SDK для входа нет: Firebase/Credentials/googleid удалены, сборка работает автономно.
 - APK должен быть подписан release-ключом (не debug): задайте секреты `KEYSTORE_*` в GitHub Actions.
 - Для IzzyOnDroid достаточно указать в заявке: репозиторий `murshahsinov-bit/vpn-constructor`,
   путь к Fastlane-метаданным `metadata`, пакет `io.netrun.shieldvpn`.
 
-Anti-features для карточки: `NonFreeDep` (Firebase Auth/Firestore, опционально),
-`NonFreeNet` не применим — все узлы берутся из публичных подписок.
+Anti-features для карточки: `NonFreeDep` не нужен, `NonFreeNet` не применим —
+все узлы берутся из публичных подписок.
 
 ## Монетизация (тарифы, триал, Stars)
 
@@ -497,7 +470,7 @@ Anti-features для карточки: `NonFreeDep` (Firebase Auth/Firestore, о
 
 - **Тарифы в рублях** — `netrun_worker/plans.py`: 149 / 349 / 990 ₽ за 1 / 3 / 12
   месяцев, эквивалент в звёздах Telegram считается там же.
-- **Пробный период** — 3 дня, автоматически при первом входе в приложение или по
+- **Пробный период** — 3 дня, автоматически при первом запуске приложения или по
   кнопке в боте; учёт по устройству и IP (`netrun_worker/trials.py`).
 - **Лицензия** — подписанный токен `SVS1…` (`netrun_worker/licensing.py`).
   Доступ к `/sub/*` — по `?token=<лицензия>`; `?user=` остаётся только как
@@ -505,8 +478,8 @@ Anti-features для карточки: `NonFreeDep` (Firebase Auth/Firestore, о
 - **Бот продаж** — `billing_bot/` (Telegram Stars, СБП, карты через WATA,
   крипта; выбор Android/iPhone, выдача ссылки активации). Бот не знает
   `LICENSE_SECRET`: лицензии выдаёт воркер.
-- **Приложение** — после входа показывает бейдж «Пробный период · N дн.» или
-  «Подписка · N дн.», умеет активировать ссылку из бота и deep link
+- **Приложение** — после активации показывает бейдж «Пробный период · N дн.»
+  или «Подписка · N дн.»; активируется ссылкой из бота и deep link
   `shieldvpn://activate?token=…`.
 - **Лендинг** — `site/`: тарифы, выбор устройства, установка; цены подтягиваются
   с воркера (`GET /api/plans`) и деградируют к значениям в HTML.

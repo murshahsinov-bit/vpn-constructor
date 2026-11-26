@@ -246,29 +246,17 @@ release-сборка подписывается debug-ключом — APK ус�
   не добавляется: группа и так ведёт весь трафик через туннель.
 - Вызов находится в `CoreConfigManager`, рядом с `ShieldDirectRouting`.
 
-## 8. Аккаунт (Firebase Auth)
+## 8. Вход только по ссылке активации
 
-Экран входа: «Войти через Google» (Credential Manager + `googleid`) и «Войти по
-Email» (`createUserWithEmailAndPassword` / `signInWithEmailAndPassword`).
-Состояние — `ShieldAuth` (StateFlow), токен подписки зеркалится в Firestore
-`users/{uid}.subscriptionToken`.
+Аккаунтов, e-mail/пароля, Google-входа и Firebase в приложении нет. Первый
+экран — «Активация подписки»: вставьте ссылку из бота `@taskovpnbot` или
+откройте `shieldvpn://activate?token=SVS1…`. `ShieldLicense` извлекает токен,
+панель выдаёт `/sub/auto_happ.txt?token=…`, и тот же токен используется для
+`/api/license` и продления. Пробный период привязан к `deviceId`, не к аккаунту.
 
-Без ключей Firebase (`BuildConfig.FIREBASE_ENABLED == false`) включается локальный
-режим: первый вход сохраняет SHA-256 пароля в MMKV, последующие проверяют его,
-кнопка Google неактивна, а в UI выводится предупреждение. Это позволяет собирать
-и тестировать APK без проекта Firebase и без `google-services.json`.
-
-Сборка с Firebase:
-
-```powershell
-.\gradlew.bat assemblePlaystoreRelease `
-  -PFIREBASE_API_KEY=AIza... `
-  -PFIREBASE_APP_ID="1:123:android:abc" `
-  -PFIREBASE_PROJECT_ID=shieldvpn-1234 `
-  -PFIREBASE_WEB_CLIENT_ID="123-abc.apps.googleusercontent.com"
-```
-
-Ключи также читаются из `ShieldVPN/local.properties` (в `.gitignore`).
+`ShieldAuth.kt`, Firebase/Credentials/googleid-зависимости и `PREF_AUTH_*` удалены;
+`ShieldUiState.needsActivation` по умолчанию `true`, поэтому до подтверждения
+лицензии не показывается экран подключения. Сборка не требует никаких ключей.
 
 ## 9. Публикация
 

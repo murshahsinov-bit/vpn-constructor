@@ -200,6 +200,39 @@ def _apk_path_from_env() -> Path:
     return Path(__file__).resolve().parent.parent / "assets" / "ShieldVPN.apk"
 
 
+#: Изображения для визуальных экранов бота; путь можно переопределить
+#: переменной PHOTO_<KEY> (например PHOTO_WELCOME=/app/assets/bot/welcome.png).
+PHOTO_KEYS: tuple[str, ...] = (
+    "welcome", "plans", "android", "iphone", "subscription", "support", "payment",
+)
+PHOTO_CAPTIONS: dict[str, str] = {
+    "welcome": "🛡 ShieldVPN",
+    "plans": "📋 Выберите тариф",
+    "android": "🤖 Android",
+    "iphone": "🍎 iPhone / iPad",
+    "subscription": "🔑 Моя подписка",
+    "support": "💬 Поддержка",
+    "payment": "🧾 Оплата",
+}
+#: Telegram считает длину caption после разбора сущностей; с запасом держим
+#: короткий caption, а полный текст всегда уходит отдельным sendMessage.
+PHOTO_CAPTION_LIMIT = 900
+
+
+def _photo_path_from_env(name: str) -> Path:
+    configured = os.getenv(f"PHOTO_{name.upper()}", "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    # Воркер Netrun держит `billing_bot/` под корнем приложения, Bothost —
+    # распаковывает файлы пакета прямо в корень. Поддерживаем оба layouts.
+    here = Path(__file__).resolve().parent
+    for assets in (here.parent / "assets", here / "assets"):
+        candidate = assets / "bot" / f"{name}.png"
+        if candidate.is_file():
+            return candidate
+    return here.parent / "assets" / "bot" / f"{name}.png"
+
+
 def _retry_worker(call: Any, attempts: int = 3) -> Any:
     """Повторяет запрос к воркеру, если он ещё просыпается (503/сеть)."""
     delay = 2
@@ -250,6 +283,9 @@ class BillingBot:
         self.worker = worker
         self.public_base_url = public_base_url.rstrip("/")
         self.apk_path = Path(apk_path) if apk_path else None
+        self.photos: dict[str, Path] = {
+            name: _photo_path_from_env(name) for name in PHOTO_KEYS
+        }
         self.happ_url = happ_url
         self.incy_url = incy_url
         self.support_url = support_url
@@ -321,17 +357,19 @@ class BillingBot:
             raise TelegramError(f"{method}: {body.get('description')}")
         return body.get("result")
 
-    def api_document(
+    def _upload(
         self,
+        method: str,
+        field: str,
+        filename: str,
+        content_type: str,
+        content: bytes,
         chat_id: int,
-        path: Path,
         caption: str,
         keyboard: dict[str, Any] | None = None,
-        content_type: str = "application/vnd.android.package-archive",
+        timeout: int = 30,
     ) -> None:
-        """Отправить файл (по умолчанию APK) через sendDocument."""
-        if not path.is_file():
-            raise TelegramError(f"APK не найден: {path.name}")
+        """Отправить multipart-файл через Telegram Bot API (только stdlib)."""
         boundary = f"----shieldvpn{secrets.token_hex(12)}"
         chunks: list[bytes] = []
 
@@ -353,21 +391,21 @@ class BillingBot:
         chunks.append(f"--{boundary}\r\n".encode())
         chunks.append(
             (
-                f'Content-Disposition: form-data; name="document"; filename="{path.name}"\r\n'
+                f'Content-Disposition: form-data; name="{field}"; filename="{filename}"\r\n'
                 f"Content-Type: {content_type}\r\n\r\n"
             ).encode()
         )
-        chunks.append(path.read_bytes())
+        chunks.append(content)
         chunks.append(b"\r\n")
         chunks.append(f"--{boundary}--\r\n".encode())
 
         request = urllib.request.Request(
-            f"{TELEGRAM_API}/bot{self.token}/sendDocument",
+            f"{TELEGRAM_API}/bot{self.token}/{method}",
             data=b"".join(chunks),
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             description = ""
@@ -375,12 +413,45 @@ class BillingBot:
                 description = str(json.loads(exc.read().decode("utf-8")).get("description") or "")
             except Exception:
                 pass
-            raise TelegramError(f"sendDocument: HTTP {exc.code} {safe_text(description)}") from exc
+            raise TelegramError(f"{method}: HTTP {exc.code} {safe_text(description)}") from exc
         except Exception as exc:
             # В исключении может быть URL с токеном — наружу только тип ошибки.
-            raise TelegramError(f"sendDocument: {type(exc).__name__}") from exc
+            raise TelegramError(f"{method}: {type(exc).__name__}") from exc
         if not body.get("ok"):
-            raise TelegramError(f"sendDocument: {body.get('description')}")
+            raise TelegramError(f"{method}: {body.get('description')}")
+
+    def api_document(
+        self,
+        chat_id: int,
+        path: Path,
+        caption: str,
+        keyboard: dict[str, Any] | None = None,
+        content_type: str = "application/vnd.android.package-archive",
+    ) -> None:
+        """Отправить файл (по умолчанию APK) через sendDocument."""
+        if not path.is_file():
+            raise TelegramError(f"APK не найден: {path.name}")
+        self._upload(
+            "sendDocument", "document", path.name, content_type, path.read_bytes(),
+            chat_id, caption, keyboard, timeout=120,
+        )
+
+    def api_photo(
+        self,
+        chat_id: int,
+        path: Path,
+        caption: str,
+        keyboard: dict[str, Any] | None = None,
+    ) -> None:
+        """Отправить картинку через sendPhoto. APK остаётся на sendDocument."""
+        if not path.is_file():
+            raise TelegramError(f"Изображение не найдено: {path.name}")
+        if len(caption) > 1024:
+            raise TelegramError("caption sendPhoto превышает 1024 символа")
+        self._upload(
+            "sendPhoto", "photo", path.name, "image/png", path.read_bytes(),
+            chat_id, caption, keyboard, timeout=20,
+        )
 
     # ------------------------------------------------------------------ plans
 
@@ -885,14 +956,18 @@ class BillingBot:
         self.refresh_plans()
         plan, promo, _bonus_days = self._effective_plan(plan_id, user_id)
         if plan is None:
-            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard(self.support_url))
+            self._send_visual(
+                chat_id, "Тариф не найден, откройте меню заново.",
+                main_keyboard(self.support_url), "plans",
+            )
             return
         provider = self.providers.get(method)
         if provider is None or not provider.configured():
-            self._send(
+            self._send_visual(
                 chat_id,
                 "Этот способ оплаты сейчас недоступен. Выберите другой:",
                 payment_method_keyboard(plan_id, device),
+                "payment",
             )
             return
         try:
@@ -912,10 +987,11 @@ class BillingBot:
             f"Сумма: <b>{result.amount} {result.currency}</b>\n\n"
             "Оплатите и нажмите «Проверить оплату» — лицензия придёт сюда же."
         )
-        self._send(
+        self._send_visual(
             chat_id,
             text,
             payment_link_keyboard(result.url) if result.url else check_keyboard(result.row_id),
+            "payment",
         )
 
     def _check_payment(self, chat_id: int, data: str) -> None:
@@ -1145,15 +1221,28 @@ class BillingBot:
                     "\n\nПосле установки вставьте ссылку активации:\n"
                     f"<code>{activation_url(self.public_base_url, token)}</code>"
                 )
+            # APK остаётся файлом; картинка — дополнительный визуальный ряд.
+            photo = self.photos.get("android")
+            if photo is not None and photo.is_file():
+                try:
+                    self.api_photo(chat_id, photo, "🤖 ShieldVPN для Android")
+                except TelegramError as exc:
+                    logger.warning("не удалось отправить фото Android: %s", exc)
             self.api_document(chat_id, self.apk_path, caption, client_keyboard())
             return
         if not token:
-            self._send(chat_id, "Откройте «Моя подписка», чтобы получить ссылку.", client_keyboard())
+            self._send_visual(
+                chat_id,
+                "Откройте «Моя подписка», чтобы получить ссылку.",
+                client_keyboard(),
+                "iphone",
+            )
             return
-        self._send(
+        self._send_visual(
             chat_id,
             platform_text(client, token, self.public_base_url, self.incy_url),
             client_keyboard(),
+            "iphone",
         )
 
     # ------------------------------------------------------------------ router
@@ -1190,6 +1279,29 @@ class BillingBot:
         if keyboard:
             payload["reply_markup"] = keyboard
         self.api("sendMessage", payload)
+
+    def _send_visual(
+        self,
+        chat_id: int,
+        text: str,
+        keyboard: dict[str, Any] | None,
+        photo: str,
+    ) -> None:
+        """Отправить картинку; короткий текст уходит подписью, длинный — отдельно.
+
+        Фото — best-effort: при отсутствии файла или ошибке Telegram пользователь
+        всё равно получает обычное сообщение со ссылкой активации и кнопками.
+        """
+        path = self.photos.get(photo)
+        if path is not None and path.is_file():
+            try:
+                if len(text) <= PHOTO_CAPTION_LIMIT:
+                    self.api_photo(chat_id, path, text, keyboard)
+                    return
+                self.api_photo(chat_id, path, PHOTO_CAPTIONS.get(photo, "🛡 ShieldVPN"))
+            except TelegramError as exc:
+                logger.warning("не удалось отправить фото %s: %s", photo, exc)
+        self._send(chat_id, text, keyboard)
 
     def _menu_text(self) -> str:
         return start_text(self.plans, self.trial_days)
@@ -1280,14 +1392,20 @@ class BillingBot:
                     "\n\n"
                     + subscription_status_text(days_left, str(stored.get("expires_on") or ""))
                 )
-            self._send(
+            self._send_visual(
                 chat_id,
                 self._menu_text() + status,
                 main_keyboard(self.support_url),
+                "welcome",
             )
             return
         if lowered.startswith("/renew") or lowered.startswith("/extend"):
-            self._send(chat_id, "Выберите устройство и тариф для продления:", device_keyboard("buy"))
+            self._send_visual(
+                chat_id,
+                "Выберите устройство и тариф для продления:",
+                device_keyboard("buy"),
+                "plans",
+            )
             return
         if lowered.startswith("/cabinet"):
             self.on_cabinet(chat_id, user_id)
@@ -1299,14 +1417,24 @@ class BillingBot:
             self.on_referral(chat_id, user_id)
             return
         if lowered.startswith("/help"):
-            self._send(chat_id, "Выберите устройство:", device_keyboard("help"))
+            self._send_visual(
+                chat_id,
+                "Выберите устройство:",
+                device_keyboard("help"),
+                "support",
+            )
             return
         if lowered.startswith("/admin"):
             user_id = int((message.get("from") or {}).get("id") or 0)
             self.on_admin(chat_id, user_id, text)
             return
         if lowered.startswith("/buy") or lowered.startswith("/subscribe"):
-            self._send(chat_id, "Выберите устройство:", device_keyboard("buy"))
+            self._send_visual(
+                chat_id,
+                "Выберите устройство:",
+                device_keyboard("buy"),
+                "plans",
+            )
             return
         if lowered.startswith("/mine") or lowered.startswith("/my"):
             user_id = int((message.get("from") or {}).get("id") or 0)
@@ -1317,7 +1445,7 @@ class BillingBot:
             self.on_license_text(chat_id, text, user_id)
             return
 
-        self._send(
+        self._send_visual(
             chat_id,
             "Я помогу оформить подписку ShieldVPN.\n\n"
             "• /start — меню и тарифы\n"
@@ -1326,6 +1454,7 @@ class BillingBot:
             "• /help — как подключиться\n\n"
             "Если у вас уже есть ссылка активации, просто отправьте её сообщением.",
             main_keyboard(self.support_url),
+            "welcome",
         )
 
     def on_license_text(self, chat_id: int, text: str, user_id: int = 0) -> None:
@@ -1353,7 +1482,9 @@ class BillingBot:
     def on_my_subscription(self, chat_id: int, user_id: int) -> None:
         stored = self._licenses.get(str(user_id))
         if not stored:
-            self._send(chat_id, no_subscription_text(), client_keyboard())
+            self._send_visual(
+                chat_id, no_subscription_text(), client_keyboard(), "subscription"
+            )
             return
         info = {
             "expires_on": stored.get("expires_on") or "",
@@ -1397,7 +1528,7 @@ class BillingBot:
 
     def on_cabinet(self, chat_id: int, user_id: int) -> None:
         stored = self._licenses.get(str(user_id)) or {}
-        self._send(
+        self._send_visual(
             chat_id,
             cabinet_text(
                 days_left=int(stored.get("days_left") or 0),
@@ -1409,6 +1540,7 @@ class BillingBot:
                 support_url=self.support_url,
             ),
             cabinet_keyboard(),
+            "subscription",
         )
 
     def on_history(self, chat_id: int, user_id: int) -> None:
@@ -1420,7 +1552,7 @@ class BillingBot:
         )
 
     def on_referral(self, chat_id: int, user_id: int) -> None:
-        self._send(
+        self._send_visual(
             chat_id,
             referral_text(
                 self.store.referrals_count(user_id),
@@ -1428,6 +1560,7 @@ class BillingBot:
                 self._get_bot_username(),
             ),
             referral_keyboard(self._referral_link(user_id)),
+            "support",
         )
 
     # --------------------------------------------------------------- admin
@@ -1554,8 +1687,11 @@ class BillingBot:
             return
 
         if data == "menu":
-            self._replace(
-                chat_id, message, self._menu_text(), main_keyboard(self.support_url)
+            self._send_visual(
+                chat_id,
+                self._menu_text(),
+                main_keyboard(self.support_url),
+                "welcome",
             )
             return
         if data == "mine":
@@ -1640,7 +1776,12 @@ class BillingBot:
             return
 
         if data == "help:incy":
-            self._send(chat_id, incy_caveat() + f"\n\nКлиент: {self.incy_url}", main_keyboard(self.support_url))
+            self._send_visual(
+                chat_id,
+                incy_caveat() + f"\n\nКлиент: {self.incy_url}",
+                main_keyboard(self.support_url),
+                "iphone",
+            )
             return
 
         plan_pick = parse_plan_callback(data)
@@ -1655,41 +1796,48 @@ class BillingBot:
         action, value = parsed
 
         if action == "trial" and value == "pick":
-            self._send(
+            self._send_visual(
                 chat_id,
                 f"Пробный период на {self.trial_days} дня.\n"
                 "Выберите устройство:",
                 device_keyboard("trial"),
+                "plans",
             )
             return
         if action == "trial" and value in (DEVICE_ANDROID, DEVICE_IOS):
             self.on_trial(chat_id, user_id, value)
             return
         if action == "buy" and value == "pick":
-            self._send(chat_id, "Выберите устройство:", device_keyboard("buy"))
+            self._send_visual(
+                chat_id, "Выберите устройство:", device_keyboard("buy"), "plans"
+            )
             return
         if action == "buy" and value in (DEVICE_ANDROID, DEVICE_IOS):
             self.refresh_plans()
-            self._send(
+            self._send_visual(
                 chat_id,
                 f"<b>{device_title(value)}</b>\n\nВыберите тариф. "
                 "СБП, криптовалюта, звёзды Telegram и карта — на ваш выбор.",
                 plans_keyboard(value, self.plans, self.support_url),
+                "plans",
             )
             return
         if action == "help" and value == "pick":
-            self._send(chat_id, "Выберите устройство:", device_keyboard("help"))
+            self._send_visual(
+                chat_id, "Выберите устройство:", device_keyboard("help"), "support"
+            )
             return
         if action == "help" and value in (DEVICE_ANDROID, DEVICE_IOS):
-            self._send(
+            self._send_visual(
                 chat_id,
                 help_text(value, self.happ_url, self.incy_url, self.support_url),
                 client_keyboard() if value == DEVICE_ANDROID else main_keyboard(self.support_url),
+                "android" if value == DEVICE_ANDROID else "iphone",
             )
             return
 
-        self._send(
-            chat_id, self._menu_text(), main_keyboard(self.support_url)
+        self._send_visual(
+            chat_id, self._menu_text(), main_keyboard(self.support_url), "welcome"
         )
 
     def _replace(
@@ -1755,17 +1903,21 @@ class BillingBot:
         self.refresh_plans()
         plan, promo, bonus_days = self._effective_plan(plan_id, user_id)
         if plan is None:
-            self._send(chat_id, "Тариф не найден, откройте меню заново.", main_keyboard(self.support_url))
+            self._send_visual(
+                chat_id, "Тариф не найден, откройте меню заново.",
+                main_keyboard(self.support_url), "plans",
+            )
             return
         note = f"\nПромокод <code>{html.escape(promo)}</code> применён." if promo else ""
         if bonus_days:
             note += f"\nБонус: +{bonus_days} дн. к подписке после оплаты."
-        self._send(
+        self._send_visual(
             chat_id,
             f"<b>{plan['title']}</b> — {plan['price_rub']} ₽ / "
             f"{int(plan.get('price_stars') or 0)} ⭐{note}\n\n"
             "Выберите способ оплаты:",
             payment_method_keyboard(plan_id, device),
+            "payment",
         )
 
     # --------------------------------------------------------------- payments
@@ -1863,7 +2015,10 @@ class BillingBot:
             issued_on=issued_on,
         )
         keyboard = license_keyboard(device) if device == DEVICE_ANDROID else main_keyboard(self.support_url)
-        self._send(chat_id, text, keyboard)
+        # Полный текст со ссылкой активации доставляется даже если фото не ушло.
+        self._send_visual(
+            chat_id, text, keyboard, "android" if device == DEVICE_ANDROID else "iphone"
+        )
 
 
 def _token_from(info: dict[str, Any]) -> str:

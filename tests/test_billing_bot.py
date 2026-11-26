@@ -143,6 +143,7 @@ class RecordingBot(BillingBot):
         )
         self.sent: list[tuple[int, str, dict | None]] = []
         self.documents: list[tuple[int, str, dict | None]] = []
+        self.photo_sends: list[tuple[int, str, str, dict | None]] = []
         self.other: list[tuple[str, dict]] = []
 
     def api(self, method, payload):
@@ -157,6 +158,13 @@ class RecordingBot(BillingBot):
 
     def api_document(self, chat_id, path, caption, keyboard=None, content_type=None):
         self.documents.append((chat_id, caption, keyboard))
+        return None
+
+    def api_photo(self, chat_id, path, caption, keyboard=None):
+        # В тестах фото заменяется записью в историю: caption — тот же текст,
+        # что увидит пользователь, поэтому старые проверки bot.sent работают.
+        self.photo_sends.append((chat_id, path.name, caption, keyboard))
+        self.sent.append((chat_id, caption, keyboard))
         return None
 
     def texts(self) -> str:
@@ -463,6 +471,76 @@ def test_api_document_sends_real_multipart_file(monkeypatch, tmp_path):
     assert b'name="document"; filename="ShieldVPN.apk"' in body
     assert b"fake-apk" in body
     assert b"platform:incy" in body
+
+
+def test_api_photo_sends_real_multipart_file(monkeypatch, tmp_path):
+    from billing_bot import handler as handler_module
+
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def read(self):
+            return b'{"ok":true,"result":{}}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["type"] = request.headers.get("Content-type") or ""
+        captured["body"] = request.data
+        return FakeResponse()
+
+    monkeypatch.setattr(handler_module.urllib.request, "urlopen", fake_urlopen)
+    png = tmp_path / "welcome.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\nfake-png")
+    bot = BillingBot(
+        token="123:abc",
+        worker=FakeWorker(),  # type: ignore[arg-type]
+        public_base_url="https://example.test",
+        apk_path=tmp_path / "ShieldVPN.apk",
+        happ_url="https://happ.su",
+        incy_url="https://incy.app",
+    )
+
+    bot.api_photo(7, png, "🛡 ShieldVPN", core.main_keyboard("https://t.me/taskovpnbot"))
+
+    body = bytes(captured["body"])
+    assert "/sendPhoto" in str(captured["url"])
+    assert str(captured["type"]).startswith("multipart/form-data; boundary=")
+    assert b'name="photo"; filename="welcome.png"' in body
+    assert b"fake-png" in body
+    assert b"ShieldVPN" in body
+
+
+def test_main_screens_attach_photos_without_losing_text(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/start"))
+    assert any(name == "welcome.png" for _chat, name, _cap, _kb in bot.photo_sends)
+    assert "ShieldVPN" in bot.texts()
+
+    bot.sent.clear()
+    bot.photo_sends.clear()
+    bot.handle_update(callback_update("trial:android"))
+    assert any(name == "android.png" for _chat, name, _cap, _kb in bot.photo_sends)
+    # Полная лицензия со ссылкой активации доходит даже при длинном тексте.
+    assert "/activate/" in bot.texts()
+
+
+def test_photo_failure_still_delivers_text(tmp_path, monkeypatch):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    def broken(chat_id, path, caption, keyboard=None):
+        raise TelegramError("sendPhoto: HTTP 500")
+
+    monkeypatch.setattr(bot, "api_photo", broken)
+    bot._send_visual(7, "Ваша ссылка: https://example.test/activate/SVS1.x.y", None, "welcome")
+
+    assert bot.sent == [(7, "Ваша ссылка: https://example.test/activate/SVS1.x.y", None)]
 
 
 def test_mine_command_replays_saved_license(tmp_path):

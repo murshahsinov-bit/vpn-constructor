@@ -37,21 +37,7 @@ object ShieldConfig {
     /** Fixed MMKV key so re-launches update the same subscription instead of adding new ones. */
     const val SUBSCRIPTION_ID = "shield_default_subscription"
 
-    /**
-     * Per-account subscription URL. Returns an empty string while the user is not
-     * signed in: the app must never fall back to a shared token.
-     *
-     * Since the monetisation release the panel only serves licenses, so this is
-     * used as a migration/debug path and for Firestore bookkeeping.
-     */
-    fun subscriptionUrl(user: String?): String {
-        val account = user?.trim().orEmpty()
-        if (account.isEmpty()) return ""
-        val encoded = URLEncoder.encode(account, "UTF-8")
-        return "$subscriptionBase/$SUBSCRIPTION_PATH?user=$encoded"
-    }
-
-    /** Happ/INCY subscription URL for a paid or trial license. */
+    /** Happ/INCY subscription URL for a paid or trial license. The only credential is the token. */
     fun licenseSubscriptionUrl(token: String): String {
         val clean = token.trim()
         if (clean.isEmpty()) return ""
@@ -101,16 +87,6 @@ object ShieldConfig {
         "domain:ggpht.com",
         "domain:youtubei.googleapis.com",
     )
-
-    // ------------------------------------------------------------------- auth
-
-    const val PREF_AUTH_EMAIL = "shield_auth_email"
-    const val PREF_AUTH_NAME = "shield_auth_name"
-    const val PREF_AUTH_SECRET = "shield_auth_secret"
-    const val PREF_AUTH_SIGNED_IN = "shield_auth_signed_in"
-
-    /** Firebase UID of the signed-in account. Used to build the panel URL. */
-    const val PREF_AUTH_UID = "shield_auth_uid"
 
     // -------------------------------------------------------------- license
 

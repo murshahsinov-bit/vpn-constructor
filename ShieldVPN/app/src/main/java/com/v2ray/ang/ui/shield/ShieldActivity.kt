@@ -70,23 +70,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.shield.ShieldAuth
-import com.v2ray.ang.shield.ShieldAuthState
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
 import com.v2ray.ang.shield.ShieldLicenseInfo
@@ -108,9 +100,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * The only user-facing screen of ShieldVPN.
  *
- * Flow: account gate -> one big connect button -> server picker ("Авто" by
- * default). The picker shows a flag, the node name and the measured latency, and
- * "Авто" always dials the fastest reachable node.
+ * Flow: activation link -> one big connect button -> server picker ("Авто" by
+ * default). There is no e-mail/account gate: a licence token from the bot is the
+ * only credential. The picker shows a flag, the node name and the measured
+ * latency, and "Авто" always dials the fastest reachable node.
  */
 class ShieldActivity : HelperBaseComponentActivity() {
 
@@ -158,7 +151,6 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
-        val auth by ShieldAuth.state.collectAsStateWithLifecycle()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) {
@@ -167,55 +159,32 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
         BackHandler { moveTaskToBack(false) }
 
-        if (!auth.signedIn) {
-            ShieldLoginScreen(
-                auth = auth,
-                onGoogle = ::signInWithGoogle,
-                onEmail = { email, password, register ->
-                    lifecycleScope.launch { ShieldAuth.signInWithEmail(email, password, register) }
-                },
-                onDismissError = ShieldAuth::clearError,
-            )
-            return
-        }
-
-        // Connect as soon as the account gate and the licence gate are passed
-        // and the daemon has reported whether a tunnel is already up.
-        LaunchedEffect(auth.signedIn, state.initialized, state.license) {
-            if (
-                autoConnectAllowed &&
-                auth.signedIn &&
-                state.initialized &&
-                state.license?.isActive == true
-            ) {
+        // Connect as soon as the licence gate is passed and the daemon has
+        // reported whether a tunnel is already up.
+        LaunchedEffect(state.initialized, state.license) {
+            if (autoConnectAllowed && state.initialized && state.license?.isActive == true) {
                 maybeAutoConnect()
             }
         }
 
-        // A signed-in account without a licence either gets the free trial here
-        // or lands on the activation screen.
-        LaunchedEffect(auth.signedIn) {
-            if (auth.signedIn) viewModel.ensureLicense()
+        // A device without a licence either gets the free trial here or lands
+        // on the activation screen. Only the token from the bot is needed.
+        LaunchedEffect(Unit) {
+            viewModel.ensureLicense()
         }
 
         if (state.needsActivation && state.license?.isActive != true) {
             ShieldActivationScreen(
                 state = state,
-                accountEmail = auth.email,
                 onActivate = viewModel::activateLicense,
                 onTrial = viewModel::claimTrial,
                 onBuy = ::openBot,
-                onSignOut = {
-                    viewModel.disconnect()
-                    ShieldAuth.signOut()
-                },
             )
             return
         }
 
         ShieldScreen(
             state = state,
-            accountEmail = auth.email,
             onToggle = {
                 when (state.status) {
                     ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
@@ -233,12 +202,6 @@ class ShieldActivity : HelperBaseComponentActivity() {
             onAutoConnectChange = viewModel::setAutoConnect,
             onOpenAdvanced = {
                 startActivity(Intent(this, SettingsActivity::class.java))
-            },
-            // Signing out must also tear the tunnel down: otherwise the vpn service,
-            // the daemon and the local ciadpi keep running for a signed-out user.
-            onSignOut = {
-                viewModel.disconnect()
-                ShieldAuth.signOut()
             },
         )
     }
@@ -339,33 +302,6 @@ class ShieldActivity : HelperBaseComponentActivity() {
     private fun toast(id: Int) {
         Toast.makeText(this, getString(id), Toast.LENGTH_SHORT).show()
     }
-
-    private fun signInWithGoogle() {
-        if (!ShieldAuth.state.value.firebaseAvailable || ShieldAuth.webClientId().isBlank()) {
-            return
-        }
-        lifecycleScope.launch {
-            val request = GetCredentialRequest(
-                listOf(
-                    GetGoogleIdOption.Builder()
-                        .setServerClientId(ShieldAuth.webClientId())
-                        .setFilterByAuthorizedAccounts(false)
-                        .setAutoSelectEnabled(false)
-                        .build(),
-                ),
-            )
-            try {
-                val response = CredentialManager.create(this@ShieldActivity)
-                    .getCredential(this@ShieldActivity, request)
-                val googleCredential = GoogleIdTokenCredential.createFrom(response.credential.data)
-                ShieldAuth.signInWithGoogleToken(googleCredential.idToken)
-            } catch (e: GetCredentialException) {
-                ShieldAuth.reportError(e.message ?: getString(R.string.shield_google_failed))
-            } catch (t: Throwable) {
-                ShieldAuth.reportError(t.message ?: getString(R.string.shield_google_failed))
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------- theme
@@ -383,184 +319,7 @@ private val FieldBackground = Color(0xFF0F1829)
 /** How long the Telegram action waits for the tunnel before opening the app anyway. */
 private const val TELEGRAM_CONNECT_WAIT_MS = 18_000L
 
-// ----------------------------------------------------------------------- gate
-
-@Composable
-private fun ShieldLoginScreen(
-    auth: ShieldAuthState,
-    onGoogle: () -> Unit,
-    onEmail: (String, String, Boolean) -> Unit,
-    onDismissError: () -> Unit,
-) {
-    var showEmailForm by rememberSaveable { mutableStateOf(false) }
-    var register by rememberSaveable { mutableStateOf(false) }
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 28.dp, vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            ShieldMark(modifier = Modifier.size(76.dp), fill = AccentGreen, check = BackgroundTop)
-
-            Text(
-                text = stringResource(R.string.app_name),
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            Text(
-                text = stringResource(R.string.shield_login_subtitle),
-                color = TextMuted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
-            Spacer(Modifier.height(32.dp))
-
-            Button(
-                onClick = onGoogle,
-                enabled = auth.firebaseAvailable && !auth.loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color(0xFF0B1220),
-                    disabledContainerColor = Color(0xFF243149),
-                    disabledContentColor = TextMuted,
-                ),
-            ) {
-                Text(
-                    text = stringResource(R.string.shield_login_google),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Button(
-                onClick = { showEmailForm = !showEmailForm },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CardBackground,
-                    contentColor = Color.White,
-                ),
-            ) {
-                Text(
-                    text = stringResource(R.string.shield_login_email),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            if (showEmailForm) {
-                Spacer(Modifier.height(20.dp))
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.shield_email_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = fieldColors(),
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.shield_password_hint)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = fieldColors(),
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                Button(
-                    onClick = { onEmail(email, password, register) },
-                    enabled = !auth.loading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    if (auth.loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(
-                                if (register) R.string.shield_register else R.string.shield_sign_in,
-                            ),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                TextButton(onClick = {
-                    register = !register
-                    onDismissError()
-                }) {
-                    Text(
-                        text = stringResource(
-                            if (register) R.string.shield_have_account else R.string.shield_create_account,
-                        ),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-
-            auth.error?.let { message ->
-                Text(
-                    text = message,
-                    color = AccentRed,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-            }
-
-            auth.info?.let { message ->
-                Text(
-                    text = message,
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            }
-        }
-    }
-}
+// ------------------------------------------------------------------ inputs
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
@@ -586,18 +345,15 @@ private fun licenseLabel(info: ShieldLicenseInfo?): String = when {
 }
 
 /**
- * Shown when the account has no usable licence: the trial was already claimed,
- * it expired, or the phone could not reach the panel. The user can paste the
- * activation link from the sales bot, retry the trial, or open the bot to pay.
+ * The first screen a device sees: there is no account to sign in to. Paste the
+ * activation link from the bot, retry the trial, or open the bot to get a link.
  */
 @Composable
 private fun ShieldActivationScreen(
     state: ShieldUiState,
-    accountEmail: String?,
     onActivate: (String) -> Unit,
     onTrial: () -> Unit,
     onBuy: () -> Unit,
-    onSignOut: () -> Unit,
 ) {
     var link by rememberSaveable { mutableStateOf("") }
 
@@ -626,14 +382,7 @@ private fun ShieldActivationScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = accountEmail ?: stringResource(R.string.shield_tagline),
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                    )
-                }
-                TextButton(onClick = onSignOut) {
-                    Text(
-                        text = stringResource(R.string.shield_logout),
+                        text = stringResource(R.string.shield_tagline),
                         color = TextMuted,
                         fontSize = 12.sp,
                     )
@@ -738,7 +487,6 @@ private fun ShieldActivationScreen(
 @Composable
 private fun ShieldScreen(
     state: ShieldUiState,
-    accountEmail: String?,
     onToggle: () -> Unit,
     onPingAll: () -> Unit,
     onTelegram: () -> Unit,
@@ -747,7 +495,6 @@ private fun ShieldScreen(
     onRefresh: () -> Unit,
     onAutoConnectChange: (Boolean) -> Unit,
     onOpenAdvanced: () -> Unit,
-    onSignOut: () -> Unit,
 ) {
     var showServerPicker by remember { mutableStateOf(false) }
 
@@ -806,7 +553,7 @@ private fun ShieldScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = accountEmail ?: stringResource(R.string.shield_tagline),
+                        text = stringResource(R.string.shield_tagline),
                         color = TextMuted,
                         fontSize = 12.sp,
                     )
@@ -815,13 +562,6 @@ private fun ShieldScreen(
                         color = if (state.license?.isActive == true) AccentGreen else AccentAmber,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                    )
-                }
-                TextButton(onClick = onSignOut) {
-                    Text(
-                        text = stringResource(R.string.shield_logout),
-                        color = TextMuted,
-                        fontSize = 12.sp,
                     )
                 }
             }
