@@ -143,6 +143,17 @@ object ShieldTelegram {
 
     fun bundled(): List<TelegramProxy> = BUNDLED
 
+    /**
+     * One-tap plan. The official Telegram client cannot apply an MTProto proxy
+     * without the user confirming it, so the primary button uses the tunnel we
+     * control: no proxy fields, no Telegram settings, no extra dialogs.
+     */
+    fun plan(isInstalled: Boolean, vpnConnected: Boolean): ShieldTelegramPlan = when {
+        !isInstalled -> ShieldTelegramPlan.NotInstalled
+        vpnConnected -> ShieldTelegramPlan.VpnReady
+        else -> ShieldTelegramPlan.NeedsVpn
+    }
+
     fun cached(): List<TelegramProxy> {
         val raw = MmkvManager.decodeSettingsString(PREF_CACHE).orEmpty()
         if (raw.isBlank()) return emptyList()
@@ -253,10 +264,7 @@ sealed class ShieldTelegramPlan {
     /** The tunnel is already up: Telegram traffic goes through it. */
     object VpnReady : ShieldTelegramPlan()
 
-    /** There is a live MTProto proxy: hand it to Telegram with `tg://proxy`. */
-    data class Proxy(val proxy: TelegramProxy) : ShieldTelegramPlan()
-
-    /** No proxy answered: connect the VPN before opening Telegram. */
+    /** The tunnel is down: connect it, then open Telegram automatically. */
     object NeedsVpn : ShieldTelegramPlan()
 
     /** Telegram itself is missing from the phone. */

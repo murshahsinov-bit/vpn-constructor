@@ -53,6 +53,13 @@ class ShieldTelegramTest {
     }
 
     @Test
+    fun `plan never requires proxy settings in Telegram`() {
+        assertTrue(ShieldTelegram.plan(false, false) is ShieldTelegramPlan.NotInstalled)
+        assertTrue(ShieldTelegram.plan(true, true) is ShieldTelegramPlan.VpnReady)
+        assertTrue(ShieldTelegram.plan(true, false) is ShieldTelegramPlan.NeedsVpn)
+    }
+
+    @Test
     fun `bundled fallback is valid and unique`() {
         val bundled = ShieldTelegram.bundled()
 

@@ -270,23 +270,16 @@ class ShieldVpnController(private val context: Context) {
     // ------------------------------------------------------------------ telegram
 
     /**
-     * «Открыть Telegram»: сначала самый дешёвый путь — MTProto-прокси, который
-     * забирает у нас только мессенджер. Если ни один прокси не отвечает, UI
-     * поднимает полный туннель. Когда туннель уже поднят, прокси не нужен вовсе.
+     * «Открыть Telegram» без настроек в самом Telegram: если туннель поднят —
+     * просто открываем клиент, иначе поднимаем его сами и затем открываем чат.
      */
     fun openTelegram() {
         if (telegramJob?.isActive == true) return
         telegramJob = scope.launch {
-            val plan = withContext(Dispatchers.IO) {
-                when {
-                    !ShieldTelegram.isInstalled(context) -> ShieldTelegramPlan.NotInstalled
-                    _state.value.status == ShieldStatus.Connected -> ShieldTelegramPlan.VpnReady
-                    else -> {
-                        val proxy = ShieldTelegram.firstReachable(ShieldTelegram.load())
-                        if (proxy != null) ShieldTelegramPlan.Proxy(proxy) else ShieldTelegramPlan.NeedsVpn
-                    }
-                }
-            }
+            val plan = ShieldTelegram.plan(
+                isInstalled = ShieldTelegram.isInstalled(context),
+                vpnConnected = _state.value.status == ShieldStatus.Connected,
+            )
             _telegramPlan.emit(plan)
         }
     }

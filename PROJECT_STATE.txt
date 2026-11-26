@@ -450,3 +450,80 @@ UI dump: C:\Python315\python.exe scripts\ui_text.py <ui.xml>  (текст + ко
             не роняет обработку (answerCallbackQuery — неблокирующий),
             HTTPError Telegram читает описание из тела. pytest — 142 passed.
             Локальный xray-прокси бота переключён на живой outbound proxy-tcp-45.
+
+7. ПЛАН РАУНДА 2026-11-27: ПЛАТЁЖНЫЙ ФРАНКЕНШТЕЙН, АДМИНКА, IOS/ANDROID
+--------------------------------------------------------------------------------
+Шаг 1. Изучить референсы в C:\Users\el\Desktop\shieldvpn-references и текущий
+       billing_bot; собрать практики по СБП/CryptoBot/Stars.
+Шаг 2. Внедрить единый PaymentProvider: SBPProvider, CryptoProvider,
+       StarsProvider; БД sqlite3, идемпотентность, проверка подписей/секретов,
+       вебхуки + резервный опрос (без публичного домена).
+Шаг 3. Меню оплаты: СБП / крипта / звёзды; выдача лицензии воркером после
+       подтверждения; тесты провайдеров и вебхуков.
+Шаг 4. Бот: ветвление iOS → Incy, Android → APK (рекомендуется) или Incy с
+       предупреждением; админ-панель с ограничением по ADMIN_TELEGRAM_ID
+       (статистика, выдача лицензии, рассылка).
+Шаг 5. Тексты без упоминания «бесплатные серверы»: нейтральная брендовая
+       формулировка про сеть ShieldVPN.
+Шаг 6. Android: кнопка Telegram запускает подключение без ручных настроек
+       Telegram; собрать APK и проверить на телефоне.
+Шаг 7. Чистка лишнего, тесты, сборка, коммит и пуш.
+
+ХОД ВЫПОЛНЕНИЯ (2026-11-26)
+--------------------------------------------------------------------------------
+[+] Шаг 1. Изучены референсы и официальные спецификации. В референсах нет
+    CryptoBot/Stars и проверки подписей у YooKassa; взяты только паттерны
+    webhook + идемпотентности. Уточнено по документации: Crypto Pay работает на
+    `https://pay.crypt.bot/api` и упаковывает ответы в `{ok,result}`; подпись
+    вебхука — HMAC-SHA256(raw body, SHA256(token)); YooKassa подтверждает
+    вебхук переспросом статуса (IP-фильтр опционален); Stars — только
+    `successful_payment`, ключ идемпотентности `telegram_payment_charge_id`.
+[+] Шаг 2. `billing_bot/payments.py`: `PaymentStore` на sqlite3 с
+    `UNIQUE(provider, external_id)`, `PaymentProvider`, `StarsProvider`,
+    `SBPProvider` (YooKassa, `payment_method_data.type=sbp`, `capture=true`),
+    `CryptoProvider`, built-in HTTP-сервер вебхуков. Подписи проверяются,
+    статус/сумма Always ре-фетчатся из API, повторный вебхук не выдает вторую
+    лицензию.
+[+] Шаг 3. `handler.py`: меню `plan:*` -> 3 кнопки `pay:sbp|crypto|stars:*`;
+    Stars уходит через sendInvoice как раньше; webhook-сервер, ручная проверка
+    `check:*`, резервный опрос статусов, запись в БД. Обновлены тесты:
+    провайдеры, вебхуки, суммы, идемпотентность.
+[+] Шаг 4. Ветвление platform: iOS -> INCY/Happ, Android -> APK
+    (рекомендуется) или INCY с предупреждением. `/admin` панель: stats,
+    payments, broadcast, ping, whoami, issue + inline-кнопки; авто-claim
+    первого администратора при пустом ADMIN_TELEGRAM_ID, ограничение доступа
+    по БД.
+[+] Шаг 5. Тексты переписаны: «Пробный период на 3 дня» вместо «бесплатно»,
+    «наши сервера», СБП/крипта/звезды в меню оплаты. Тест следит за absence
+    «бесплатные серверы».
+[+] Шаг 6. Android: ShieldTelegram.plan(): поднять VPN и открыть Telegram без
+    ручных настроек; удален ShieldTelegramPlan.Proxy; JVM-тест и strings.xml.
+    APK 1.1.0 arm64-v8a собран успешно.
+[+] Шаг 7. pytest: 149 passed. Обновлены .env.example, README.md,
+    DEPLOY_FREE_HOST.md, scripts/build_bot_zip.py. Упаковка Bothost-архива
+    проверена: 9 файлов, 33109 байт (архив после проверки удалён). Удалены
+    неиспользуемые ADMIN_STORE и admin_store_path; admins хранятся в sqlite
+    вместе с платежами.
+
+ПРОВЕРКИ ПОСЛЕ СБОРКИ (2026-11-26)
+--------------------------------------------------------------------------------
+- pytest tests -q: 149 passed.
+- Gradle: `testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.*`
+  + `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` → BUILD SUCCESSFUL;
+  ShieldTelegramTest: tests=6, failures=0, errors=0.
+- APK `ShieldVPN_1.1.0_arm64-v8a.apk` (35 746 522 байт) установлен через
+  `adb install -r` на Redmi A5 (9b010059305331323800b48455645c) с сохранением
+  данных.
+- UI на устройстве: «Защищено», сервер Казахстан/TCP 70 мс, tun0=10.10.14.1/30;
+  карточка Telegram показывает новую подсказку «Подключаем защиту сами — без
+  настроек в Telegram» и кнопку «Открыть». Тап по «Открыть» перевёл в
+  org.telegram.messenger без системного диалога прокси; в логах GoLog видно,
+  что трафик Telegram идёт через наш outbound `[socks -> proxy]`.
+- `adb logcat -d | Select-String 'FATAL EXCEPTION'` — пусто.
+- Not run: TalkBack/семантика карточки, клавиатурная и D-pad активация кнопки
+  «Открыть», динамический цвет и двухколоночная раскладка — на текущем устройстве
+  не проверялись. Touch-активация проверена.
+
+БЛОКЕРЫ ПРОВЕРКИ: нет реальных ключей YooKassa/CryptoBot — живые платежи
+СБП/крипты не проверялись; локально тестированы моками API и вебхуков.
+Docker локально отсутствует — Dockerfile собран только по содержимому.

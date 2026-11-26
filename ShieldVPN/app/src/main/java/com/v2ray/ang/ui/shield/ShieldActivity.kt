@@ -293,14 +293,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
     // ----------------------------------------------------------------- Telegram
 
     /**
-     * Telegram launch policy, in order of cost:
-     *
-     * 1. tunnel already up -> just open the app, its traffic is already proxied;
-     * 2. a live MTProto proxy -> hand it to Telegram with `tg://proxy`;
-     * 3. nothing reachable -> connect the VPN and open Telegram after it.
-     *
-     * The proxy path never touches our servers, so it is preferred while the
-     * tunnel is down.
+     * Telegram launch policy: never ask the user to configure a proxy inside
+     * Telegram. The tunnel is raised by us and the client opens on its own.
      */
     private fun handleTelegramPlan(plan: ShieldTelegramPlan) {
         when (plan) {
@@ -311,15 +305,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
             is ShieldTelegramPlan.VpnReady -> launchTelegram()
 
-            is ShieldTelegramPlan.Proxy -> {
-                toast(R.string.shield_telegram_proxy_ready)
-                val intent = ShieldTelegram.proxyIntent(this, plan.proxy)
-                if (intent == null) launchTelegram() else runCatching { startActivity(intent) }
-                    .onFailure { launchTelegram() }
-            }
-
             is ShieldTelegramPlan.NeedsVpn -> {
-                toast(R.string.shield_telegram_proxy_none)
+                toast(R.string.shield_telegram_connecting)
                 requestConnect(null)
                 lifecycleScope.launch {
                     withTimeoutOrNull(TELEGRAM_CONNECT_WAIT_MS) {

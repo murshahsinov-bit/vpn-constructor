@@ -21,6 +21,7 @@ FILES = [
     "handler.py",
     "core.py",
     "worker_client.py",
+    "payments.py",
     "requirements.txt",
     ".env.example",
     "README.md",

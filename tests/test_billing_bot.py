@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import hashlib
+import hmac
 import json
 
 import pytest
@@ -196,15 +198,37 @@ def test_trial_issues_license_once_per_telegram_account(tmp_path):
     assert "уже использован" in bot.texts()
 
 
-def test_buy_plan_sends_stars_invoice(tmp_path):
+def test_plan_opens_three_payment_methods(tmp_path):
     bot = RecordingBot(FakeWorker(), tmp_path)
 
     bot.handle_update(callback_update("plan:m3:ios"))
+
+    markup = bot.sent[-1][2]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert callbacks[:3] == ["pay:sbp:m3:ios", "pay:crypto:m3:ios", "pay:stars:m3:ios"]
+    assert not any(method == "sendInvoice" for method, _ in bot.other)
+
+
+def test_stars_method_sends_invoice(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("pay:stars:m3:ios"))
 
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["currency"] == "XTR"
     assert invoice["prices"] == [{"label": "3 месяца", "amount": 259}]
     assert invoice["payload"] == "v1|m3|ios|7"
+
+
+def test_unconfigured_provider_offers_another_method(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("pay:sbp:m1:android"))
+
+    assert "недоступен" in bot.texts()
+    markup = bot.sent[-1][2]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert "pay:stars:m1:android" in callbacks
 
 
 def test_pre_checkout_accepts_known_plan_only(tmp_path):
@@ -468,4 +492,150 @@ def test_worker_client_falls_back_to_bot_token(monkeypatch):
     client.issue("m3", "ios")
 
     assert calls == [("POST", "/api/bot/issue", {"X-Bot-Token": "BOT"})]
+
+
+# ------------------------------------------------- payments / admin / platform
+
+
+def test_crypto_invoice_and_secret_webhook_are_idempotent(tmp_path, monkeypatch):
+    from billing_bot import payments
+
+    calls: list[tuple[str, str]] = []
+
+    def fake_request(url, method="GET", body=None, headers=None, timeout=15.0):
+        calls.append((url, method))
+        if "/getExchangeRate" in url:
+            return {"ok": True, "result": {"rate": 100.0}}
+        if url.endswith("/createInvoice"):
+            return {
+                "ok": True,
+                "result": {
+                    "invoice_id": "inv-1",
+                    "bot_invoice_url": "https://pay.test/inv-1",
+                },
+            }
+        if url.endswith("/getInvoices"):
+            return {
+                "ok": True,
+                "result": {
+                    "items": [
+                        {
+                            "invoice_id": "inv-1",
+                            "status": "paid",
+                            "amount": "1.49",
+                            "asset": "USDT",
+                        }
+                    ]
+                },
+            }
+        return {}
+
+    monkeypatch.setattr(payments, "_json_request", fake_request)
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    provider = bot.providers["crypto"]
+    provider.token = "token"
+    provider.secret_path = "secretpath"
+
+    bot.handle_update(callback_update("pay:crypto:m1:android"))
+
+    assert any(url.endswith("/createInvoice") for url, _ in calls)
+    markup = bot.sent[-1][2]
+    assert markup["inline_keyboard"][0][0]["url"] == "https://pay.test/inv-1"
+    row = bot.store.find_by_external("crypto", "inv-1")
+    assert row is not None and row["status"] == "pending"
+
+    payload = b'{"update_type":"invoice_paid","payload":{"invoice_id":"inv-1"}}'
+    signature = hmac.new(
+        hashlib.sha256(b"token").digest(), payload, hashlib.sha256
+    ).hexdigest()
+    headers = {"crypto-pay-api-signature": signature}
+    code, _ = bot.handle_webhook("/webhook/cryptobot/wrong", headers, payload)
+    assert code == 401
+    assert bot.store.find_by_external("crypto", "inv-1")["status"] == "pending"
+
+    code, _ = bot.handle_webhook("/webhook/cryptobot/secretpath", {}, payload)
+    assert code == 401  # без подписи вебхук не принимается
+
+    path = "/webhook/cryptobot/secretpath"
+    assert bot.handle_webhook(path, headers, payload)[0] == 200
+    assert bot.store.find_by_external("crypto", "inv-1")["status"] == "paid"
+    assert "/activate/" in bot.texts()
+
+    bot.sent.clear()
+    assert bot.handle_webhook(path, headers, payload)[0] == 200
+    assert "/activate/" not in bot.texts()
+
+
+def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
+    from billing_bot import payments
+
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    provider = bot.providers["sbp"]
+    provider.shop_id = "shop"
+    provider.secret = "secret"
+    bot.store.create("sbp", "pay-1", "m1", "android", 7, 42, "149", "RUB")
+    fake = {
+        "status": "succeeded",
+        "amount": {"value": "1.00", "currency": "RUB"},
+    }
+    monkeypatch.setattr(payments, "_json_request", lambda *a, **kw: dict(fake))
+    body = b'{"event":"payment.succeeded","object":{"id":"pay-1"}}'
+
+    assert bot.handle_webhook("/webhook/yookassa", {}, body)[0] == 200
+    assert bot.store.find_by_external("sbp", "pay-1")["status"] == "pending"
+
+    fake["amount"]["value"] = "149.00"
+    assert bot.handle_webhook("/webhook/yookassa", {}, body)[0] == 200
+    assert bot.store.find_by_external("sbp", "pay-1")["status"] == "paid"
+    assert "/activate/" in bot.texts()
+
+
+def test_admin_panel_has_stats_payments_broadcast_and_gate(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin whoami", user_id=777))
+    assert "777" in bot.texts()
+
+    bot.handle_update(message_update("/admin stats", user_id=777))
+    assert "Сводка" in bot.texts()
+
+    bot.handle_update(callback_update("admin:payments", user_id=777))
+    assert "Платеж" in bot.texts()
+
+    bot.handle_update(message_update("/admin broadcast важная новость", user_id=777))
+    assert "Рассылка" in bot.texts()
+
+    bot.sent.clear()
+    bot.handle_update(callback_update("admin:stats", user_id=999))
+    assert "только администратору" in bot.texts()
+
+
+def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("trial:android"))
+    markup = bot.sent[-1][2]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert "platform:apk" in callbacks
+    assert "platform:incy" in callbacks
+    assert "нестабильным" in bot.texts()
+
+    bot.handle_update(callback_update("platform:incy"))
+    assert "INCY" in bot.texts()
+    assert "нестабильным" in bot.texts()
+
+
+def test_marketing_text_never_mentions_free_servers():
+    texts = [
+        core.start_text(PLANS, 3),
+        core.license_text("android", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"),
+        core.license_text("ios", TOKEN, "https://example.test", "2026-12-01", 30, "apk", "happ", "incy"),
+        core.help_text("android", "apk", "happ", "incy"),
+        core.no_subscription_text(),
+    ]
+    joined = "\n".join(texts).lower()
+
+    assert "бесплатные серверы" not in joined
+    assert "бесплатный vpn" not in joined
+    assert "собственная сеть" in texts[0]
 
