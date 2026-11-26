@@ -502,8 +502,9 @@ Anti-features для карточки: `NonFreeDep` (Firebase Auth/Firestore, о
 - **Лицензия** — подписанный токен `SVS1…` (`netrun_worker/licensing.py`).
   Доступ к `/sub/*` — по `?token=<лицензия>`; `?user=` остаётся только как
   миграционный режим (`ALLOW_USER_AUTH=1`).
-- **Бот продаж** — `billing_bot/` (Telegram Stars, выбор Android/iPhone, выдача
-  ссылки активации). Бот не знает `LICENSE_SECRET`: лицензии выдаёт воркер.
+- **Бот продаж** — `billing_bot/` (Telegram Stars, СБП, карты через WATA,
+  крипта; выбор Android/iPhone, выдача ссылки активации). Бот не знает
+  `LICENSE_SECRET`: лицензии выдаёт воркер.
 - **Приложение** — после входа показывает бейдж «Пробный период · N дн.» или
   «Подписка · N дн.», умеет активировать ссылку из бота и deep link
   `shieldvpn://activate?token=…`.

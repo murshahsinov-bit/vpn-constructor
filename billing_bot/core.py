@@ -21,12 +21,14 @@ DEVICES = (DEVICE_ANDROID, DEVICE_IOS)
 PAY_STARS = "stars"
 PAY_SBP = "sbp"
 PAY_CRYPTO = "crypto"
-PAY_METHODS = (PAY_STARS, PAY_SBP, PAY_CRYPTO)
+PAY_WATA = "wata"
+PAY_METHODS = (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA)
 
 PAYMENT_TITLES = {
     PAY_STARS: "Звёзды Telegram",
     PAY_SBP: "СБП",
     PAY_CRYPTO: "Криптовалюта",
+    PAY_WATA: "Карта через WATA",
 }
 
 Plan = Mapping[str, Any]
@@ -136,6 +138,12 @@ def payment_method_keyboard(plan_id: str, device: str) -> dict[str, Any]:
                 {
                     "text": "₿ Оплатить криптой",
                     "callback_data": f"pay:{PAY_CRYPTO}:{plan_id}:{device}",
+                }
+            ],
+            [
+                {
+                    "text": "💳 Оплатить картой (WATA)",
+                    "callback_data": f"pay:{PAY_WATA}:{plan_id}:{device}",
                 }
             ],
             [

@@ -2,8 +2,9 @@
 """Telegram-бот продаж ShieldVPN.
 
 Работает на длинном опросе `getUpdates`. Оплата — Telegram Stars (``XTR``),
-СБП через YooKassa и USDT/TON через Crypto Pay; статус счетов проверяется
-через API провайдеров, а вебхуки (при наличии домена) только ускоряют выдачу.
+СБП через YooKassa, карты через WATA и USDT/TON через Crypto Pay; статус
+счетов проверяется через API провайдеров, а вебхуки (при наличии домена)
+только ускоряют выдачу.
 
 Поток:
     /start → «Пробный период» или «Купить» → Android / iPhone → тариф →
@@ -53,6 +54,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         PAY_CRYPTO,
         PAY_SBP,
         PAY_STARS,
+        PAY_WATA,
         PAYMENT_TITLES,
         parse_payment_payload,
         parse_plan_callback,
@@ -68,6 +70,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         PaymentStore,
         SBPProvider,
         StarsProvider,
+        WataProvider,
         WebhookEvent,
         WebhookRejected,
         make_webhook_server,
@@ -103,6 +106,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         PAY_CRYPTO,
         PAY_SBP,
         PAY_STARS,
+        PAY_WATA,
         PAYMENT_TITLES,
         parse_payment_payload,
         parse_plan_callback,
@@ -118,6 +122,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         PaymentStore,
         SBPProvider,
         StarsProvider,
+        WataProvider,
         WebhookEvent,
         WebhookRejected,
         make_webhook_server,
@@ -219,6 +224,7 @@ class BillingBot:
             ),
             PAY_SBP: SBPProvider(self.store, self._webhook_config),
             PAY_CRYPTO: CryptoProvider(self.store, self._webhook_config),
+            PAY_WATA: WataProvider(self.store, self._webhook_config),
         }
 
     # ------------------------------------------------------------------ API
@@ -737,7 +743,7 @@ class BillingBot:
             f"В очереди выдачи: {len(self._pending)}",
             "Каналы оплаты:",
         ]
-        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO):
+        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA):
             count = int(providers.get(name, 0))
             if count:
                 lines.append(f"• {PAYMENT_TITLES[name]}: {count}")
@@ -749,7 +755,7 @@ class BillingBot:
             "Провайдеры: "
             + ", ".join(
                 f"{PAYMENT_TITLES[name]}={'on' if self.providers[name].configured() else 'off'}"
-                for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO)
+                for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA)
             )
         )
         self._send(chat_id, "\n".join(lines), admin_keyboard())
@@ -1314,6 +1320,14 @@ def build_bot_from_env() -> BillingBot:
         "crypto_asset": os.getenv("CRYPTO_ASSET", "USDT"),
         "usdt_rub_rate": _env_int("USDT_RUB_RATE", 95),
         "ton_rub_rate": _env_int("TON_RUB_RATE", 350),
+        "wata_token": os.getenv("WATA_TOKEN", ""),
+        "wata_api_url": os.getenv("WATA_API_URL", "https://api.wata.pro/api/h2h"),
+        "wata_public_key": os.getenv("WATA_PUBLIC_KEY", ""),
+        "wata_currency": os.getenv("WATA_CURRENCY", "RUB"),
+        "wata_success_url": os.getenv("WATA_SUCCESS_URL", ""),
+        "wata_fail_url": os.getenv("WATA_FAIL_URL", ""),
+        "wata_terminal_id": os.getenv("WATA_TERMINAL_ID", ""),
+        "wata_webhook_path": os.getenv("WATA_WEBHOOK_PATH", "/webhook/wata"),
     }
     return BillingBot(
         token=token,

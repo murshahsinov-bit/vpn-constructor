@@ -29,8 +29,9 @@
 - Бот не требует `ADMIN_TOKEN`: он подтверждается воркеру тем же `BOT_TOKEN`,
   который подставляет платформа (`POST /api/bot/issue`, заголовок
   `X-Bot-Token`). Секретов в публичном репозитории нет.
-- `payments.py` — Unity-интерфейс `PaymentProvider`: Stars, СБП через
-  YooKassa, USDT/TON через Crypto Pay; SQLite-журнал с идемпотентностью.
+- `payments.py` — единый интерфейс `PaymentProvider`: Stars, СБП через
+  YooKassa, карты через WATA, USDT/TON через Crypto Pay; SQLite-журнал с
+  идемпотентностью.
 
 ## Шаг 1. Репозиторий
 
@@ -69,6 +70,13 @@
    | `CRYPTOBOT_TOKEN` | для крипты | токен приложения из @CryptoBot |
    | `CRYPTO_ASSET` | нет | `USDT` (или `TON`) |
    | `USDT_RUB_RATE`, `TON_RUB_RATE` | нет | резервный курс, если API курса недоступен |
+   | `WATA_TOKEN` | для карт | JWT access token терминала WATA (создаётся в личном кабинете) |
+   | `WATA_API_URL` | нет | `https://api.wata.pro/api/h2h` |
+   | `WATA_PUBLIC_KEY` | нет | PEM публичного ключа; если пусто — бот получит его через API |
+   | `WATA_CURRENCY` | нет | `RUB` |
+   | `WATA_SUCCESS_URL`, `WATA_FAIL_URL` | нет | страницы возврата, по умолчанию ссылка на бота |
+   | `WATA_TERMINAL_ID` | нет | ограничить вебхук конкретным терминалом |
+   | `WATA_WEBHOOK_PATH` | нет | `/webhook/wata` |
 
 7. **Deploy**. Первая сборка — 1–3 минуты. В логах должно появиться:
 
@@ -112,12 +120,17 @@ C:\Python315\python.exe scripts\netrun_deploy.py --zip netrun-worker.zip `
   Вычислить можно локально:
   `python -c "import hashlib;print(hashlib.sha256(b'ВАШ_ТОКЕН').hexdigest())"`.
   Бот дополнительно проверяет подпись `crypto-pay-api-signature`.
+* WATA: `https://<домен>/webhook/wata` — включите уведомления о транзакциях в
+  настройках терминала. Бот проверяет заголовок `X-Signature` (RSA-SHA512
+  сырого тела) публичным ключом WATA и переспрашивает статус по `orderId`.
 * Telegram Stars: webhook Telegram **не нужен** — бот на long polling и
   получает `successful_payment` вместе с обновлениями.
 
 Если вебхук не настроен или сервис без публичного домена, бот сам спрашивает
-статус счёта у YooKassa/Crypto Pay раз в цикл; задержка выдачи лицензии — до
-одного цикла опроса (обычно 25 секунд).
+статус счёта у YooKassa / WATA / Crypto Pay раз в цикл; задержка выдачи
+лицензии — до одного цикла опроса (обычно 25 секунд). WATA ограничивает поиск
+транзакций одним запросом в 30 секунд, поэтому бот кэширует ответ и не упирается
+в `429`.
 
 ## Про сохранность платежей
 
@@ -144,6 +157,8 @@ C:\Python315\python.exe scripts\netrun_deploy.py --zip netrun-worker.zip `
 | Бот молчит после деплоя | контейнер упал на старте | смотрите Logs: чаще всего пустой `BOT_TOKEN` |
 | «воркер недоступен» | Netrun Free усыпил сайт | первый запрос будит воркер, бот повторяет сам |
 | `401` на вебхуке Crypto Pay | неверный путь или подпись | сверьте SHA256 токена и raw-body HMAC |
+| `401` на `/webhook/wata` | нет/бита подпись `X-Signature` | проверьте, что WATA шлёт raw body и актуальный публичный ключ |
+| WATA шлёт вебхук, но лицензии нет | сумма/валюта не совпала с заказом или чужой терминал | сверьте тариф и `WATA_TERMINAL_ID` |
 | YooKassa шлёт вебхук, но лицензии нет | сумма в вебхуке не совпала с тарифом | проверьте цены в его кабинете и `GET /api/plans` |
 
 ## Локальный запуск (для отладки)

@@ -55,6 +55,44 @@ YouTube и весь трафик идут через один VLESS/Reality-ту
        ShieldRepositoryRefreshTest (5). Задача тестов в этом проекте —
        `testPlaystoreDebugUnitTest` (release-варианта unit-тестов нет).
 
+2а. ПЛАТЕЖИ ЧЕРЕЗ WATA (текущий этап, 2026-11-26)
+--------------------------------------------------------------------------------
+[+] WATA добавлен четвёртым провайдером в `billing_bot/payments.py`:
+    `WataProvider` создаёт платёжную ссылку `POST /api/h2h/links` (amount,
+    currency, orderId, success/fail redirect, type=OneTime, userId), внешним
+    ID счёта становится `orderId` (ID ссылки временный). Статус ищется через
+    `GET /api/h2h/v2/transactions?OrderId=...` с кэшем 31 с — у WATA лимит
+    1 GET/30 с (иначе 429).
+[+] Безопасность вебхука: обязательный заголовок `X-Signature` = RSA-SHA512
+    (PKCS#1 v1.5) от raw body; публичный ключ берётся из `WATA_PUBLIC_KEY` или
+    `GET /api/h2h/public-key`. Проверка реализована на stdlib (DER-парсер +
+    pow), без `cryptography` на сервере. Дополнительно сверяются `kind`,
+    `transactionStatus`, `orderId`, сумма/валюта и (если задан) terminal ID;
+    статус переспрашивается у API. Повтор вебхука не выдаёт вторую лицензию
+    благодаря `UNIQUE(provider, external_id)` + `mark_paid`.
+[+] Кнопка «💳 Оплатить картой (WATA)» добавлена в меню способов оплаты
+    (`billing_bot/core.py`), callback `pay:wata:<plan>:<device>`; провайдер
+    подключён в `BillingBot`, админ-сводка считает WATA отдельным способом.
+[+] Переменные окружения: `WATA_TOKEN`, `WATA_API_URL`, `WATA_PUBLIC_KEY`,
+    `WATA_CURRENCY`, `WATA_SUCCESS_URL`, `WATA_FAIL_URL`, `WATA_TERMINAL_ID`,
+    `WATA_WEBHOOK_PATH`. Вебхук: `https://<домен>/webhook/wata`.
+[+] Изменены: `billing_bot/payments.py`, `billing_bot/handler.py`,
+    `billing_bot/core.py`, `tests/test_billing_bot.py`,
+    `billing_bot/.env.example`, `billing_bot/README.md`, `README.md`,
+    `MONETIZATION.md`, `DEPLOY_FREE_HOST.md`. Архив
+    `shieldvpn-bothost-bot.zip` пересобран.
+[+] Тесты: `pytest tests -q` → 151 passed (добавлены create_payment, отказ
+    неверной подписи, отказ неверной суммы, идемпотентность, mapping статусов
+    и границу частоты опроса). Сборка Kotlin/APK в этом этапе не трогалась.
+
+[-] В проде новый код бота ещё не задеплоен: live `@taskovpnbot` работает на
+    старой версии (только Stars, без СБП/крипты/WATA/админки).
+[-] Нет мерчантского доступа WATA и `WATA_TOKEN`: регистрация личного кабинета
+    идёт по приглашению менеджера, JWT создаётся в терминале кабинета.
+[-] Northflank-регистрация в браузере открыла GitHub OAuth → требуется вход
+    пользователя; без данных/подтверждения регистрироваться не стал.
+    Готовый порядок действий — в `DEPLOY_FREE_HOST.md`.
+
 3. ПРОВЕРКИ
 --------------------------------------------------------------------------------
 - pytest tests -q: 72 passed (flask установлен в C:\Python315).
