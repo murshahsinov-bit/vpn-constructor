@@ -1167,4 +1167,8 @@ NOT RUN / ОГРАНИЧЕНИЯ (согласно UI-гайду, скриншо
 - Реальные ключи WATA/ЮKassa/CryptoPay, живые платежи и отправка APK ботом
   после этого редизайна — Not run.
 
-Коммит и пуш финального этапа — следующий шаг; хеш будет дописан после пуша.
+[+] Коммит и пуш выполнены: `git pull origin main --rebase` (через
+    `rebase.autoStash` из-за локальной правки `opencode.json`) — Already up to
+    date; `git push origin main` — `25a2f87` «refactor: full ShieldVPN audit,
+    cleanup and UI redesign» запушен. В коммит вошли 57 файлов; `opencode.json`
+    и `.opencode/` остались локальными правками пользователя и не публиковались.
