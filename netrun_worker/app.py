@@ -1192,7 +1192,7 @@ def _site_session(user_id: int) -> dict[str, Any]:
 def api_site_session() -> tuple[Response, int] | Response:
     user_id = _verify_site_auth(request.args.get("auth", ""))
     if not user_id:
-        return jsonify({"error": "invalid or expired session"}), 403
+        return jsonify({"error": "ссылка кабинета недействительна или истекла"}), 403
     return jsonify(_site_session(user_id))
 
 
@@ -1200,7 +1200,7 @@ def api_site_session() -> tuple[Response, int] | Response:
 def api_site_promo() -> tuple[Response, int] | Response:
     user_id = _verify_site_auth(str(_request_payload().get("auth") or ""))
     if not user_id:
-        return jsonify({"error": "invalid or expired session"}), 403
+        return jsonify({"error": "ссылка кабинета недействительна или истекла"}), 403
     if telegram_bot is None:
         return jsonify({"error": "bot is not configured"}), 503
     bot = telegram_bot.get_bot()
@@ -1211,10 +1211,10 @@ def api_site_promo() -> tuple[Response, int] | Response:
     try:
         code = promo_code(_request_payload().get("code"))
     except ValueError:
-        return jsonify({"error": "invalid promo code"}), 400
+        return jsonify({"error": "некорректный промокод"}), 400
     with telegram_bot._lock:
         if bot.store.get_promo(code, user_id) is None:
-            return jsonify({"error": "promo code not found"}), 404
+            return jsonify({"error": "промокод не найден"}), 404
         bot.store.set_user_promo(user_id, code)
     return jsonify({"ok": True, "promo": code})
 
@@ -1483,34 +1483,34 @@ def api_plans() -> Response:
 def api_license() -> tuple[Response, int] | Response:
     token = (request.args.get("token") or "").strip()
     if not token:
-        return jsonify({"error": "token is required"}), 400
+        return jsonify({"error": "нужна ссылка или код лицензии"}), 400
     if not LICENSE_SECRET:
-        return jsonify({"error": "licensing is not configured"}), 503
+        return jsonify({"error": "проверка лицензий не настроена"}), 503
     payload = _verify_license_or_none(token)
     if payload is None:
-        return jsonify({"valid": False, "error": "license is invalid or expired"}), 403
+        return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
 
 
 @app.post("/api/activate")
 def api_activate() -> tuple[Response, int] | Response:
     if not LICENSE_SECRET:
-        return jsonify({"error": "licensing is not configured"}), 503
+        return jsonify({"error": "проверка лицензий не настроена"}), 503
     data = _request_payload()
     raw = str(data.get("token") or data.get("link") or data.get("code") or "")
     token = _extract_license(raw)
     if not token:
-        return jsonify({"valid": False, "error": "activation link is required"}), 400
+        return jsonify({"valid": False, "error": "нужна ссылка или код активации"}), 400
     payload = _verify_license_or_none(token)
     if payload is None:
-        return jsonify({"valid": False, "error": "license is invalid or expired"}), 403
+        return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
 
 
 @app.post("/api/trial")
 def api_trial() -> tuple[Response, int] | Response:
     if not LICENSE_SECRET:
-        return jsonify({"error": "licensing is not configured"}), 503
+        return jsonify({"error": "проверка лицензий не настроена"}), 503
     data = _request_payload()
     device = str(data.get("device") or DEVICE_ANDROID).strip().lower()
     if device not in VALID_DEVICES or device == DEVICE_ANY:
@@ -1577,7 +1577,7 @@ def _staff_authorized() -> bool:
 
 def _issue_license_response() -> tuple[Response, int] | Response:
     if not LICENSE_SECRET:
-        return jsonify({"error": "licensing is not configured"}), 503
+        return jsonify({"error": "проверка лицензий не настроена"}), 503
 
     data = _request_payload()
     plan_id = str(data.get("plan") or "m1").strip()

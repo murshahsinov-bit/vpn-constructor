@@ -292,3 +292,13 @@ def test_site_session_shows_only_own_license(sales, monkeypatch):
     assert body["payments_count"] == 2
     assert body["promo"] == "TASKO10"
     assert body["referrals"] == 3
+
+
+def test_public_site_copy_is_russian():
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
+
+    assert "TASKO VPN" in html
+    assert not re.search(r"[\u4e00-\u9fff]", html)
