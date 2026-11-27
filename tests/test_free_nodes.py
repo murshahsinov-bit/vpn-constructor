@@ -2,6 +2,7 @@
 """Тесты отдельного источника публичных узлов."""
 
 import base64
+import json
 
 import pytest
 
@@ -56,7 +57,7 @@ def test_snapshot_uses_ttl_cache(monkeypatch):
 
     assert first["count"] == 2
     assert second["count"] == 2
-    assert calls == ["a", "b"]  # второй вызов не ходил в сеть
+    assert sorted(calls) == ["a", "b"]  # второй вызов не ходил в сеть
     assert first["stale"] is False
 
 
@@ -81,6 +82,56 @@ def test_snapshot_falls_back_to_stale_cache(monkeypatch):
     assert result["stale"] is True
     assert result["count"] == len(GOOD_LINKS)
     assert result["sources"][0]["status"] == "error"
+
+
+def test_prebuilt_snapshot_is_readable(tmp_path, monkeypatch):
+    path = tmp_path / "free_snapshot.json"
+    path.write_text(json.dumps({"nodes": GOOD_LINKS, "count": len(GOOD_LINKS)}), encoding="utf-8")
+    monkeypatch.setattr(free_nodes, "SNAPSHOT_FILE", path)
+    assert free_nodes._load_prebuilt_snapshot()["count"] == len(GOOD_LINKS)
+
+
+def test_cached_snapshot_triggers_background_refresh(monkeypatch):
+    monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": None})
+    started = []
+    monkeypatch.setattr(free_nodes, "start_refresh", lambda: started.append(True) or True)
+
+    result = free_nodes.cached_snapshot()
+
+    assert result["count"] == 0
+    assert result["stale"] is True
+    assert started == [True]
+
+
+def test_all_discovered_sources_are_loaded():
+    urls = [source["url"] for source in free_nodes.SOURCES]
+    names = [source["name"] for source in free_nodes.SOURCES]
+    assert len(urls) >= 200
+    assert len(urls) == len(set(urls))
+    assert len(names) == len(set(names))
+    assert all(url.startswith(("http://", "https://")) for url in urls)
+    assert all("\t" not in name and "\n" not in name for name in names)
+
+
+def test_metadata_source_counts(monkeypatch):
+    monkeypatch.setattr(
+        free_nodes,
+        "snapshot",
+        lambda: {
+            "nodes": GOOD_LINKS,
+            "count": len(GOOD_LINKS),
+            "protocols": {"vless": 3},
+            "sources": [
+                {"name": "a", "status": "ok", "count": 2},
+                {"name": "b", "status": "error", "count": 0},
+            ],
+            "updated_at": "now",
+            "stale": False,
+        },
+    )
+    meta = free_nodes.metadata()
+    assert meta["source_count"] == 2
+    assert meta["source_ok"] == 1
 
 
 def test_metadata_never_exposes_raw_links(monkeypatch):
@@ -123,7 +174,7 @@ def test_public_free_node_routes(monkeypatch):
         "updated_at": "now",
         "stale": True,
     }
-    monkeypatch.setattr(free_nodes, "snapshot", lambda: snap)
+    monkeypatch.setattr(free_nodes, "cached_snapshot", lambda: snap)
 
     client = worker.app.test_client()
     meta_response = client.get("/api/free-nodes")

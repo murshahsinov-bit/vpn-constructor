@@ -17,6 +17,8 @@
 
 from __future__ import annotations
 
+import json
+import sys
 import zipfile
 from pathlib import Path
 
@@ -35,6 +37,7 @@ INCLUDE = [
     "countries.py",
     "geoip.py",
     "free_nodes.py",
+    "free_sources.txt",
     "requirements.txt",
     "Dockerfile",
     ".dockerignore",
@@ -79,7 +82,18 @@ BOT_PHOTOS = [
 ]
 
 
+def build_free_snapshot() -> str:
+    """Готовит снимок публичных узлов заранее, чтобы ручки отвечали сразу."""
+    sys.path.insert(0, str(ROOT))
+    from netrun_worker import free_nodes
+
+    snap = free_nodes.snapshot(force=True)
+    print(f"free nodes snapshot: {snap['count']} узлов из {len(snap['sources'])} источников")
+    return json.dumps(snap, ensure_ascii=False)
+
+
 def main() -> None:
+    snapshot_json = build_free_snapshot()
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
     missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
     missing += [f"site/{name}" for name in SITE_INCLUDE if not (SITE_SOURCE / name).is_file()]
@@ -92,6 +106,7 @@ def main() -> None:
     with zipfile.ZipFile(TARGET, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in INCLUDE:
             archive.write(SOURCE / name, name)
+        archive.writestr("free_snapshot.json", snapshot_json)
         for name in BOT_INCLUDE:
             archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
         for name in SITE_INCLUDE:
@@ -101,7 +116,7 @@ def main() -> None:
         if APK.is_file():
             archive.write(APK, "assets/TaskoVPN.apk")
     count = (
-        len(INCLUDE) + len(BOT_INCLUDE) + len(SITE_INCLUDE)
+        len(INCLUDE) + 1 + len(BOT_INCLUDE) + len(SITE_INCLUDE)
         + len(BOT_PHOTOS) + int(APK.is_file())
     )
     size = TARGET.stat().st_size

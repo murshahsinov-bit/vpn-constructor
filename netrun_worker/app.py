@@ -1231,7 +1231,7 @@ def healthz() -> Response:
 @app.get("/api/free-nodes")
 def api_free_nodes() -> Response:
     """Метаданные публичного тестового источника — без самих ключей."""
-    payload = free_nodes.metadata()
+    payload = free_nodes.metadata(free_nodes.cached_snapshot())
     payload["subscription_url"] = f"{PUBLIC_BASE_URL}/sub/free.txt"
     return jsonify(payload)
 
@@ -1239,7 +1239,7 @@ def api_free_nodes() -> Response:
 @app.get("/sub/free.txt")
 def subscription_free_txt() -> Response:
     """Отдельная base64-подписка из открытых источников, без лицензии."""
-    snap = free_nodes.snapshot()
+    snap = free_nodes.cached_snapshot()
     response = Response(free_nodes.subscription(snap), mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
     if snap.get("stale"):

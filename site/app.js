@@ -142,7 +142,13 @@
     var count = Number(data.count || 0);
     status.textContent = count
       ? 'Доступно ' + count + ' публичных узлов. Список обновляется раз в 15 минут.'
-      : 'Публичные узлы сейчас недоступны — попробуйте позже.';
+      : 'Собираем список из открытых источников… первое обновление занимает до минуты.';
+    var sources = document.getElementById('free-sources');
+    var total = Number(data.source_count || 0);
+    var ok = Number(data.source_ok || 0);
+    sources.textContent = total
+      ? 'Источников: ' + total + ', доступно сейчас: ' + ok + '. Все найденные списки собраны в одну подписку.'
+      : '';
     meta.textContent = '';
     Object.keys(data.protocols || {}).forEach(function (key) {
       meta.appendChild(el('span', 'badge', key + ' · ' + data.protocols[key]));
@@ -159,9 +165,17 @@
     try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
   });
 
-  api('/api/free-nodes').then(renderFree).catch(function () {
-    document.getElementById('free-status').textContent = 'Не удалось загрузить список публичных узлов.';
-  });
+  function loadFree(attempt) {
+    api('/api/free-nodes').then(function (data) {
+      renderFree(data);
+      if (!Number(data.count || 0) && attempt < 3) {
+        setTimeout(function () { loadFree(attempt + 1); }, 12000);
+      }
+    }).catch(function () {
+      document.getElementById('free-status').textContent = 'Не удалось загрузить список публичных узлов.';
+    });
+  }
+  loadFree(0);
 
   api('/api/plans').then(renderPlans).catch(function () {
     document.getElementById('plan-list').textContent = '';
