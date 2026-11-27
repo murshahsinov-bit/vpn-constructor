@@ -298,6 +298,7 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@task
 | `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.35 |
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
+| `REQUIRED_CHANNEL_ID` | нет | `@taskovpn_official` — обязательная подписка на канал перед входом в бота; пусто = проверка выключена. Бот должен быть администратором канала |
 | `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. `INCY_URL` по умолчанию `https://incy.app` (не `happ.su`). Остальное — ссылки в `/api/plans` |
 
 APK для бота кладётся в `assets/TaskoVPN.apk` перед публикацией (или задаётся
@@ -362,6 +363,12 @@ $r.subscription_url     # ссылка подписки с лицензией
 `billing_bot/` (с `__init__.py`, `main.py`, `handler.py`, `core.py`,
 `payments.py`, `worker_client.py`, `logging_safety.py`, `validators.py`).
 APK кладётся в `assets/TaskoVPN.apk` и выдаётся только `sendDocument`.
+
+Перед входом в бота проверяется подписка на `REQUIRED_CHANNEL_ID` через
+`getChatMember`; бот должен быть администратором канала. Если переменная пуста
+или Telegram временно недоступен, пользователь пропускается (fail-open), чтобы
+не парализовать продажи. Кнопка «Проверить подписку» повторно опрашивает Telegram
+и возвращает в меню.
 
 Для локальной отладки бот можно поднять отдельно:
 

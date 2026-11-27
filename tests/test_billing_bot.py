@@ -147,8 +147,19 @@ class RecordingBot(BillingBot):
         self.documents: list[tuple[int, str, dict | None]] = []
         self.photo_sends: list[tuple[int, str, str, dict | None]] = []
         self.other: list[tuple[str, dict]] = []
+        self.member_checks: list[dict] = []
+        self.chat_member_status = "member"
+        self.chat_member_error: Exception | None = None
 
     def api(self, method, payload):
+        if method == "getChatMember":
+            self.member_checks.append(payload)
+            if self.chat_member_error is not None:
+                raise self.chat_member_error
+            return {
+                "status": self.chat_member_status,
+                "is_member": self.chat_member_status in ("member", "restricted"),
+            }
         if method == "sendMessage":
             self.sent.append((payload["chat_id"], payload["text"], payload.get("reply_markup")))
             return {"message_id": 1}
@@ -202,6 +213,74 @@ def test_start_shows_menu_without_network(tmp_path):
 
     assert "тарифы" in bot.texts().lower() or "Тарифы" in bot.texts()
     assert bot.sent[0][2] is not None
+
+
+def gated_bot(tmp_path, status: str = "member") -> RecordingBot:
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    bot.required_channel_id = "@taskovpn_official"
+    bot.chat_member_status = status
+    return bot
+
+
+def test_channel_gate_blocks_start_until_subscribed(tmp_path):
+    bot = gated_bot(tmp_path, status="left")
+
+    bot.handle_update(message_update("/start"))
+
+    assert "Подпишитесь" in bot.texts()
+    markup = bot.sent[0][2]
+    buttons = [button for row in markup["inline_keyboard"] for button in row]
+    assert any(button.get("callback_data") == "sub:check" for button in buttons)
+    assert any(button.get("url") == "https://t.me/taskovpn_official" for button in buttons)
+
+    bot.chat_member_status = "member"
+    bot.sent.clear()
+    bot.handle_update(message_update("/start"))
+
+    assert "тарифы" in bot.texts().lower()
+
+
+def test_channel_gate_allows_admin_without_subscription(tmp_path):
+    bot = gated_bot(tmp_path, status="left")
+    bot.admin_telegram_id = 42
+
+    bot.handle_update(message_update("/start"))
+
+    assert "тарифы" in bot.texts().lower()
+    assert not bot.member_checks
+
+
+def test_channel_gate_fails_open_when_channel_not_configured(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    bot.chat_member_status = "left"
+
+    bot.handle_update(message_update("/start"))
+
+    assert "тарифы" in bot.texts().lower()
+    assert not bot.member_checks
+
+
+def test_channel_gate_fails_open_on_telegram_error(tmp_path):
+    bot = gated_bot(tmp_path, status="left")
+    bot.chat_member_error = TelegramError("getChatMember: HTTP 500")
+
+    bot.handle_update(message_update("/start"))
+
+    assert "тарифы" in bot.texts().lower()
+
+
+def test_sub_check_confirms_subscription_and_returns_to_menu(tmp_path):
+    bot = gated_bot(tmp_path, status="left")
+
+    bot.handle_update(message_update("/start"))
+    bot.chat_member_status = "member"
+    bot.sent.clear()
+    bot.member_checks.clear()
+    bot.handle_update(callback_update("sub:check"))
+
+    assert "Подписка подтверждена" in bot.texts()
+    assert "тарифы" in bot.texts().lower()
+    assert len(bot.member_checks) == 1
 
 
 def test_trial_issues_license_once_per_telegram_account(tmp_path):

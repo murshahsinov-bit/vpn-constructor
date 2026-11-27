@@ -89,6 +89,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         referral_link,
         referral_text,
         start_text,
+        subscribe_keyboard,
+        subscribe_text,
         subscription_status_text,
         trial_used_keyboard,
     )
@@ -162,6 +164,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         referral_link,
         referral_text,
         start_text,
+        subscribe_keyboard,
+        subscribe_text,
         subscription_status_text,
         trial_used_keyboard,
     )
@@ -284,6 +288,7 @@ class BillingBot:
         pending_path: Path | None = None,
         payments_db_path: Path | str | None = None,
         webhook_config: dict[str, Any] | None = None,
+        required_channel_id: str = "",
     ) -> None:
         self.token = token
         self.worker = worker
@@ -295,6 +300,7 @@ class BillingBot:
         self.happ_url = happ_url
         self.incy_url = incy_url
         self.support_url = support_url
+        self.required_channel_id = str(required_channel_id or "").strip()
         self.processed_path = processed_path
         self.admin_telegram_id = admin_telegram_id
         self.licenses_path = licenses_path
@@ -1063,6 +1069,54 @@ class BillingBot:
         self.store.add_admin(user_id)
         logger.warning("админ назначен первым /admin: %s", user_id)
 
+    # ------------------------------------------------------- subscription gate
+
+    def _is_subscribed(self, user_id: int) -> bool:
+        """Проверка подписки на обязательный канал.
+
+        При сетевой ошибке или отсутствии прав бота пропускаем пользователя:
+        гейт не должен блокировать бот, если Telegram временно недоступен.
+        """
+        channel = self.required_channel_id
+        if not channel or not user_id:
+            return True
+        try:
+            member = self.api(
+                "getChatMember", {"chat_id": channel, "user_id": user_id}
+            )
+        except TelegramError as exc:
+            logger.warning("не удалось проверить подписку на канал: %s", exc)
+            return True
+        status = str((member or {}).get("status") or "")
+        if status in ("creator", "administrator", "member"):
+            return True
+        if status == "restricted":
+            return bool((member or {}).get("is_member"))
+        return False
+
+    def _gate_subscription(
+        self, chat_id: int, user_id: int, callback_data: str = ""
+    ) -> bool:
+        """True — можно продолжать; False — показан экран подписки."""
+        if not self.required_channel_id or not chat_id:
+            return True
+        if callback_data == "sub:check":
+            return True
+        if callback_data.startswith("admin:"):
+            return True
+        if self._is_admin(user_id) or self._is_subscribed(user_id):
+            return True
+        try:
+            self._send_visual(
+                chat_id,
+                subscribe_text(),
+                subscribe_keyboard(self.required_channel_id),
+                "welcome",
+            )
+        except TelegramError as exc:
+            logger.warning("не удалось показать экран подписки: %s", exc)
+        return False
+
     def _admin_stats(self, chat_id: int) -> None:
         stats = self.store.stats()
         counts = stats["counts"]
@@ -1261,13 +1315,39 @@ class BillingBot:
             self.on_pre_checkout(update["pre_checkout_query"])
             return
         if "callback_query" in update:
-            self.on_callback(update["callback_query"])
+            callback = update["callback_query"]
+            message = callback.get("message") or {}
+            chat_id = int((message.get("chat") or {}).get("id") or 0)
+            user_id = int((callback.get("from") or {}).get("id") or 0)
+            data = str(callback.get("data") or "")
+            if not self._gate_subscription(chat_id, user_id, data):
+                callback_id = str(callback.get("id") or "")
+                if callback_id:
+                    try:
+                        self.api(
+                            "answerCallbackQuery",
+                            {
+                                "callback_query_id": callback_id,
+                                "text": "Сначала подпишитесь на канал TASKO VPN",
+                            },
+                        )
+                    except TelegramError as exc:
+                        logger.warning("не удалось подтвердить кнопку: %s", exc)
+                return
+            self.on_callback(callback)
             return
         message = update.get("message") or {}
         if not message:
             return
         if message.get("successful_payment"):
             self.on_successful_payment(message)
+            return
+        chat_id = int((message.get("chat") or {}).get("id") or 0)
+        user_id = int((message.get("from") or {}).get("id") or 0)
+        text = str(message.get("text") or "").strip()
+        # /admin должен работать даже до подписки: первый админ назначается здесь.
+        is_admin_command = text.lower().startswith("/admin")
+        if not is_admin_command and not self._gate_subscription(chat_id, user_id):
             return
         self.on_message(message)
 
@@ -1745,6 +1825,23 @@ class BillingBot:
         if not chat_id:
             return
 
+        if data == "sub:check":
+            if self._is_subscribed(user_id):
+                self._send_visual(
+                    chat_id,
+                    "✅ Подписка подтверждена.\n\n" + self._menu_text(user_id),
+                    main_keyboard(self.support_url),
+                    "welcome",
+                )
+            else:
+                self._send_visual(
+                    chat_id,
+                    subscribe_text(),
+                    subscribe_keyboard(self.required_channel_id),
+                    "welcome",
+                )
+            return
+
         if data == "menu":
             self._send_visual(
                 chat_id,
@@ -2159,6 +2256,7 @@ def build_bot_from_env() -> BillingBot:
             os.getenv("PAYMENTS_DB", str(data_dir / "payments.sqlite3"))
         ),
         webhook_config=webhook_config,
+        required_channel_id=os.getenv("REQUIRED_CHANNEL_ID", "").strip(),
     )
 
 

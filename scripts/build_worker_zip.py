@@ -70,7 +70,7 @@ BOT_INCLUDE = [
 ]
 
 SITE_SOURCE = ROOT / "site"
-SITE_INCLUDE = ["index.html", "styles.css", "app.js", "icon.png"]
+SITE_INCLUDE = ["index.html", "styles.css", "app.js", "icon.png", "og.png", "robots.txt", "sitemap.xml"]
 
 APK = ROOT / "assets" / "TaskoVPN.apk"
 BOT_PHOTOS = [

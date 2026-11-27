@@ -1149,6 +1149,26 @@ def site_icon() -> Response:
     return send_from_directory(SITE_DIR, "icon.png")
 
 
+@app.get("/og.png")
+def site_og_image() -> Response:
+    """OpenGraph-картинка для соцсетей и поисковиков."""
+    return send_from_directory(SITE_DIR, "og.png")
+
+
+@app.get("/robots.txt")
+def site_robots() -> Response:
+    """Правила обхода и ссылка на карту сайта."""
+    path = SITE_DIR / "robots.txt"
+    return Response(path.read_text(encoding="utf-8"), mimetype="text/plain")
+
+
+@app.get("/sitemap.xml")
+def site_sitemap() -> Response:
+    """Карта сайта для Яндекса и Google."""
+    path = SITE_DIR / "sitemap.xml"
+    return Response(path.read_text(encoding="utf-8"), mimetype="application/xml")
+
+
 @app.get("/download")
 def site_download() -> Response:
     if not APK_SITE_FILE.is_file():
@@ -1676,6 +1696,69 @@ def api_bot_issue() -> tuple[Response, int] | Response:
     ):
         return jsonify({"error": "forbidden"}), 403
     return _issue_license_response()
+
+
+@app.post("/api/admin/channel-pin")
+def api_admin_channel_pin() -> tuple[Response, int] | Response:
+    """Закрепить пост официального канала (только для администраторов).
+
+    Нужен для случаев, когда закрепить сообщение нельзя из мобильного
+    приложения. Пробуем несколько message_id: служебные сообщения Telegram
+    закреплять не даёт, поэтому первый успешный вызов — нужный пост.
+    """
+    if not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not _staff_authorized():
+        return jsonify({"error": "forbidden"}), 403
+
+    data = _request_payload() or {}
+    chat_id = str(
+        data.get("chat_id")
+        or os.getenv("REQUIRED_CHANNEL_ID", "").strip()
+        or "@taskovpn_official"
+    )
+    raw_ids = data.get("message_ids") or [4, 5, 6, 3, 2, 1]
+    if isinstance(raw_ids, (int, str)):
+        raw_ids = [raw_ids]
+    tried: list[int] = []
+    for raw in raw_ids:
+        try:
+            message_id = int(raw)
+        except (TypeError, ValueError):
+            continue
+        tried.append(message_id)
+        response = _telegram_call(
+            "pinChatMessage",
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "disable_notification": True,
+            },
+        )
+        if response is not None and response.get("ok"):
+            logger.info("канал закреплён: message_id=%s", message_id)
+            return jsonify({"ok": True, "message_id": message_id})
+    return jsonify({"ok": False, "tried": tried}), 404
+
+
+def _telegram_call(method: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Вызов Bot API из воркера. Токен и URL никуда не логируются."""
+    if not BOT_TOKEN:
+        return None
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+            json=payload,
+            timeout=30,
+        )
+        body = response.json()
+    except Exception as exc:
+        logger.warning("Telegram %s недоступен: %s", method, type(exc).__name__)
+        return None
+    if not isinstance(body, dict) or not body.get("ok"):
+        logger.info("Telegram %s вернул ошибку", method)
+        return None
+    return body
 
 
 def _staff_authorized() -> bool:

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vpn-auth.de1.netrun.io/sitemap.xml

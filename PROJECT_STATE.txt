@@ -1606,3 +1606,50 @@ B) Работа через мобильный интернет (4G/5G): тран
     - Браузерный QA сайта: iOS-карточка и раздел «Узлы» отображаются
       корректно (15370 узлов, 282 источника, бейджи протоколов),
       ошибок в консоли нет.
+
+    Новая задача (2026-11-27, план, выполняется):
+    1. Исследовать в браузере и добавить SEO: title/description/OpenGraph,
+       robots.txt и sitemap.xml, регистрация в Яндекс.Вебмастере и Google
+       Search Console (нужны аккаунты пользователя — только после входа).
+    2. Создать публичный GitHub-репозиторий `tasko-vpn-releases`, залить
+       APK, README со скриншотами и ссылками на сайт/бота; подготовить
+       тексты и ассеты для RuStore и 4PDA (регистрация — за пользователем).
+    3. Создать Telegram-канал TASKO VPN (аватарка, описание, пост с фото
+       и закреп), добавить бота админом и ввести обязательную подписку
+       на канал при входе в бот (`getChatMember`).
+    4. Тесты, сборка ZIP, деплой Netrun, браузерный/adb QA, обновить
+       PROJECT_STATE и запушить изменения.
+
+    Итог новой задачи (2026-11-27, выполнено):
+    - SEO на сайте готово и задеплоено: `<title>TASKO VPN — быстрый и
+      стабильный VPN</title>`, meta description, OpenGraph (`/og.png`),
+      `/robots.txt` и `/sitemap.xml`. Проверено вживую: все четыре ручки
+      отдают 200, `/og.png` — image/png. Регистрация в Яндекс.Вебмастере
+      и Google Search Console остаётся за пользователем (нужны его аккаунты).
+    - GitHub: создан публичный репозиторий
+      `https://github.com/murshahsinov-bit/tasko-vpn-releases`, README со
+      скриншотами и ссылками на сайт/бота, Release `v1.1.0` с APK
+      `TaskoVPN_1.1.0_arm64-v8a.apk`. Материалы для RuStore и 4PDA подготовлены
+      к публикации; регистрация — за пользователем.
+    - Telegram-канал `t.me/taskovpn_official`: публичный, название `TASKO VPN`,
+      описание с ссылками на бота и сайт, аватарка из `assets/channel/avatar.png`,
+      бот @taskovpnbot назначен администратором. Пост с фото
+      `assets/channel/post.png` и подписью «TASKO VPN — быстрый и стабильный
+      VPN. Собственные серверы, автовыбор узла по минимальному пингу.»
+      отправлен и ЗАКРЕПЛЁН (проверено в приложении: «Закреплённое сообщение»).
+      Из мобильного приложения закреп недоступен — добавлен админ-эндпоинт
+      воркера `POST /api/admin/channel-pin`, вызвавший Bot API `pinChatMessage`
+      (результат `message_id=5`, токен в логи/ответы не попадал).
+    - Гейт обязательной подписки внедрён: `REQUIRED_CHANNEL_ID` в
+      `build_bot_from_env()`, `_is_subscribed()` через `getChatMember`,
+      `_gate_subscription()` в `handle_update()` до dispatch, callbacks
+      `sub:check`, тексты/кнопки в `core.py`, fail-open при пустом канале
+      и при ошибках Telegram. `/admin`, платежи и админы идут в обход гейта.
+      Документация обновлена в `billing_bot/.env.example` и `DEPLOY_NETRUN.md`.
+    - Тесты: `C:\Python315\python.exe -m pytest tests -q` → **210 passed**;
+      `compileall` ok. `netrun-worker.zip` (49 файлов) задеплоен в Netrun 5849
+      с `REQUIRED_CHANNEL_ID`, статус `running`. Проверены `/healthz`,
+      `/robots.txt`, `/sitemap.xml`, `/og.png` — все 200.
+    - Осталось: пользователю нужно пройти регистрации в Яндекс.Вебмастере,
+      Google Search Console, RuStore и 4PDA; локальные `opencode.json` и
+      `.opencode/` не коммитить.

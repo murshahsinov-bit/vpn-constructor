@@ -137,6 +137,39 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
     )
 
 
+def channel_url(channel_id: str) -> str:
+    """Ссылка на канал из `@username` или готового URL; числовой ID не даёт ссылки."""
+    value = str(channel_id or "").strip()
+    if not value:
+        return ""
+    if value.startswith("https://t.me/") or value.startswith("http://t.me/"):
+        return value
+    if value.startswith("@"):
+        return f"https://t.me/{value[1:]}"
+    return ""
+
+
+def subscribe_text(channel_title: str = "TASKO VPN") -> str:
+    title = html.escape(str(channel_title or "TASKO VPN"))
+    return (
+        f"<b>Подпишитесь на канал {title}</b>\n\n"
+        "Там выходят обновления, инструкции и акции. "
+        "Подписка обязательна для использования бота.\n\n"
+        "1. Откройте канал по кнопке ниже и нажмите «Подписаться».\n"
+        "2. Вернитесь сюда и нажмите «Проверить подписку»."
+    )
+
+
+def subscribe_keyboard(channel_id: str) -> dict[str, Any]:
+    """Кнопка канала + проверка подписки после возврата в бот."""
+    rows: list[list[dict[str, Any]]] = []
+    url = channel_url(channel_id)
+    if url:
+        rows.append([{"text": "Подписаться на канал", "url": url}])
+    rows.append([{"text": "Проверить подписку", "callback_data": "sub:check"}])
+    return {"inline_keyboard": rows}
+
+
 def main_keyboard(support_url: str = "") -> dict[str, Any]:
     rows: list[list[dict[str, Any]]] = [
         [

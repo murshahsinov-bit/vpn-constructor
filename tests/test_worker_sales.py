@@ -191,6 +191,51 @@ def test_admin_issue_adds_capped_bonus_days(sales, monkeypatch):
     assert (payload["exp"] - payload["iat"]) // 86_400 == 395  # 30 + лимит 365
 
 
+def test_channel_pin_is_hidden_without_bot_token(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+
+    response = sales.post(
+        "/api/admin/channel-pin",
+        json={"message_ids": [4]},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_channel_pin_requires_staff_token(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "bot-token")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+
+    response = sales.post("/api/admin/channel-pin", json={"message_ids": [4]})
+
+    assert response.status_code == 403
+
+
+def test_channel_pin_uses_bot_api_and_skips_unpinnable_messages(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "bot-token")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+    calls = []
+
+    def fake_telegram_call(method, payload):
+        calls.append((method, payload))
+        return {"ok": True} if payload["message_id"] == 5 else {"ok": False}
+
+    monkeypatch.setattr(worker, "_telegram_call", fake_telegram_call)
+
+    response = sales.post(
+        "/api/admin/channel-pin",
+        json={"chat_id": "@taskovpn_official", "message_ids": [4, 5]},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "message_id": 5}
+    assert [method for method, _ in calls] == ["pinChatMessage", "pinChatMessage"]
+    assert all(payload["chat_id"] == "@taskovpn_official" for _, payload in calls)
+
+
 def test_activation_page_renders_license(sales):
     token = issue_license(SECRET, sub="abc", plan="m1", device="android", days=30)
 
@@ -212,6 +257,9 @@ def test_public_site_serves_files(sales, monkeypatch, tmp_path):
         ("styles.css", b"body{}"),
         ("app.js", b"// app"),
         ("icon.png", b"\x89PNG"),
+        ("og.png", b"\x89PNG"),
+        ("robots.txt", b"User-agent: *\nSitemap: https://vpn-auth.de1.netrun.io/sitemap.xml\n"),
+        ("sitemap.xml", b"<?xml version=\"1.0\"?>"),
     ):
         (site / name).write_bytes(data)
     apk = tmp_path / "TaskoVPN.apk"
@@ -224,6 +272,15 @@ def test_public_site_serves_files(sales, monkeypatch, tmp_path):
     assert sales.get("/styles.css").status_code == 200
     assert sales.get("/app.js").status_code == 200
     assert sales.get("/icon.png").status_code == 200
+    og = sales.get("/og.png")
+    assert og.status_code == 200
+    assert og.data == b"\x89PNG"
+    robots = sales.get("/robots.txt")
+    assert robots.status_code == 200
+    assert "Sitemap:" in robots.get_data(as_text=True)
+    sitemap = sales.get("/sitemap.xml")
+    assert sitemap.status_code == 200
+    assert "application/xml" in sitemap.headers["Content-Type"]
     download = sales.get("/download")
     assert download.status_code == 200
     assert download.data == b"APK-DATA"
@@ -304,4 +361,7 @@ def test_public_site_copy_is_russian():
     html = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
 
     assert "TASKO VPN" in html
+    assert "<title>TASKO VPN — быстрый и стабильный VPN</title>" in html
+    assert 'property="og:image"' in html
+    assert 'content="https://vpn-auth.de1.netrun.io/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)
