@@ -472,8 +472,8 @@ release-подписи.
 - Для IzzyOnDroid достаточно указать в заявке: репозиторий `murshahsinov-bit/vpn-constructor`,
   путь к Fastlane-метаданным `metadata`, пакет `io.netrun.taskovpn`.
 
-Anti-features для карточки: `NonFreeDep` не нужен, `NonFreeNet` не применим —
-все узлы берутся из публичных подписок.
+Anti-features для карточки (`NonFreeDep`, `NonFreeNet`) уточняются при публикации
+в конкретном каталоге.
 
 ## Монетизация (тарифы, триал, Stars)
 

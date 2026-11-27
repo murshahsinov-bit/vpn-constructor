@@ -136,47 +136,6 @@
     try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
   });
 
-  function renderFree(data) {
-    var status = document.getElementById('free-status');
-    var meta = document.getElementById('free-meta');
-    var count = Number(data.count || 0);
-    status.textContent = count
-      ? 'Доступно ' + count + ' публичных узлов. Список обновляется раз в 15 минут.'
-      : 'Собираем список из открытых источников… первое обновление занимает до минуты.';
-    var sources = document.getElementById('free-sources');
-    var total = Number(data.source_count || 0);
-    var ok = Number(data.source_ok || 0);
-    sources.textContent = total
-      ? 'Источников: ' + total + ', доступно сейчас: ' + ok + '. Все найденные списки собраны в одну подписку.'
-      : '';
-    meta.textContent = '';
-    Object.keys(data.protocols || {}).forEach(function (key) {
-      meta.appendChild(el('span', 'badge', key + ' · ' + data.protocols[key]));
-    });
-    if (data.stale) meta.appendChild(el('span', 'badge', 'кэш'));
-    var link = data.subscription_url || '/sub/free.txt';
-    document.getElementById('free-import').href = link;
-    document.getElementById('copy-free').dataset.copy = new URL(link, location.href).href;
-  }
-
-  document.getElementById('copy-free').addEventListener('click', async function () {
-    var value = this.dataset.copy || '';
-    if (!value || !navigator.clipboard) return;
-    try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
-  });
-
-  function loadFree(attempt) {
-    api('/api/free-nodes').then(function (data) {
-      renderFree(data);
-      if (!Number(data.count || 0) && attempt < 3) {
-        setTimeout(function () { loadFree(attempt + 1); }, 12000);
-      }
-    }).catch(function () {
-      document.getElementById('free-status').textContent = 'Не удалось загрузить список публичных узлов.';
-    });
-  }
-  loadFree(0);
-
   api('/api/plans').then(renderPlans).catch(function () {
     document.getElementById('plan-list').textContent = '';
     document.getElementById('plan-list').appendChild(el('p', 'skeleton', 'Не удалось загрузить тарифы. Они есть в боте @taskovpnbot.'));

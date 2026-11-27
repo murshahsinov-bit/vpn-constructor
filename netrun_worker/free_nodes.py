@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Публичные бесплатные узлы как отдельный, явно помеченный источник.
+"""Внутренний резервный пул узлов для платных подписок.
 
-Модуль НЕ заменяет собственные серверы TASKO VPN: он собирает открытые
-подписки третьих лиц, убирает дубликаты и отдаёт их по отдельному адресу
-`/sub/free.txt`. В пользовательском интерфейсе этот источник помечен как
-экспериментальный и ненадёжный.
+Модуль собирает дополнительные share-ссылки из заранее заданного списка
+источников, убирает дубликаты и добавляет их в обычные фиды клиентов.
+Отдельных публичных адресов и пользовательских текстов модуль не открывает.
 
-Url'ы источников жёстко зашиты и используют только https: это исключает
-SSRF со стороны клиента (в запросе нет пользовательского URL).
+Url'ы источников жёстко заданы и используют https: клиент не может передать
+свой адрес, поэтому SSRF через этот модуль невозможен.
 """
 
 from __future__ import annotations
@@ -24,20 +23,22 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import requests
 
-logger = logging.getLogger("free-nodes")
+logger = logging.getLogger("reserve-nodes")
 
-HTTP_USER_AGENT = "taskovpn-free-nodes/1.0"
-REQUEST_TIMEOUT = max(1, min(20, int(os.getenv("FREE_NODES_TIMEOUT", "10"))))
-CACHE_TTL = max(60, int(os.getenv("FREE_NODES_TTL", "900")))
+HTTP_USER_AGENT = "taskovpn-node-pool/1.0"
+REQUEST_TIMEOUT = max(1, min(20, int(os.getenv("RESERVE_NODES_TIMEOUT", "10"))))
+CACHE_TTL = max(60, int(os.getenv("RESERVE_NODES_TTL", "900")))
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
-# Крупные агрегаторы отдают десятки тысяч строк; ограничиваем один источник,
+# Крупные списки отдают десятки тысяч строк; ограничиваем один источник,
 # чтобы суммарная подписка оставалась импортируемой на телефоне.
-MAX_PER_SOURCE = max(50, int(os.getenv("FREE_NODES_PER_SOURCE", "200")))
-SOURCE_WORKERS = max(2, min(24, int(os.getenv("FREE_NODES_WORKERS", "16"))))
+MAX_PER_SOURCE = max(50, int(os.getenv("RESERVE_NODES_PER_SOURCE", "200")))
+SOURCE_WORKERS = max(2, min(24, int(os.getenv("RESERVE_NODES_WORKERS", "16"))))
+# Сколько дополнительных ссылок добавлять в одну выдачу. Ноль отключает пул.
+FEED_LIMIT = max(0, int(os.getenv("RESERVE_NODES_FEED_LIMIT", "400")))
 
 SOURCE_FILE = Path(__file__).with_name("free_sources.txt")
 # Резерв на случай, если файл со списком источников не попал в сборку.
@@ -85,12 +86,6 @@ _LINK_RE = re.compile(
     re.IGNORECASE,
 )
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-
-DISCLAIMER = (
-    "Публичные узлы собираются из открытых агрегаторов третьих лиц. Они подходят только для "
-    "проверки подключения: нет гарантии доступности, скорости или приватности. "
-    "Основная подписка TASKO VPN выдаётся в боте и использует собственные серверы."
-)
 
 _lock = threading.Lock()
 _cache: dict[str, Any] = {"ts": 0.0, "snapshot": None}
@@ -179,7 +174,7 @@ def _fetch_safe(source: dict[str, str]) -> tuple[list[str], str]:
 
 
 def snapshot(force: bool = False) -> dict[str, Any]:
-    """Собирает (или возвращает из кэша) снимок публичных узлов."""
+    """Собирает (или возвращает из кэша) снимок резервных узлов."""
     with _lock:
         cached = _cache.get("snapshot")
         fresh = (
@@ -263,7 +258,7 @@ def start_refresh() -> bool:
             with _refresh_lock:
                 _refreshing = False
 
-    threading.Thread(target=runner, name="free-nodes-refresh", daemon=True).start()
+    threading.Thread(target=runner, name="reserve-nodes-refresh", daemon=True).start()
     return True
 
 
@@ -285,28 +280,53 @@ def cached_snapshot() -> dict[str, Any]:
     return dict(cached)
 
 
-def metadata(snap: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Метаданные для сайта: без самих ключей и без адресов источников."""
-    snap = snap or snapshot()
-    return {
-        "count": snap["count"],
-        "protocols": snap["protocols"],
-        "sources": snap["sources"],
-        "source_count": len(snap["sources"]),
-        "source_ok": sum(1 for item in snap["sources"] if item.get("status") == "ok"),
-        "updated_at": snap["updated_at"],
-        "stale": bool(snap["stale"]),
-        "disclaimer": DISCLAIMER,
-    }
+def _has_usable_host(link: str) -> bool:
+    """Отсекает ссылки с невалидным хостом: преттификатор делает DNS-запрос."""
+    try:
+        host = (urlsplit(link).hostname or "").lower()
+    except ValueError:
+        return False
+    if not host or len(host) > 253:
+        return False
+    return all(0 < len(label) <= 63 for label in host.split("."))
 
 
-def subscription(snap: dict[str, Any] | None = None) -> str:
-    """Готовая base64-подписка в формате v2rayN для импорта в клиент."""
-    current = snap or snapshot()
-    header = (
-        "# TASKO VPN — публичные узлы (эксперимент)\n"
-        "# Узлы поддерживаются третьими лицами: без гарантии доступности и приватности.\n"
-        "# Для постоянного использования оформите подписку в @taskovpnbot.\n"
-    )
-    body = header + "\n".join(current["nodes"]) + "\n"
-    return base64.b64encode(body.encode("utf-8")).decode("ascii")
+def feed_links(limit: int | None = None) -> list[str]:
+    """Ссылки для внутреннего добавления в платные TXT-фиды."""
+    amount = FEED_LIMIT if limit is None else max(0, limit)
+    if not amount:
+        return []
+    result: list[str] = []
+    for link in cached_snapshot().get("nodes") or []:
+        if not _has_usable_host(link):
+            continue
+        result.append(link)
+        if len(result) >= amount:
+            break
+    return result
+
+
+def ios_links(limit: int | None = None) -> list[str]:
+    """Ссылки, совместимые с TCP+Reality+Vision на iOS."""
+    amount = FEED_LIMIT if limit is None else max(0, limit)
+    if not amount:
+        return []
+    result: list[str] = []
+    for link in feed_links(amount):
+        parsed = urlsplit(link)
+        if parsed.scheme.lower() != "vless":
+            continue
+        pairs = dict(parse_qsl(parsed.query, keep_blank_values=True))
+        network = (pairs.get("type") or pairs.get("network") or "tcp").strip().lower()
+        if network == "raw":
+            network = "tcp"
+        if network != "tcp":
+            continue
+        if pairs.get("security", "").strip().lower() != "reality":
+            continue
+        if pairs.get("flow", "").strip().lower() != "xtls-rprx-vision":
+            continue
+        result.append(link)
+        if len(result) >= amount:
+            break
+    return result

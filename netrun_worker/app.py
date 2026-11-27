@@ -17,8 +17,6 @@ Netrun worker: выдаёт подписку только клиентам с д
     POST /api/activate                        — активация по ссылке/коду
     POST /api/trial                           — пробный период на устройство
     GET /activate/<license>                   — короткая ссылка активации
-    GET /api/free-nodes                       — метаданные публичных узлов (тест)
-    GET /sub/free.txt                         — base64-подписка публичных узлов
 
 Авторизация: подписанная лицензия `?token=SVS1…` (или персональный `token` из
 clients.json). Срок действия и тариф зашиты в токен; в приложении нет аккаунтов,
@@ -527,10 +525,14 @@ def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
     curated = "auto_ios.txt" if client == "incy" else "auto_ios_happ.txt"
     fallback = "auto_all.txt" if client == "incy" else "auto_all_happ.txt"
     try:
-        return get_asset(curated)
+        data, source, stale = get_asset(curated)
     except (RuntimeError, KeyError):
         logger.warning("curated %s недоступен, использую %s", curated, fallback)
-        return get_asset(fallback)
+        data, source, stale = get_asset(fallback)
+    extra = free_nodes.ios_links()
+    if extra:
+        data = ("\n".join(extra) + "\n" + data.decode("utf-8", errors="replace")).encode("utf-8")
+    return data, source, stale
 
 
 # ---------------------------------------------------------------------------
@@ -1094,6 +1096,15 @@ def _forbidden(credential: str) -> tuple[Response, int]:
     return jsonify({"error": "forbidden"}), 403
 
 
+def _with_reserve_nodes(data: bytes) -> bytes:
+    """Добавляет резервные узлы в обычный платный фид до форматирования имён."""
+    links = free_nodes.feed_links()
+    if not links:
+        return data
+    text = data.decode("utf-8", errors="replace")
+    return (text.rstrip("\n") + "\n" + "\n".join(links) + "\n").encode("utf-8")
+
+
 def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Response:
     asset = ASSETS[asset_name]
     try:
@@ -1104,7 +1115,8 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
 
     mimetype = "application/json" if asset.kind == "json" else "text/plain"
     if asset.kind != "json":
-        # Рекламные названия из публичных подписок заменяются на «🇩🇪 Германия · XHTTP».
+        data = _with_reserve_nodes(data)
+        # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
         data = prettify_subscription(data, country_code).encode("utf-8")
     response = Response(data, mimetype=mimetype)
     if asset.kind == "json":
@@ -1301,25 +1313,6 @@ def api_site_promo() -> tuple[Response, int] | Response:
 @app.get("/healthz")
 def healthz() -> Response:
     return jsonify({"status": "ok"})
-
-
-@app.get("/api/free-nodes")
-def api_free_nodes() -> Response:
-    """Метаданные публичного тестового источника — без самих ключей."""
-    payload = free_nodes.metadata(free_nodes.cached_snapshot())
-    payload["subscription_url"] = f"{PUBLIC_BASE_URL}/sub/free.txt"
-    return jsonify(payload)
-
-
-@app.get("/sub/free.txt")
-def subscription_free_txt() -> Response:
-    """Отдельная base64-подписка из открытых источников, без лицензии."""
-    snap = free_nodes.cached_snapshot()
-    response = Response(free_nodes.subscription(snap), mimetype="text/plain")
-    response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    if snap.get("stale"):
-        response.headers["X-Config-Stale"] = "1"
-    return response
 
 
 # ---------------------------------------------------------------------------

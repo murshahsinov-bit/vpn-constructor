@@ -85,12 +85,12 @@ BOT_PHOTOS = [
 
 
 def build_free_snapshot() -> str:
-    """Готовит снимок публичных узлов заранее, чтобы ручки отвечали сразу."""
+    """Готовит снимок резервных узлов заранее, чтобы выдача отвечала сразу."""
     sys.path.insert(0, str(ROOT))
     from netrun_worker import free_nodes
 
     snap = free_nodes.snapshot(force=True)
-    print(f"free nodes snapshot: {snap['count']} узлов из {len(snap['sources'])} источников")
+    print(f"reserve nodes snapshot: {snap['count']} узлов из {len(snap['sources'])} источников")
     return json.dumps(snap, ensure_ascii=False)
 
 

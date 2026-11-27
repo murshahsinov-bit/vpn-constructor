@@ -85,7 +85,7 @@ def country_code(host: str, resolve: bool = True) -> str | None:
     result: str | None = None
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
-    except OSError:
+    except (OSError, UnicodeError, ValueError):
         infos = []
     for info in infos:
         address = info[4][0]

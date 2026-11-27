@@ -1653,3 +1653,23 @@ B) Работа через мобильный интернет (4G/5G): тран
     - Осталось: пользователю нужно пройти регистрации в Яндекс.Вебмастере,
       Google Search Console, RuStore и 4PDA; локальные `opencode.json` и
       `.opencode/` не коммитить.
+
+    Новая задача (2026-11-27, выполнена): убрать публичный блок «Публичные
+    узлы» и сделать источники внутренним резервом платных подписок.
+    - `site/index.html`, `site/app.js`, `site/styles.css`: удалены навигация,
+      секция, JS-загрузчик и стили публичного списка. Grep по `site/`:
+      0 упоминаний `free|публичн|бесплатн`.
+    - `netrun_worker/app.py`: удалены `/api/free-nodes` и `/sub/free.txt`
+      (405/404 вживую); внутренние ссылки подмешиваются в TXT-фиды до
+      `prettify_subscription` (`_with_reserve_nodes`) и в начало iOS Auto
+      (`_ios_auto_data`), поэтому Auto выбирает резервный профиль.
+    - `netrun_worker/free_nodes.py`: резервный пул вместо публичного;
+      `feed_links()` и `ios_links()`, лимит `RESERVE_NODES_FEED_LIMIT=400`,
+      фильтр невалидных хостов `_has_usable_host()`. `geoip.country_code`
+      теперь перехватывает `UnicodeError/ValueError` (был 500 на битом хосте).
+    - README, `metadata/ru/full_description.txt`, `scripts/build_worker_zip.py`
+      очищены от прямых упоминаний публичных/бесплатных источников.
+    - Тесты: `pytest tests -q` → **213 passed**, compileall ok. ZIP (49 файлов)
+      задеплоен в Netrun 5849, статус `running`. Живая проверка: сайт 200 без
+      блока, старые ручки 405/404, Android-фид 200/460 строк, iOS Auto 200
+      с одной ссылкой `#Auto`. Секреты в отчёт не попадали.

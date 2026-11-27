@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты отдельного источника публичных узлов."""
+"""Тесты внутреннего резервного пула узлов."""
 
 import base64
 import json
@@ -113,79 +113,95 @@ def test_all_discovered_sources_are_loaded():
     assert all("\t" not in name and "\n" not in name for name in names)
 
 
-def test_metadata_source_counts(monkeypatch):
+def test_feed_links_are_limited(monkeypatch):
     monkeypatch.setattr(
         free_nodes,
-        "snapshot",
-        lambda: {
-            "nodes": GOOD_LINKS,
-            "count": len(GOOD_LINKS),
-            "protocols": {"vless": 3},
-            "sources": [
-                {"name": "a", "status": "ok", "count": 2},
-                {"name": "b", "status": "error", "count": 0},
-            ],
-            "updated_at": "now",
-            "stale": False,
-        },
+        "cached_snapshot",
+        lambda: {"nodes": GOOD_LINKS + GOOD_LINKS},
     )
-    meta = free_nodes.metadata()
-    assert meta["source_count"] == 2
-    assert meta["source_ok"] == 1
+    assert free_nodes.feed_links(2) == GOOD_LINKS[:2]
+    assert free_nodes.feed_links(0) == []
 
 
-def test_metadata_never_exposes_raw_links(monkeypatch):
+def test_feed_links_skip_nodes_with_invalid_host(monkeypatch):
+    broken = "vless://id@" + "a" * 100 + ".example:443#Broken"
     monkeypatch.setattr(
         free_nodes,
-        "snapshot",
-        lambda: {
-            "nodes": GOOD_LINKS,
-            "count": len(GOOD_LINKS),
-            "protocols": {"vless": 1},
-            "sources": [],
-            "updated_at": "now",
-            "stale": False,
-        },
+        "cached_snapshot",
+        lambda: {"nodes": [broken] + GOOD_LINKS},
     )
-    meta = free_nodes.metadata()
-    assert "nodes" not in meta
-    assert meta["count"] == len(GOOD_LINKS)
-    assert all(link not in str(meta) for link in GOOD_LINKS)
-    assert meta["disclaimer"]
+    assert free_nodes.feed_links() == GOOD_LINKS
 
 
-def test_subscription_is_base64_v2rayn():
-    snap = {"nodes": GOOD_LINKS}
-    raw = base64.b64decode(free_nodes.subscription(snap)).decode("utf-8")
-    assert all(link in raw for link in GOOD_LINKS)
-    assert "TASKO VPN" in raw
+def test_geoip_ignores_invalid_hostnames():
+    from netrun_worker.geoip import country_code
+
+    assert country_code("a" * 100 + ".example") is None
 
 
-def test_public_free_node_routes(monkeypatch):
-    flask = pytest.importorskip("flask")
-    assert flask is not None
+def test_ios_links_keep_only_compatible_profiles(monkeypatch):
+    compatible = (
+        "vless://id@reality.example:443?type=tcp&security=reality"
+        "&flow=xtls-rprx-vision&sni=example.test#Auto"
+    )
+    monkeypatch.setattr(
+        free_nodes,
+        "cached_snapshot",
+        lambda: {"nodes": [GOOD_LINKS[0], compatible]},
+    )
+    assert free_nodes.ios_links() == [compatible]
+
+
+def test_no_public_reserve_routes():
+    pytest.importorskip("flask")
     import netrun_worker.app as worker
 
-    snap = {
-        "nodes": GOOD_LINKS,
-        "count": len(GOOD_LINKS),
-        "protocols": {"vless": 1, "ss": 1, "trojan": 1},
-        "sources": [{"name": "a", "status": "ok", "count": 3}],
-        "updated_at": "now",
-        "stale": True,
-    }
-    monkeypatch.setattr(free_nodes, "cached_snapshot", lambda: snap)
-
     client = worker.app.test_client()
-    meta_response = client.get("/api/free-nodes")
-    assert meta_response.status_code == 200
-    meta = meta_response.get_json()
-    assert meta["count"] == len(GOOD_LINKS)
-    assert meta["subscription_url"].endswith("/sub/free.txt")
-    assert "nodes" not in meta
+    assert client.get("/api/free-nodes").status_code in (404, 405)
+    assert client.get("/sub/free.txt").status_code == 404
 
-    sub_response = client.get("/sub/free.txt")
-    assert sub_response.status_code == 200
-    assert sub_response.headers["Content-Type"] == "text/plain; charset=utf-8"
-    assert sub_response.headers["X-Config-Stale"] == "1"
-    assert all(link in base64.b64decode(sub_response.data).decode("utf-8") for link in GOOD_LINKS)
+
+def test_reserve_nodes_are_merged_into_paid_feed(monkeypatch):
+    pytest.importorskip("flask")
+    import netrun_worker.app as worker
+
+    monkeypatch.setattr(worker, "_authorize_request", lambda: ("token", {}))
+    monkeypatch.setattr(free_nodes, "feed_links", lambda: GOOD_LINKS)
+    monkeypatch.setattr(worker, "get_asset", lambda name: (b"# TASKO VPN\n", "test", False))
+
+    response = worker.app.test_client().get("/sub/auto_happ.txt")
+
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    for link in GOOD_LINKS:
+        assert link.split("#")[0] in body
+    assert "# TASKO VPN" in body
+
+
+def test_ios_auto_prefers_reserve_profile(monkeypatch):
+    pytest.importorskip("flask")
+    import netrun_worker.app as worker
+
+    compatible = (
+        "vless://id@reality.example:443?type=tcp&security=reality"
+        "&flow=xtls-rprx-vision&sni=example.test#Reserve"
+    )
+    monkeypatch.setattr(worker, "_authorize_request", lambda: ("token", {}))
+    monkeypatch.setattr(free_nodes, "ios_links", lambda: [compatible])
+    monkeypatch.setattr(
+        worker,
+        "get_asset",
+        lambda name: (
+            b"vless://id@curated.example:443?type=tcp&security=reality"
+            b"&flow=xtls-rprx-vision&sni=example.test#Curated\n",
+            "test",
+            False,
+        ),
+    )
+
+    response = worker.app.test_client().get("/sub/incy.txt")
+
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert body.strip().endswith("#Auto")
+    assert "reality.example" in body
