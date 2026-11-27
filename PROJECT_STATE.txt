@@ -1452,13 +1452,14 @@ B) Работа через мобильный интернет (4G/5G): тран
      и тестах. `netrun-worker.zip` задеплоен в Netrun 5849, status=running;
      `/healthz`, `/`, CSS/JS/icon, `/api/plans`, `/download` (TaskoVPN.apk)
      проверены; `/api/site/session` без auth → 403 (ожидаемо).
-   - BotFather: обновлены команды (7, включая `/site`) и About. Description
-     осталась старой — экран устройства заблокировался до отправки нового
-     текста; требуется ручное завершение владельцем.
+   - BotFather: полностью обновлён — Name `TASKO | VPN`, About, Description
+     (новый текст из трёх абзацев), 7 команд (включая `/site`), botpic и
+     description picture 640x360. Старый ShieldVPN-текст из description
+     picture заменён; бот на `/start` отвечает TASKO VPN.
 
-   Git завершён: commit `47845fa`, `git pull --rebase` без конфликтов, push в origin/main.
-   Осталось только: при разблокировке
-   устройства вручную обновить Description в BotFather.
+   Git завершён: коммиты `47845fa` и `f1629e0`, `git pull --rebase` без
+   конфликтов, push в origin/main. Локальные `opencode.json` и `.opencode/`
+   намеренно не коммитятся. Остаток работ: нет.
 
 --------------------------------------------------------------------------------
 19. ЖУРНАЛ РЕБРЕНДИНГА TASKO VPN (2026-11-27)
@@ -1477,8 +1478,10 @@ B) Работа через мобильный интернет (4G/5G): тран
    ОАЭ · XHTTP 89–94 мс, GoLog/Xray без FATAL и SSL-ошибок, deep-link проверен.
 2026-11-27  `netrun-worker.zip` (41 файл, 33435 КБ) задеплоен в Netrun 5849,
    status=running, https://vpn-auth.de1.netrun.io; публичные эндпоинты проверены.
-2026-11-27  BotFather: 7 команд (добавлен `/site`) и About обновлены; Description
-   требует ручной отправки после разблокировки устройства (текст заготовлен).
+2026-11-27  BotFather: Name/About/Description и 7 команд (добавлен `/site`)
+   обновлены, description picture заменена на нейтральную 640x360; бот на
+   `/start` отвечает TASKO VPN. Description на самом деле была отправлена
+   ещё до блокировки экрана (Success! от 15:14).
 2026-11-27  Финальный браузерный QA сайта: проверены 5 разделов, тарифы из
    `/api/plans`, формы лицензии/промо; исправлена китайская вставка в тексте
    тарифов, сообщения об ошибках API переведены на русский; `netrun-worker.zip`
