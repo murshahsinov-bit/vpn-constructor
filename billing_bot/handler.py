@@ -39,6 +39,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         admin_help_text,
         expired_text,
         expiry_text,
+        faq_keyboard,
+        faq_text,
         no_subscription_text,
         renewal_keyboard,
         DEVICE_IOS,
@@ -110,6 +112,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         admin_help_text,
         expired_text,
         expiry_text,
+        faq_keyboard,
+        faq_text,
         no_subscription_text,
         renewal_keyboard,
         DEVICE_IOS,
@@ -615,10 +619,13 @@ class BillingBot:
             else:
                 days_left = int(info.get("days_left") or 0)
                 expires_on = str(info.get("expires_on") or expires_on)
-                if days_left > self._reminder_days:
+                if days_left > max(7, self._reminder_days):
                     continue
 
-            marker = f"{kind}:{expires_on}"
+            # Две вехи: за неделю и за три дня. Маркер включает этап, поэтому
+            # повторное напоминание не теряется при смене числа дней.
+            stage = 7 if days_left > self._reminder_days else self._reminder_days
+            marker = f"{kind}:{expires_on}:{stage}"
             if entry.get("reminded_for") == marker:
                 continue
             text = expired_text(expires_on) if kind == "expired" else expiry_text(days_left, expires_on)
@@ -1303,8 +1310,17 @@ class BillingBot:
                 logger.warning("не удалось отправить фото %s: %s", photo, exc)
         self._send(chat_id, text, keyboard)
 
-    def _menu_text(self) -> str:
-        return start_text(self.plans, self.trial_days)
+    def _menu_text(self, user_id: int = 0) -> str:
+        """Единый рендер главного экрана: /start, «В меню» и старые кнопки."""
+        text = start_text(self.plans, self.trial_days)
+        if user_id:
+            stored = self._licenses.get(str(user_id)) or {}
+            days_left = int(stored.get("days_left") or 0)
+            if days_left > 0:
+                text += "\n\n" + subscription_status_text(
+                    days_left, str(stored.get("expires_on") or "")
+                )
+        return text
 
     # --------------------------------------------------------------- messages
 
@@ -1384,17 +1400,9 @@ class BillingBot:
                         f"👥 Вы пришли по приглашению пользователя <code>{referrer_id}</code>. "
                         f"За вашу первую покупку он получит +{REFERRAL_BONUS_DAYS} дн.",
                     )
-            stored = self._licenses.get(str(user_id)) or {}
-            days_left = int(stored.get("days_left") or 0)
-            status = ""
-            if days_left > 0:
-                status = (
-                    "\n\n"
-                    + subscription_status_text(days_left, str(stored.get("expires_on") or ""))
-                )
             self._send_visual(
                 chat_id,
-                self._menu_text() + status,
+                self._menu_text(user_id),
                 main_keyboard(self.support_url),
                 "welcome",
             )
@@ -1421,6 +1429,14 @@ class BillingBot:
                 chat_id,
                 "Выберите устройство:",
                 device_keyboard("help"),
+                "support",
+            )
+            return
+        if lowered.startswith("/faq"):
+            self._send_visual(
+                chat_id,
+                faq_text("list", self.support_url),
+                faq_keyboard("list", self.support_url),
                 "support",
             )
             return
@@ -1451,7 +1467,8 @@ class BillingBot:
             "• /start — меню и тарифы\n"
             "• /buy — купить подписку\n"
             "• /mine — моя подписка\n"
-            "• /help — как подключиться\n\n"
+            "• /help — как подключиться\n"
+            "• /faq — вопросы и ответы\n\n"
             "Если у вас уже есть ссылка активации, просто отправьте её сообщением.",
             main_keyboard(self.support_url),
             "welcome",
@@ -1689,7 +1706,7 @@ class BillingBot:
         if data == "menu":
             self._send_visual(
                 chat_id,
-                self._menu_text(),
+                self._menu_text(user_id),
                 main_keyboard(self.support_url),
                 "welcome",
             )
@@ -1709,6 +1726,16 @@ class BillingBot:
         if data == "promo:input":
             self._awaiting_promo.add(user_id)
             self._send(chat_id, "Пришлите промокод сообщением (3–24 буквы или цифры).")
+            return
+
+        if data.startswith("faq:"):
+            key = data.split(":", 1)[1]
+            self._send_visual(
+                chat_id,
+                faq_text(key, self.support_url),
+                faq_keyboard(key, self.support_url),
+                "support",
+            )
             return
 
         if data.startswith("admin:issue"):
@@ -1837,7 +1864,7 @@ class BillingBot:
             return
 
         self._send_visual(
-            chat_id, self._menu_text(), main_keyboard(self.support_url), "welcome"
+            chat_id, self._menu_text(user_id), main_keyboard(self.support_url), "welcome"
         )
 
     def _replace(
@@ -1915,6 +1942,8 @@ class BillingBot:
             chat_id,
             f"<b>{plan['title']}</b> — {plan['price_rub']} ₽ / "
             f"{int(plan.get('price_stars') or 0)} ⭐{note}\n\n"
+            "Данные карты видит только платёжный провайдер — бот их не "
+            "сохраняет. Напомним за 3 дня до окончания доступа.\n\n"
             "Выберите способ оплаты:",
             payment_method_keyboard(plan_id, device),
             "payment",
@@ -2014,7 +2043,7 @@ class BillingBot:
             plan=str(info.get("plan") or ""),
             issued_on=issued_on,
         )
-        keyboard = license_keyboard(device) if device == DEVICE_ANDROID else main_keyboard(self.support_url)
+        keyboard = license_keyboard(device, int(info.get("days_left") or 0))
         # Полный текст со ссылкой активации доставляется даже если фото не ушло.
         self._send_visual(
             chat_id, text, keyboard, "android" if device == DEVICE_ANDROID else "iphone"

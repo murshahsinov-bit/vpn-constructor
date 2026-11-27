@@ -105,9 +105,10 @@ def plan_button_text(plan: Plan) -> str:
     price = int(plan["price_rub"])
     days = int(plan.get("days") or 0)
     per_day = f" · {format_price(max(1, round(price / days)))}/день" if days > 0 else ""
+    badge = " · выгодно" if days >= 90 else ""
     return (
         f"{plan['title']} — {format_price(price)} "
-        f"({int(plan.get('price_stars') or 0)} ⭐){per_day}"
+        f"({int(plan.get('price_stars') or 0)} ⭐){per_day}{badge}"
     )
 
 
@@ -148,8 +149,11 @@ def main_keyboard(support_url: str = "") -> dict[str, Any]:
             {"text": "Промокод", "callback_data": "promo:input"},
         ],
     ]
+    faq_button = {"text": "Вопросы и ответы", "callback_data": "faq:list"}
     if support_url:
-        rows.append([{"text": "Поддержка", "url": support_url}])
+        rows.append([faq_button, {"text": "Поддержка", "url": support_url}])
+    else:
+        rows.append([faq_button])
     return {"inline_keyboard": rows}
 
 
@@ -400,12 +404,14 @@ def license_text(
             "1. Нажмите кнопку «ShieldVPN (APK)» ниже — бот пришлёт "
             "установочный файл.\n\n"
             "2. Установите его и на экране активации вставьте ссылку:\n"
-            f"<code>{activate}</code>\n\n"
+            f"<code>{activate}</code>\n"
+            "Нажмите на строку выше, чтобы скопировать.\n\n"
             "Приложение само подтянет серверы и настроит маршрутизацию YouTube."
         )
         extra = (
             "\n\nЕсли хотите подключиться через Incy, используйте подписку:\n"
             f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+            "Нажмите на строку выше, чтобы скопировать.\n"
             f"Клиент: {incy_url}\n"
             f"{incy_caveat()}"
         )
@@ -414,7 +420,8 @@ def license_text(
         happ_sub = subscription_url(base_url, token, DEVICE_IOS, "happ")
         app_link = (
             "<b>iPhone / iPad</b> — подписка для INCY:\n\n"
-            f"<code>{incy_sub}</code>\n\n"
+            f"<code>{incy_sub}</code>\n"
+            "Нажмите на строку выше, чтобы скопировать.\n\n"
             f"Скачать INCY: {incy_url}\n\n"
             "Happ (альтернатива):\n"
             f"<code>{happ_sub}</code>\n"
@@ -440,27 +447,39 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
             "APK уже отправлен файлом выше — ссылки на скачивание нет, "
             "файл работает без интернета после установки.\n\n"
             "Откройте приложение и вставьте ссылку активации:\n"
-            f"<code>{activate}</code>\n\n"
+            f"<code>{activate}</code>\n"
+            "Нажмите на строку выше, чтобы скопировать.\n\n"
             "Серверы и маршрутизация YouTube настроятся автоматически."
         )
     return (
         "<b>INCY</b>\n\n"
         f"Скачайте: {incy_url}\n\n"
         "Добавьте подписку:\n"
-        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n\n"
+        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+        "Нажмите на строку выше, чтобы скопировать.\n\n"
         f"{incy_caveat()}"
     )
 
 
-def license_keyboard(device: str) -> dict[str, Any]:
-    return client_keyboard() if device == DEVICE_ANDROID else main_keyboard()
+def license_keyboard(device: str, days_left: int = 0) -> dict[str, Any]:
+    keyboard = (
+        client_keyboard() if device == DEVICE_ANDROID else main_keyboard()
+    )
+    label = "Продлить подписку" if int(days_left) > 0 else "Купить подписку"
+    keyboard["inline_keyboard"].insert(
+        0, [{"text": label, "callback_data": "buy:pick"}]
+    )
+    return keyboard
 
 
 def no_subscription_text() -> str:
     return (
         "На этом аккаунте пока нет активной подписки.\n\n"
-        "Возьмите пробный период на 3 дня или оформите подписку — "
-        "ссылка активации придёт сюда же."
+        "Как начать:\n"
+        "1. Возьмите пробный период на 3 дня или выберите тариф.\n"
+        "2. Укажите устройство — Android или iPhone/iPad.\n"
+        "3. Сохраните пришедшую ссылку: она активирует доступ.\n\n"
+        "Никаких ручных настроек серверов — приложение сделает это само."
     )
 
 
@@ -656,3 +675,90 @@ def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") 
         "4. Подключитесь к ближайшему серверу.\n\n"
         f"Happ (альтернатива): {happ_url}{tail}"
     )
+
+
+#: Короткие ответы на вопросы, которые чаще всего задают перед покупкой.
+#: Ключ используется в callback-данных `faq:<key>`; тексты без технических деталей.
+FAQ_ITEMS: dict[str, tuple[str, str]] = {
+    "start": (
+        "Как начать?",
+        "Возьмите пробный период на 3 дня или выберите тариф, укажите "
+        "устройство и сохраните ссылку активации из бота. Дальше — одно "
+        "касание в приложении.",
+    ),
+    "android": (
+        "Где скачать приложение?",
+        "Для Android бот присылает APK файлом — внешних ссылок нет. "
+        "Установите файл и вставьте ссылку активации на экране приложения.",
+    ),
+    "ios": (
+        "Какой клиент для iPhone?",
+        "Основной клиент — INCY: бот пришлёт готовую подписку и ссылку "
+        "на приложение. Happ можно использовать как альтернативу.",
+    ),
+    "payment": (
+        "Как проходит оплата?",
+        "Доступны Telegram Stars, СБП, карта и криптовалюта. Данные карты "
+        "хранит платёжный провайдер — бот их не видит и не сохраняет. "
+        "После оплаты лицензия приходит сюда же.",
+    ),
+    "speed": (
+        "Будет ли тормозить YouTube?",
+        "Сервер выбирается автоматически по пингу, а маршрутизация YouTube "
+        "настроена в приложении. Скорость не ограничиваем.",
+    ),
+    "devices": (
+        "Сколько устройств можно подключить?",
+        "Лицензия привязана к устройству: Android и iPhone — отдельные "
+        "лицензии. Для второго устройства оформите доступ отдельно.",
+    ),
+    "renew": (
+        "Как продлить подписку?",
+        "Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую "
+        "ссылку — замените её в приложении. Напоминание придёт за 3 дня "
+        "до окончания доступа.",
+    ),
+    "support": (
+        "Что делать, если не подключается?",
+        "Проверьте, что ссылка активации вставлена целиком, и перезапустите "
+        "приложение. Если проблема осталась — напишите в поддержку через "
+        "кнопку ниже или команду /help.",
+    ),
+}
+
+
+def faq_text(key: str = "", support_url: str = "") -> str:
+    """Список вопросов или развёрнутый ответ по ключу."""
+    if key == "list" or not key:
+        lines = ["<b>Вопросы и ответы</b>", "", "Выберите тему:"]
+        lines.extend(f"• {question}" for question, _ in FAQ_ITEMS.values())
+        if support_url:
+            lines.append(f"\nПоддержка: {html.escape(support_url)}")
+        return "\n".join(lines)
+    item = FAQ_ITEMS.get(key)
+    if item is None:
+        return faq_text("", support_url)
+    question, answer = item
+    tail = f"\n\nПоддержка: {html.escape(support_url)}" if support_url else ""
+    return f"<b>{html.escape(question)}</b>\n\n{html.escape(answer)}{tail}"
+
+
+def faq_keyboard(key: str = "", support_url: str = "") -> dict[str, Any]:
+    if key == "list" or not key or key not in FAQ_ITEMS:
+        rows = [
+            [
+                {"text": question, "callback_data": f"faq:{item_key}"}
+                for item_key, (question, _) in list(FAQ_ITEMS.items())[index:index + 2]
+            ]
+            for index in range(0, len(FAQ_ITEMS), 2)
+        ]
+        rows.append([{"text": "В меню", "callback_data": "menu"}])
+        return {"inline_keyboard": rows}
+    rows: list[list[dict[str, Any]]] = [
+        [{"text": "Другие вопросы", "callback_data": "faq:list"}],
+        [{"text": "Как подключиться", "callback_data": "help:pick"}],
+    ]
+    if support_url:
+        rows.append([{"text": "Поддержка", "url": support_url}])
+    rows.append([{"text": "В меню", "callback_data": "menu"}])
+    return {"inline_keyboard": rows}

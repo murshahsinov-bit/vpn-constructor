@@ -578,6 +578,23 @@ def test_expiry_reminder_is_sent_once(tmp_path):
     assert len(bot.sent) == 1
 
 
+def test_week_and_three_day_reminders_are_separate(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+
+    worker.license_days = 7
+    assert bot.send_expiry_reminders(force=True) == 1
+    assert "через 7 дн." in bot.texts()
+
+    bot.sent.clear()
+    worker.license_days = 3
+    assert bot.send_expiry_reminders(force=True) == 1
+    assert "через 3 дн." in bot.texts()
+    assert bot.send_expiry_reminders(force=True) == 0
+
+
 def test_far_expiry_is_not_reminded(tmp_path):
     bot = StoredBot(FakeWorker(), tmp_path)
     bot.handle_update(callback_update("trial:android"))
@@ -1091,4 +1108,67 @@ def test_all_seven_visuals_are_present_and_wired(tmp_path):
         assert bot.photos[key].is_file(), key
         bot._send_visual(7, "Проверка экрана", None, key)
     assert [name for _chat, name, _cap, _kb in bot.photo_sends] == list(expected.values())
+
+
+def test_faq_catalog_and_callbacks(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/faq"))
+    assert "Вопросы и ответы" in bot.texts()
+    assert "Как начать?" in bot.texts()
+
+    bot.sent.clear()
+    bot.handle_update(callback_update("faq:payment"))
+    assert "Данные карты" in bot.texts()
+
+    kb = core.faq_keyboard("payment", "https://t.me/support")
+    callbacks = [
+        button["callback_data"]
+        for row in kb["inline_keyboard"]
+        for button in row
+        if "callback_data" in button
+    ]
+    assert "faq:list" in callbacks
+    assert "menu" in callbacks
+
+
+def test_main_menu_has_faq_and_long_plans_are_marked(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/start"))
+    markup = bot.sent[-1][2]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert "faq:list" in callbacks
+    assert "trial:pick" in callbacks
+
+    assert "выгодно" in core.plan_button_text(PLANS[1])
+    assert "выгодно" not in core.plan_button_text(PLANS[0])
+
+
+def test_payment_screen_explains_card_data_and_reminder(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("plan:m1:android"))
+    text = bot.texts()
+    assert "Данные карты" in text
+    assert "Напомним за 3 дня" in text
+
+
+def test_license_keyboard_label_depends_on_status():
+    active = core.license_keyboard("android", 10)["inline_keyboard"][0][0]
+    expired = core.license_keyboard("android", 0)["inline_keyboard"][0][0]
+
+    assert active["text"] == "Продлить подписку"
+    assert expired["text"] == "Купить подписку"
+    assert active["callback_data"] == "buy:pick"
+
+
+def test_back_to_menu_reuses_status_renderer(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("trial:android"))
+    bot.sent.clear()
+    bot.handle_update(callback_update("menu"))
+
+    assert "Активна до" in bot.texts()
 
