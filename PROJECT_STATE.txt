@@ -1365,5 +1365,8 @@ B) Работа через мобильный интернет (4G/5G): тран
       обновлён на 6 (`start`, `menu`, `buy`, `mine`, `help`, `faq`), подтверждено
       «Success! Command list updated» и повторным заходом в «Edit Bot». Клиент
       показывает старые 5 команд до обновления кэша — ожидаемо.
-[~] Шаг 7: обновление PROJECT_STATE сделано; `git pull --rebase` + commit/push —
-    следующим блоком (без `opencode.json`, `.opencode/`, `.secrets/`).
+[+] Шаг 7 завершён: `git pull origin main --rebase` выполнен, коммит `ade19fa`
+    («merge ten open-source VPN bots into one ShieldVPN bot», 7 файлов) запушен
+    в `main`. Локальные `opencode.json`, `.opencode/` и `.secrets/` в коммит не
+    попали. Результат: один пакет бота, задеплойенный воркер и подтверждённые
+    настройки BotFather.
