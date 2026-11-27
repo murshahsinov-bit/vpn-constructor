@@ -10,13 +10,15 @@ CURRENCY = "RUB"
 
 #: Сколько рублей стоит один Telegram Star при отображении цены.
 #: Курс меняется, поэтому вынесен в env.
-STAR_RUB_RATE_DEFAULT = 1.35
+STAR_RUB_RATE_DEFAULT = 1.75
 
-#: Тарифы. Цены намеренно низкие: это массовый продукт для РФ.
+#: Тарифы заметно ниже среднерыночных: месяц дешевле медианы 901 ₽,
+#: год — дешевле средней годовой цены 313 ₽ в месяц (данные на 27.11.2026).
 PLANS: tuple[dict[str, object], ...] = (
-    {"id": "m1", "days": 30, "price_rub": 149, "title": "1 месяц"},
-    {"id": "m3", "days": 90, "price_rub": 349, "title": "3 месяца"},
-    {"id": "m12", "days": 365, "price_rub": 990, "title": "12 месяцев"},
+    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц"},
+    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца"},
+    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев"},
+    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев"},
 )
 
 PLAN_IDS = {str(plan["id"]) for plan in PLANS}

@@ -295,7 +295,7 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@task
 | `ADMIN_TOKEN` | для бота | Секрет ручной выдачи лицензий (`X-Admin-Token`) |
 | `PUBLIC_BASE_URL` | да | `https://vpn-auth.de1.netrun.io` — из него строятся ссылки |
 | `ALLOW_USER_AUTH` | нет | `1` — временно вернуть старый доступ по `?user=` |
-| `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.35 |
+| `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.75 |
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
 | `REQUIRED_CHANNEL_ID` | нет | `@taskovpn_official` — обязательная подписка на канал перед входом в бота; пусто = проверка выключена. Бот должен быть администратором канала |

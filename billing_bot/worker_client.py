@@ -88,7 +88,7 @@ class WorkerClient:
         self, plan_id: str, device: str, extra_days: int = 0
     ) -> dict[str, Any]:
         # Воркер принимает либо админский секрет, либо токен самого бота:
-        # на бесплатных хостингах нет переменных окружения, а BOT_TOKEN
+        # на хостингах Free нет переменных окружения, а BOT_TOKEN
         # платформа подставляет сама — отдельный секрет хранить негде.
         if self.admin_token:
             headers = {"X-Admin-Token": self.admin_token}

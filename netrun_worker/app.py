@@ -23,7 +23,7 @@ clients.json). Срок действия и тариф зашиты в токе�
 e-mail и Firebase. `?user=` — выключенный по умолчанию миграционный путь
 (`ALLOW_USER_AUTH=1`), в проде не используется.
 
-Источники данных:
+Файлы данных:
     clients.json              — база клиентов (файл или CLIENTS_JSON)
     auto.json                 — собранная JSON-подписка
     whitelist.json            — подписка с цепочкой RU relay
@@ -746,7 +746,7 @@ def _env_int(name: str, default: int, minimum: int = 0) -> int:
 #: отвечают 503, а `?user=` остаётся единственным способом получить подписку.
 LICENSE_SECRET = os.getenv("LICENSE_SECRET", "").strip()
 
-#: Публичный адрес сервиса — из него строятся ссылки активации.
+#: Адрес сервиса — из него строятся ссылки активации.
 PUBLIC_BASE_URL = (
     os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip().rstrip("/")
 )
@@ -770,7 +770,7 @@ SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
 
 #: Токен бота. Платформы хостинга (Netrun, Bothost) сами кладут `BOT_TOKEN` в
-#: окружение контейнера, поэтому боту не нужен отдельный секрет в публичном
+#: окружение контейнера, поэтому боту не нужен отдельный секрет во внешнем
 #: репозитории: он подтверждает себя этим же токеном (заголовок X-Bot-Token).
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
@@ -814,7 +814,7 @@ _TELEGRAM_PROXY_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
 #: Учёт выданных триалов. Путь можно переопределить в Netrun.
 TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(BASE_DIR / "data" / "trials.json")))
 
-#: Ограничение трафика по тарифам (байты). Бесплатный триал — 10 ГиБ.
+#: Ограничение трафика по тарифам (байты). Пробный период — 10 ГиБ.
 TRIAL_TOTAL_BYTES = _env_int("TRIAL_TOTAL_BYTES", 10 * 1024**3)
 PAID_TOTAL_BYTES = _env_int("PAID_TOTAL_BYTES", 250 * 1024**3)
 
@@ -1139,7 +1139,7 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
 
 @app.get("/")
 def index() -> Response:
-    """Публичный сайт TASKO VPN; без статики остаётся JSON-диагностика."""
+    """Сайт TASKO VPN; без статики остаётся JSON-диагностика."""
     page = SITE_DIR / "index.html"
     if page.is_file():
         return send_from_directory(SITE_DIR, "index.html")
@@ -1433,7 +1433,7 @@ def subscription_incy_txt() -> Response:
     """
     Подписка для INCY на iPhone: ровно один Auto-сервер.
 
-    Сервер выбирается агрегатором по минимальной задержке TCP among
+    Узел выбирается автоматически по минимальной задержке TCP among
     TCP+Reality+Vision. Клиент видит одну кнопку вместо десятков узлов.
     """
     token, client = _authorize_request()
@@ -1746,6 +1746,61 @@ def api_admin_channel_pin() -> tuple[Response, int] | Response:
             logger.info("канал закреплён: message_id=%s", message_id)
             return jsonify({"ok": True, "message_id": message_id})
     return jsonify({"ok": False, "tried": tried}), 404
+
+
+#: Методы Bot API, доступные локальному MCP-серверу через воркер.
+TELEGRAM_ADMIN_METHODS = frozenset(
+    {
+        "getChat",
+        "getChatMember",
+        "getChatMemberCount",
+        "getChatAdministrators",
+        "sendMessage",
+        "sendPhoto",
+        "sendDocument",
+        "editMessageText",
+        "deleteMessage",
+        "pinChatMessage",
+        "unpinChatMessage",
+        "setChatTitle",
+        "setChatDescription",
+        "answerCallbackQuery",
+    }
+)
+
+
+@app.post("/api/admin/telegram")
+def api_admin_telegram() -> tuple[Response, int] | Response:
+    """Управление каналом и ботом через Bot API с компьютера (только админы).
+
+    Прямые запросы к api.telegram.org с рабочего ПК недоступны, поэтому вызовы
+    идут со стороны воркера. Список методов ограничен, токен и ответ не
+    логируются. Используется локальным MCP-сервером `scripts/telegram_bot_mcp.py`.
+    """
+    if not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not _staff_authorized():
+        return jsonify({"error": "forbidden"}), 403
+
+    data = _request_payload() or {}
+    method = str(data.get("method") or "").strip()
+    if method not in TELEGRAM_ADMIN_METHODS:
+        return jsonify({"error": "method not allowed"}), 400
+    params = data.get("params") or {}
+    if not isinstance(params, dict):
+        return jsonify({"error": "invalid params"}), 400
+    if not params.get("chat_id"):
+        params["chat_id"] = (
+            os.getenv("REQUIRED_CHANNEL_ID", "").strip() or "@taskovpn_official"
+        )
+
+    result = _telegram_call(method, params)
+    if result is None:
+        return jsonify({"error": "telegram call failed"}), 502
+    payload = result.get("result")
+    if not isinstance(payload, (dict, list, str, int, bool)) or payload is None:
+        payload = {"ok": True}
+    return jsonify({"ok": True, "method": method, "result": payload})
 
 
 def _telegram_call(method: str, payload: dict[str, Any]) -> dict[str, Any] | None:

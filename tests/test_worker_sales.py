@@ -33,8 +33,8 @@ def test_plans_are_served_in_rubles(sales):
     body = response.get_json()
     assert body["currency"] == "RUB"
     assert body["trial_days"] == 3
-    assert [plan["id"] for plan in body["plans"]] == ["m1", "m3", "m12"]
-    assert body["plans"][0]["price_rub"] == 149
+    assert [plan["id"] for plan in body["plans"]] == ["m1", "m3", "m6", "m12"]
+    assert body["plans"][0]["price_rub"] == 199
     assert body["plans"][0]["price_stars"] >= 1
     assert body["license_enabled"] is True
     assert "android_apk" in body["links"]
@@ -234,6 +234,57 @@ def test_channel_pin_uses_bot_api_and_skips_unpinnable_messages(sales, monkeypat
     assert response.get_json() == {"ok": True, "message_id": 5}
     assert [method for method, _ in calls] == ["pinChatMessage", "pinChatMessage"]
     assert all(payload["chat_id"] == "@taskovpn_official" for _, payload in calls)
+
+
+def test_telegram_admin_requires_staff_token(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "bot-token")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+
+    response = sales.post("/api/admin/telegram", json={"method": "getChat"})
+
+    assert response.status_code == 403
+
+
+def test_telegram_admin_allows_only_known_methods(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "bot-token")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+
+    response = sales.post(
+        "/api/admin/telegram",
+        json={"method": "deleteChat", "params": {}},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "method not allowed"
+
+
+def test_telegram_admin_proxies_method_to_bot_api(sales, monkeypatch):
+    monkeypatch.setattr(worker, "BOT_TOKEN", "bot-token")
+    monkeypatch.setattr(worker, "ADMIN_TOKEN", "admin-secret")
+    calls = []
+
+    def fake_telegram_call(method, payload):
+        calls.append((method, payload))
+        return {"ok": True, "result": {"id": 5, "message_id": 42}}
+
+    monkeypatch.setattr(worker, "_telegram_call", fake_telegram_call)
+
+    response = sales.post(
+        "/api/admin/telegram",
+        json={"method": "sendMessage", "params": {"chat_id": "@taskovpn_official", "text": "hi"}},
+        headers={"X-Admin-Token": "admin-secret"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "ok": True,
+        "method": "sendMessage",
+        "result": {"id": 5, "message_id": 42},
+    }
+    assert calls == [
+        ("sendMessage", {"chat_id": "@taskovpn_official", "text": "hi"})
+    ]
 
 
 def test_activation_page_renders_license(sales):

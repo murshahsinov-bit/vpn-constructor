@@ -76,7 +76,7 @@
     <string name="shield_license_hint">Ссылка активации или код SVS1…</string>
     <string name="shield_license_activate">Активировать</string>
     <string name="shield_license_activating">Активируем…</string>
-    <string name="shield_license_try_free">Попробовать бесплатно</string>
+    <string name="shield_license_try_free">Пробный период · 3 дня</string>
     <string name="shield_license_buy">Купить подписку</string>
     <string name="shield_license_checking">Проверяем подписку…</string>
 

@@ -1,6 +1,6 @@
 Monetization and cleaner servers.
 
-- 3-day free trial on first sign-in, then a subscription paid with Telegram Stars.
+- 3-day trial on first sign-in, then a subscription paid with Telegram Stars.
 - Activation screen: paste the link from the bot or tap the deep link it sends.
 - Licence badge on the main screen shows the plan and the days left.
 - Server names are cleaned up: country, protocol and a number instead of channel ads.

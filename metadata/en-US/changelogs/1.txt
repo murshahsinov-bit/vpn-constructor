@@ -5,4 +5,4 @@ First public release.
 - Server picker shows the country flag, node name and latency in ms with a green/amber/red status colour.
 - YouTube and the rest of the traffic go through the same VLESS/Reality tunnel, so there is no throttling and no background proxy.
 - Sign-in screen with Google and e-mail (Firebase Auth when credentials are supplied, local mode otherwise).
-- Fresh subscription sources, GitHub Actions release pipeline and a landing page.
+- Fresh subscriptions, release pipeline and a landing page.

@@ -262,9 +262,10 @@ def _retry_worker(call: Any, attempts: int = 3) -> Any:
 
 #: Тарифы, если воркер ещё не ответил (сразу после старта).
 FALLBACK_PLANS: tuple[dict[str, Any], ...] = (
-    {"id": "m1", "days": 30, "price_rub": 149, "title": "1 месяц", "price_stars": 111},
-    {"id": "m3", "days": 90, "price_rub": 349, "title": "3 месяца", "price_stars": 259},
-    {"id": "m12", "days": 365, "price_rub": 990, "title": "12 месяцев", "price_stars": 734},
+    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц", "price_stars": 114},
+    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца", "price_stars": 314},
+    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев", "price_stars": 400},
+    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев", "price_stars": 680},
 )
 
 
@@ -741,7 +742,7 @@ class BillingBot:
     def _fulfill_pending(self, force: bool = False) -> int:
         """Выдаёт лицензии по оплаченным счетам, которые не удалось выдать сразу.
 
-        Воркер на бесплатном Netrun засыпает без трафика и на первый запрос
+        Воркер на тарифе Netrun Free засыпает без трафика и на первый запрос
         отвечает 503. Платёж нельзя терять: он лежит в `pending.json`, пока
         воркер не проснётся, а пользователь получает лицензию без поддержки.
         """
@@ -942,7 +943,7 @@ class BillingBot:
             logger.info("рефереру %s не отправлено уведомление: %s", referrer_id, exc)
 
     def poll_provider_payments(self) -> int:
-        """Резервный путь без публичного домена: спрашиваем статус у API сами."""
+        """Резервный путь без настроенного домена: спрашиваем статус у API сами."""
         accepted = 0
         for row in self.store.pending():
             provider = self.providers.get(str(row["provider"]))
@@ -2046,7 +2047,7 @@ class BillingBot:
                 self._send(
                     chat_id,
                     "Пробный период уже использован на этом аккаунте.\n\n"
-                    "Подписка стоит от 149 ₽ в месяц.",
+                    "Подписка стоит от 199 ₽ в месяц.",
                     trial_used_keyboard(),
                 )
             else:

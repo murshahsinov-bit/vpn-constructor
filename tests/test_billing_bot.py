@@ -11,9 +11,10 @@ from billing_bot.handler import BillingBot, TelegramError
 from billing_bot.worker_client import WorkerError
 
 PLANS = [
-    {"id": "m1", "days": 30, "price_rub": 149, "title": "1 месяц", "price_stars": 111},
-    {"id": "m3", "days": 90, "price_rub": 349, "title": "3 месяца", "price_stars": 259},
-    {"id": "m12", "days": 365, "price_rub": 990, "title": "12 месяцев", "price_stars": 734},
+    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц", "price_stars": 114},
+    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца", "price_stars": 314},
+    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев", "price_stars": 400},
+    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев", "price_stars": 680},
 ]
 
 TOKEN = "SVS1.eyJleHAiOjF9.c2ln"
@@ -37,7 +38,7 @@ def test_keyboards_route_by_device_and_plan():
 
     plans = core.plans_keyboard("ios", PLANS)["inline_keyboard"]
     assert plans[0][0]["callback_data"] == "plan:m1:ios"
-    assert "111 ⭐" in plans[0][0]["text"]
+    assert "114 ⭐" in plans[0][0]["text"]
     assert plans[-1][0]["callback_data"] == "buy:pick"
 
 
@@ -320,7 +321,7 @@ def test_stars_method_sends_invoice(tmp_path):
 
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["currency"] == "XTR"
-    assert invoice["prices"] == [{"label": "3 месяца", "amount": 259}]
+    assert invoice["prices"] == [{"label": "3 месяца", "amount": 314}]
     assert invoice["payload"] == "v1|m3|ios|7"
 
 
@@ -359,7 +360,7 @@ def test_successful_payment_issues_license_idempotently(tmp_path):
             "successful_payment": {
                 "telegram_payment_charge_id": "charge-1",
                 "invoice_payload": "v1|m12|android|7",
-                "total_amount": 734,
+                "total_amount": 680,
                 "currency": "XTR",
             },
         }
@@ -705,7 +706,7 @@ def _payment_update(charge_id: str, payload: str = "v1|m12|android|7") -> dict:
             "successful_payment": {
                 "telegram_payment_charge_id": charge_id,
                 "invoice_payload": payload,
-                "total_amount": 734,
+                "total_amount": 680,
                 "currency": "XTR",
             },
         }
@@ -802,7 +803,7 @@ def test_crypto_invoice_and_secret_webhook_are_idempotent(tmp_path, monkeypatch)
                         {
                             "invoice_id": "inv-1",
                             "status": "paid",
-                            "amount": "1.49",
+                            "amount": "1.99",
                             "asset": "USDT",
                         }
                     ]
@@ -853,7 +854,7 @@ def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
     provider = bot.providers["sbp"]
     provider.shop_id = "shop"
     provider.secret = "secret"
-    bot.store.create("sbp", "pay-1", "m1", "android", 7, 42, "149", "RUB")
+    bot.store.create("sbp", "pay-1", "m1", "android", 7, 42, "199", "RUB")
     fake = {
         "status": "succeeded",
         "amount": {"value": "1.00", "currency": "RUB"},
@@ -864,7 +865,7 @@ def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
     assert bot.handle_webhook("/webhook/yookassa", {}, body)[0] == 200
     assert bot.store.find_by_external("sbp", "pay-1")["status"] == "pending"
 
-    fake["amount"]["value"] = "149.00"
+    fake["amount"]["value"] = "199.00"
     assert bot.handle_webhook("/webhook/yookassa", {}, body)[0] == 200
     assert bot.store.find_by_external("sbp", "pay-1")["status"] == "paid"
     assert "/activate/" in bot.texts()
@@ -917,7 +918,7 @@ def test_marketing_text_never_mentions_free_servers():
 
     assert "бесплатные серверы" not in joined
     assert "бесплатный vpn" not in joined
-    assert "собственная сеть" in texts[0]
+    assert "быстрые узлы с автоподбором по пингу" in texts[0]
 
 
 # --------------------------------------------------------------- WATA (карты)
@@ -952,7 +953,7 @@ def test_wata_card_payment_webhook_signature_and_idempotency(tmp_path, monkeypat
         if "/v2/transactions" in url:
             return {
                 "items": [
-                    {"status": state["status"], "amount": 149.0, "currency": "RUB"}
+                    {"status": state["status"], "amount": 199.0, "currency": "RUB"}
                 ]
             }
         return {}
@@ -967,12 +968,12 @@ def test_wata_card_payment_webhook_signature_and_idempotency(tmp_path, monkeypat
     markup = bot.sent[-1][2]
     assert markup["inline_keyboard"][0][0]["url"] == "https://wata.test/pay/1"
     created = [call for call in calls if call[1].endswith("/links")][0]
-    assert created[2]["amount"] == 149.0
+    assert created[2]["amount"] == 199.0
     assert created[2]["currency"] == "RUB"
     order_id = str(created[2]["orderId"])
     assert bot.store.find_by_external("wata", order_id)["status"] == "pending"
 
-    def webhook_body(status="Paid", amount=149.0) -> bytes:
+    def webhook_body(status="Paid", amount=199.0) -> bytes:
         return json.dumps(
             {
                 "kind": "Payment",
@@ -1020,14 +1021,14 @@ def test_wata_status_check_maps_statuses_and_respects_rate_limit(tmp_path, monke
     store = payments.PaymentStore(tmp_path / "wata.sqlite3")
     provider = payments.WataProvider(store, {"wata_token": "token"})
     for index in (1, 2, 3):
-        store.create("wata", f"ord-{index}", "m1", "android", 7, 42, "149", "RUB")
+        store.create("wata", f"ord-{index}", "m1", "android", 7, 42, "199", "RUB")
     state = {"status": "Paid"}
     calls: list[str] = []
 
     def fake_request(url, method="GET", body=None, headers=None, timeout=15.0):
         calls.append(url)
         return {
-            "items": [{"status": state["status"], "amount": 149.0, "currency": "RUB"}]
+            "items": [{"status": state["status"], "amount": 199.0, "currency": "RUB"}]
         }
 
     monkeypatch.setattr(payments, "_json_request", fake_request)
@@ -1067,10 +1068,10 @@ def test_promo_discounts_stars_and_adds_bonus_days(tmp_path):
 
     bot.handle_update(callback_update("pay:stars:m3:ios"))
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
-    assert invoice["prices"][0]["amount"] == 130  # 259 ⭐ со скидкой 50%
+    assert invoice["prices"][0]["amount"] == 157  # 314 ⭐ со скидкой 50%
     assert invoice["payload"] == "v1|m3|ios|7|WELCOME"
 
-    bot.handle_update(_stars_update("charge-promo", invoice["payload"], 130, 7))
+    bot.handle_update(_stars_update("charge-promo", invoice["payload"], 157, 7))
 
     assert worker.issue_calls == [("m3", "ios")]
     assert worker.issue_extras == [7]
@@ -1086,18 +1087,18 @@ def test_referral_bonus_is_credited_to_referrer_and_used_once(tmp_path):
     assert bot.store.referred_by(999) == 7
 
     bot.store.create(
-        "stars", "charge-ref-1", "m1", "android", 999, 999, "111", "XTR", status="paid"
+        "stars", "charge-ref-1", "m1", "android", 999, 999, "114", "XTR", status="paid"
     )
     bot.handle_update(
-        _stars_update("charge-ref-1", "v1|m1|android|999", 111, 999)
+        _stars_update("charge-ref-1", "v1|m1|android|999", 114, 999)
     )
     assert bot.store.bounded_referral_bonus(7) == 3
     assert any(chat == 7 and "Ваш друг" in text for chat, text, _ in bot.sent)
 
     bot.store.create(
-        "stars", "charge-ref-2", "m1", "android", 7, 7, "111", "XTR", status="paid"
+        "stars", "charge-ref-2", "m1", "android", 7, 7, "114", "XTR", status="paid"
     )
-    bot.handle_update(_stars_update("charge-ref-2", "v1|m1|android|7", 111, 7))
+    bot.handle_update(_stars_update("charge-ref-2", "v1|m1|android|7", 114, 7))
 
     assert worker.issue_extras == [0, 3]
     assert bot.store.bounded_referral_bonus(7) == 0
@@ -1106,7 +1107,7 @@ def test_referral_bonus_is_credited_to_referrer_and_used_once(tmp_path):
 def test_cabinet_history_and_referral_screens(tmp_path):
     bot = StoredBot(FakeWorker(), tmp_path)
     bot.store.create(
-        "stars", "c-1", "m1", "android", 7, 42, "111", "XTR", status="paid"
+        "stars", "c-1", "m1", "android", 7, 42, "114", "XTR", status="paid"
     )
     bot.store.set_user_promo(42, "WELCOME")
     bot._bot_username = "taskovpnbot"

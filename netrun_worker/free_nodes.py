@@ -5,7 +5,7 @@
 источников, убирает дубликаты и добавляет их в обычные фиды клиентов.
 Отдельных публичных адресов и пользовательских текстов модуль не открывает.
 
-Url'ы источников жёстко заданы и используют https: клиент не может передать
+Адреса источников жёстко заданы и используют https: клиент не может передать
 свой адрес, поэтому SSRF через этот модуль невозможен.
 """
 
@@ -45,11 +45,11 @@ SOURCE_FILE = Path(__file__).with_name("free_sources.txt")
 DEFAULT_SOURCES: tuple[dict[str, str], ...] = (
     {"name": "NodesRadar", "url": "https://radarhub.top/v2ray.txt"},
     {
-        "name": "FreeServers",
+        "name": "Резерв 1",
         "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/static/sub_en",
     },
     {
-        "name": "V2Ray Aggregator",
+        "name": "Резерв 2",
         "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
     },
 )
@@ -77,7 +77,7 @@ def _load_sources() -> tuple[dict[str, str], ...]:
     return tuple(loaded) or DEFAULT_SOURCES
 
 
-# Только фиксированные открытые источники: клиент не может передать свой URL.
+# Только фиксированные проверенные источники: клиент не может передать свой URL.
 SOURCES: tuple[dict[str, str], ...] = _load_sources()
 
 _SUPPORTED = "vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic"
@@ -161,7 +161,7 @@ def _fetch_source(source: dict[str, str]) -> tuple[list[str], str]:
     )
     response.raise_for_status()
     if len(response.content) > MAX_SOURCE_BYTES:
-        raise ValueError("источник слишком большой")
+        raise ValueError("резервный список слишком большой")
     return parse_links(response.text)[:MAX_PER_SOURCE], "ok"
 
 
@@ -169,7 +169,7 @@ def _fetch_safe(source: dict[str, str]) -> tuple[list[str], str]:
     try:
         return _fetch_source(source)
     except Exception as exc:  # сеть/формат/source — не фатально для остальных
-        logger.warning("источник %s недоступен: %s", source["name"], type(exc).__name__)
+        logger.warning("резервный список %s недоступен: %s", source["name"], type(exc).__name__)
         return [], "error"
 
 
@@ -201,7 +201,7 @@ def snapshot(force: bool = False) -> dict[str, Any]:
         sources: list[dict[str, Any]] = []
         for source, outcome in zip(SOURCES, outcomes):
             if outcome is None:
-                logger.warning("источник %s не опрошен", source["name"])
+                logger.warning("резервный список %s не опрошен", source["name"])
                 found, status = [], "error"
             else:
                 found, status = outcome

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Публикация netrun_worker на Netrun через публичный API.
+"""Публикация netrun_worker на Netrun через API.
 
 Повторяет то, что делает `netrun-mcp` (пакет MCP для Cursor/Codex/Claude),
 но без MCP-клиента: обмен ключа `nru_…` на access-токен, загрузка архива,
