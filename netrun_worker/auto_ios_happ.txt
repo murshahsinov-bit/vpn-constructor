@@ -1,0 +1,1 @@
+vless://bfce4086-02f9-4006-b579-472210753a63@87.242.102.222:443?flow=xtls-rprx-vision&security=reality&sni=pl.happofficial.store&pbk=WaU5vsybQPp-NZNXWSjUEVfbAG-hqDPipci1z1xkhiw&sid=b7d7a3622d85f30a&fp=firefox&fragment=100-200,10-20,tlshello#%F0%9F%87%B3%F0%9F%87%B1%20The%20%20%5B%2ACIDR%5D

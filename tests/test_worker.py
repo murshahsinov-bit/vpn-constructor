@@ -239,11 +239,12 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
 
     assert response.status_code == 200
     assert response.headers["Content-Type"].startswith("text/plain")
-    assert response.headers["profile-title"] == "TASKO VPN iOS"
+    assert response.headers["profile-title"] == "TASKO VPN Auto"
 
     lines = [line for line in response.data.decode("utf-8").splitlines() if line]
     assert len(lines) == 1
     only = lines[0]
+    assert only.endswith("#Auto")
     assert "u3@c.example" in only
     assert "type=tcp" in only
     assert "flow=xtls-rprx-vision" in only
@@ -270,6 +271,55 @@ def test_incy_route_accepts_user_param(monkeypatch):
 
     assert response.status_code == 200
     assert b"fragmentPackets=tlshello" in response.data
+
+
+def test_happ_auto_route_returns_single_auto_server(monkeypatch):
+    monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    source = (
+        "vless://u9@h.example:443?security=reality&type=raw"
+        "&flow=xtls-rprx-vision&pbk=K&sid=2&fp=firefox"
+        "&fragment=100-200,10-20,tlshello#Old"
+    )
+    monkeypatch.setattr(
+        worker,
+        "get_asset",
+        lambda name: (source.encode("utf-8"), f"test:{name}", False),
+    )
+
+    response = worker.app.test_client().get("/sub/happ_auto.txt?token=" + "a" * 32)
+
+    assert response.status_code == 200
+    assert response.headers["profile-title"] == "TASKO VPN Auto"
+    lines = [line for line in response.data.decode("utf-8").splitlines() if line]
+    assert len(lines) == 1
+    assert lines[0].endswith("#Auto")
+    assert "fragment=100-200,10-20,tlshello" in lines[0]
+
+
+def test_incy_auto_prefers_curated_feed(monkeypatch):
+    monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    curated = (
+        "vless://fast@fast.example:443?security=reality&type=tcp"
+        "&flow=xtls-rprx-vision&pbk=K&sid=2#Fast"
+    )
+    fallback = (
+        "vless://slow@slow.example:443?security=reality&type=tcp"
+        "&flow=xtls-rprx-vision&pbk=K&sid=2#Slow"
+    )
+
+    def fake_get_asset(name):
+        data = curated if name == "auto_ios.txt" else fallback
+        return data.encode("utf-8"), f"test:{name}", False
+
+    monkeypatch.setattr(worker, "get_asset", fake_get_asset)
+
+    response = worker.app.test_client().get("/sub/incy.txt?token=" + "a" * 32)
+
+    assert response.status_code == 200
+    body = response.data.decode("utf-8")
+    assert "fast.example" in body
+    assert "slow.example" not in body
+    assert body.strip().endswith("#Auto")
 
 
 def test_incy_route_is_forbidden_without_credentials():

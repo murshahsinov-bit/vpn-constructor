@@ -1547,3 +1547,62 @@ B) Работа через мобильный интернет (4G/5G): тран
     Тесты: 198 passed, compileall ok; ZIP 44 файла задеплоен в Netrun 5849;
     `/api/free-nodes` (15408 узлов, 282 источника, 172 мс) и `/sub/free.txt`
     (5,56 МБ, 15533 ссылки, 4,3 с) проверены вживую, браузерный QA пройден.
+
+    Новая задача (2026-11-27, выполнена):
+    1. Исследование в браузере завершено: Mullvad/Proton/NordVPN и
+       v2rayNG use ping test → lowest delay → early-exit; в нашем Android
+       уже есть groupCountries()/rankServersByLatency()/Auto в контроллере
+       и UI (Provider Sheet), проверяем и улучшаем без ломки структуры.
+    2. iOS INCY и Happ должны получать ТОЛЬКО одну кнопку «Auto»:
+       отдельные односерверные фиды, выбранные по минимальному TCP-пингу
+       из данных агрегатора, а не по priority/XHTTP. Android-фид
+       `/sub/auto_happ.txt` оставляем неизменным (там нужны страны).
+    3. Новые ручки воркера + поля в activation payload + тексты бота;
+       бот для iOS Happ/INCY должен вести на односерверный Auto-фид.
+    4. Тесты: Python (воркер/агрегатор/бот) + JVM Shield тесты; сборка
+       APK и ZIP, деплой Netrun, smoke-проверка эндпоинтов.
+    5. Полный QA на Redmi A5 (adb id 9b010059305331323800b48455645c):
+       установка/переустановка TASKO, INCY, Happ; страны и Auto; YouTube,
+       Telegram, Instagram и др.; скриншоты и logcat. Устройства с iOS
+       нет, поэтому Happ/INCY тестируются на их Android-версиях.
+
+    Итог новой задачи (2026-11-27):
+    - `netrun_worker/app.py`: новые односерверные фиды `/sub/incy.txt`,
+      `/sub/happ_auto.txt` и алиас `/sub/happ-auto.txt`; каждая подписка
+      содержит ровно одну ссылку с `#Auto` и `profile-title: TASKO VPN Auto`.
+      Android-фид `/sub/auto_happ.txt` НЕ менялся (59 строк, без `#Auto`) —
+      страны и Auto в приложении сохранены. В activation payload добавлено
+      поле `ios_happ_auto_url` (старые поля остались).
+    - `aggregator/run.py`: `_ios_auto_link()` выбирает минимальный реально
+      проверенный TCP+Reality+Vision узел (passed/semi-passed с приоритетом
+      над fallback, skipped игнорируется); `_write_ios_auto_txt()` пишет
+      `auto_ios.txt` и `auto_ios_happ.txt`. Curated-файлы добавлены в ZIP
+      и в CI-синхронизацию воркера.
+    - `billing_bot/core.py`: iOS+Happ ведёт на `/sub/happ_auto.txt`, iOS+INCY
+      на `/sub/incy.txt`; тексты бота и iOS-карточка сайта обновлены.
+    - Тесты: 202 passed (Python), `compileall` ok; JVM
+      `testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"`
+      BUILD SUCCESSFUL (29 задач). ZIP 46 файлов (34373 КБ) задеплоен в
+      Netrun 5849, status=running; `/healthz`, `/api/free-nodes`
+      (15370 узлов, 282/282 источника) и сайт проверены вживую.
+    - Фиды с валидной тестовой лицензией (значения не выводились): incy,
+      happ_auto и happ-auto → по 1 строке с `#Auto`; auto_happ → 59 строк
+      без `#Auto`. Неавторизованные запросы к подпискам → 403.
+    - APK собран (`assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a`) и
+      установлен поверх текущего; Happ и INCY переустановлены с APK,
+      вытянутых с устройства (INCY — `adb install-multiple` из 4 split APK).
+    - Полный QA на Redmi A5: TASKO сам выбрал Auto и подключился
+      («Защищено», Сербия/США XHTTP ~84 мс); в листе серверов — «Лучший
+      сервер» по пингу и страны по возрастанию задержки (Сербия, Россия,
+      Бразилия, Гонконг, Польша, США). tun0 поднят, YouTube/Telegram/
+      Instagram работают; GoLog без ошибок VPN, FATAL только от
+      запущенного вручную uiautomator dump.
+    - Happ показал системный диалог «неизвестные приложения» при его
+      собственном обновлении — диалог отклонён, настройки безопасности
+      не менялись; уведомление загрузчика перекрыло UI. INCY показал
+      старый кэш подписки (несколько серверов) — на нативную проверку
+      одного Auto влияет только обновление подписки с валидным токеном;
+      на HTTP-уровне фид проверен. Устройства с iOS нет.
+    - Браузерный QA сайта: iOS-карточка и раздел «Узлы» отображаются
+      корректно (15370 узлов, 282 источника, бейджи протоколов),
+      ошибок в консоли нет.

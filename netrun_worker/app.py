@@ -9,7 +9,8 @@ Netrun worker: выдаёт подписку только клиентам с д
     GET /sub/auto_happ.txt?token=<token>      — share-ссылки для Happ
     GET /sub/whitelist.txt?token=<token>      — whitelist-ссылки для INCY
     GET /sub/whitelist_happ.txt?token=<token> — whitelist-ссылки для Happ
-    GET /sub/incy.txt?token=<license>         — iOS: только TCP+Reality+Vision
+    GET /sub/incy.txt?token=<license>         — iOS INCY: один Auto-сервер
+    GET /sub/happ_auto.txt?token=<license>    — iOS Happ: один Auto-сервер
     GET /sub/webrtc.txt?token=<token>         — ручная инструкция WebRTC
     GET /api/plans                            — тарифы в рублях и Stars
     GET /api/license?token=<license>           — проверка лицензии
@@ -211,6 +212,22 @@ ASSETS: dict[str, Asset] = {
         local_path=_local_path("WHITELIST_HAPP_TXT_FILE", "whitelist_all_happ.txt"),
         remote_path=_remote_path("WHITELIST_HAPP_TXT_PATH", "whitelist_all_happ.txt"),
         direct_url=_env_or("WHITELIST_HAPP_TXT_URL", ""),
+    ),
+    # Односерверные фиды для iOS: агрегатор кладёт туда сервер с минимальной
+    # задержкой TCP, клиент видит только одну кнопку «Auto».
+    "auto_ios.txt": Asset(
+        name="auto_ios.txt",
+        kind="text",
+        local_path=_local_path("AUTO_IOS_TXT_FILE", "auto_ios.txt"),
+        remote_path=_remote_path("AUTO_IOS_TXT_PATH", "auto_ios.txt"),
+        direct_url=_env_or("AUTO_IOS_TXT_URL", ""),
+    ),
+    "auto_ios_happ.txt": Asset(
+        name="auto_ios_happ.txt",
+        kind="text",
+        local_path=_local_path("AUTO_IOS_HAPP_TXT_FILE", "auto_ios_happ.txt"),
+        remote_path=_remote_path("AUTO_IOS_HAPP_TXT_PATH", "auto_ios_happ.txt"),
+        direct_url=_env_or("AUTO_IOS_HAPP_TXT_URL", ""),
     ),
 }
 
@@ -468,15 +485,52 @@ def incy_link(link: str) -> str | None:
     )
 
 
-def build_incy_subscription(data: bytes) -> str:
-    links = []
+def build_auto_subscription(data: bytes, client: str = "incy") -> str:
+    """
+    Возвращает ровно одну ссылку с именем ``Auto``.
+
+    ``client="incy"`` перезаписывает параметры фрагментации по правилам INCY;
+    ``client="happ"`` сохраняет уже готовые Happ-параметры из фида агрегатора.
+    """
     for raw in data.decode("utf-8", errors="replace").splitlines():
-        prepared = incy_link(raw)
-        if prepared:
-            links.append(prepared)
-    if not links:
-        return ""
-    return prettify_subscription("\n".join(links), country_code)
+        link = (raw or "").strip()
+        if not link or link.startswith("#"):
+            continue
+        if client == "incy":
+            prepared = incy_link(link)
+        else:
+            parsed = urlsplit(link)
+            if parsed.scheme.lower() != "vless":
+                continue
+            if not _is_tcp_reality_vision(_query_pairs(parsed.query)):
+                continue
+            prepared = link
+        if not prepared:
+            continue
+        parsed = urlsplit(prepared)
+        return urlunsplit(
+            (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "Auto")
+        ) + "\n"
+    return ""
+
+
+def build_incy_subscription(data: bytes) -> str:
+    """Обратная совместимость: один Auto-сервер в формате INCY."""
+    return build_auto_subscription(data, "incy")
+
+
+def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
+    """
+    Берём curated-фид с минимальным пингом; если его ещё нет — fallback на
+    общий список, где берём первую совместимую ссылку.
+    """
+    curated = "auto_ios.txt" if client == "incy" else "auto_ios_happ.txt"
+    fallback = "auto_all.txt" if client == "incy" else "auto_all_happ.txt"
+    try:
+        return get_asset(curated)
+    except (RuntimeError, KeyError):
+        logger.warning("curated %s недоступен, использую %s", curated, fallback)
+        return get_asset(fallback)
 
 
 # ---------------------------------------------------------------------------
@@ -990,6 +1044,7 @@ def _activation_payload(token: str, payload: dict[str, Any]) -> dict[str, Any]:
         "trial": str(payload.get("plan") or "") == PLAN_TRIAL,
         "subscription_url": f"{PUBLIC_BASE_URL}/sub/auto_happ.txt?token={quoted}",
         "ios_url": f"{PUBLIC_BASE_URL}/sub/incy.txt?token={quoted}",
+        "ios_happ_auto_url": f"{PUBLIC_BASE_URL}/sub/happ_auto.txt?token={quoted}",
     }
 
 
@@ -1349,35 +1404,68 @@ def subscription_whitelist_happ_txt() -> Response:
 @app.get("/sub/incy.txt")
 def subscription_incy_txt() -> Response:
     """
-    Подписка для INCY на iPhone: только VLESS + TCP + Reality + Vision.
+    Подписка для INCY на iPhone: ровно один Auto-сервер.
 
-    XHTTP/WS-профили на iOS не работают, поэтому маршрут фильтрует готовый
-    список `auto_all.txt` и заново проставляет каноническую для INCY
-    фрагментацию ClientHello.
+    Сервер выбирается агрегатором по минимальной задержке TCP among
+    TCP+Reality+Vision. Клиент видит одну кнопку вместо десятков узлов.
     """
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
 
     try:
-        data, source, stale = get_asset("auto_all.txt")
+        data, source, stale = _ios_auto_data("incy")
     except RuntimeError as exc:
         logger.error("503: incy.txt недоступен: %s", exc)
         return jsonify({"error": "subscription source unavailable"}), 503
 
-    body = build_incy_subscription(data)
+    body = build_auto_subscription(data, "incy")
     if not body:
-        logger.error("503: в auto_all.txt нет TCP+Reality+Vision ссылок")
+        logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
         return jsonify({"error": "no compatible profiles"}), 503
 
     response = Response(body, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    _apply_subscription_headers(response, client, title="TASKO VPN iOS")
+    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
     logger.info(
         "200: incy.txt выдан fp=%s source=%s profiles=%d",
+        _token_fingerprint(token),
+        source,
+        body.count("\n"),
+    )
+    return response
+
+
+@app.get("/sub/happ_auto.txt")
+@app.get("/sub/happ-auto.txt")
+def subscription_happ_auto_txt() -> Response:
+    """Happ на iPhone: один Auto-сервер с минимальной задержкой TCP."""
+    token, client = _authorize_request()
+    if client is None:
+        return _forbidden(token)
+
+    try:
+        data, source, stale = _ios_auto_data("happ")
+    except RuntimeError as exc:
+        logger.error("503: happ_auto.txt недоступен: %s", exc)
+        return jsonify({"error": "subscription source unavailable"}), 503
+
+    body = build_auto_subscription(data, "happ")
+    if not body:
+        logger.error("503: нет TCP+Reality+Vision ссылок для Happ Auto")
+        return jsonify({"error": "no compatible profiles"}), 503
+
+    response = Response(body, mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
+    if stale:
+        response.headers["X-Config-Stale"] = "1"
+
+    logger.info(
+        "200: happ_auto.txt выдан fp=%s source=%s profiles=%d",
         _token_fingerprint(token),
         source,
         body.count("\n"),

@@ -5,7 +5,7 @@ import ipaddress
 import logging
 import os
 from dataclasses import dataclass, field
-from urllib.parse import quote, unquote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse
 
 import yaml
 
@@ -647,6 +647,64 @@ def _write_txt(mode: str, links: list[str], config: dict) -> None:
         )
 
 
+def _ios_auto_link(records: list[ServerRecord]) -> str:
+    """
+    Самый быстрый сервер для iOS: TCP + Reality + Vision.
+
+    Приоритет у реально проверенных узлов (passed/semi-passed); TCP-fallback
+    используется только если HTTP-тест unavailable. ``skipped`` игнорируется:
+    у него delay=0 не является измерением.
+    """
+    best: tuple[tuple[int, int], str] | None = None
+    for record in records:
+        profile = "tcp"
+        if profile not in record.alive_profiles:
+            continue
+        link = record.links.get(profile)
+        if not link:
+            continue
+        parsed = urlparse(link)
+        if parsed.scheme.lower() != "vless":
+            continue
+        params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+        network = (params.get("type") or params.get("network") or "tcp").strip().lower()
+        if network == "raw":
+            network = "tcp"
+        if network != "tcp":
+            continue
+        if (params.get("security") or "").strip().lower() != "reality":
+            continue
+        if (params.get("flow") or "").strip().lower() != VISION_FLOW:
+            continue
+        status = record.statuses.get(profile, "").strip().lower()
+        if status not in ("passed", "semi-passed", "tcp"):
+            continue
+        rank = (0 if status in ("passed", "semi-passed") else 1, record.delays.get(profile, 10 ** 9))
+        if best is None or rank < best[0]:
+            best = (rank, link)
+    return best[1] if best else ""
+
+
+def _write_ios_auto_txt(records: list[ServerRecord], config: dict) -> None:
+    """
+    Пишет односерверные фиды для INCY и Happ.
+
+    Воркер отдаёт их как `/sub/incy.txt` и `/sub/happ_auto.txt` — клиент
+    видит одну кнопку «Auto» вместо десятков серверов.
+    """
+    link = _ios_auto_link(records)
+    if not link:
+        logger.warning("Для iOS Auto нет TCP+Reality+Vision серверов")
+        return
+    output_dir = config["paths"]["output_dir"]
+    os.makedirs(output_dir, exist_ok=True)
+    for client, suffix in (("incy", "_ios"), ("happ", "_ios_happ")):
+        output_txt = os.path.join(output_dir, f"auto{suffix}.txt")
+        with open(output_txt, "w", encoding="utf-8") as file:
+            file.write(generate_txt([link], client=client) + "\n")
+        logger.info("💾 %s: 1 сервер (%s)", output_txt, client)
+
+
 async def _collect(mode: str, config: dict, allow_tls_vision: bool = False) -> list[ServerRecord]:
     logger.info(f"=== СБОР ДЛЯ РЕЖИМА: {mode} ===")
 
@@ -776,6 +834,7 @@ async def _process_auto(config: dict) -> list[ServerRecord]:
         _txt_links(records, max_servers, max_per_source=max_per_source),
         config,
     )
+    _write_ios_auto_txt(records, config)
     return records
 
 

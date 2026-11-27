@@ -52,6 +52,9 @@ def test_license_endpoint_accepts_valid_token(sales):
     assert body["days_left"] in (29, 30)
     assert body["subscription_url"].startswith("https://example.test/sub/auto_happ.txt?token=SVS1.")
     assert body["ios_url"].startswith("https://example.test/sub/incy.txt?token=SVS1.")
+    assert body["ios_happ_auto_url"].startswith(
+        "https://example.test/sub/happ_auto.txt?token=SVS1."
+    )
 
 
 def test_license_endpoint_rejects_expired(sales, monkeypatch):

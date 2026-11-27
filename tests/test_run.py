@@ -4,6 +4,8 @@ from aggregator.run import (
     _outbound_to_link,
     _relay_from_records,
     _select_records,
+    _ios_auto_link,
+    _write_ios_auto_txt,
     _write_txt,
 )
 from urllib.parse import parse_qs, urlsplit
@@ -156,6 +158,42 @@ def _record(profile: str, address: str, delay: int) -> ServerRecord:
         delays={profile: delay},
         statuses={profile: "passed"},
     )
+
+
+def _ios_record(address: str, delay: int, status: str = "passed") -> ServerRecord:
+    link = (
+        f"vless://uuid@{address}:443?security=reality&type=tcp"
+        "&flow=xtls-rprx-vision&pbk=K&sid=2#Server"
+    )
+    return ServerRecord(
+        identity=(address, 443, "uuid"),
+        variants={"tcp": make_xhttp()},
+        links={"tcp": link},
+        sources={"test"},
+        delays={"tcp": delay},
+        statuses={"tcp": status},
+    )
+
+
+def test_ios_auto_link_picks_lowest_real_checked_tcp_delay():
+    slow = _ios_record("10.0.0.1", 120)
+    fast = _ios_record("10.0.0.2", 35)
+    skipped = _ios_record("10.0.0.3", 1, status="skipped")
+    fallback = _ios_record("10.0.0.4", 5, status="tcp")
+
+    assert "10.0.0.2" in _ios_auto_link([slow, fast, skipped, fallback])
+
+
+def test_write_ios_auto_creates_one_link_for_incy_and_happ(tmp_path):
+    config = {"paths": {"output_dir": str(tmp_path)}}
+    _write_ios_auto_txt([_ios_record("10.0.0.9", 40)], config)
+
+    incy = (tmp_path / "auto_ios.txt").read_text(encoding="utf-8")
+    happ = (tmp_path / "auto_ios_happ.txt").read_text(encoding="utf-8")
+    assert len(incy.splitlines()) == 1
+    assert len(happ.splitlines()) == 1
+    assert "fragmentPackets=tlshello" in incy
+    assert "fragment=100-200,10-20,tlshello" in happ
 
 
 def test_select_records_prioritizes_xhttp_and_keeps_tcp_fallback():

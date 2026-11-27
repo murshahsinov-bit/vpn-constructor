@@ -167,6 +167,8 @@ jobs:
           required = {
               "auto_all.txt": "fragmentPackets=tlshello",
               "auto_all_happ.txt": "fragment=100-200,10-20,tlshello",
+              "auto_ios.txt": "fragmentPackets=tlshello",
+              "auto_ios_happ.txt": "fragment=100-200,10-20,tlshello",
           }
           for name, marker in required.items():
               path = pathlib.Path("web/subscriptions") / name
@@ -190,13 +192,15 @@ jobs:
                   network = (query.get("type") or query.get("network") or "tcp").lower()
                   if network == "xhttp" and query.get("flow"):
                       sys.exit(f"{name}: flow на XHTTP ломает соединение")
+              if name.startswith("auto_ios") and len(links) != 1:
+                  sys.exit(f"{name}: ожидался ровно 1 Auto-сервер, получено {len(links)}")
               print(f"{name} OK: {len(links)} ссылок, все firefox")
           PY
 
       - name: Sync worker assets
         run: |
           mkdir -p netrun_worker
-          for name in auto.json auto_all.txt auto_all_happ.txt; do
+          for name in auto.json auto_all.txt auto_all_happ.txt auto_ios.txt auto_ios_happ.txt; do
             if [ -f "web/subscriptions/$name" ]; then
               cp "web/subscriptions/$name" "netrun_worker/$name"
             fi

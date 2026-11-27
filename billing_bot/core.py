@@ -55,11 +55,14 @@ def activation_url(base_url: str, token: str) -> str:
 def subscription_url(base_url: str, token: str, device: str, client: str = "") -> str:
     """Ссылка подписки под конкретный клиент.
 
-    INCY на iOS понимает только TCP + Reality, поэтому там отдельный файл.
-    Наш APK и Happ получают основной поток с XHTTP.
+    INCY/Happ на iOS понимают только TCP + Reality + Vision, поэтому там
+    односерверные Auto-фиды с минимальным пингом. Наш APK получает основной
+    поток с XHTTP и странами — `/sub/auto_happ.txt` не меняем.
     """
     if device == DEVICE_IOS and client == "incy":
         path = "incy.txt"
+    elif device == DEVICE_IOS and client == "happ":
+        path = "happ_auto.txt"
     else:
         path = "auto_happ.txt"
     return f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
@@ -312,9 +315,9 @@ def parse_payment_payload(payload: str) -> tuple[str, str, int] | None:
 
 def incy_caveat() -> str:
     return (
-        "Incy — совместимый клиент, но подключение через него может быть "
-        "нестабильным: нет автовыбора узла по пингу и готовой настройки под "
-        "YouTube. Наше приложение работает предсказуемее."
+        "Incy — совместимый клиент: подписка содержит один сервер Auto, "
+        "выбранный по минимальному пингу. Готовой настройки под YouTube нет — "
+        "наше приложение работает предсказуемее."
     )
 
 
@@ -420,7 +423,8 @@ def license_text(
         incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy")
         happ_sub = subscription_url(base_url, token, DEVICE_IOS, "happ")
         app_link = (
-            "<b>iPhone / iPad</b> — подписка для INCY:\n\n"
+            "<b>iPhone / iPad</b> — подписка для INCY "
+            "(один сервер Auto по минимальному пингу):\n\n"
             f"<code>{incy_sub}</code>\n"
             "Нажмите на строку выше, чтобы скопировать.\n\n"
             f"Скачать INCY: {incy_url}\n\n"
