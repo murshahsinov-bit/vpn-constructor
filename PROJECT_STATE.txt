@@ -1506,3 +1506,4 @@ B) Работа через мобильный интернет (4G/5G): тран
     GitHub, IP 212.193.3.178, A-запись проверена) и wildcard-имена nip.io /
     sslip.io на тот же IP. No-IP/Dynu/FreeDNS требуют ручной регистрации;
     Netrun Free не принимает кастомные домены (paid plan).
+2026-11-27  По просьбе пользователя в браузере выполнен поиск бесплатных VPN-узлов: Google/Bing/DuckDuckGo и страницы vpn-configs-for-russia, nodesradar-ru, v2cross, vpnbook. Найдены источники подписок/конфигов (github.com/igareck/vpn-configs-for-russia, radarhub.top, Pawdroid/Free-servers и др.). Публичные узлы в TASKO VPN не добавлялись: они ненадёжны и небезопасны для платного сервиса; требуется указать, импортировать ли подписку в приложение только для теста.
