@@ -67,6 +67,7 @@ billing_bot/data/*
 
 # Артефакты сборки бота (собираются scripts/build_bot_zip.py)
 shieldvpn-bothost-bot.zip
+taskovpn-bothost-bot.zip
 netrun-worker.zip
 
 # APK для отправки файлом из бота (копируется из сборки перед деплоем)

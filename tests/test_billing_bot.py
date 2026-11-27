@@ -22,7 +22,7 @@ TOKEN = "SVS1.eyJleHAiOjF9.c2ln"
 def test_start_text_lists_every_plan_and_trial():
     text = core.start_text(PLANS, 3)
 
-    assert "ShieldVPN" in text
+    assert "TASKO VPN" in text
     assert "3 дня" in text
     for plan in PLANS:
         assert plan["title"] in text
@@ -130,7 +130,7 @@ def _activation(plan: str, device: str) -> dict:
 
 class RecordingBot(BillingBot):
     def __init__(self, worker: FakeWorker, tmp_path) -> None:
-        apk = tmp_path / "ShieldVPN.apk"
+        apk = tmp_path / "TaskoVPN.apk"
         apk.write_bytes(b"fake-apk")
         super().__init__(
             token="123:abc",
@@ -413,7 +413,7 @@ def test_platform_apk_sends_document_with_activation(tmp_path):
 
     assert len(bot.documents) == 1
     _chat, caption, keyboard = bot.documents[0]
-    assert "ShieldVPN" in caption
+    assert "TASKO VPN" in caption
     assert "/activate/" in caption
     assert "platform:apk" in _callbacks(keyboard)
     assert "platform:incy" in _callbacks(keyboard)
@@ -452,7 +452,7 @@ def test_api_document_sends_real_multipart_file(monkeypatch, tmp_path):
         return FakeResponse()
 
     monkeypatch.setattr(handler_module.urllib.request, "urlopen", fake_urlopen)
-    apk = tmp_path / "ShieldVPN.apk"
+    apk = tmp_path / "TaskoVPN.apk"
     apk.write_bytes(b"fake-apk")
     bot = BillingBot(
         token="123:abc",
@@ -468,7 +468,7 @@ def test_api_document_sends_real_multipart_file(monkeypatch, tmp_path):
     body = bytes(captured["body"])
     assert "/sendDocument" in str(captured["url"])
     assert str(captured["type"]).startswith("multipart/form-data; boundary=")
-    assert b'name="document"; filename="ShieldVPN.apk"' in body
+    assert b'name="document"; filename="TaskoVPN.apk"' in body
     assert b"fake-apk" in body
     assert b"platform:incy" in body
 
@@ -501,19 +501,19 @@ def test_api_photo_sends_real_multipart_file(monkeypatch, tmp_path):
         token="123:abc",
         worker=FakeWorker(),  # type: ignore[arg-type]
         public_base_url="https://example.test",
-        apk_path=tmp_path / "ShieldVPN.apk",
+        apk_path=tmp_path / "TaskoVPN.apk",
         happ_url="https://happ.su",
         incy_url="https://incy.app",
     )
 
-    bot.api_photo(7, png, "🛡 ShieldVPN", core.main_keyboard("https://t.me/taskovpnbot"))
+    bot.api_photo(7, png, "🛡 TASKO VPN", core.main_keyboard("https://t.me/taskovpnbot"))
 
     body = bytes(captured["body"])
     assert "/sendPhoto" in str(captured["url"])
     assert str(captured["type"]).startswith("multipart/form-data; boundary=")
     assert b'name="photo"; filename="welcome.png"' in body
     assert b"fake-png" in body
-    assert b"ShieldVPN" in body
+    assert b"TASKO VPN" in body
 
 
 def test_main_screens_attach_photos_without_losing_text(tmp_path):
@@ -521,7 +521,7 @@ def test_main_screens_attach_photos_without_losing_text(tmp_path):
 
     bot.handle_update(message_update("/start"))
     assert any(name == "welcome.png" for _chat, name, _cap, _kb in bot.photo_sends)
-    assert "ShieldVPN" in bot.texts()
+    assert "TASKO VPN" in bot.texts()
 
     bot.sent.clear()
     bot.photo_sends.clear()
@@ -1031,7 +1031,7 @@ def test_cabinet_history_and_referral_screens(tmp_path):
     bot._bot_username = "taskovpnbot"
 
     bot.handle_update(callback_update("cabinet"))
-    assert "Кабинет ShieldVPN" in bot.texts()
+    assert "Кабинет TASKO VPN" in bot.texts()
     assert "WELCOME" in bot.texts()
 
     bot.handle_update(callback_update("history"))

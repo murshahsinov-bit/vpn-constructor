@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         // ShieldVPN branding: separate package so it can live next to the upstream client.
-        applicationId = "io.netrun.shieldvpn"
+        applicationId = "io.netrun.taskovpn"
         minSdk = 24
         targetSdk = 37
         versionCode = 2
@@ -131,7 +131,7 @@ android {
                 .map { it as com.android.build.gradle.internal.api.ApkVariantOutputImpl }
                 .forEach { output ->
                     val abi = output.getFilter("ABI") ?: "universal"
-                    output.outputFileName = "ShieldVPN_${variant.versionName}-fdroid_${abi}.apk"
+                    output.outputFileName = "TaskoVPN_${variant.versionName}-fdroid_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (100 * variant.versionCode + versionCodes[abi]!!).plus(5000000)
@@ -149,7 +149,7 @@ android {
                         "universal"
 
                     // Play Store build keeps the plain versionCode from defaultConfig.
-                    output.outputFileName = "ShieldVPN_${variant.versionName}_${abi}.apk"
+                    output.outputFileName = "TaskoVPN_${variant.versionName}_${abi}.apk"
                 }
         }
     }

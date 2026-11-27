@@ -83,10 +83,10 @@ cd ..
 | `CLIENTS_JSON` | JSON или base64(JSON) | Альтернатива файлу `clients.json` |
 | `CACHE_TTL` | `60` | Сколько секунд кэшировать файлы подписки |
 | `CONFIG_URL` | прямой URL | Необязательно; если не хотите использовать GitHub API |
-| `PROFILE_TITLE` | `VPN Constructor` | Имя подписки (<=25 символов) |
+| `PROFILE_TITLE` | `TASKO VPN` | Имя подписки (<=25 символов) |
 | `SUBSCRIPTION_TOTAL_BYTES` | `107374182400` | Лимит трафика в `subscription-userinfo` |
-| `SUPPORT_URL` | `https://t.me/...` | Кнопка поддержки |
-| `SUB_EXPIRE_BUTTON_LINK` | `https://t.me/your_bot` | Кнопка «Продлить» |
+| `SUPPORT_URL` | `https://t.me/taskovpnbot` | Кнопка поддержки; личный контакт владельца — `https://t.me/SKPbITb` |
+| `SUB_EXPIRE_BUTTON_LINK` | `https://t.me/taskovpnbot` | Кнопка «Продлить» |
 | `WEBRTC_SOCKS5` | `socks5://...` | Адрес для `/sub/webrtc.txt` |
 | `PORT` | не задавайте | Netrun подставит сам; запасное значение — 8080 |
 
@@ -254,11 +254,11 @@ GET /healthz                       → 200
 Быстрая проверка одной строкой (PowerShell):
 
 ```powershell
-$r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@shieldvpn.dev" -UseBasicParsing
+$r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@taskovpn.dev" -UseBasicParsing
 "$($r.StatusCode) $($r.Headers['profile-title']) profiles=$((($r.Content -split "`n") | Where-Object { $_ }).Count)"
 ```
 
-Ожидается `200 ShieldVPN iOS profiles=22`.
+Ожидается `200 TASKO VPN iOS profiles=22`.
 
 Если после деплоя `/sub/incy.txt` всё ещё `404`, значит загрузился старый архив:
 проверьте содержимое ZIP и повторите публикацию. Если `502` — контейнер не
@@ -273,6 +273,12 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@shie
 - никаких VPN/прокси-серверов: этот проект — только API подписок.
 
 Этого достаточно для небольшого числа клиентов: воркер хранит только JSON, не держит базу и не проксирует трафик.
+
+Сайт TASKO VPN раздаётся тем же воркером (проект Netrun `5849`,
+<https://vpn-auth.de1.netrun.io>); отдельного домена у сервиса нет. Приложение —
+отдельный пакет `io.netrun.taskovpn`: пользователям старого APK
+(`io.netrun.shieldvpn`) нужно удалить его и установить TASKO VPN заново.
+Поддержка: `@taskovpnbot` и `@SKPbITb`; подпись — **TASKO · Владелец и разработчик**.
 
 ## 11. Монетизация: лицензии, тарифы и бот
 
@@ -294,8 +300,8 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@shie
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
 | `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. `INCY_URL` по умолчанию `https://incy.app` (не `happ.su`). Остальное — ссылки в `/api/plans` |
 
-APK для бота кладётся в `assets/ShieldVPN.apk` перед публикацией (или задаётся
-через `APK_FILE`). В боте кнопка «🛡 ShieldVPN (APK)» присылает именно файл,
+APK для бота кладётся в `assets/TaskoVPN.apk` перед публикацией (или задаётся
+через `APK_FILE`). В боте кнопка «TASKO VPN (APK)» присылает именно файл,
 а не ссылку; вторая кнопка — «🌐 Incy». `APK_URL` в `/api/plans` оставлен для
 совместимости со старыми клиентами.
 
@@ -355,7 +361,7 @@ $r.subscription_url     # ссылка подписки с лицензией
 В архиве деплоя рядом с `app.py` должны лежать `telegram_bot.py` и пакет
 `billing_bot/` (с `__init__.py`, `main.py`, `handler.py`, `core.py`,
 `payments.py`, `worker_client.py`, `logging_safety.py`, `validators.py`).
-APK кладётся в `assets/ShieldVPN.apk` и выдаётся только `sendDocument`.
+APK кладётся в `assets/TaskoVPN.apk` и выдаётся только `sendDocument`.
 
 Для локальной отладки бот можно поднять отдельно:
 

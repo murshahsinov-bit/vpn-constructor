@@ -7,13 +7,13 @@
 | `/sub/auto.json` | полный Xray JSON | Happ, INCY, v2RayTun |
 | `/sub/whitelist.json` | Xray JSON с цепочкой RU relay | Happ, INCY, v2RayTun |
 | `/sub/auto.txt` | share-ссылки с фрагментацией INCY | INCY |
-| `/sub/auto_happ.txt` | share-ссылки с фрагментацией Happ | Happ, приложение ShieldVPN |
+| `/sub/auto_happ.txt` | share-ссылки с фрагментацией Happ | Happ, приложение TASKO VPN |
 | `/sub/whitelist.txt` | whitelist-ссылки INCY | INCY |
 | `/sub/whitelist_happ.txt` | whitelist-ссылки Happ | Happ |
 | `/sub/incy.txt` | **только TCP + Reality + Vision** | **INCY на iPhone** |
 | `/sub/webrtc.txt` | инструкция + SOCKS5 | ручной WebRTC-профиль |
 
-Любой маршрут требует действительную лицензию ShieldVPN:
+Любой маршрут требует действительную лицензию TASKO VPN:
 `?token=SVS1…` (подпись проверяет воркер). Срок действия и тариф зашиты в
 самом токене; аккаунтов, e-mail и Firebase в приложении нет. Неизвестный,
 просроченный или невалидный токен даёт `403 forbidden`.
@@ -47,7 +47,7 @@
 ```http
 HTTP/2 200
 content-type: application/json
-profile-title: VPN Constructor
+profile-title: TASKO VPN
 profile-update-interval: 1
 subscription-userinfo: upload=0; download=0; total=107374182400; expire=1796687999
 hide-url: 1
@@ -178,7 +178,7 @@ vless://UUID@HOST:443?security=reality&sni=example.com&type=tcp&flow=xtls-rprx-v
 
 ## 4. Импорт в Happ
 
-> **Android:** основной клиент — само приложение **ShieldVPN**. После активации
+> **Android:** основной клиент — само приложение **TASKO VPN**. После активации
 > по ссылке из бота оно само загружает `/sub/auto_happ.txt?token=<лицензия>`,
 > поэтому вручную импортировать подписку в Happ нужно только для отладки.
 
@@ -219,9 +219,11 @@ vless://UUID@HOST:443?security=reality&sni=example.com&type=tcp&flow=xtls-rprx-v
 ### Android
 
 Android-пользователям отдельный клиент не нужен: подписка уже встроена в
-приложение **ShieldVPN**. Достаточно открыть присланную ботом ссылку
-`shieldvpn://activate?token=SVS1…` — приложение сохранит лицензию и само
+приложение **TASKO VPN**. Достаточно открыть присланную ботом ссылку
+`taskovpn://activate?token=SVS1…` — приложение сохранит лицензию и само
 запросит `/sub/auto_happ.txt?token=<лицензия>`. Вставлять что-то вручную не нужно.
+Старые ссылки `shieldvpn://activate?…` работают для совместимости; старый APK
+(`io.netrun.shieldvpn`) нужно удалить и поставить TASKO VPN заново.
 
 INCY на Android поддерживается только для отладки: используйте
 `/sub/auto.txt?token=<TOKEN>` (или `/sub/auto.json?token=<TOKEN>`) и профиль
@@ -430,7 +432,7 @@ $r.Headers['no-limit-xhttp-enabled']
 ```text
 200
 application/json
-VPN Constructor
+TASKO VPN
 1
 upload=0; download=0; total=107374182400; expire=1796687999
 1

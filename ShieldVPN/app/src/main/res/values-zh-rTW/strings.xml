@@ -1,78 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">開關</string>
-    <string name="app_tile_name">開關</string>
-    <string name="app_tile_first_use">首次使用此功能，請使用此應用程式新增伺服器</string>
-    <string name="navigation_drawer_open">開啟導覽匣</string>
-    <string name="navigation_drawer_close">關閉導覽匣</string>
-    <string name="migration_success">資料遷移成功！</string>
-    <string name="action_stop_service">停止服務</string>
-    <string name="action_ok">確定</string>
-    <string name="action_cancel">取消</string>
-    <string name="migration_fail">資料遷移失敗！</string>
-    <string name="pull_down_to_refresh">請下拉重新整理！</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">й–‹й—њ</string>
+    <string name="app_tile_name">й–‹й—њ</string>
+    <string name="app_tile_first_use">й¦–ж¬ЎдЅїз”Ёж­¤еЉџиѓЅпјЊи«‹дЅїз”Ёж­¤ж‡‰з”ЁзЁ‹ејЏж–°еўћдјєжњЌе™Ё</string>
+    <string name="navigation_drawer_open">й–‹е•џе°Ћи¦ЅеЊЈ</string>
+    <string name="navigation_drawer_close">й—њй–‰е°Ћи¦ЅеЊЈ</string>
+    <string name="migration_success">иі‡ж–™йЃ·з§»ж€ђеЉџпјЃ</string>
+    <string name="action_stop_service">еЃњж­ўжњЌе‹™</string>
+    <string name="action_ok">зўєе®љ</string>
+    <string name="action_cancel">еЏ–ж¶€</string>
+    <string name="migration_fail">иі‡ж–™йЃ·з§»е¤±ж•—пјЃ</string>
+    <string name="pull_down_to_refresh">и«‹дё‹ж‹‰й‡Ќж–°ж•ґзђ†пјЃ</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">v2rayNG 服務</string>
-    <string name="notification_channel_subscription_updates">訂閱更新</string>
-    <string name="notification_channel_connection_checks">連線檢查</string>
-    <string name="notification_action_stop_v2ray">停止</string>
-    <string name="toast_permission_denied">無法取得此權限</string>
-    <string name="toast_permission_denied_notification">無法取得此通知權限</string>
-    <string name="notification_action_more">瞭解更多</string>
-    <string name="toast_services_start">啟動服務</string>
-    <string name="toast_services_stop">停止服務</string>
-    <string name="toast_services_success">啟動服務成功</string>
-    <string name="toast_services_failure">啟動服務失敗</string>
+    <string name="notification_channel_service">v2rayNG жњЌе‹™</string>
+    <string name="notification_channel_subscription_updates">иЁ‚й–±ж›ґж–°</string>
+    <string name="notification_channel_connection_checks">йЂЈз·љжЄўжџҐ</string>
+    <string name="notification_action_stop_v2ray">еЃњж­ў</string>
+    <string name="toast_permission_denied">з„Ўжі•еЏ–еѕ—ж­¤ж¬Љй™ђ</string>
+    <string name="toast_permission_denied_notification">з„Ўжі•еЏ–еѕ—ж­¤йЂљзџҐж¬Љй™ђ</string>
+    <string name="notification_action_more">зћ­и§Јж›ґе¤љ</string>
+    <string name="toast_services_start">е•џе‹•жњЌе‹™</string>
+    <string name="toast_services_stop">еЃњж­ўжњЌе‹™</string>
+    <string name="toast_services_success">е•џе‹•жњЌе‹™ж€ђеЉџ</string>
+    <string name="toast_services_failure">е•џе‹•жњЌе‹™е¤±ж•—</string>
 
     <!--ServerActivity-->
-    <string name="title_server">設定檔</string>
-    <string name="menu_item_add_config">新增設定</string>
-    <string name="menu_item_save_config">儲存設定</string>
-    <string name="menu_item_edit_config">編輯設定檔</string>
-    <string name="menu_item_del_config">刪除設定</string>
-    <string name="menu_item_import_config_qrcode">從 QR Code 匯入設定</string>
-    <string name="menu_item_import_config_clipboard">從剪貼簿匯入設定</string>
-    <string name="menu_item_import_config_local">從本機匯入</string>
-    <string name="menu_item_import_config_policy_group">新增 [策略組]</string>
-    <string name="menu_item_import_config_proxy_chain">新增 [代理鏈]</string>
-    <string name="menu_item_import_config_manually_vmess">新增 [VMess]</string>
-    <string name="menu_item_import_config_manually_vless">新增 [VLESS]</string>
-    <string name="menu_item_import_config_manually_ss">新增 [Shadowsocks]</string>
-    <string name="menu_item_import_config_manually_socks">新增 [SOCKS]</string>
-    <string name="menu_item_import_config_manually_http">新增 [HTTP]</string>
-    <string name="menu_item_import_config_manually_trojan">新增 [Trojan]</string>
-    <string name="menu_item_import_config_manually_wireguard">新增 [WireGuard]</string>
-    <string name="menu_item_import_config_manually_hysteria2">新增 [Hysteria2]</string>
-    <string name="menu_item_import_config_manually_masque">新增 [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">確定要刪除目前顯示的所有設定檔嗎？</string>
-    <string name="confirm_delete_duplicate_profiles">確定要刪除目前顯示的所有重複設定檔嗎？</string>
-    <string name="confirm_delete_invalid_profiles">請先測試設定檔。確定要刪除目前顯示的所有無效設定檔嗎？</string>
-    <string name="confirm_delete_profile">確定要刪除此設定檔嗎？</string>
-    <string name="confirm_delete_policy_group">確定要刪除此策略組嗎？</string>
-    <string name="confirm_delete_proxy_chain_member">確定要刪除此代理鏈成員嗎？</string>
-    <string name="confirm_delete_routing_rule">確定要刪除此路由規則嗎？</string>
-    <string name="confirm_delete_subscription_group">確定要刪除此訂閱群組嗎？</string>
-    <string name="confirm_delete_asset_file">確定要刪除此資源檔案嗎？</string>
-    <string name="confirm_delete_asset_source">確定要刪除此資源來源嗎？</string>
-    <string name="server_lab_remarks">備註</string>
-    <string name="server_lab_address">位址</string>
-    <string name="server_lab_port">埠</string>
-    <string name="server_lab_id">使用者 ID</string>
+    <string name="title_server">иЁ­е®љжЄ”</string>
+    <string name="menu_item_add_config">ж–°еўћиЁ­е®љ</string>
+    <string name="menu_item_save_config">е„Іе­иЁ­е®љ</string>
+    <string name="menu_item_edit_config">з·ЁијЇиЁ­е®љжЄ”</string>
+    <string name="menu_item_del_config">е€Єй™¤иЁ­е®љ</string>
+    <string name="menu_item_import_config_qrcode">еѕћ QR Code еЊЇе…ҐиЁ­е®љ</string>
+    <string name="menu_item_import_config_clipboard">еѕће‰ЄиІјз°їеЊЇе…ҐиЁ­е®љ</string>
+    <string name="menu_item_import_config_local">еѕћжњ¬ж©џеЊЇе…Ґ</string>
+    <string name="menu_item_import_config_policy_group">ж–°еўћ [з­–з•Ґзµ„]</string>
+    <string name="menu_item_import_config_proxy_chain">ж–°еўћ [д»Јзђ†йЏ€]</string>
+    <string name="menu_item_import_config_manually_vmess">ж–°еўћ [VMess]</string>
+    <string name="menu_item_import_config_manually_vless">ж–°еўћ [VLESS]</string>
+    <string name="menu_item_import_config_manually_ss">ж–°еўћ [Shadowsocks]</string>
+    <string name="menu_item_import_config_manually_socks">ж–°еўћ [SOCKS]</string>
+    <string name="menu_item_import_config_manually_http">ж–°еўћ [HTTP]</string>
+    <string name="menu_item_import_config_manually_trojan">ж–°еўћ [Trojan]</string>
+    <string name="menu_item_import_config_manually_wireguard">ж–°еўћ [WireGuard]</string>
+    <string name="menu_item_import_config_manually_hysteria2">ж–°еўћ [Hysteria2]</string>
+    <string name="menu_item_import_config_manually_masque">ж–°еўћ [MASQUE]</string>
+    <string name="confirm_delete_visible_profiles">зўєе®љи¦Ѓе€Єй™¤з›®е‰ЌйЎЇз¤єзљ„ж‰Ђжњ‰иЁ­е®љжЄ”е—Ћпјџ</string>
+    <string name="confirm_delete_duplicate_profiles">зўєе®љи¦Ѓе€Єй™¤з›®е‰ЌйЎЇз¤єзљ„ж‰Ђжњ‰й‡Ќи¤‡иЁ­е®љжЄ”е—Ћпјџ</string>
+    <string name="confirm_delete_invalid_profiles">и«‹е…€жё¬и©¦иЁ­е®љжЄ”гЂ‚зўєе®љи¦Ѓе€Єй™¤з›®е‰ЌйЎЇз¤єзљ„ж‰Ђжњ‰з„Ўж•€иЁ­е®љжЄ”е—Ћпјџ</string>
+    <string name="confirm_delete_profile">зўєе®љи¦Ѓе€Єй™¤ж­¤иЁ­е®љжЄ”е—Ћпјџ</string>
+    <string name="confirm_delete_policy_group">зўєе®љи¦Ѓе€Єй™¤ж­¤з­–з•Ґзµ„е—Ћпјџ</string>
+    <string name="confirm_delete_proxy_chain_member">зўєе®љи¦Ѓе€Єй™¤ж­¤д»Јзђ†йЏ€ж€ђе“Ўе—Ћпјџ</string>
+    <string name="confirm_delete_routing_rule">зўєе®љи¦Ѓе€Єй™¤ж­¤и·Їз”±и¦Џе‰‡е—Ћпјџ</string>
+    <string name="confirm_delete_subscription_group">зўєе®љи¦Ѓе€Єй™¤ж­¤иЁ‚й–±зѕ¤зµ„е—Ћпјџ</string>
+    <string name="confirm_delete_asset_file">зўєе®љи¦Ѓе€Єй™¤ж­¤иі‡жєђжЄ”жЎ€е—Ћпјџ</string>
+    <string name="confirm_delete_asset_source">зўєе®љи¦Ѓе€Єй™¤ж­¤иі‡жєђдѕ†жєђе—Ћпјџ</string>
+    <string name="server_lab_remarks">е‚™иЁ»</string>
+    <string name="server_lab_address">дЅЌеќЂ</string>
+    <string name="server_lab_port">еџ </string>
+    <string name="server_lab_id">дЅїз”ЁиЂ… ID</string>
     <string name="server_lab_alterid">alterId</string>
-    <string name="server_lab_security">安全性</string>
-    <string name="server_lab_network">網路</string>
-    <string name="server_lab_more_function">底層傳輸方式 (transport)</string>
-    <string name="server_lab_head_type">標頭類型</string>
-    <string name="server_lab_mode_type">gRPC 傳輸模式 (mode)</string>
-    <string name="server_lab_request_host">要求主機 (host)</string>
+    <string name="server_lab_security">е®‰е…ЁжЂ§</string>
+    <string name="server_lab_network">з¶Іи·Ї</string>
+    <string name="server_lab_more_function">еє•е±¤е‚іијёж–№ејЏ (transport)</string>
+    <string name="server_lab_head_type">жЁ™й ­йЎћећ‹</string>
+    <string name="server_lab_mode_type">gRPC е‚іијёжЁЎејЏ (mode)</string>
+    <string name="server_lab_request_host">и¦Ѓж±‚дё»ж©џ (host)</string>
     <string name="server_lab_request_host_http">http host</string>
     <string name="server_lab_request_host_ws">ws host</string>
     <string name="server_lab_request_host_httpupgrade">httpupgrade host</string>
     <string name="server_lab_request_host_xhttp">xhttp host</string>
     <string name="server_lab_request_host_h2">h2 host</string>
-    <string name="server_lab_request_host_quic">QUIC 加密方式</string>
+    <string name="server_lab_request_host_quic">QUIC еЉ еЇ†ж–№ејЏ</string>
     <string name="server_lab_request_host_grpc">gRPC Authority</string>
     <string name="server_lab_request_host_masque">MASQUE host</string>
     <string name="server_lab_path">path</string>
@@ -80,325 +80,325 @@
     <string name="server_lab_path_httpupgrade">httpupgrade path</string>
     <string name="server_lab_path_xhttp">xhttp path</string>
     <string name="server_lab_path_h2">h2 path</string>
-    <string name="server_lab_path_quic">QUIC 加密金鑰</string>
+    <string name="server_lab_path_quic">QUIC еЉ еЇ†й‡‘й‘°</string>
     <string name="server_lab_path_kcp">kcp seed</string>
     <string name="server_lab_path_grpc">gRPC serviceName</string>
     <string name="server_lab_path_masque">MASQUE path</string>
     <string name="server_lab_stream_security" translatable="false">TLS</string>
     <string name="server_lab_stream_fingerprint">Fingerprint</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
-    <string name="server_lab_allow_insecure">跳過憑證驗證 (allowInsecure)</string>
+    <string name="server_lab_allow_insecure">и·ійЃЋж†‘и­‰й©—и­‰ (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
-    <string name="server_lab_address3">伺服器位址</string>
-    <string name="server_lab_port3">伺服器埠</string>
-    <string name="server_lab_id3">密碼</string>
-    <string name="server_lab_security3">加密方式</string>
-    <string name="server_lab_id4">密碼 (可選)</string>
-    <string name="server_lab_security4">使用者名稱 (可選)</string>
-    <string name="server_lab_encryption">加密 (encryption)</string>
-    <string name="server_lab_flow">流量控制 (flow)</string>
+    <string name="server_lab_address3">дјєжњЌе™ЁдЅЌеќЂ</string>
+    <string name="server_lab_port3">дјєжњЌе™Ёеџ </string>
+    <string name="server_lab_id3">еЇ†зўј</string>
+    <string name="server_lab_security3">еЉ еЇ†ж–№ејЏ</string>
+    <string name="server_lab_id4">еЇ†зўј (еЏЇйЃё)</string>
+    <string name="server_lab_security4">дЅїз”ЁиЂ…еђЌзЁ± (еЏЇйЃё)</string>
+    <string name="server_lab_encryption">еЉ еЇ† (encryption)</string>
+    <string name="server_lab_flow">жµЃй‡ЏжЋ§е€¶ (flow)</string>
     <string name="server_lab_public_key">PublicKey</string>
-    <string name="server_lab_preshared_key">PreSharedKey（可選）</string>
+    <string name="server_lab_preshared_key">PreSharedKeyпј€еЏЇйЃёпј‰</string>
     <string name="server_lab_short_id">ShortId</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
     <string name="server_lab_secret_key">SecretKey</string>
-    <string name="server_lab_reserved">Reserved (可選，逗號隔開)</string>
-    <string name="server_lab_local_address">本機位址 (可選 IPv4/IPv6，逗號隔開)</string>
-    <string name="server_lab_local_address_hint">留空時預設使用 %1$s。僅在啟用 IPv6 時才使用 IPv6 位址。</string>
+    <string name="server_lab_reserved">Reserved (еЏЇйЃёпјЊйЂ—и™џйљ”й–‹)</string>
+    <string name="server_lab_local_address">жњ¬ж©џдЅЌеќЂ (еЏЇйЃё IPv4/IPv6пјЊйЂ—и™џйљ”й–‹)</string>
+    <string name="server_lab_local_address_hint">з•™з©єж™‚й ђиЁ­дЅїз”Ё %1$sгЂ‚еѓ…ењЁе•џз”Ё IPv6 ж™‚ж‰ЌдЅїз”Ё IPv6 дЅЌеќЂгЂ‚</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
     <string name="server_lab_masque_warp_private_key">WARP PrivateKey</string>
     <string name="server_lab_masque_warp_public_key">WARP PublicKey</string>
-    <string name="server_lab_local_mtu">MTU（可選，預設 1420）</string>
-    <string name="server_lab_remote_dns">remoteDNS(選填,多個 IPv4/IPv6 位址以逗號分隔)</string>
-    <string name="server_lab_remote_dns_hint">留空時預設使用 %1$s。僅在啟用 IPv6 時才使用 IPv6 位址。</string>
-    <string name="server_lab_kcp_mtu">mKCP MTU（可選，預設 1350）</string>
-    <string name="server_lab_kcp_tti">mKCP TTI（可選，預設 50 毫秒）</string>
-    <string name="toast_success">成功</string>
-    <string name="toast_failure">失敗</string>
-    <string name="toast_none_data">無資料</string>
-    <string name="toast_incorrect_protocol">通訊協定不正確</string>
-    <string name="toast_decoding_failed">解碼失敗</string>
-    <string name="title_file_chooser">選取一個設定檔</string>
-    <string name="toast_require_file_manager">請安裝檔案總管。</string>
-    <string name="server_customize_config">自訂設定</string>
-    <string name="toast_config_file_invalid">無效設定</string>
-    <string name="server_lab_content">內容</string>
-    <string name="toast_none_data_clipboard">剪貼簿內無資料</string>
-    <string name="toast_invalid_url">URL 無效</string>
-    <string name="toast_insecure_url_protocol">請不要使用不安全的 HTTP 協定訂閱位址</string>
-    <string name="server_lab_need_inbound">請確保入站連接埠與設定一致</string>
-    <string name="toast_malformed_json">設定檔格式不正確。</string>
-    <string name="server_lab_request_host6">Host (SNI) (可選)</string>
-    <string name="toast_action_not_allowed">禁止此項操作</string>
-    <string name="server_obfs_password">混淆密碼</string>
-    <string name="server_obfs_type">混淆類型</string>
-    <string name="server_lab_min_packet_size">最小數據包大小（可選，默認 512）</string>
-    <string name="server_lab_max_packet_size">最大數據包大小（可選，默認 1200）</string>
-    <string name="server_lab_port_hop">跳躍連接埠 (會覆蓋伺服器連接埠)</string>
-    <string name="server_lab_port_hop_interval">連接埠跳躍間隔 (秒)</string>
-    <string name="server_lab_bandwidth_down">下載頻寬（支援的單位：k/m/g/t）</string>
-    <string name="server_lab_bandwidth_up">上傳頻寬（支援的單位：k/m/g/t）</string>
-    <string name="server_lab_xhttp_mode">XHTTP 模式</string>
-    <string name="server_lab_xhttp_extra">XHTTP Extra 原始 JSON，格式： { XHTTPObject }</string>
-    <string name="server_lab_final_mask">finalMask 原始 JSON，格式：{ FinalMaskObject }</string>
+    <string name="server_lab_local_mtu">MTUпј€еЏЇйЃёпјЊй ђиЁ­ 1420пј‰</string>
+    <string name="server_lab_remote_dns">remoteDNS(йЃёеЎ«,е¤љеЂ‹ IPv4/IPv6 дЅЌеќЂд»ҐйЂ—и™џе€†йљ”)</string>
+    <string name="server_lab_remote_dns_hint">з•™з©єж™‚й ђиЁ­дЅїз”Ё %1$sгЂ‚еѓ…ењЁе•џз”Ё IPv6 ж™‚ж‰ЌдЅїз”Ё IPv6 дЅЌеќЂгЂ‚</string>
+    <string name="server_lab_kcp_mtu">mKCP MTUпј€еЏЇйЃёпјЊй ђиЁ­ 1350пј‰</string>
+    <string name="server_lab_kcp_tti">mKCP TTIпј€еЏЇйЃёпјЊй ђиЁ­ 50 жЇ«з§’пј‰</string>
+    <string name="toast_success">ж€ђеЉџ</string>
+    <string name="toast_failure">е¤±ж•—</string>
+    <string name="toast_none_data">з„Ўиі‡ж–™</string>
+    <string name="toast_incorrect_protocol">йЂљиЁЉеЌ”е®љдёЌж­Јзўє</string>
+    <string name="toast_decoding_failed">и§Јзўје¤±ж•—</string>
+    <string name="title_file_chooser">йЃёеЏ–дёЂеЂ‹иЁ­е®љжЄ”</string>
+    <string name="toast_require_file_manager">и«‹е®‰иЈќжЄ”жЎ€зёЅз®ЎгЂ‚</string>
+    <string name="server_customize_config">и‡ЄиЁ‚иЁ­е®љ</string>
+    <string name="toast_config_file_invalid">з„Ўж•€иЁ­е®љ</string>
+    <string name="server_lab_content">е…§е®№</string>
+    <string name="toast_none_data_clipboard">е‰ЄиІјз°їе…§з„Ўиі‡ж–™</string>
+    <string name="toast_invalid_url">URL з„Ўж•€</string>
+    <string name="toast_insecure_url_protocol">и«‹дёЌи¦ЃдЅїз”ЁдёЌе®‰е…Ёзљ„ HTTP еЌ”е®љиЁ‚й–±дЅЌеќЂ</string>
+    <string name="server_lab_need_inbound">и«‹зўєдїќе…Ґз«™йЂЈжЋҐеџ и€‡иЁ­е®љдёЂи‡ґ</string>
+    <string name="toast_malformed_json">иЁ­е®љжЄ”ж јејЏдёЌж­ЈзўєгЂ‚</string>
+    <string name="server_lab_request_host6">Host (SNI) (еЏЇйЃё)</string>
+    <string name="toast_action_not_allowed">з¦Ѓж­ўж­¤й …ж“ЌдЅњ</string>
+    <string name="server_obfs_password">ж··ж·†еЇ†зўј</string>
+    <string name="server_obfs_type">ж··ж·†йЎћећ‹</string>
+    <string name="server_lab_min_packet_size">жњЂе°Џж•ёж“љеЊ…е¤§е°Џпј€еЏЇйЃёпјЊй»иЄЌ 512пј‰</string>
+    <string name="server_lab_max_packet_size">жњЂе¤§ж•ёж“љеЊ…е¤§е°Џпј€еЏЇйЃёпјЊй»иЄЌ 1200пј‰</string>
+    <string name="server_lab_port_hop">и·іиєЌйЂЈжЋҐеџ  (жњѓи¦†и“‹дјєжњЌе™ЁйЂЈжЋҐеџ )</string>
+    <string name="server_lab_port_hop_interval">йЂЈжЋҐеџ и·іиєЌй–“йљ” (з§’)</string>
+    <string name="server_lab_bandwidth_down">дё‹иј‰й »еЇ¬пј€ж”ЇжЏґзљ„е–®дЅЌпјљk/m/g/tпј‰</string>
+    <string name="server_lab_bandwidth_up">дёЉе‚ій »еЇ¬пј€ж”ЇжЏґзљ„е–®дЅЌпјљk/m/g/tпј‰</string>
+    <string name="server_lab_xhttp_mode">XHTTP жЁЎејЏ</string>
+    <string name="server_lab_xhttp_extra">XHTTP Extra еЋџе§‹ JSONпјЊж јејЏпјљ { XHTTPObject }</string>
+    <string name="server_lab_final_mask">finalMask еЋџе§‹ JSONпјЊж јејЏпјљ{ FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
     <string name="server_lab_verify_peer_cert_by_name">Verify peer cert by name</string>
-    <string name="server_lab_pinned_ca256">憑證指紋 (SHA-256)</string>
-    <string name="server_lab_browser_dialer">啟用 Browser Dialer</string>
-    <string name="server_lab_browser_dialer_tip">僅支援 xhttp (packet-up) 和 ws 出站；與 TLS 相關的設定可能會被忽略或發生衝突</string>
-    <string name="toast_allow_insecure_deprecated">目前節點使用未加密連線，您的通訊可能會被威權政府掌控的網路中間設施直接查看\n為了安全，此類節點無法使用 26.2.6+ 版本的 Xray 核心連線\n如果是自建節點，請啟用 TLS 等安全加密，或固定憑證 pinnedCA256\n如果是服務供應商的節點，請聯絡供應商完成技術升級。若供應商拒絕配合，建議改用更重視使用者安全的供應商\n如需更多資訊，請造訪 https://github.com/2dust/v2rayN/discussions/9460</string>
-    <string name="pinned_ca256_action_fetch">取得憑證指紋</string>
-    <string name="toast_fetch_cert_sha256_success">已成功取得憑證指紋</string>
-    <string name="toast_fetch_cert_sha256_failed">無法取得憑證指紋</string>
+    <string name="server_lab_pinned_ca256">ж†‘и­‰жЊ‡зґ‹ (SHA-256)</string>
+    <string name="server_lab_browser_dialer">е•џз”Ё Browser Dialer</string>
+    <string name="server_lab_browser_dialer_tip">еѓ…ж”ЇжЏґ xhttp (packet-up) е’Њ ws е‡єз«™пј›и€‡ TLS з›ёй—њзљ„иЁ­е®љеЏЇиѓЅжњѓиў«еїЅз•Ґж€–з™јз”џиЎќзЄЃ</string>
+    <string name="toast_allow_insecure_deprecated">з›®е‰ЌзЇЂй»ћдЅїз”ЁжњЄеЉ еЇ†йЂЈз·љпјЊж‚Ёзљ„йЂљиЁЉеЏЇиѓЅжњѓиў«еЁЃж¬Љж”їеєњжЋЊжЋ§зљ„з¶Іи·Їдё­й–“иЁ­ж–Ѕз›ґжЋҐжџҐзњ‹\nз‚єдє†е®‰е…ЁпјЊж­¤йЎћзЇЂй»ћз„Ўжі•дЅїз”Ё 26.2.6+ з‰€жњ¬зљ„ Xray ж ёеїѓйЂЈз·љ\nе¦‚жћњжЇи‡Єе»єзЇЂй»ћпјЊи«‹е•џз”Ё TLS з­‰е®‰е…ЁеЉ еЇ†пјЊж€–е›єе®љж†‘и­‰ pinnedCA256\nе¦‚жћњжЇжњЌе‹™дѕ›ж‡‰е•†зљ„зЇЂй»ћпјЊи«‹иЃЇзµЎдѕ›ж‡‰е•†е®Њж€ђжЉЂиЎ“еЌ‡зґљгЂ‚и‹Ґдѕ›ж‡‰е•†ж‹’зµ•й…Ќеђ€пјЊе»єи­°ж”№з”Ёж›ґй‡Ќи¦–дЅїз”ЁиЂ…е®‰е…Ёзљ„дѕ›ж‡‰е•†\nе¦‚йњЂж›ґе¤љиі‡иЁЉпјЊи«‹йЂ иЁЄ https://github.com/2dust/v2rayN/discussions/9460</string>
+    <string name="pinned_ca256_action_fetch">еЏ–еѕ—ж†‘и­‰жЊ‡зґ‹</string>
+    <string name="toast_fetch_cert_sha256_success">е·Іж€ђеЉџеЏ–еѕ—ж†‘и­‰жЊ‡зґ‹</string>
+    <string name="toast_fetch_cert_sha256_failed">з„Ўжі•еЏ–еѕ—ж†‘и­‰жЊ‡зґ‹</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">檔案複製失敗，請使用檔案總管</string>
-    <string name="menu_item_add_asset">新增資源</string>
-    <string name="menu_item_add_file">新增檔案</string>
-    <string name="menu_item_add_url">新增 URL</string>
-    <string name="menu_item_scan_qrcode">掃描 QR Code</string>
+    <string name="toast_asset_copy_failed">жЄ”жЎ€и¤‡иЈЅе¤±ж•—пјЊи«‹дЅїз”ЁжЄ”жЎ€зёЅз®Ў</string>
+    <string name="menu_item_add_asset">ж–°еўћиі‡жєђ</string>
+    <string name="menu_item_add_file">ж–°еўћжЄ”жЎ€</string>
+    <string name="menu_item_add_url">ж–°еўћ URL</string>
+    <string name="menu_item_scan_qrcode">жЋѓжЏЏ QR Code</string>
     <string name="title_url" translatable="false">URL</string>
-    <string name="menu_item_download_file">下載檔案</string>
-    <string name="title_user_asset_add_url">新增資源 URL</string>
-    <string name="msg_file_not_found">找不到檔案</string>
-    <string name="msg_remark_is_duplicate">名稱已存在</string>
-    <string name="asset_geo_files_sources">Geo 檔案來源 (可選)</string>
+    <string name="menu_item_download_file">дё‹иј‰жЄ”жЎ€</string>
+    <string name="title_user_asset_add_url">ж–°еўћиі‡жєђ URL</string>
+    <string name="msg_file_not_found">ж‰ѕдёЌе€°жЄ”жЎ€</string>
+    <string name="msg_remark_is_duplicate">еђЌзЁ±е·Іе­ењЁ</string>
+    <string name="asset_geo_files_sources">Geo жЄ”жЎ€дѕ†жєђ (еЏЇйЃё)</string>
 
     <!-- PerAppProxyActivity -->
-    <string name="msg_dialog_progress">載入</string>
-    <string name="menu_item_search">搜尋</string>
-    <string name="menu_item_select_all">全選</string>
-    <string name="menu_item_invert_selection">反向選取</string>
-    <string name="msg_enter_keywords">輸入關鍵字</string>
-    <string name="switch_bypass_apps_mode">略過模式</string>
-    <string name="menu_item_select_proxy_app">自動選取需要使用代理的應用程式</string>
-    <string name="msg_downloading_content">正在下載內容</string>
-    <string name="menu_item_export_proxy_app">匯出至剪貼簿</string>
-    <string name="menu_item_import_proxy_app">從剪貼簿匯入</string>
-    <string name="per_app_proxy_settings">個別應用程式設定</string>
-    <string name="per_app_proxy_settings_enable">啟用個別應用程式代理</string>
-    <string name="app_picker_unknown_app">未知應用程式（無法識別 UID）</string>
+    <string name="msg_dialog_progress">иј‰е…Ґ</string>
+    <string name="menu_item_search">жђње°‹</string>
+    <string name="menu_item_select_all">е…ЁйЃё</string>
+    <string name="menu_item_invert_selection">еЏЌеђ‘йЃёеЏ–</string>
+    <string name="msg_enter_keywords">ијёе…Ґй—њйЌµе­—</string>
+    <string name="switch_bypass_apps_mode">з•ҐйЃЋжЁЎејЏ</string>
+    <string name="menu_item_select_proxy_app">и‡Єе‹•йЃёеЏ–йњЂи¦ЃдЅїз”Ёд»Јзђ†зљ„ж‡‰з”ЁзЁ‹ејЏ</string>
+    <string name="msg_downloading_content">ж­ЈењЁдё‹иј‰е…§е®№</string>
+    <string name="menu_item_export_proxy_app">еЊЇе‡єи‡іе‰ЄиІјз°ї</string>
+    <string name="menu_item_import_proxy_app">еѕће‰ЄиІјз°їеЊЇе…Ґ</string>
+    <string name="per_app_proxy_settings">еЂ‹е€Ґж‡‰з”ЁзЁ‹ејЏиЁ­е®љ</string>
+    <string name="per_app_proxy_settings_enable">е•џз”ЁеЂ‹е€Ґж‡‰з”ЁзЁ‹ејЏд»Јзђ†</string>
+    <string name="app_picker_unknown_app">жњЄзџҐж‡‰з”ЁзЁ‹ејЏпј€з„Ўжі•и­е€Ґ UIDпј‰</string>
 
     <!-- Preferences -->
-    <string name="title_settings">設定</string>
-    <string name="title_advanced">進階</string>
-    <string name="title_core_settings">核心設定</string>
-    <string name="title_vpn_settings">VPN 設定</string>
-    <string name="title_pref_per_app_proxy">個別應用程式代理</string>
-    <string name="summary_pref_per_app_proxy">一般：已勾選的應用程式使用代理，未勾選的應用程式直接連線；\n繞行模式：已勾選的應用程式直接連線，未勾選的應用程式使用代理。\n選單中可自動選取需要使用代理的應用程式。</string>
-    <string name="title_pref_is_booted">裝置開機後自動連線</string>
-    <string name="summary_pref_is_booted">裝置開機後自動連線至所選伺服器。Android 可能會限制背景啟動。</string>
-    <string name="title_system_vpn_settings">系統 VPN 設定</string>
-    <string name="summary_system_vpn_settings">開啟 Android VPN 設定，設定永遠開啟的 VPN（若此裝置支援）。</string>
-    <string name="toast_system_vpn_settings_unavailable">系統 VPN 設定無法使用。</string>
+    <string name="title_settings">иЁ­е®љ</string>
+    <string name="title_advanced">йЂІйљЋ</string>
+    <string name="title_core_settings">ж ёеїѓиЁ­е®љ</string>
+    <string name="title_vpn_settings">VPN иЁ­е®љ</string>
+    <string name="title_pref_per_app_proxy">еЂ‹е€Ґж‡‰з”ЁзЁ‹ејЏд»Јзђ†</string>
+    <string name="summary_pref_per_app_proxy">дёЂи€¬пјље·Іе‹ѕйЃёзљ„ж‡‰з”ЁзЁ‹ејЏдЅїз”Ёд»Јзђ†пјЊжњЄе‹ѕйЃёзљ„ж‡‰з”ЁзЁ‹ејЏз›ґжЋҐйЂЈз·љпј›\nз№ћиЎЊжЁЎејЏпјље·Іе‹ѕйЃёзљ„ж‡‰з”ЁзЁ‹ејЏз›ґжЋҐйЂЈз·љпјЊжњЄе‹ѕйЃёзљ„ж‡‰з”ЁзЁ‹ејЏдЅїз”Ёд»Јзђ†гЂ‚\nйЃёе–®дё­еЏЇи‡Єе‹•йЃёеЏ–йњЂи¦ЃдЅїз”Ёд»Јзђ†зљ„ж‡‰з”ЁзЁ‹ејЏгЂ‚</string>
+    <string name="title_pref_is_booted">иЈќзЅ®й–‹ж©џеѕЊи‡Єе‹•йЂЈз·љ</string>
+    <string name="summary_pref_is_booted">иЈќзЅ®й–‹ж©џеѕЊи‡Єе‹•йЂЈз·љи‡іж‰ЂйЃёдјєжњЌе™ЁгЂ‚Android еЏЇиѓЅжњѓй™ђе€¶иѓЊж™Їе•џе‹•гЂ‚</string>
+    <string name="title_system_vpn_settings">зі»зµ± VPN иЁ­е®љ</string>
+    <string name="summary_system_vpn_settings">й–‹е•џ Android VPN иЁ­е®љпјЊиЁ­е®љж°ёйЃ й–‹е•џзљ„ VPNпј€и‹Ґж­¤иЈќзЅ®ж”ЇжЏґпј‰гЂ‚</string>
+    <string name="toast_system_vpn_settings_unavailable">зі»зµ± VPN иЁ­е®љз„Ўжі•дЅїз”ЁгЂ‚</string>
 
 
-    <string name="subscription_updater_job_tips">任務將在背景執行，通知中會顯示進度資訊。</string>
-    <string name="title_pref_auto_test_after_update_subscription">更新訂閱後自動測試</string>
-    <string name="summary_pref_auto_test_after_update_subscription">自動測試需要較長時間。啟用後，任務會在背景執行；否則會在目前頁面執行。</string>
-    <string name="title_pref_auto_remove_invalid_after_test">測試後自動刪除無效設定</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">測試結果可能不準確，且已刪除的設定無法復原</string>
-    <string name="title_pref_auto_sort_after_test">測試後自動排序</string>
-    <string name="summary_pref_auto_sort_after_test">測試結果可能不準確</string>
+    <string name="subscription_updater_job_tips">д»»е‹™е°‡ењЁиѓЊж™Їеџ·иЎЊпјЊйЂљзџҐдё­жњѓйЎЇз¤єйЂІеє¦иі‡иЁЉгЂ‚</string>
+    <string name="title_pref_auto_test_after_update_subscription">ж›ґж–°иЁ‚й–±еѕЊи‡Єе‹•жё¬и©¦</string>
+    <string name="summary_pref_auto_test_after_update_subscription">и‡Єе‹•жё¬и©¦йњЂи¦Ѓијѓй•·ж™‚й–“гЂ‚е•џз”ЁеѕЊпјЊд»»е‹™жњѓењЁиѓЊж™Їеџ·иЎЊпј›еђ¦е‰‡жњѓењЁз›®е‰Ќй Ѓйќўеџ·иЎЊгЂ‚</string>
+    <string name="title_pref_auto_remove_invalid_after_test">жё¬и©¦еѕЊи‡Єе‹•е€Єй™¤з„Ўж•€иЁ­е®љ</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">жё¬и©¦зµђжћњеЏЇиѓЅдёЌжє–зўєпјЊдё”е·Іе€Єй™¤зљ„иЁ­е®љз„Ўжі•еѕ©еЋџ</string>
+    <string name="title_pref_auto_sort_after_test">жё¬и©¦еѕЊи‡Єе‹•жЋ’еєЏ</string>
+    <string name="summary_pref_auto_sort_after_test">жё¬и©¦зµђжћњеЏЇиѓЅдёЌжє–зўє</string>
 
-    <string name="title_mux_settings">Mux 設定</string>
-    <string name="title_pref_mux_enabled">啟用 Mux 多路復用</string>
-    <string name="summary_pref_mux_enabled">速度更快，但可能導致連線不穩定。\n可在下方自訂 TCP、UDP 和 QUIC 的處理方式。</string>
-    <string name="title_pref_mux_concurrency">TCP 多工子連線數（可填 -1 至 1024）</string>
-    <string name="title_pref_mux_xudp_concurrency">XUDP 多工子連線數（可填 -1 至 1024）</string>
-    <string name="title_pref_mux_xudp_quic">QUIC 流量處理方式</string>
+    <string name="title_mux_settings">Mux иЁ­е®љ</string>
+    <string name="title_pref_mux_enabled">е•џз”Ё Mux е¤љи·Їеѕ©з”Ё</string>
+    <string name="summary_pref_mux_enabled">йЂџеє¦ж›ґеї«пјЊдЅ†еЏЇиѓЅе°Ћи‡ґйЂЈз·љдёЌз©©е®љгЂ‚\nеЏЇењЁдё‹ж–№и‡ЄиЁ‚ TCPгЂЃUDP е’Њ QUIC зљ„и™•зђ†ж–№ејЏгЂ‚</string>
+    <string name="title_pref_mux_concurrency">TCP е¤ље·Ґе­ђйЂЈз·љж•ёпј€еЏЇеЎ« -1 и‡і 1024пј‰</string>
+    <string name="title_pref_mux_xudp_concurrency">XUDP е¤ље·Ґе­ђйЂЈз·љж•ёпј€еЏЇеЎ« -1 и‡і 1024пј‰</string>
+    <string name="title_pref_mux_xudp_quic">QUIC жµЃй‡Џи™•зђ†ж–№ејЏ</string>
     <string-array name="mux_xudp_quic_entries">
-        <item>拒絕</item>
-        <item>允許</item>
-        <item>略過</item>
+        <item>ж‹’зµ•</item>
+        <item>е…ЃиЁ±</item>
+        <item>з•ҐйЃЋ</item>
     </string-array>
 
-    <string name="title_pref_speed_enabled">啟用速度顯示</string>
-    <string name="summary_pref_speed_enabled">在通知中顯示目前速度。\n圖示會指出代理流量或直接連線流量何者較多。</string>
+    <string name="title_pref_speed_enabled">е•џз”ЁйЂџеє¦йЎЇз¤є</string>
+    <string name="summary_pref_speed_enabled">ењЁйЂљзџҐдё­йЎЇз¤єз›®е‰ЌйЂџеє¦гЂ‚\nењ–з¤єжњѓжЊ‡е‡єд»Јзђ†жµЃй‡Џж€–з›ґжЋҐйЂЈз·љжµЃй‡ЏдЅ•иЂ…ијѓе¤љгЂ‚</string>
 
-    <string name="title_pref_sniffing_enabled">啟用流量探測 (Sniffing)</string>
-    <string name="summary_pref_sniffing_enabled">從流量中探測目標網域（預設啟用）。</string>
-    <string name="title_pref_route_only_enabled">啟用 routeOnly</string>
-    <string name="summary_pref_route_only_enabled">將嗅探得到的網域只用於路由，代理目標位址仍為 IP</string>
+    <string name="title_pref_sniffing_enabled">е•џз”ЁжµЃй‡ЏжЋўжё¬ (Sniffing)</string>
+    <string name="summary_pref_sniffing_enabled">еѕћжµЃй‡Џдё­жЋўжё¬з›®жЁ™з¶Іеџџпј€й ђиЁ­е•џз”Ёпј‰гЂ‚</string>
+    <string name="title_pref_route_only_enabled">е•џз”Ё routeOnly</string>
+    <string name="summary_pref_route_only_enabled">е°‡е—…жЋўеѕ—е€°зљ„з¶ІеџџеЏЄз”Ёж–ји·Їз”±пјЊд»Јзђ†з›®жЁ™дЅЌеќЂд»Ќз‚є IP</string>
 
-    <string name="title_pref_local_dns_enabled">啟用本機 DNS</string>
-    <string name="summary_pref_local_dns_enabled">DNS 由核心的 DNS 模組處理（若需要路由略過區域網路和中國大陸位址，建議啟用）。</string>
+    <string name="title_pref_local_dns_enabled">е•џз”Ёжњ¬ж©џ DNS</string>
+    <string name="summary_pref_local_dns_enabled">DNS з”±ж ёеїѓзљ„ DNS жЁЎзµ„и™•зђ†пј€и‹ҐйњЂи¦Ѓи·Їз”±з•ҐйЃЋеЌЂеџџз¶Іи·Їе’Њдё­ењ‹е¤§й™ёдЅЌеќЂпјЊе»єи­°е•џз”Ёпј‰гЂ‚</string>
 
-    <string name="title_pref_fake_dns_enabled">啟用偽造 DNS (FakeDNS)</string>
-    <string name="summary_pref_fake_dns_enabled">FakeDNS 解析網域時會傳回虛構的 IP 位址（速度較快，但可能不適用於部分應用程式）。</string>
+    <string name="title_pref_fake_dns_enabled">е•џз”ЁеЃЅйЂ  DNS (FakeDNS)</string>
+    <string name="summary_pref_fake_dns_enabled">FakeDNS и§Јжћђз¶Іеџџж™‚жњѓе‚іе›ћи™›ж§‹зљ„ IP дЅЌеќЂпј€йЂџеє¦ијѓеї«пјЊдЅ†еЏЇиѓЅдёЌйЃ©з”Ёж–јйѓЁе€†ж‡‰з”ЁзЁ‹ејЏпј‰гЂ‚</string>
 
-    <string name="title_pref_ipv6_enabled">啟用 IPv6</string>
-    <string name="summary_pref_ipv6_enabled">為 VPN 介面新增 IPv6 位址和路由</string>
+    <string name="title_pref_ipv6_enabled">е•џз”Ё IPv6</string>
+    <string name="summary_pref_ipv6_enabled">з‚є VPN д»‹йќўж–°еўћ IPv6 дЅЌеќЂе’Њи·Їз”±</string>
 
-    <string name="title_pref_prefer_ipv6">IPv6 偏好</string>
-    <string name="summary_pref_prefer_ipv6">解析網域名稱時優先使用 IPv6 位址</string>
+    <string name="title_pref_prefer_ipv6">IPv6 еЃЏеҐЅ</string>
+    <string name="summary_pref_prefer_ipv6">и§Јжћђз¶ІеџџеђЌзЁ±ж™‚е„Єе…€дЅїз”Ё IPv6 дЅЌеќЂ</string>
 
-    <string name="title_pref_remote_dns">遠端 DNS（UDP/TCP/HTTPS/QUIC，可選）</string>
+    <string name="title_pref_remote_dns">йЃ з«Ї DNSпј€UDP/TCP/HTTPS/QUICпјЊеЏЇйЃёпј‰</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS（僅支援 IPv4/IPv6）</string>
-    <string name="title_pref_vpn_bypass_lan">VPN 是否繞過區域網路</string>
+    <string name="title_pref_vpn_dns">VPN DNSпј€еѓ…ж”ЇжЏґ IPv4/IPv6пј‰</string>
+    <string name="title_pref_vpn_bypass_lan">VPN жЇеђ¦з№ћйЃЋеЌЂеџџз¶Іи·Ї</string>
 
-    <string name="title_pref_vpn_interface_address">VPN 介面位址</string>
+    <string name="title_pref_vpn_interface_address">VPN д»‹йќўдЅЌеќЂ</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (預設 1500)</string>
+    <string name="title_pref_vpn_mtu">VPN MTU (й ђиЁ­ 1500)</string>
 
 
-    <string name="title_pref_domestic_dns">直接連線 DNS（可選）</string>
+    <string name="title_pref_domestic_dns">з›ґжЋҐйЂЈз·љ DNSпј€еЏЇйЃёпј‰</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_hosts">DNS 主機對應（格式：domain:address,…）</string>
-    <string name="summary_pref_dns_hosts">domain:address,…</string>
+    <string name="title_pref_dns_hosts">DNS дё»ж©џе°Ќж‡‰пј€ж јејЏпјљdomain:address,вЂ¦пј‰</string>
+    <string name="summary_pref_dns_hosts">domain:address,вЂ¦</string>
 
-    <string name="title_pref_delay_test_url">真連接延遲測試 URL</string>
+    <string name="title_pref_delay_test_url">зњџйЂЈжЋҐе»¶йЃІжё¬и©¦ URL</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
-    <string name="title_pref_real_ping_concurrency">同時執行的真實延遲測試數</string>
+    <string name="title_pref_real_ping_concurrency">еђЊж™‚еџ·иЎЊзљ„зњџеЇ¦е»¶йЃІжё¬и©¦ж•ё</string>
 
-    <string name="title_pref_ip_api_url">目前連線資訊測試 URL</string>
+    <string name="title_pref_ip_api_url">з›®е‰ЌйЂЈз·љиі‡иЁЉжё¬и©¦ URL</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
 
-    <string name="title_pref_proxy_sharing_enabled">允許來自區域網路的連線</string>
-    <string name="summary_pref_proxy_sharing_enabled">其他裝置可以透過您的 IP 位址連線到本機代理。請只在受信任的網路中啟用，以避免未經授權的連線。</string>
-    <string name="toast_warning_pref_proxysharing_short">已允許來自區域網路的連線。請確認目前使用的是受信任的網路。</string>
+    <string name="title_pref_proxy_sharing_enabled">е…ЃиЁ±дѕ†и‡ЄеЌЂеџџз¶Іи·Їзљ„йЂЈз·љ</string>
+    <string name="summary_pref_proxy_sharing_enabled">е…¶д»–иЈќзЅ®еЏЇд»ҐйЂЏйЃЋж‚Ёзљ„ IP дЅЌеќЂйЂЈз·ље€°жњ¬ж©џд»Јзђ†гЂ‚и«‹еЏЄењЁеЏ—дїЎд»»зљ„з¶Іи·Їдё­е•џз”ЁпјЊд»ҐйЃїе…ЌжњЄз¶“жЋ€ж¬Љзљ„йЂЈз·љгЂ‚</string>
+    <string name="toast_warning_pref_proxysharing_short">е·Іе…ЃиЁ±дѕ†и‡ЄеЌЂеџџз¶Іи·Їзљ„йЂЈз·љгЂ‚и«‹зўєиЄЌз›®е‰ЌдЅїз”Ёзљ„жЇеЏ—дїЎд»»зљ„з¶Іи·ЇгЂ‚</string>
 
-    <string name="title_pref_socks_port">本機代理埠</string>
-    <string name="title_pref_enable_local_proxy">啟用本機代理</string>
-    <string name="summary_pref_enable_local_proxy">停用時不會提供 SOCKS 代理，因此訂閱更新等操作無法使用代理。</string>
+    <string name="title_pref_socks_port">жњ¬ж©џд»Јзђ†еџ </string>
+    <string name="title_pref_enable_local_proxy">е•џз”Ёжњ¬ж©џд»Јзђ†</string>
+    <string name="summary_pref_enable_local_proxy">еЃњз”Ёж™‚дёЌжњѓжЏђдѕ› SOCKS д»Јзђ†пјЊе› ж­¤иЁ‚й–±ж›ґж–°з­‰ж“ЌдЅњз„Ўжі•дЅїз”Ёд»Јзђ†гЂ‚</string>
     <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
-    <string name="summary_pref_socks_enable_udp">使用 UDP 時，SOCKS5 驗證並不完全安全。</string>
-    <string name="summary_pref_socks_port">本機代理埠</string>
-    <string name="title_pref_dynamic_socks_port">啟用動態本機代理埠</string>
-    <string name="summary_pref_dynamic_socks_port">為每個輸入連線（inbound）使用隨機的本機代理埠</string>
-    <string name="title_pref_socks_username">本機代理使用者名稱（可選）</string>
-    <string name="summary_pref_socks_username">使用者名稱</string>
-    <string name="title_pref_socks_password">本機代理密碼（可選）</string>
-    <string name="summary_pref_socks_password">密碼</string>
+    <string name="summary_pref_socks_enable_udp">дЅїз”Ё UDP ж™‚пјЊSOCKS5 й©—и­‰дё¦дёЌе®Ње…Ёе®‰е…ЁгЂ‚</string>
+    <string name="summary_pref_socks_port">жњ¬ж©џд»Јзђ†еџ </string>
+    <string name="title_pref_dynamic_socks_port">е•џз”Ёе‹•ж…‹жњ¬ж©џд»Јзђ†еџ </string>
+    <string name="summary_pref_dynamic_socks_port">з‚єжЇЏеЂ‹ијёе…ҐйЂЈз·љпј€inboundпј‰дЅїз”ЁйљЁж©џзљ„жњ¬ж©џд»Јзђ†еџ </string>
+    <string name="title_pref_socks_username">жњ¬ж©џд»Јзђ†дЅїз”ЁиЂ…еђЌзЁ±пј€еЏЇйЃёпј‰</string>
+    <string name="summary_pref_socks_username">дЅїз”ЁиЂ…еђЌзЁ±</string>
+    <string name="title_pref_socks_password">жњ¬ж©џд»Јзђ†еЇ†зўјпј€еЏЇйЃёпј‰</string>
+    <string name="summary_pref_socks_password">еЇ†зўј</string>
 
-    <string name="title_pref_local_dns_port">本機 DNS 埠</string>
-    <string name="summary_pref_local_dns_port">本機 DNS 埠</string>
+    <string name="title_pref_local_dns_port">жњ¬ж©џ DNS еџ </string>
+    <string name="summary_pref_local_dns_port">жњ¬ж©џ DNS еџ </string>
 
-    <string name="title_pref_confirm_remove">刪除設定檔確認</string>
-    <string name="summary_pref_confirm_remove">刪除設定檔時是否要求使用者再次確認</string>
+    <string name="title_pref_confirm_remove">е€Єй™¤иЁ­е®љжЄ”зўєиЄЌ</string>
+    <string name="summary_pref_confirm_remove">е€Єй™¤иЁ­е®љжЄ”ж™‚жЇеђ¦и¦Ѓж±‚дЅїз”ЁиЂ…е†Ќж¬ЎзўєиЄЌ</string>
 
 
-    <string name="title_pref_append_http_proxy">將 HTTP 代理加入 VPN</string>
-    <string name="summary_pref_append_http_proxy">瀏覽器和部分支援的應用程式會直接使用 HTTP 代理，而不經過虛擬網路介面（Android 10+）。</string>
+    <string name="title_pref_append_http_proxy">е°‡ HTTP д»Јзђ†еЉ е…Ґ VPN</string>
+    <string name="summary_pref_append_http_proxy">зЂЏи¦Ѕе™Ёе’ЊйѓЁе€†ж”ЇжЏґзљ„ж‡‰з”ЁзЁ‹ејЏжњѓз›ґжЋҐдЅїз”Ё HTTP д»Јзђ†пјЊиЂЊдёЌз¶“йЃЋи™›ж“¬з¶Іи·Їд»‹йќўпј€Android 10+пј‰гЂ‚</string>
 
-    <string name="title_pref_double_column_display">啟用雙列顯示</string>
-    <string name="summary_pref_double_column_display">設定檔清單以雙列顯示，允許在螢幕上顯示更多內容。</string>
+    <string name="title_pref_double_column_display">е•џз”Ёй›™е€—йЎЇз¤є</string>
+    <string name="summary_pref_double_column_display">иЁ­е®љжЄ”жё…е–®д»Ґй›™е€—йЎЇз¤єпјЊе…ЃиЁ±ењЁићўе№•дёЉйЎЇз¤єж›ґе¤ље…§е®№гЂ‚</string>
 
-    <string name="title_pref_group_all_display">顯示「全部」群組分頁</string>
-    <string name="summary_pref_group_all_display">在一個分頁中彙整所有訂閱群組的設定檔。</string>
+    <string name="title_pref_group_all_display">йЎЇз¤єгЂЊе…ЁйѓЁгЂЌзѕ¤зµ„е€†й Ѓ</string>
+    <string name="summary_pref_group_all_display">ењЁдёЂеЂ‹е€†й Ѓдё­еЅ™ж•ґж‰Ђжњ‰иЁ‚й–±зѕ¤зµ„зљ„иЁ­е®љжЄ”гЂ‚</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">意見回饋</string>
-    <string name="summary_pref_feedback">前往 GitHub 提出改進建議或回報錯誤</string>
-    <string name="summary_pref_tg_group">加入 Telegram 群組</string>
-    <string name="toast_tg_app_not_found">找不到 Telegram 應用程式</string>
-    <string name="title_privacy_policy">隱私權政策</string>
+    <string name="title_pref_feedback">ж„Џи¦‹е›ћйҐ‹</string>
+    <string name="summary_pref_feedback">е‰ЌеѕЂ GitHub жЏђе‡єж”№йЂІе»єи­°ж€–е›ће ±йЊЇиЄ¤</string>
+    <string name="summary_pref_tg_group">еЉ е…Ґ Telegram зѕ¤зµ„</string>
+    <string name="toast_tg_app_not_found">ж‰ѕдёЌе€° Telegram ж‡‰з”ЁзЁ‹ејЏ</string>
+    <string name="title_privacy_policy">йљ±з§Ѓж¬Љж”їз­–</string>
     <string name="title_qr_code">QR Code</string>
-    <string name="title_about">關於</string>
-    <string name="title_source_code">原始碼</string>
-    <string name="title_oss_license">開放原始碼授權</string>
-    <string name="title_translators">翻譯貢獻者</string>
-    <string name="title_tg_channel">Telegram 頻道</string>
+    <string name="title_about">й—њж–ј</string>
+    <string name="title_source_code">еЋџе§‹зўј</string>
+    <string name="title_oss_license">й–‹ж”ѕеЋџе§‹зўјжЋ€ж¬Љ</string>
+    <string name="title_translators">зї»и­ЇиІўзЌ»иЂ…</string>
+    <string name="title_tg_channel">Telegram й »йЃ“</string>
 
-    <string name="title_pref_promotion">推廣</string>
+    <string name="title_pref_promotion">жЋЁе»Ј</string>
 
-    <string name="title_pref_auto_update_subscription">自動更新訂閱</string>
-    <string name="summary_pref_auto_update_subscription">在背景依指定間隔自動更新訂閱。此功能可能因裝置而無法穩定運作。</string>
-    <string name="title_pref_auto_update_interval">自動更新間隔（分鐘，最小值 15）</string>
+    <string name="title_pref_auto_update_subscription">и‡Єе‹•ж›ґж–°иЁ‚й–±</string>
+    <string name="summary_pref_auto_update_subscription">ењЁиѓЊж™ЇдѕќжЊ‡е®љй–“йљ”и‡Єе‹•ж›ґж–°иЁ‚й–±гЂ‚ж­¤еЉџиѓЅеЏЇиѓЅе› иЈќзЅ®иЂЊз„Ўжі•з©©е®љйЃ‹дЅњгЂ‚</string>
+    <string name="title_pref_auto_update_interval">и‡Єе‹•ж›ґж–°й–“йљ”пј€е€†йђпјЊжњЂе°ЏеЂј 15пј‰</string>
 
-    <string name="title_core_loglevel">記錄層級</string>
-    <string name="title_outbound_domain_resolve_method">出站網域預解析方式 (outbound)</string>
-    <string name="title_mode">模式</string>
-    <string name="title_mode_help">輕觸以檢視說明</string>
-    <string name="title_language">語言</string>
-    <string name="title_ui_settings">介面顯示設定</string>
-    <string name="title_pref_ui_mode_night">深色模式</string>
-    <string name="title_pref_dynamic_color">開啟莫奈取色</string>
-    <string name="summary_pref_dynamic_color">僅在 Android 12+ 裝置上工作</string>
-    <string name="title_pref_use_hev_tunnel">啟用 Hev TUN 功能</string>
-    <string name="summary_pref_use_hev_tunnel">啟用後，TUN 會使用 hev-socks5-tunnel；否則使用 xray-core。</string>
-    <string name="title_pref_hev_tunnel_loglevel">Hev TUN 日誌層級</string>
-    <string name="title_pref_hev_tunnel_rw_timeout">Hev TUN 讀寫逾時（秒；TCP/UDP 預設 300/60）</string>
-    <string name="title_mode_settings">模式設定</string>
-    <string name="title_root_mode_enabled">啟用 Root 模式 (僅限 Root 使用者)</string>
-    <string name="summary_root_mode_enabled">使用 Root 權限實作底層透明代理。Root 模式不使用 Android 的 VPN 服務，而是直接處理網路流量。啟用期間，一般模式、個別應用程式路由及相關 VPN 設定不會生效。</string>
-    <string name="toast_root_required">此功能需要 Root 權限</string>
-    <string name="title_root_lan_sharing">與區域網路 / 熱點裝置共用 VPN (僅限 Root 使用者)</string>
-    <string name="summary_root_lan_sharing">將 Wi-Fi 熱點和 USB 網路共享裝置的流量透過 VPN 轉送。</string>
+    <string name="title_core_loglevel">иЁйЊ„е±¤зґљ</string>
+    <string name="title_outbound_domain_resolve_method">е‡єз«™з¶Іеџџй ђи§Јжћђж–№ејЏ (outbound)</string>
+    <string name="title_mode">жЁЎејЏ</string>
+    <string name="title_mode_help">иј•и§ёд»ҐжЄўи¦–иЄЄжЋ</string>
+    <string name="title_language">иЄћиЁЂ</string>
+    <string name="title_ui_settings">д»‹йќўйЎЇз¤єиЁ­е®љ</string>
+    <string name="title_pref_ui_mode_night">ж·±и‰ІжЁЎејЏ</string>
+    <string name="title_pref_dynamic_color">й–‹е•џиЋ«еҐ€еЏ–и‰І</string>
+    <string name="summary_pref_dynamic_color">еѓ…ењЁ Android 12+ иЈќзЅ®дёЉе·ҐдЅњ</string>
+    <string name="title_pref_use_hev_tunnel">е•џз”Ё Hev TUN еЉџиѓЅ</string>
+    <string name="summary_pref_use_hev_tunnel">е•џз”ЁеѕЊпјЊTUN жњѓдЅїз”Ё hev-socks5-tunnelпј›еђ¦е‰‡дЅїз”Ё xray-coreгЂ‚</string>
+    <string name="title_pref_hev_tunnel_loglevel">Hev TUN ж—ҐиЄЊе±¤зґљ</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Hev TUN и®ЂеЇ«йЂѕж™‚пј€з§’пј›TCP/UDP й ђиЁ­ 300/60пј‰</string>
+    <string name="title_mode_settings">жЁЎејЏиЁ­е®љ</string>
+    <string name="title_root_mode_enabled">е•џз”Ё Root жЁЎејЏ (еѓ…й™ђ Root дЅїз”ЁиЂ…)</string>
+    <string name="summary_root_mode_enabled">дЅїз”Ё Root ж¬Љй™ђеЇ¦дЅњеє•е±¤йЂЏжЋд»Јзђ†гЂ‚Root жЁЎејЏдёЌдЅїз”Ё Android зљ„ VPN жњЌе‹™пјЊиЂЊжЇз›ґжЋҐи™•зђ†з¶Іи·ЇжµЃй‡ЏгЂ‚е•џз”Ёжњџй–“пјЊдёЂи€¬жЁЎејЏгЂЃеЂ‹е€Ґж‡‰з”ЁзЁ‹ејЏи·Їз”±еЏЉз›ёй—њ VPN иЁ­е®љдёЌжњѓз”џж•€гЂ‚</string>
+    <string name="toast_root_required">ж­¤еЉџиѓЅйњЂи¦Ѓ Root ж¬Љй™ђ</string>
+    <string name="title_root_lan_sharing">и€‡еЌЂеџџз¶Іи·Ї / з†±й»ћиЈќзЅ®е…±з”Ё VPN (еѓ…й™ђ Root дЅїз”ЁиЂ…)</string>
+    <string name="summary_root_lan_sharing">е°‡ Wi-Fi з†±й»ће’Њ USB з¶Іи·Їе…±дє«иЈќзЅ®зљ„жµЃй‡ЏйЂЏйЃЋ VPN иЅ‰йЂЃгЂ‚</string>
 
     <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_copy">複製</string>
-    <string name="logcat_clear">清除</string>
-    <string name="logcat_share">分享日誌</string>
-    <string name="title_service_restart">重新啟動服務</string>
-    <string name="title_del_all_config">刪除所有設定</string>
-    <string name="title_del_duplicate_config">刪除重複設定</string>
-    <string name="title_del_invalid_config">刪除無效設定</string>
-    <string name="title_export_all">將設定匯出至剪貼簿</string>
-    <string name="title_sub_setting">訂閱分組</string>
-    <string name="sub_setting_remarks">備註</string>
-    <string name="sub_setting_url">URL（可選）</string>
+    <string name="logcat_copy">и¤‡иЈЅ</string>
+    <string name="logcat_clear">жё…й™¤</string>
+    <string name="logcat_share">е€†дє«ж—ҐиЄЊ</string>
+    <string name="title_service_restart">й‡Ќж–°е•џе‹•жњЌе‹™</string>
+    <string name="title_del_all_config">е€Єй™¤ж‰Ђжњ‰иЁ­е®љ</string>
+    <string name="title_del_duplicate_config">е€Єй™¤й‡Ќи¤‡иЁ­е®љ</string>
+    <string name="title_del_invalid_config">е€Єй™¤з„Ўж•€иЁ­е®љ</string>
+    <string name="title_export_all">е°‡иЁ­е®љеЊЇе‡єи‡іе‰ЄиІјз°ї</string>
+    <string name="title_sub_setting">иЁ‚й–±е€†зµ„</string>
+    <string name="sub_setting_remarks">е‚™иЁ»</string>
+    <string name="sub_setting_url">URLпј€еЏЇйЃёпј‰</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">請求標頭（JSON 格式）</string>
-    <string name="sub_setting_filter">備註篩選條件（正規表示式）</string>
-    <string name="sub_setting_enable">啟用更新</string>
-    <string name="sub_auto_update">啟用自動更新</string>
-    <string name="sub_allow_insecure_url">允許不安全的 HTTP 位址</string>
-    <string name="sub_setting_pre_profile">前置代理設定檔别名</string>
-    <string name="sub_setting_next_profile">落地代理設定檔別名</string>
-    <string name="sub_setting_pre_profile_tip">請確保設定檔別名存在且唯一</string>
-    <string name="sub_setting_entry_proxy_tip">所選代理會加在此訂閱中每個設定檔之前，作為該設定檔代理鏈的入口節點。</string>
-    <string name="sub_setting_exit_proxy_tip">所選代理會加在此訂閱中每個設定檔之後，作為該設定檔代理鏈的出口節點。</string>
-    <string name="toast_invalid_update_interval">更新間隔無效，最小值為 15 分鐘。</string>
-    <string name="title_sub_update">更新訂閱</string>
-    <string name="title_ping_all_server">測試 TCP 延遲（TCPing）</string>
-    <string name="title_real_ping_all_server">測試真連接延遲</string>
-    <string name="title_user_asset_setting">資源檔案</string>
-    <string name="title_sort_by_test_results">依測試結果排序</string>
-    <string name="title_filter_config">篩選設定</string>
-    <string name="filter_config_all">所有</string>
-    <string name="summary_scan_qrcode">點一下螢幕以開啟相機並掃描</string>
-    <string name="title_del_duplicate_config_count">刪除 %d 個重複設定</string>
-    <string name="title_del_config_count">刪除 %d 個設定</string>
-    <string name="title_import_config_count">匯入 %d 個設定</string>
-    <string name="title_export_config_count">匯出 %d 個設定</string>
+    <string name="sub_setting_request_headers">и«‹ж±‚жЁ™й ­пј€JSON ж јејЏпј‰</string>
+    <string name="sub_setting_filter">е‚™иЁ»зЇ©йЃёжўќд»¶пј€ж­Ји¦ЏиЎЁз¤єејЏпј‰</string>
+    <string name="sub_setting_enable">е•џз”Ёж›ґж–°</string>
+    <string name="sub_auto_update">е•џз”Ёи‡Єе‹•ж›ґж–°</string>
+    <string name="sub_allow_insecure_url">е…ЃиЁ±дёЌе®‰е…Ёзљ„ HTTP дЅЌеќЂ</string>
+    <string name="sub_setting_pre_profile">е‰ЌзЅ®д»Јзђ†иЁ­е®љжЄ”е€«еђЌ</string>
+    <string name="sub_setting_next_profile">иђЅењ°д»Јзђ†иЁ­е®љжЄ”е€ҐеђЌ</string>
+    <string name="sub_setting_pre_profile_tip">и«‹зўєдїќиЁ­е®љжЄ”е€ҐеђЌе­ењЁдё”е”ЇдёЂ</string>
+    <string name="sub_setting_entry_proxy_tip">ж‰ЂйЃёд»Јзђ†жњѓеЉ ењЁж­¤иЁ‚й–±дё­жЇЏеЂ‹иЁ­е®љжЄ”д№‹е‰ЌпјЊдЅњз‚єи©ІиЁ­е®љжЄ”д»Јзђ†йЏ€зљ„е…ҐеЏЈзЇЂй»ћгЂ‚</string>
+    <string name="sub_setting_exit_proxy_tip">ж‰ЂйЃёд»Јзђ†жњѓеЉ ењЁж­¤иЁ‚й–±дё­жЇЏеЂ‹иЁ­е®љжЄ”д№‹еѕЊпјЊдЅњз‚єи©ІиЁ­е®љжЄ”д»Јзђ†йЏ€зљ„е‡єеЏЈзЇЂй»ћгЂ‚</string>
+    <string name="toast_invalid_update_interval">ж›ґж–°й–“йљ”з„Ўж•€пјЊжњЂе°ЏеЂјз‚є 15 е€†йђгЂ‚</string>
+    <string name="title_sub_update">ж›ґж–°иЁ‚й–±</string>
+    <string name="title_ping_all_server">жё¬и©¦ TCP е»¶йЃІпј€TCPingпј‰</string>
+    <string name="title_real_ping_all_server">жё¬и©¦зњџйЂЈжЋҐе»¶йЃІ</string>
+    <string name="title_user_asset_setting">иі‡жєђжЄ”жЎ€</string>
+    <string name="title_sort_by_test_results">дѕќжё¬и©¦зµђжћњжЋ’еєЏ</string>
+    <string name="title_filter_config">зЇ©йЃёиЁ­е®љ</string>
+    <string name="filter_config_all">ж‰Ђжњ‰</string>
+    <string name="summary_scan_qrcode">й»ћдёЂдё‹ићўе№•д»Ґй–‹е•џз›ёж©џдё¦жЋѓжЏЏ</string>
+    <string name="title_del_duplicate_config_count">е€Єй™¤ %d еЂ‹й‡Ќи¤‡иЁ­е®љ</string>
+    <string name="title_del_config_count">е€Єй™¤ %d еЂ‹иЁ­е®љ</string>
+    <string name="title_import_config_count">еЊЇе…Ґ %d еЂ‹иЁ­е®љ</string>
+    <string name="title_export_config_count">еЊЇе‡є %d еЂ‹иЁ­е®љ</string>
     <plurals name="title_update_config_count">
-        <item quantity="other">已更新 %1$d 個設定</item>
+        <item quantity="other">е·Іж›ґж–° %1$d еЂ‹иЁ­е®љ</item>
     </plurals>
     <plurals name="title_update_asset_count">
-        <item quantity="other">已更新 %1$d 個資源檔案</item>
+        <item quantity="other">е·Іж›ґж–° %1$d еЂ‹иі‡жєђжЄ”жЎ€</item>
     </plurals>
-    <string name="title_update_subscription_result">更新了 %1$d 個設定（%2$d 個成功，%3$d 個失敗，%4$d 個跳過）</string>
-    <string name="title_update_subscription_no_subscription">無訂閱</string>
-    <string name="toast_server_not_found_in_group">目前群組中找不到所選伺服器</string>
-    <string name="title_locate_selected_config">尋找所選設定檔</string>
+    <string name="title_update_subscription_result">ж›ґж–°дє† %1$d еЂ‹иЁ­е®љпј€%2$d еЂ‹ж€ђеЉџпјЊ%3$d еЂ‹е¤±ж•—пјЊ%4$d еЂ‹и·ійЃЋпј‰</string>
+    <string name="title_update_subscription_no_subscription">з„ЎиЁ‚й–±</string>
+    <string name="toast_server_not_found_in_group">з›®е‰Ќзѕ¤зµ„дё­ж‰ѕдёЌе€°ж‰ЂйЃёдјєжњЌе™Ё</string>
+    <string name="title_locate_selected_config">е°‹ж‰ѕж‰ЂйЃёиЁ­е®љжЄ”</string>
 
-    <string name="tasker_start_service">啟動服務</string>
-    <string name="tasker_setting_confirm">確定</string>
+    <string name="tasker_start_service">е•џе‹•жњЌе‹™</string>
+    <string name="tasker_setting_confirm">зўєе®љ</string>
 
     <!-- RoutingSettingActivity -->
-    <string name="routing_settings_domain_strategy">網域策略</string>
-    <string name="routing_settings_title">路由設定</string>
-    <string name="routing_settings_tips">一條規則只有在所有已設定的比對條件同時符合時才會生效（AND）。規則會由上而下檢查，並套用第一條符合的規則。</string>
-    <string name="routing_settings_comma_tip">多個項目請用逗號（,）分隔。</string>
-    <string name="routing_settings_save">儲存</string>
-    <string name="routing_settings_delete">清除</string>
-    <string name="routing_settings_rule_title">路由規則設定</string>
-    <string name="routing_settings_add_rule">新增規則</string>
-    <string name="routing_settings_import_predefined_rulesets">匯入預先定義的規則集</string>
-    <string name="routing_settings_import_rulesets_tip">將刪除現有的規則集。確定要繼續嗎？</string>
-    <string name="routing_settings_import_rulesets_from_clipboard">從剪貼簿匯入規則集</string>
-    <string name="routing_settings_import_rulesets_from_qrcode">從 QR Code 匯入規則集</string>
-    <string name="routing_settings_export_rulesets_to_clipboard">匯出規則集至剪貼簿</string>
-    <string name="routing_settings_locked">鎖定中，匯入預設時不刪除此規則</string>
+    <string name="routing_settings_domain_strategy">з¶Іеџџз­–з•Ґ</string>
+    <string name="routing_settings_title">и·Їз”±иЁ­е®љ</string>
+    <string name="routing_settings_tips">дёЂжўќи¦Џе‰‡еЏЄжњ‰ењЁж‰Ђжњ‰е·ІиЁ­е®љзљ„жЇ”е°Ќжўќд»¶еђЊж™‚з¬¦еђ€ж™‚ж‰Ќжњѓз”џж•€пј€ANDпј‰гЂ‚и¦Џе‰‡жњѓз”±дёЉиЂЊдё‹жЄўжџҐпјЊдё¦еҐ—з”Ёз¬¬дёЂжўќз¬¦еђ€зљ„и¦Џе‰‡гЂ‚</string>
+    <string name="routing_settings_comma_tip">е¤љеЂ‹й …з›®и«‹з”ЁйЂ—и™џпј€,пј‰е€†йљ”гЂ‚</string>
+    <string name="routing_settings_save">е„Іе­</string>
+    <string name="routing_settings_delete">жё…й™¤</string>
+    <string name="routing_settings_rule_title">и·Їз”±и¦Џе‰‡иЁ­е®љ</string>
+    <string name="routing_settings_add_rule">ж–°еўћи¦Џе‰‡</string>
+    <string name="routing_settings_import_predefined_rulesets">еЊЇе…Ґй ђе…€е®љзѕ©зљ„и¦Џе‰‡й›†</string>
+    <string name="routing_settings_import_rulesets_tip">е°‡е€Єй™¤зЏѕжњ‰зљ„и¦Џе‰‡й›†гЂ‚зўєе®љи¦Ѓз№јзєЊе—Ћпјџ</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">еѕће‰ЄиІјз°їеЊЇе…Ґи¦Џе‰‡й›†</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">еѕћ QR Code еЊЇе…Ґи¦Џе‰‡й›†</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">еЊЇе‡єи¦Џе‰‡й›†и‡іе‰ЄиІјз°ї</string>
+    <string name="routing_settings_locked">йЋ–е®љдё­пјЊеЊЇе…Ґй ђиЁ­ж™‚дёЌе€Єй™¤ж­¤и¦Џе‰‡</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (套件名稱 — 僅在使用 Xray TUN、開啟 routeOnly 且 Android 10+ 時可用)</string>
-    <string name="routing_settings_process_select">選取套件名稱</string>
+    <string name="routing_settings_process">process (еҐ—д»¶еђЌзЁ± вЂ” еѓ…ењЁдЅїз”Ё Xray TUNгЂЃй–‹е•џ routeOnly дё” Android 10+ ж™‚еЏЇз”Ё)</string>
+    <string name="routing_settings_process_select">йЃёеЏ–еҐ—д»¶еђЌзЁ±</string>
     <string name="routing_settings_port" translatable="false">port</string>
     <string name="routing_settings_protocol" translatable="false">protocol</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
@@ -406,171 +406,171 @@
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
     <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
 
-    <string name="connection_test_pending">"測試連線能力"</string>
-    <string name="connection_test_testing">"測試中……"</string>
-    <string name="connection_test_testing_count">正在測試 %d 個設定…</string>
-    <string name="connection_test_available">"連線成功：延遲 %1$s"</string>
+    <string name="connection_test_pending">"жё¬и©¦йЂЈз·љиѓЅеЉ›"</string>
+    <string name="connection_test_testing">"жё¬и©¦дё­вЂ¦вЂ¦"</string>
+    <string name="connection_test_testing_count">ж­ЈењЁжё¬и©¦ %d еЂ‹иЁ­е®љвЂ¦</string>
+    <string name="connection_test_available">"йЂЈз·љж€ђеЉџпјље»¶йЃІ %1$s"</string>
     <string name="server_test_delay_value">%1$d ms</string>
-    <string name="connection_test_error">連線測試失敗：%s</string>
-    <string name="connection_test_fail">"無法使用網際網路"</string>
-    <string name="connection_test_error_status_code">錯誤碼：#%d</string>
-    <string name="connection_connected">"已連線。輕觸以檢查連線。"</string>
-    <string name="connection_not_connected">"未連線"</string>
-    <string name="connection_running_task_left">正在執行的測試：%s</string>
+    <string name="connection_test_error">йЂЈз·љжё¬и©¦е¤±ж•—пјљ%s</string>
+    <string name="connection_test_fail">"з„Ўжі•дЅїз”Ёз¶Ійљ›з¶Іи·Ї"</string>
+    <string name="connection_test_error_status_code">йЊЇиЄ¤зўјпјљ#%d</string>
+    <string name="connection_connected">"е·ІйЂЈз·љгЂ‚иј•и§ёд»ҐжЄўжџҐйЂЈз·љгЂ‚"</string>
+    <string name="connection_not_connected">"жњЄйЂЈз·љ"</string>
+    <string name="connection_running_task_left">ж­ЈењЁеџ·иЎЊзљ„жё¬и©¦пјљ%s</string>
 
-    <string name="import_subscription_success">匯入訂閱成功</string>
-    <string name="import_subscription_failure">匯入訂閱失敗</string>
-    <string name="title_fragment_settings">Fragment 設定</string>
-    <string name="title_pref_fragment_packets">要分割的封包</string>
-    <string name="title_pref_fragment_length">分段長度（最小值-最大值）</string>
-    <string name="title_pref_fragment_interval">分段間隔（最小值-最大值）</string>
-    <string name="title_pref_fragment_enabled">啟用 Fragment</string>
-    <string name="title_pref_fragment_maxsplit">Fragment 最大分段數</string>
-    <string name="title_observatory_settings">連線觀測設定 (Observatory)</string>
-    <string name="title_pref_observatory_least_ping_interval">leastPing 探測間隔</string>
-    <string name="title_pref_observatory_least_load_interval">leastLoad 探測間隔</string>
-    <string name="title_pref_observatory_least_load_method">leastLoad HTTP 方法</string>
-    <string name="title_pref_observatory_least_load_sampling">leastLoad 取樣數量</string>
-    <string name="title_pref_observatory_least_load_timeout">leastLoad 探測逾時</string>
-    <string name="toast_invalid_observatory_duration">期間無效。請使用 3m 或 30s 之類的值。</string>
-    <string name="toast_invalid_observatory_sampling">取樣數量無效。請使用正數。</string>
+    <string name="import_subscription_success">еЊЇе…ҐиЁ‚й–±ж€ђеЉџ</string>
+    <string name="import_subscription_failure">еЊЇе…ҐиЁ‚й–±е¤±ж•—</string>
+    <string name="title_fragment_settings">Fragment иЁ­е®љ</string>
+    <string name="title_pref_fragment_packets">и¦Ѓе€†е‰Ізљ„е°ЃеЊ…</string>
+    <string name="title_pref_fragment_length">е€†ж®µй•·еє¦пј€жњЂе°ЏеЂј-жњЂе¤§еЂјпј‰</string>
+    <string name="title_pref_fragment_interval">е€†ж®µй–“йљ”пј€жњЂе°ЏеЂј-жњЂе¤§еЂјпј‰</string>
+    <string name="title_pref_fragment_enabled">е•џз”Ё Fragment</string>
+    <string name="title_pref_fragment_maxsplit">Fragment жњЂе¤§е€†ж®µж•ё</string>
+    <string name="title_observatory_settings">йЂЈз·љи§Ђжё¬иЁ­е®љ (Observatory)</string>
+    <string name="title_pref_observatory_least_ping_interval">leastPing жЋўжё¬й–“йљ”</string>
+    <string name="title_pref_observatory_least_load_interval">leastLoad жЋўжё¬й–“йљ”</string>
+    <string name="title_pref_observatory_least_load_method">leastLoad HTTP ж–№жі•</string>
+    <string name="title_pref_observatory_least_load_sampling">leastLoad еЏ–жЁЈж•ёй‡Џ</string>
+    <string name="title_pref_observatory_least_load_timeout">leastLoad жЋўжё¬йЂѕж™‚</string>
+    <string name="toast_invalid_observatory_duration">жњџй–“з„Ўж•€гЂ‚и«‹дЅїз”Ё 3m ж€– 30s д№‹йЎћзљ„еЂјгЂ‚</string>
+    <string name="toast_invalid_observatory_sampling">еЏ–жЁЈж•ёй‡Џз„Ўж•€гЂ‚и«‹дЅїз”Ёж­Јж•ёгЂ‚</string>
 
-    <string name="update_check_for_update">檢查更新</string>
-    <string name="update_already_latest_version">目前已是最新版本</string>
-    <string name="update_new_version_found">發現新版本：%s</string>
-    <string name="update_now">立即更新</string>
-    <string name="update_check_pre_release">檢查預發行版本</string>
-    <string name="update_checking_for_update">正在檢查更新中…</string>
+    <string name="update_check_for_update">жЄўжџҐж›ґж–°</string>
+    <string name="update_already_latest_version">з›®е‰Ќе·ІжЇжњЂж–°з‰€жњ¬</string>
+    <string name="update_new_version_found">з™јзЏѕж–°з‰€жњ¬пјљ%s</string>
+    <string name="update_now">з«‹еЌіж›ґж–°</string>
+    <string name="update_check_pre_release">жЄўжџҐй ђз™јиЎЊз‰€жњ¬</string>
+    <string name="update_checking_for_update">ж­ЈењЁжЄўжџҐж›ґж–°дё­вЂ¦</string>
 
-    <string name="title_policy_group_type">策略群組類型</string>
-    <string name="title_policy_group_subscription_id">來自訂閱群組</string>
-    <string name="title_policy_group_subscription_filter">備註正規表示式篩選</string>
-    <string name="title_policy_group_test_outbounds">測試出站 (outbounds)</string>
-    <string name="title_policy_group_fallback">備用出站 (outbound，選填)</string>
+    <string name="title_policy_group_type">з­–з•Ґзѕ¤зµ„йЎћећ‹</string>
+    <string name="title_policy_group_subscription_id">дѕ†и‡ЄиЁ‚й–±зѕ¤зµ„</string>
+    <string name="title_policy_group_subscription_filter">е‚™иЁ»ж­Ји¦ЏиЎЁз¤єејЏзЇ©йЃё</string>
+    <string name="title_policy_group_test_outbounds">жё¬и©¦е‡єз«™ (outbounds)</string>
+    <string name="title_policy_group_fallback">е‚™з”Ёе‡єз«™ (outboundпјЊйЃёеЎ«)</string>
 
-    <string name="server_proxy_chain_members">代理鏈成員</string>
-    <string name="server_proxy_chain_pick_members">點此選擇成員</string>
-    <string name="server_proxy_chain_member_unselected">請選擇成員</string>
-    <string name="server_proxy_chain_members_unselected">請為代理鏈中的每一列選擇成員</string>
-    <string name="server_proxy_chain_members_insufficient">成員數量不足</string>
-    <string name="server_proxy_chain_members_invalid">無效的代理鏈成員：%1$s</string>
+    <string name="server_proxy_chain_members">д»Јзђ†йЏ€ж€ђе“Ў</string>
+    <string name="server_proxy_chain_pick_members">й»ћж­¤йЃёж“‡ж€ђе“Ў</string>
+    <string name="server_proxy_chain_member_unselected">и«‹йЃёж“‡ж€ђе“Ў</string>
+    <string name="server_proxy_chain_members_unselected">и«‹з‚єд»Јзђ†йЏ€дё­зљ„жЇЏдёЂе€—йЃёж“‡ж€ђе“Ў</string>
+    <string name="server_proxy_chain_members_insufficient">ж€ђе“Ўж•ёй‡ЏдёЌи¶і</string>
+    <string name="server_proxy_chain_members_invalid">з„Ўж•€зљ„д»Јзђ†йЏ€ж€ђе“Ўпјљ%1$s</string>
 
     <!-- BackupActivity -->
-    <string name="title_configuration_backup_restore">備份與還原</string>
-    <string name="title_configuration_backup">備份設定</string>
-    <string name="title_configuration_restore">還原設定</string>
-    <string name="title_profile_storage_cleanup">修復設定檔儲存空間</string>
-    <string name="summary_profile_storage_cleanup">刪除未使用的設定檔資料</string>
-    <string name="message_profile_storage_cleanup">要刪除已不再由任何群組使用的設定檔資料嗎？目前選取的設定檔，以及無法安全判定為未使用的資料，都會予以保留。</string>
-    <string name="toast_profile_storage_cleanup">已刪除未使用的設定檔：%1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">無法安全判定哪些設定檔資料未被使用。未刪除任何資料。</string>
-    <string name="title_configuration_share">分享設定</string>
-    <string name="title_webdav_config_setting">WebDAV 設定</string>
-    <string name="title_webdav_config_setting_unknown">請先設定 WebDAV</string>
-    <string name="title_webdav_url">WebDAV 伺服器 URL</string>
-    <string name="title_webdav_user">使用者名稱</string>
-    <string name="title_webdav_pass">密碼</string>
-    <string name="title_webdav_remote_path">遠端目錄（可選）</string>
+    <string name="title_configuration_backup_restore">е‚™д»Ѕи€‡й‚„еЋџ</string>
+    <string name="title_configuration_backup">е‚™д»ЅиЁ­е®љ</string>
+    <string name="title_configuration_restore">й‚„еЋџиЁ­е®љ</string>
+    <string name="title_profile_storage_cleanup">дї®еѕ©иЁ­е®љжЄ”е„Іе­з©єй–“</string>
+    <string name="summary_profile_storage_cleanup">е€Єй™¤жњЄдЅїз”Ёзљ„иЁ­е®љжЄ”иі‡ж–™</string>
+    <string name="message_profile_storage_cleanup">и¦Ѓе€Єй™¤е·ІдёЌе†Ќз”±д»»дЅ•зѕ¤зµ„дЅїз”Ёзљ„иЁ­е®љжЄ”иі‡ж–™е—Ћпјџз›®е‰ЌйЃёеЏ–зљ„иЁ­е®љжЄ”пјЊд»ҐеЏЉз„Ўжі•е®‰е…Ёе€¤е®љз‚єжњЄдЅїз”Ёзљ„иі‡ж–™пјЊйѓЅжњѓдє€д»Ґдїќз•™гЂ‚</string>
+    <string name="toast_profile_storage_cleanup">е·Іе€Єй™¤жњЄдЅїз”Ёзљ„иЁ­е®љжЄ”пјљ%1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">з„Ўжі•е®‰е…Ёе€¤е®ље“Єдє›иЁ­е®љжЄ”иі‡ж–™жњЄиў«дЅїз”ЁгЂ‚жњЄе€Єй™¤д»»дЅ•иі‡ж–™гЂ‚</string>
+    <string name="title_configuration_share">е€†дє«иЁ­е®љ</string>
+    <string name="title_webdav_config_setting">WebDAV иЁ­е®љ</string>
+    <string name="title_webdav_config_setting_unknown">и«‹е…€иЁ­е®љ WebDAV</string>
+    <string name="title_webdav_url">WebDAV дјєжњЌе™Ё URL</string>
+    <string name="title_webdav_user">дЅїз”ЁиЂ…еђЌзЁ±</string>
+    <string name="title_webdav_pass">еЇ†зўј</string>
+    <string name="title_webdav_remote_path">йЃ з«Їз›®йЊ„пј€еЏЇйЃёпј‰</string>
 
     <string name="share_method_qrcode">QR Code</string>
-    <string name="share_method_clipboard">複製設定連結</string>
-    <string name="share_method_full_content">複製完整設定</string>
-    <string name="action_edit">編輯</string>
-    <string name="action_delete">刪除</string>
-    <string name="action_close">關閉</string>
+    <string name="share_method_clipboard">и¤‡иЈЅиЁ­е®љйЂЈзµђ</string>
+    <string name="share_method_full_content">и¤‡иЈЅе®Њж•ґиЁ­е®љ</string>
+    <string name="action_edit">з·ЁијЇ</string>
+    <string name="action_delete">е€Єй™¤</string>
+    <string name="action_close">й—њй–‰</string>
 
     <string name="share_subscription_qrcode">QR Code</string>
-    <string name="share_subscription_clipboard">匯出至剪貼簿</string>
+    <string name="share_subscription_clipboard">еЊЇе‡єи‡іе‰ЄиІјз°ї</string>
 
     <string-array name="mode_entries">
         <item>VPN</item>
-        <item>僅代理</item>
+        <item>еѓ…д»Јзђ†</item>
     </string-array>
 
     <string-array name="browser_dialer_mode">
-        <item>停用</item>
+        <item>еЃњз”Ё</item>
         <item>OkHttp</item>
         <item>WebView</item>
     </string-array>
 
     <string-array name="ui_mode_night">
-        <item>跟隨系統</item>
-        <item>淺色</item>
-        <item>深色</item>
+        <item>и·џйљЁзі»зµ±</item>
+        <item>ж·єи‰І</item>
+        <item>ж·±и‰І</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">中國大陸白名單</string>
-    <string name="routing_preset_china_blacklist">中國大陸黑名單</string>
-    <string name="routing_preset_global">全域</string>
-    <string name="routing_preset_iran_whitelist">伊朗白名單</string>
-    <string name="routing_preset_russia_whitelist">俄羅斯白名單</string>
+    <string name="routing_preset_china_whitelist">дё­ењ‹е¤§й™ёз™ЅеђЌе–®</string>
+    <string name="routing_preset_china_blacklist">дё­ењ‹е¤§й™ёй»‘еђЌе–®</string>
+    <string name="routing_preset_global">е…Ёеџџ</string>
+    <string name="routing_preset_iran_whitelist">дјЉжњ—з™ЅеђЌе–®</string>
+    <string name="routing_preset_russia_whitelist">дї„зѕ…ж–Їз™ЅеђЌе–®</string>
 
     <string-array name="vpn_bypass_lan">
-        <item>跟隨設定檔</item>
-        <item>繞過</item>
-        <item>不繞過</item>
+        <item>и·џйљЁиЁ­е®љжЄ”</item>
+        <item>з№ћйЃЋ</item>
+        <item>дёЌз№ћйЃЋ</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
-        <item>不解析</item>
-        <item>解析後加入 DNS Hosts</item>
-        <item>解析後替換原網域名稱</item>
+        <item>дёЌи§Јжћђ</item>
+        <item>и§ЈжћђеѕЊеЉ е…Ґ DNS Hosts</item>
+        <item>и§ЈжћђеѕЊж›їжЏ›еЋџз¶ІеџџеђЌзЁ±</item>
     </string-array>
 
     <string-array name="policy_group_type">
-        <item>最低延遲 (leastPing)</item>
-        <item>最低負載 (leastLoad)</item>
-        <item>隨機選擇 (random)</item>
-        <item>輪詢 (roundRobin)</item>
+        <item>жњЂдЅЋе»¶йЃІ (leastPing)</item>
+        <item>жњЂдЅЋиІ иј‰ (leastLoad)</item>
+        <item>йљЁж©џйЃёж“‡ (random)</item>
+        <item>ијЄи©ў (roundRobin)</item>
     </string-array>
 
-    <string name="backup_location_local">本機</string>
+    <string name="backup_location_local">жњ¬ж©џ</string>
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
-    <string name="acc_refresh">重新整理日誌</string>
-    <string name="toast_permission_denied_for">未授予 %1$s 權限</string>
-    <string name="acc_add_subscription">新增訂閱</string>
-    <string name="toast_malformed_json_detail">設定檔格式不正確：%1$s</string>
-    <string name="acc_add_asset">新增資源來源</string>
-    <string name="acc_download_file">下載資源檔案</string>
+    <string name="acc_refresh">й‡Ќж–°ж•ґзђ†ж—ҐиЄЊ</string>
+    <string name="toast_permission_denied_for">жњЄжЋ€дє€ %1$s ж¬Љй™ђ</string>
+    <string name="acc_add_subscription">ж–°еўћиЁ‚й–±</string>
+    <string name="toast_malformed_json_detail">иЁ­е®љжЄ”ж јејЏдёЌж­Јзўєпјљ%1$s</string>
+    <string name="acc_add_asset">ж–°еўћиі‡жєђдѕ†жєђ</string>
+    <string name="acc_download_file">дё‹иј‰иі‡жєђжЄ”жЎ€</string>
     <string name="acc_qr_code">QR Code</string>
-    <string name="acc_copy_log">複製日誌</string>
-    <string name="acc_clear_log">清除日誌</string>
-    <string name="acc_add_rule">新增路由規則</string>
-    <string name="acc_start">啟動服務</string>
-    <string name="acc_stop">停止服務</string>
-    <string name="acc_back">返回</string>
-    <string name="acc_search">搜尋</string>
-    <string name="acc_add">新增設定</string>
-    <string name="acc_more">更多選項</string>
+    <string name="acc_copy_log">и¤‡иЈЅж—ҐиЄЊ</string>
+    <string name="acc_clear_log">жё…й™¤ж—ҐиЄЊ</string>
+    <string name="acc_add_rule">ж–°еўћи·Їз”±и¦Џе‰‡</string>
+    <string name="acc_start">е•џе‹•жњЌе‹™</string>
+    <string name="acc_stop">еЃњж­ўжњЌе‹™</string>
+    <string name="acc_back">иї”е›ћ</string>
+    <string name="acc_search">жђње°‹</string>
+    <string name="acc_add">ж–°еўћиЁ­е®љ</string>
+    <string name="acc_more">ж›ґе¤љйЃёй …</string>
     <string name="acc_selected_server">Selected</string>
-    <string name="acc_share_subscription">分享訂閱連結</string>
-    <string name="acc_share_log">分享日誌</string>
-    <string name="acc_remove">移除代理鏈成員</string>
-    <string name="acc_add_member">新增代理鏈成員</string>
-    <string name="acc_start_scanner">啟動 QR Code 掃描器</string>
-    <string name="acc_stop_scanner">停止 QR Code 掃描器</string>
-    <string name="acc_turn_torch_on">開啟手電筒</string>
-    <string name="acc_turn_torch_off">關閉手電筒</string>
-    <string name="acc_select_image">選取要掃描的圖片</string>
-    <string name="acc_locked">匯入預設時保留此規則</string>
-    <string name="acc_open_menu">開啟導覽選單</string>
-    <string name="acc_edit">編輯</string>
-    <string name="acc_delete">刪除</string>
-    <string name="acc_save">儲存</string>
-    <string name="acc_update_subscriptions">更新訂閱</string>
-    <string name="acc_per_app_proxy_information">個別應用程式代理資訊</string>
-    <string name="permission_camera">相機</string>
-    <string name="permission_notification">通知</string>
-    <string name="permission_local_network">區域網路</string>
-    <string name="subscription_update_updating">正在更新訂閱：%1$s</string>
-    <string name="subscription_update_progress">正在測試 %2$s：%1$s</string>
-    <string name="tasker_blurb_start">啟動 %1$s</string>
-    <string name="tasker_blurb_stop">停止 %1$s</string>
-    <string name="connection_test_empty_message">沒有詳細資訊</string>
-    <string name="value_unknown">未知</string>
-    <string name="sub_info_open_support">開啟支援連結</string>
-    <string name="sub_info_open_page">開啟訂閱資訊頁面</string>
-    <string name="sub_info_unlimited">無限制</string>
+    <string name="acc_share_subscription">е€†дє«иЁ‚й–±йЂЈзµђ</string>
+    <string name="acc_share_log">е€†дє«ж—ҐиЄЊ</string>
+    <string name="acc_remove">з§»й™¤д»Јзђ†йЏ€ж€ђе“Ў</string>
+    <string name="acc_add_member">ж–°еўћд»Јзђ†йЏ€ж€ђе“Ў</string>
+    <string name="acc_start_scanner">е•џе‹• QR Code жЋѓжЏЏе™Ё</string>
+    <string name="acc_stop_scanner">еЃњж­ў QR Code жЋѓжЏЏе™Ё</string>
+    <string name="acc_turn_torch_on">й–‹е•џж‰‹й›»з­’</string>
+    <string name="acc_turn_torch_off">й—њй–‰ж‰‹й›»з­’</string>
+    <string name="acc_select_image">йЃёеЏ–и¦ЃжЋѓжЏЏзљ„ењ–з‰‡</string>
+    <string name="acc_locked">еЊЇе…Ґй ђиЁ­ж™‚дїќз•™ж­¤и¦Џе‰‡</string>
+    <string name="acc_open_menu">й–‹е•џе°Ћи¦ЅйЃёе–®</string>
+    <string name="acc_edit">з·ЁијЇ</string>
+    <string name="acc_delete">е€Єй™¤</string>
+    <string name="acc_save">е„Іе­</string>
+    <string name="acc_update_subscriptions">ж›ґж–°иЁ‚й–±</string>
+    <string name="acc_per_app_proxy_information">еЂ‹е€Ґж‡‰з”ЁзЁ‹ејЏд»Јзђ†иі‡иЁЉ</string>
+    <string name="permission_camera">з›ёж©џ</string>
+    <string name="permission_notification">йЂљзџҐ</string>
+    <string name="permission_local_network">еЌЂеџџз¶Іи·Ї</string>
+    <string name="subscription_update_updating">ж­ЈењЁж›ґж–°иЁ‚й–±пјљ%1$s</string>
+    <string name="subscription_update_progress">ж­ЈењЁжё¬и©¦ %2$sпјљ%1$s</string>
+    <string name="tasker_blurb_start">е•џе‹• %1$s</string>
+    <string name="tasker_blurb_stop">еЃњж­ў %1$s</string>
+    <string name="connection_test_empty_message">жІ’жњ‰и©ізґ°иі‡иЁЉ</string>
+    <string name="value_unknown">жњЄзџҐ</string>
+    <string name="sub_info_open_support">й–‹е•џж”ЇжЏґйЂЈзµђ</string>
+    <string name="sub_info_open_page">й–‹е•џиЁ‚й–±иі‡иЁЉй Ѓйќў</string>
+    <string name="sub_info_unlimited">з„Ўй™ђе€¶</string>
 
 </resources>

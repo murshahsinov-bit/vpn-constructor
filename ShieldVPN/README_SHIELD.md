@@ -1,4 +1,4 @@
-# ShieldVPN
+# TASKO VPN
 
 Брендированный VPN-клиент на базе **v2rayNG 2.4.0** (Xray-core), заточенный под нашу
 подписку `vpn-auth.de1.netrun.io`. Пользователь открывает приложение → подписка
@@ -43,22 +43,22 @@
 | `scripts/fetch-libs.sh` / `.ps1` | Загрузка AAR Xray и распаковка hev `.so` (сам hev-AAR в сборку не попадает) |
 | `scripts/build-release.ps1` | Сборка одной командой на Windows |
 | `scripts/generate_icons.py` | Генерация иконки-щита во все mipmap-плотности |
-| `.github/workflows/build-shieldvpn.yml` | CI-сборка APK |
+| `.github/workflows/build-taskovpn.yml` | CI-сборка APK |
 
 ### Изменённые файлы
 
 | Файл | Что изменено |
 |---|---|
-| `app/build.gradle.kts` | `applicationId = io.netrun.shieldvpn`, `versionName = 1.0.0`, universal APK вместо ABI-split, release-подпись из `keystore.properties` (иначе debug-ключ), имена файлов `ShieldVPN_*` |
-| `settings.gradle.kts` | `rootProject.name = "ShieldVPN"` |
+| `app/build.gradle.kts` | `applicationId = io.netrun.taskovpn`, `versionName = 1.0.0`, universal APK вместо ABI-split, release-подпись из `keystore.properties` (иначе debug-ключ), имена файлов `TaskoVPN_*` |
+| `settings.gradle.kts` | `rootProject.name = "TaskoVPN"` |
 | `app/src/main/AndroidManifest.xml` | Лаунчером стала `.ui.shield.ShieldActivity`; `MainActivity` остался как «дополнительные настройки» без `MAIN/LAUNCHER` |
-| `app/src/main/res/values/strings.xml` | `app_name = ShieldVPN` + строки ShieldVPN-экрана |
+| `app/src/main/res/values/strings.xml` | `app_name = TASKO VPN` + строки экрана TASKO VPN |
 | `app/src/main/res/values/ic_launcher_background.xml`, `ic_banner_background.xml` | Тёмно-синий фон иконки |
 | `app/src/main/res/mipmap-*/ic_launcher*.png` | Новый щит |
 | `app/src/main/java/com/v2ray/ang/util/Utils.kt` | `isXray()` всегда `true` (мы действительно поставляем Xray-core; старая проверка была завязана на `applicationId.startsWith("com.v2ray.ang")`) |
 | `app/src/main/java/com/v2ray/ang/handler/SettingsManager.kt` | `isUsingHevTun()` возвращает `false` на Android < 10: там VPN поднимается встроенным `tun`-инбаундом Xray, а не hev (его `.so` собран под API 29) |
 | `app/src/{fdroid,dev,pre_release}/res/values/strings.xml` | Имя приложения без v2rayNG |
-| `app/src/main/res/values-*/strings.xml` | Во всех локалях `app_name`/`app_widget_name`/`app_tile_name` заменены на ShieldVPN (иначе на телефоне с русской локалью ярлык назывался бы v2rayNG) |
+| `app/src/main/res/values-*/strings.xml` | Во всех локалях `app_name`/`app_widget_name`/`app_tile_name` заменены на TASKO VPN (иначе на телефоне с русской локалью ярлык назывался бы v2rayNG) |
 
 ---
 
@@ -141,9 +141,9 @@ bash scripts/fetch-libs.sh
 ### 4.4 Где APK
 
 ```
-ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_universal.apk        # universal, ~48 МБ
-ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_arm64-v8a.apk        # ~36 МБ
-ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_armeabi-v7a.apk      # ~36 МБ
+ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.0.0_universal.apk        # universal, ~48 МБ
+ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.0.0_arm64-v8a.apk        # ~36 МБ
+ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.0.0_armeabi-v7a.apk      # ~36 МБ
 ```
 
 Универсальный APK содержит ядро Xray под две архитектуры (2 × 33 МБ `libgojni.so`)
@@ -154,7 +154,7 @@ v2rayNG отдаёт файлы того же порядка).
 Установка:
 
 ```bash
-adb install -r ShieldVPN/app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_universal.apk
+adb install -r ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.0.0_universal.apk
 ```
 
 Уменьшенная сборка только под arm64:
@@ -180,9 +180,9 @@ release-сборка подписывается debug-ключом — APK ус�
 
 ### 4.6 CI
 
-`.github/workflows/build-shieldvpn.yml` собирает APK на `ubuntu-latest` по
+`.github/workflows/build-taskovpn.yml` собирает APK на `ubuntu-latest` по
 `workflow_dispatch` или push в `main/master` при изменениях в `ShieldVPN/**`.
-Готовый файл лежит в артефакте **ShieldVPN-apk**.
+Готовый файл лежит в артефакте **TaskoVPN-apk**.
 
 ---
 
@@ -250,7 +250,8 @@ release-сборка подписывается debug-ключом — APK ус�
 
 Аккаунтов, e-mail/пароля, Google-входа и Firebase в приложении нет. Первый
 экран — «Активация подписки»: вставьте ссылку из бота `@taskovpnbot` или
-откройте `shieldvpn://activate?token=SVS1…`. `ShieldLicense` извлекает токен,
+откройте `taskovpn://activate?token=SVS1…`. Старые ссылки
+`shieldvpn://activate?…` продолжают работать для совместимости. `ShieldLicense` извлекает токен,
 панель выдаёт `/sub/auto_happ.txt?token=…`, и тот же токен используется для
 `/api/license` и продления. Пробный период привязан к `deviceId`, не к аккаунту.
 
@@ -267,14 +268,15 @@ release-сборка подписывается debug-ключом — APK ус�
   уточняется через GitHub API.
 - **IzzyOnDroid / F-Droid**: метаданные в `metadata/` (`en-US`, `ru`, иконка,
   `phoneScreenshots/`, `changelogs/<versionCode>.txt`), лицензия GPL-3.0 в
-  `LICENSE`. Пакет `io.netrun.shieldvpn`, release-подпись задаётся секретами
-  `KEYSTORE_*`.
+  `LICENSE`. Пакет `io.netrun.taskovpn`, release-подпись задаётся секретами
+  `KEYSTORE_*`. Старый APK с пакетом `io.netrun.shieldvpn` — отдельное
+  приложение: удалите его и установите TASKO VPN заново.
 
 ## 10. Проверка после установки
 
 ```bash
-adb install -r app/build/outputs/apk/playstore/release/ShieldVPN_1.0.0_arm64-v8a.apk
-adb shell am start -n io.netrun.shieldvpn/com.v2ray.ang.ui.shield.ShieldActivity
+adb install -r app/build/outputs/apk/playstore/release/TaskoVPN_1.0.0_arm64-v8a.apk
+adb shell am start -n io.netrun.taskovpn/com.v2ray.ang.ui.shield.ShieldActivity
 adb logcat -s ShieldVPN
 ```
 

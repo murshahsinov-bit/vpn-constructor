@@ -1,410 +1,410 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">ShieldVPN</string>
-    <string name="app_tile_name">ShieldVPN</string>
-    <string name="app_tile_first_use">Добавьте профиль в приложении перед использованием этой функции.</string>
-    <string name="navigation_drawer_open">Открыть панель навигации</string>
-    <string name="navigation_drawer_close">Закрыть панель навигации</string>
-    <string name="migration_success">Данные успешно перенесены!</string>
-    <string name="action_stop_service">Остановить службу</string>
-    <string name="action_ok">ОК</string>
-    <string name="action_cancel">Отмена</string>
-    <string name="migration_fail">Перенос данных не выполнен!</string>
-    <string name="pull_down_to_refresh">Потяните вниз для обновления!</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">TASKO VPN</string>
+    <string name="app_tile_name">TASKO VPN</string>
+    <string name="app_tile_first_use">Р”РѕР±Р°РІСЊС‚Рµ РїСЂРѕС„РёР»СЊ РІ РїСЂРёР»РѕР¶РµРЅРёРё РїРµСЂРµРґ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРµРј СЌС‚РѕР№ С„СѓРЅРєС†РёРё.</string>
+    <string name="navigation_drawer_open">РћС‚РєСЂС‹С‚СЊ РїР°РЅРµР»СЊ РЅР°РІРёРіР°С†РёРё</string>
+    <string name="navigation_drawer_close">Р—Р°РєСЂС‹С‚СЊ РїР°РЅРµР»СЊ РЅР°РІРёРіР°С†РёРё</string>
+    <string name="migration_success">Р”Р°РЅРЅС‹Рµ СѓСЃРїРµС€РЅРѕ РїРµСЂРµРЅРµСЃРµРЅС‹!</string>
+    <string name="action_stop_service">РћСЃС‚Р°РЅРѕРІРёС‚СЊ СЃР»СѓР¶Р±Сѓ</string>
+    <string name="action_ok">РћРљ</string>
+    <string name="action_cancel">РћС‚РјРµРЅР°</string>
+    <string name="migration_fail">РџРµСЂРµРЅРѕСЃ РґР°РЅРЅС‹С… РЅРµ РІС‹РїРѕР»РЅРµРЅ!</string>
+    <string name="pull_down_to_refresh">РџРѕС‚СЏРЅРёС‚Рµ РІРЅРёР· РґР»СЏ РѕР±РЅРѕРІР»РµРЅРёСЏ!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">Служба v2rayNG</string>
-    <string name="notification_channel_subscription_updates">Обновления подписок</string>
-    <string name="notification_channel_connection_checks">Проверки соединения</string>
-    <string name="notification_action_stop_v2ray">Остановить</string>
-    <string name="toast_permission_denied">Разрешение не получено</string>
-    <string name="toast_permission_denied_notification">Разрешение на отображение уведомлений не получено</string>
-    <string name="notification_action_more">Ещё…</string>
-    <string name="toast_services_start">Запуск служб</string>
-    <string name="toast_services_stop">Остановка служб</string>
-    <string name="toast_services_success">Службы успешно запущены</string>
-    <string name="toast_services_failure">Сбой при запуске служб</string>
+    <string name="notification_channel_service">РЎР»СѓР¶Р±Р° v2rayNG</string>
+    <string name="notification_channel_subscription_updates">РћР±РЅРѕРІР»РµРЅРёСЏ РїРѕРґРїРёСЃРѕРє</string>
+    <string name="notification_channel_connection_checks">РџСЂРѕРІРµСЂРєРё СЃРѕРµРґРёРЅРµРЅРёСЏ</string>
+    <string name="notification_action_stop_v2ray">РћСЃС‚Р°РЅРѕРІРёС‚СЊ</string>
+    <string name="toast_permission_denied">Р Р°Р·СЂРµС€РµРЅРёРµ РЅРµ РїРѕР»СѓС‡РµРЅРѕ</string>
+    <string name="toast_permission_denied_notification">Р Р°Р·СЂРµС€РµРЅРёРµ РЅР° РѕС‚РѕР±СЂР°Р¶РµРЅРёРµ СѓРІРµРґРѕРјР»РµРЅРёР№ РЅРµ РїРѕР»СѓС‡РµРЅРѕ</string>
+    <string name="notification_action_more">Р•С‰С‘вЂ¦</string>
+    <string name="toast_services_start">Р—Р°РїСѓСЃРє СЃР»СѓР¶Р±</string>
+    <string name="toast_services_stop">РћСЃС‚Р°РЅРѕРІРєР° СЃР»СѓР¶Р±</string>
+    <string name="toast_services_success">РЎР»СѓР¶Р±С‹ СѓСЃРїРµС€РЅРѕ Р·Р°РїСѓС‰РµРЅС‹</string>
+    <string name="toast_services_failure">РЎР±РѕР№ РїСЂРё Р·Р°РїСѓСЃРєРµ СЃР»СѓР¶Р±</string>
 
     <!--ServerActivity-->
-    <string name="title_server">Профиль</string>
-    <string name="menu_item_add_config">Добавить профиль</string>
-    <string name="menu_item_save_config">Сохранить профиль</string>
-    <string name="menu_item_edit_config">Изменить профиль</string>
-    <string name="menu_item_del_config">Удалить профиль</string>
-    <string name="menu_item_import_config_qrcode">Импорт из QR-кода</string>
-    <string name="menu_item_import_config_clipboard">Импорт из буфера обмена</string>
-    <string name="menu_item_import_config_local">Импорт из файла</string>
-    <string name="menu_item_import_config_policy_group">Добавить политику группы</string>
-    <string name="menu_item_import_config_proxy_chain">Добавить цепочку прокси</string>
-    <string name="menu_item_import_config_manually_vmess">Добавить VMess</string>
-    <string name="menu_item_import_config_manually_vless">Добавить VLESS</string>
-    <string name="menu_item_import_config_manually_ss">Добавить Shadowsocks</string>
-    <string name="menu_item_import_config_manually_socks">Добавить SOCKS</string>
-    <string name="menu_item_import_config_manually_http">Добавить HTTP</string>
-    <string name="menu_item_import_config_manually_trojan">Добавить Trojan</string>
-    <string name="menu_item_import_config_manually_wireguard">Добавить WireGuard</string>
-    <string name="menu_item_import_config_manually_hysteria2">Добавить Hysteria2</string>
-    <string name="menu_item_import_config_manually_masque">Добавить MASQUE</string>
-    <string name="confirm_delete_visible_profiles">Удалить все отображаемые профили?</string>
-    <string name="confirm_delete_duplicate_profiles">Удалить все отображаемые дубликаты профилей?</string>
-    <string name="confirm_delete_invalid_profiles">Выполните проверку перед удалением! Удалить все отображаемые нерабочие профили?</string>
-    <string name="confirm_delete_profile">Удалить этот профиль?</string>
-    <string name="confirm_delete_policy_group">Удалить эту группу политик?</string>
-    <string name="confirm_delete_proxy_chain_member">Удалить этого участника цепочки прокси?</string>
-    <string name="confirm_delete_routing_rule">Удалить это правило маршрутизации?</string>
-    <string name="confirm_delete_subscription_group">Удалить эту подписку?</string>
-    <string name="confirm_delete_asset_file">Удалить этот файл ресурсов?</string>
-    <string name="confirm_delete_asset_source">Удалить этот источник ресурсов?</string>
-    <string name="server_lab_remarks">Название</string>
-    <string name="server_lab_address">Адрес</string>
-    <string name="server_lab_port">Порт</string>
+    <string name="title_server">РџСЂРѕС„РёР»СЊ</string>
+    <string name="menu_item_add_config">Р”РѕР±Р°РІРёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="menu_item_save_config">РЎРѕС…СЂР°РЅРёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="menu_item_edit_config">РР·РјРµРЅРёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="menu_item_del_config">РЈРґР°Р»РёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="menu_item_import_config_qrcode">РРјРїРѕСЂС‚ РёР· QR-РєРѕРґР°</string>
+    <string name="menu_item_import_config_clipboard">РРјРїРѕСЂС‚ РёР· Р±СѓС„РµСЂР° РѕР±РјРµРЅР°</string>
+    <string name="menu_item_import_config_local">РРјРїРѕСЂС‚ РёР· С„Р°Р№Р»Р°</string>
+    <string name="menu_item_import_config_policy_group">Р”РѕР±Р°РІРёС‚СЊ РїРѕР»РёС‚РёРєСѓ РіСЂСѓРїРїС‹</string>
+    <string name="menu_item_import_config_proxy_chain">Р”РѕР±Р°РІРёС‚СЊ С†РµРїРѕС‡РєСѓ РїСЂРѕРєСЃРё</string>
+    <string name="menu_item_import_config_manually_vmess">Р”РѕР±Р°РІРёС‚СЊ VMess</string>
+    <string name="menu_item_import_config_manually_vless">Р”РѕР±Р°РІРёС‚СЊ VLESS</string>
+    <string name="menu_item_import_config_manually_ss">Р”РѕР±Р°РІРёС‚СЊ Shadowsocks</string>
+    <string name="menu_item_import_config_manually_socks">Р”РѕР±Р°РІРёС‚СЊ SOCKS</string>
+    <string name="menu_item_import_config_manually_http">Р”РѕР±Р°РІРёС‚СЊ HTTP</string>
+    <string name="menu_item_import_config_manually_trojan">Р”РѕР±Р°РІРёС‚СЊ Trojan</string>
+    <string name="menu_item_import_config_manually_wireguard">Р”РѕР±Р°РІРёС‚СЊ WireGuard</string>
+    <string name="menu_item_import_config_manually_hysteria2">Р”РѕР±Р°РІРёС‚СЊ Hysteria2</string>
+    <string name="menu_item_import_config_manually_masque">Р”РѕР±Р°РІРёС‚СЊ MASQUE</string>
+    <string name="confirm_delete_visible_profiles">РЈРґР°Р»РёС‚СЊ РІСЃРµ РѕС‚РѕР±СЂР°Р¶Р°РµРјС‹Рµ РїСЂРѕС„РёР»Рё?</string>
+    <string name="confirm_delete_duplicate_profiles">РЈРґР°Р»РёС‚СЊ РІСЃРµ РѕС‚РѕР±СЂР°Р¶Р°РµРјС‹Рµ РґСѓР±Р»РёРєР°С‚С‹ РїСЂРѕС„РёР»РµР№?</string>
+    <string name="confirm_delete_invalid_profiles">Р’С‹РїРѕР»РЅРёС‚Рµ РїСЂРѕРІРµСЂРєСѓ РїРµСЂРµРґ СѓРґР°Р»РµРЅРёРµРј! РЈРґР°Р»РёС‚СЊ РІСЃРµ РѕС‚РѕР±СЂР°Р¶Р°РµРјС‹Рµ РЅРµСЂР°Р±РѕС‡РёРµ РїСЂРѕС„РёР»Рё?</string>
+    <string name="confirm_delete_profile">РЈРґР°Р»РёС‚СЊ СЌС‚РѕС‚ РїСЂРѕС„РёР»СЊ?</string>
+    <string name="confirm_delete_policy_group">РЈРґР°Р»РёС‚СЊ СЌС‚Сѓ РіСЂСѓРїРїСѓ РїРѕР»РёС‚РёРє?</string>
+    <string name="confirm_delete_proxy_chain_member">РЈРґР°Р»РёС‚СЊ СЌС‚РѕРіРѕ СѓС‡Р°СЃС‚РЅРёРєР° С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё?</string>
+    <string name="confirm_delete_routing_rule">РЈРґР°Р»РёС‚СЊ СЌС‚Рѕ РїСЂР°РІРёР»Рѕ РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё?</string>
+    <string name="confirm_delete_subscription_group">РЈРґР°Р»РёС‚СЊ СЌС‚Сѓ РїРѕРґРїРёСЃРєСѓ?</string>
+    <string name="confirm_delete_asset_file">РЈРґР°Р»РёС‚СЊ СЌС‚РѕС‚ С„Р°Р№Р» СЂРµСЃСѓСЂСЃРѕРІ?</string>
+    <string name="confirm_delete_asset_source">РЈРґР°Р»РёС‚СЊ СЌС‚РѕС‚ РёСЃС‚РѕС‡РЅРёРє СЂРµСЃСѓСЂСЃРѕРІ?</string>
+    <string name="server_lab_remarks">РќР°Р·РІР°РЅРёРµ</string>
+    <string name="server_lab_address">РђРґСЂРµСЃ</string>
+    <string name="server_lab_port">РџРѕСЂС‚</string>
     <string name="server_lab_id">ID</string>
-    <string name="server_lab_alterid">Альтернативный ID</string>
-    <string name="server_lab_security">Безопасность</string>
-    <string name="server_lab_network">Сеть</string>
-    <string name="server_lab_more_function">Транспорт</string>
-    <string name="server_lab_head_type">Тип заголовка</string>
-    <string name="server_lab_mode_type">Режим gRPC</string>
-    <string name="server_lab_request_host">Узел</string>
-    <string name="server_lab_request_host_http">Узел HTTP</string>
-    <string name="server_lab_request_host_ws">Узел WS</string>
-    <string name="server_lab_request_host_httpupgrade">Узел HTTPUpgrade</string>
-    <string name="server_lab_request_host_xhttp">Узел XHTTP</string>
-    <string name="server_lab_request_host_h2">Узел H2</string>
-    <string name="server_lab_request_host_quic">Шифрование QUIC</string>
+    <string name="server_lab_alterid">РђР»СЊС‚РµСЂРЅР°С‚РёРІРЅС‹Р№ ID</string>
+    <string name="server_lab_security">Р‘РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ</string>
+    <string name="server_lab_network">РЎРµС‚СЊ</string>
+    <string name="server_lab_more_function">РўСЂР°РЅСЃРїРѕСЂС‚</string>
+    <string name="server_lab_head_type">РўРёРї Р·Р°РіРѕР»РѕРІРєР°</string>
+    <string name="server_lab_mode_type">Р РµР¶РёРј gRPC</string>
+    <string name="server_lab_request_host">РЈР·РµР»</string>
+    <string name="server_lab_request_host_http">РЈР·РµР» HTTP</string>
+    <string name="server_lab_request_host_ws">РЈР·РµР» WS</string>
+    <string name="server_lab_request_host_httpupgrade">РЈР·РµР» HTTPUpgrade</string>
+    <string name="server_lab_request_host_xhttp">РЈР·РµР» XHTTP</string>
+    <string name="server_lab_request_host_h2">РЈР·РµР» H2</string>
+    <string name="server_lab_request_host_quic">РЁРёС„СЂРѕРІР°РЅРёРµ QUIC</string>
     <string name="server_lab_request_host_grpc">gRPC Authority</string>
-    <string name="server_lab_request_host_masque">Узел MASQUE</string>
-    <string name="server_lab_path">Путь</string>
-    <string name="server_lab_path_ws">Путь WS</string>
-    <string name="server_lab_path_httpupgrade">Путь HTTPUpgrade</string>
-    <string name="server_lab_path_xhttp">Путь XHTTP</string>
-    <string name="server_lab_path_h2">Путь H2</string>
-    <string name="server_lab_path_quic">Ключ QUIC</string>
-    <string name="server_lab_path_kcp">Сид KCP</string>
-    <string name="server_lab_path_grpc">Служба gRPC</string>
-    <string name="server_lab_path_masque">Путь MASQUE</string>
+    <string name="server_lab_request_host_masque">РЈР·РµР» MASQUE</string>
+    <string name="server_lab_path">РџСѓС‚СЊ</string>
+    <string name="server_lab_path_ws">РџСѓС‚СЊ WS</string>
+    <string name="server_lab_path_httpupgrade">РџСѓС‚СЊ HTTPUpgrade</string>
+    <string name="server_lab_path_xhttp">РџСѓС‚СЊ XHTTP</string>
+    <string name="server_lab_path_h2">РџСѓС‚СЊ H2</string>
+    <string name="server_lab_path_quic">РљР»СЋС‡ QUIC</string>
+    <string name="server_lab_path_kcp">РЎРёРґ KCP</string>
+    <string name="server_lab_path_grpc">РЎР»СѓР¶Р±Р° gRPC</string>
+    <string name="server_lab_path_masque">РџСѓС‚СЊ MASQUE</string>
     <string name="server_lab_stream_security" translatable="false">TLS</string>
-    <string name="server_lab_stream_fingerprint">Отпечаток</string>
+    <string name="server_lab_stream_fingerprint">РћС‚РїРµС‡Р°С‚РѕРє</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
-    <string name="server_lab_allow_insecure">Не проверять сертификат (allowInsecure)</string>
+    <string name="server_lab_allow_insecure">РќРµ РїСЂРѕРІРµСЂСЏС‚СЊ СЃРµСЂС‚РёС„РёРєР°С‚ (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
-    <string name="server_lab_address3">Адрес</string>
-    <string name="server_lab_port3">Порт</string>
-    <string name="server_lab_id3">Пароль</string>
-    <string name="server_lab_security3">Безопасность</string>
-    <string name="server_lab_id4">Пароль (необязательно)</string>
-    <string name="server_lab_security4">Пользователь (необязательно)</string>
-    <string name="server_lab_encryption">Шифрование</string>
-    <string name="server_lab_flow">Режим потока (flow)</string>
-    <string name="server_lab_public_key">Открытый ключ</string>
-    <string name="server_lab_preshared_key">Дополнительный ключ шифрования (необязательно)</string>
+    <string name="server_lab_address3">РђРґСЂРµСЃ</string>
+    <string name="server_lab_port3">РџРѕСЂС‚</string>
+    <string name="server_lab_id3">РџР°СЂРѕР»СЊ</string>
+    <string name="server_lab_security3">Р‘РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ</string>
+    <string name="server_lab_id4">РџР°СЂРѕР»СЊ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
+    <string name="server_lab_security4">РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
+    <string name="server_lab_encryption">РЁРёС„СЂРѕРІР°РЅРёРµ</string>
+    <string name="server_lab_flow">Р РµР¶РёРј РїРѕС‚РѕРєР° (flow)</string>
+    <string name="server_lab_public_key">РћС‚РєСЂС‹С‚С‹Р№ РєР»СЋС‡</string>
+    <string name="server_lab_preshared_key">Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Р№ РєР»СЋС‡ С€РёС„СЂРѕРІР°РЅРёСЏ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
     <string name="server_lab_short_id">ShortID</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
-    <string name="server_lab_secret_key">Закрытый ключ</string>
-    <string name="server_lab_reserved">Reserved (необязательно, через запятую)</string>
-    <string name="server_lab_local_address">Локальный адрес (необязательно, IPv4/IPv6 через запятую)</string>
-    <string name="server_lab_local_address_hint">Если пусто, используется %1$s. IPv6-адреса применяются только при включённом IPv6.</string>
+    <string name="server_lab_secret_key">Р—Р°РєСЂС‹С‚С‹Р№ РєР»СЋС‡</string>
+    <string name="server_lab_reserved">Reserved (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, С‡РµСЂРµР· Р·Р°РїСЏС‚СѓСЋ)</string>
+    <string name="server_lab_local_address">Р›РѕРєР°Р»СЊРЅС‹Р№ Р°РґСЂРµСЃ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, IPv4/IPv6 С‡РµСЂРµР· Р·Р°РїСЏС‚СѓСЋ)</string>
+    <string name="server_lab_local_address_hint">Р•СЃР»Рё РїСѓСЃС‚Рѕ, РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ %1$s. IPv6-Р°РґСЂРµСЃР° РїСЂРёРјРµРЅСЏСЋС‚СЃСЏ С‚РѕР»СЊРєРѕ РїСЂРё РІРєР»СЋС‡С‘РЅРЅРѕРј IPv6.</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
-    <string name="server_lab_masque_warp_private_key">Закрытый ключ WARP</string>
-    <string name="server_lab_masque_warp_public_key">Открытый ключ WARP</string>
-    <string name="server_lab_local_mtu">MTU (необязательно, по умолчанию 1420)</string>
-    <string name="server_lab_remote_dns">remoteDNS (необязательно, IPv4/IPv6-адреса через запятую)</string>
-    <string name="server_lab_remote_dns_hint">Если пусто, используется %1$s. IPv6-адреса применяются только при включённом IPv6.</string>
-    <string name="server_lab_kcp_mtu">mKCP MTU (необязательно, по умолчанию 1350)</string>
-    <string name="server_lab_kcp_tti">mKCP TTI (необязательно, по умолчанию 50 мс)</string>
-    <string name="toast_success">Успешно</string>
-    <string name="toast_failure">Ошибка</string>
-    <string name="toast_none_data">Ничего нет</string>
-    <string name="toast_incorrect_protocol">Неправильный протокол</string>
-    <string name="toast_decoding_failed">Невозможно декодировать</string>
-    <string name="title_file_chooser">Выберите профиль</string>
-    <string name="toast_require_file_manager">Установите файловый менеджер</string>
-    <string name="server_customize_config">Изменить профиль</string>
-    <string name="toast_config_file_invalid">Неправильный профиль</string>
-    <string name="server_lab_content">Данные</string>
-    <string name="toast_none_data_clipboard">В буфере обмена нет данных</string>
-    <string name="toast_invalid_url">Неправильный URL</string>
-    <string name="toast_insecure_url_protocol">Не используйте небезопасный HTTP-протокол в адресе подписки</string>
-    <string name="server_lab_need_inbound">Убедитесь, что входящий порт соответствует настройкам</string>
-    <string name="toast_malformed_json">Профиль повреждён</string>
-    <string name="server_lab_request_host6">Узел (SNI) (необязательно)</string>
-    <string name="toast_action_not_allowed">Это действие запрещено</string>
-    <string name="server_obfs_password">Пароль obfs</string>
-    <string name="server_obfs_type">Тип обфускации</string>
-    <string name="server_lab_min_packet_size">Мин. размер пакета (необязательно, по умолчанию 512)</string>
-    <string name="server_lab_max_packet_size">Макс. размер пакета (необязательно, по умолчанию 1200)</string>
-    <string name="server_lab_port_hop">Смена портов (переопределяет порт)</string>
-    <string name="server_lab_port_hop_interval">Интервал смены портов (сек.)</string>
-    <string name="server_lab_bandwidth_down">Входящая пропускная способность (допускаются: k/m/g/t)</string>
-    <string name="server_lab_bandwidth_up">Исходящая пропускная способность (допускаются: k/m/g/t)</string>
-    <string name="server_lab_xhttp_mode">Режим XHTTP</string>
-    <string name="server_lab_xhttp_extra">Необработанный JSON XHTTP Extra, формат: { XHTTPObject }</string>
-    <string name="server_lab_final_mask">Необработанный JSON FinalMask, формат: { FinalMaskObject }</string>
+    <string name="server_lab_masque_warp_private_key">Р—Р°РєСЂС‹С‚С‹Р№ РєР»СЋС‡ WARP</string>
+    <string name="server_lab_masque_warp_public_key">РћС‚РєСЂС‹С‚С‹Р№ РєР»СЋС‡ WARP</string>
+    <string name="server_lab_local_mtu">MTU (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 1420)</string>
+    <string name="server_lab_remote_dns">remoteDNS (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, IPv4/IPv6-Р°РґСЂРµСЃР° С‡РµСЂРµР· Р·Р°РїСЏС‚СѓСЋ)</string>
+    <string name="server_lab_remote_dns_hint">Р•СЃР»Рё РїСѓСЃС‚Рѕ, РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ %1$s. IPv6-Р°РґСЂРµСЃР° РїСЂРёРјРµРЅСЏСЋС‚СЃСЏ С‚РѕР»СЊРєРѕ РїСЂРё РІРєР»СЋС‡С‘РЅРЅРѕРј IPv6.</string>
+    <string name="server_lab_kcp_mtu">mKCP MTU (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 1350)</string>
+    <string name="server_lab_kcp_tti">mKCP TTI (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 50 РјСЃ)</string>
+    <string name="toast_success">РЈСЃРїРµС€РЅРѕ</string>
+    <string name="toast_failure">РћС€РёР±РєР°</string>
+    <string name="toast_none_data">РќРёС‡РµРіРѕ РЅРµС‚</string>
+    <string name="toast_incorrect_protocol">РќРµРїСЂР°РІРёР»СЊРЅС‹Р№ РїСЂРѕС‚РѕРєРѕР»</string>
+    <string name="toast_decoding_failed">РќРµРІРѕР·РјРѕР¶РЅРѕ РґРµРєРѕРґРёСЂРѕРІР°С‚СЊ</string>
+    <string name="title_file_chooser">Р’С‹Р±РµСЂРёС‚Рµ РїСЂРѕС„РёР»СЊ</string>
+    <string name="toast_require_file_manager">РЈСЃС‚Р°РЅРѕРІРёС‚Рµ С„Р°Р№Р»РѕРІС‹Р№ РјРµРЅРµРґР¶РµСЂ</string>
+    <string name="server_customize_config">РР·РјРµРЅРёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="toast_config_file_invalid">РќРµРїСЂР°РІРёР»СЊРЅС‹Р№ РїСЂРѕС„РёР»СЊ</string>
+    <string name="server_lab_content">Р”Р°РЅРЅС‹Рµ</string>
+    <string name="toast_none_data_clipboard">Р’ Р±СѓС„РµСЂРµ РѕР±РјРµРЅР° РЅРµС‚ РґР°РЅРЅС‹С…</string>
+    <string name="toast_invalid_url">РќРµРїСЂР°РІРёР»СЊРЅС‹Р№ URL</string>
+    <string name="toast_insecure_url_protocol">РќРµ РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РЅРµР±РµР·РѕРїР°СЃРЅС‹Р№ HTTP-РїСЂРѕС‚РѕРєРѕР» РІ Р°РґСЂРµСЃРµ РїРѕРґРїРёСЃРєРё</string>
+    <string name="server_lab_need_inbound">РЈР±РµРґРёС‚РµСЃСЊ, С‡С‚Рѕ РІС…РѕРґСЏС‰РёР№ РїРѕСЂС‚ СЃРѕРѕС‚РІРµС‚СЃС‚РІСѓРµС‚ РЅР°СЃС‚СЂРѕР№РєР°Рј</string>
+    <string name="toast_malformed_json">РџСЂРѕС„РёР»СЊ РїРѕРІСЂРµР¶РґС‘РЅ</string>
+    <string name="server_lab_request_host6">РЈР·РµР» (SNI) (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
+    <string name="toast_action_not_allowed">Р­С‚Рѕ РґРµР№СЃС‚РІРёРµ Р·Р°РїСЂРµС‰РµРЅРѕ</string>
+    <string name="server_obfs_password">РџР°СЂРѕР»СЊ obfs</string>
+    <string name="server_obfs_type">РўРёРї РѕР±С„СѓСЃРєР°С†РёРё</string>
+    <string name="server_lab_min_packet_size">РњРёРЅ. СЂР°Р·РјРµСЂ РїР°РєРµС‚Р° (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 512)</string>
+    <string name="server_lab_max_packet_size">РњР°РєСЃ. СЂР°Р·РјРµСЂ РїР°РєРµС‚Р° (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 1200)</string>
+    <string name="server_lab_port_hop">РЎРјРµРЅР° РїРѕСЂС‚РѕРІ (РїРµСЂРµРѕРїСЂРµРґРµР»СЏРµС‚ РїРѕСЂС‚)</string>
+    <string name="server_lab_port_hop_interval">РРЅС‚РµСЂРІР°Р» СЃРјРµРЅС‹ РїРѕСЂС‚РѕРІ (СЃРµРє.)</string>
+    <string name="server_lab_bandwidth_down">Р’С…РѕРґСЏС‰Р°СЏ РїСЂРѕРїСѓСЃРєРЅР°СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ (РґРѕРїСѓСЃРєР°СЋС‚СЃСЏ: k/m/g/t)</string>
+    <string name="server_lab_bandwidth_up">РСЃС…РѕРґСЏС‰Р°СЏ РїСЂРѕРїСѓСЃРєРЅР°СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ (РґРѕРїСѓСЃРєР°СЋС‚СЃСЏ: k/m/g/t)</string>
+    <string name="server_lab_xhttp_mode">Р РµР¶РёРј XHTTP</string>
+    <string name="server_lab_xhttp_extra">РќРµРѕР±СЂР°Р±РѕС‚Р°РЅРЅС‹Р№ JSON XHTTP Extra, С„РѕСЂРјР°С‚: { XHTTPObject }</string>
+    <string name="server_lab_final_mask">РќРµРѕР±СЂР°Р±РѕС‚Р°РЅРЅС‹Р№ JSON FinalMask, С„РѕСЂРјР°С‚: { FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
-    <string name="server_lab_verify_peer_cert_by_name">Проверять сертификат узла по имени</string>
-    <string name="server_lab_pinned_ca256">Отпечаток сертификата (SHA-256)</string>
-    <string name="server_lab_browser_dialer">Использовать Browser Dialer</string>
-    <string name="server_lab_browser_dialer_tip">Поддерживаются только исходящие соединения XHTTP (packet-up) и WS; настройки, связанные с TLS, могут быть проигнорированы или конфликтовать.</string>
-    <string name="toast_allow_insecure_deprecated">Этот узел использует незашифрованное соединение. Ваши данные могут быть перехвачены и просмотрены государственными структурами через промежуточное сетевое оборудование.\nВ целях безопасности такие узлы больше не поддерживаются ядром Xray версии 26.2.6+.\nДля исправления: включите TLS (или другое шифрование) на своём сервере или используйте отпечаток сертификата (pinnedCA256).\nЕсли вы используете платный сервис, обратитесь в поддержку для обновления. Если провайдер отказывается, рекомендуется сменить его на более безопасный.\nПодробнее: https://github.com/2dust/v2rayN/discussions/9460</string>
-    <string name="pinned_ca256_action_fetch">Получить отпечаток сертификата</string>
-    <string name="toast_fetch_cert_sha256_success">Отпечаток сертификата успешно получен</string>
-    <string name="toast_fetch_cert_sha256_failed">Отпечаток сертификата не получен</string>
+    <string name="server_lab_verify_peer_cert_by_name">РџСЂРѕРІРµСЂСЏС‚СЊ СЃРµСЂС‚РёС„РёРєР°С‚ СѓР·Р»Р° РїРѕ РёРјРµРЅРё</string>
+    <string name="server_lab_pinned_ca256">РћС‚РїРµС‡Р°С‚РѕРє СЃРµСЂС‚РёС„РёРєР°С‚Р° (SHA-256)</string>
+    <string name="server_lab_browser_dialer">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Browser Dialer</string>
+    <string name="server_lab_browser_dialer_tip">РџРѕРґРґРµСЂР¶РёРІР°СЋС‚СЃСЏ С‚РѕР»СЊРєРѕ РёСЃС…РѕРґСЏС‰РёРµ СЃРѕРµРґРёРЅРµРЅРёСЏ XHTTP (packet-up) Рё WS; РЅР°СЃС‚СЂРѕР№РєРё, СЃРІСЏР·Р°РЅРЅС‹Рµ СЃ TLS, РјРѕРіСѓС‚ Р±С‹С‚СЊ РїСЂРѕРёРіРЅРѕСЂРёСЂРѕРІР°РЅС‹ РёР»Рё РєРѕРЅС„Р»РёРєС‚РѕРІР°С‚СЊ.</string>
+    <string name="toast_allow_insecure_deprecated">Р­С‚РѕС‚ СѓР·РµР» РёСЃРїРѕР»СЊР·СѓРµС‚ РЅРµР·Р°С€РёС„СЂРѕРІР°РЅРЅРѕРµ СЃРѕРµРґРёРЅРµРЅРёРµ. Р’Р°С€Рё РґР°РЅРЅС‹Рµ РјРѕРіСѓС‚ Р±С‹С‚СЊ РїРµСЂРµС…РІР°С‡РµРЅС‹ Рё РїСЂРѕСЃРјРѕС‚СЂРµРЅС‹ РіРѕСЃСѓРґР°СЂСЃС‚РІРµРЅРЅС‹РјРё СЃС‚СЂСѓРєС‚СѓСЂР°РјРё С‡РµСЂРµР· РїСЂРѕРјРµР¶СѓС‚РѕС‡РЅРѕРµ СЃРµС‚РµРІРѕРµ РѕР±РѕСЂСѓРґРѕРІР°РЅРёРµ.\nР’ С†РµР»СЏС… Р±РµР·РѕРїР°СЃРЅРѕСЃС‚Рё С‚Р°РєРёРµ СѓР·Р»С‹ Р±РѕР»СЊС€Рµ РЅРµ РїРѕРґРґРµСЂР¶РёРІР°СЋС‚СЃСЏ СЏРґСЂРѕРј Xray РІРµСЂСЃРёРё 26.2.6+.\nР”Р»СЏ РёСЃРїСЂР°РІР»РµРЅРёСЏ: РІРєР»СЋС‡РёС‚Рµ TLS (РёР»Рё РґСЂСѓРіРѕРµ С€РёС„СЂРѕРІР°РЅРёРµ) РЅР° СЃРІРѕС‘Рј СЃРµСЂРІРµСЂРµ РёР»Рё РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РѕС‚РїРµС‡Р°С‚РѕРє СЃРµСЂС‚РёС„РёРєР°С‚Р° (pinnedCA256).\nР•СЃР»Рё РІС‹ РёСЃРїРѕР»СЊР·СѓРµС‚Рµ РїР»Р°С‚РЅС‹Р№ СЃРµСЂРІРёСЃ, РѕР±СЂР°С‚РёС‚РµСЃСЊ РІ РїРѕРґРґРµСЂР¶РєСѓ РґР»СЏ РѕР±РЅРѕРІР»РµРЅРёСЏ. Р•СЃР»Рё РїСЂРѕРІР°Р№РґРµСЂ РѕС‚РєР°Р·С‹РІР°РµС‚СЃСЏ, СЂРµРєРѕРјРµРЅРґСѓРµС‚СЃСЏ СЃРјРµРЅРёС‚СЊ РµРіРѕ РЅР° Р±РѕР»РµРµ Р±РµР·РѕРїР°СЃРЅС‹Р№.\nРџРѕРґСЂРѕР±РЅРµРµ: https://github.com/2dust/v2rayN/discussions/9460</string>
+    <string name="pinned_ca256_action_fetch">РџРѕР»СѓС‡РёС‚СЊ РѕС‚РїРµС‡Р°С‚РѕРє СЃРµСЂС‚РёС„РёРєР°С‚Р°</string>
+    <string name="toast_fetch_cert_sha256_success">РћС‚РїРµС‡Р°С‚РѕРє СЃРµСЂС‚РёС„РёРєР°С‚Р° СѓСЃРїРµС€РЅРѕ РїРѕР»СѓС‡РµРЅ</string>
+    <string name="toast_fetch_cert_sha256_failed">РћС‚РїРµС‡Р°С‚РѕРє СЃРµСЂС‚РёС„РёРєР°С‚Р° РЅРµ РїРѕР»СѓС‡РµРЅ</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">Невозможно скопировать файл, используйте файловый менеджер</string>
-    <string name="menu_item_add_asset">Добавить ресурс</string>
-    <string name="menu_item_add_file">Добавить файлы</string>
-    <string name="menu_item_add_url">Добавить URL</string>
-    <string name="menu_item_scan_qrcode">Сканировать QR-код</string>
+    <string name="toast_asset_copy_failed">РќРµРІРѕР·РјРѕР¶РЅРѕ СЃРєРѕРїРёСЂРѕРІР°С‚СЊ С„Р°Р№Р», РёСЃРїРѕР»СЊР·СѓР№С‚Рµ С„Р°Р№Р»РѕРІС‹Р№ РјРµРЅРµРґР¶РµСЂ</string>
+    <string name="menu_item_add_asset">Р”РѕР±Р°РІРёС‚СЊ СЂРµСЃСѓСЂСЃ</string>
+    <string name="menu_item_add_file">Р”РѕР±Р°РІРёС‚СЊ С„Р°Р№Р»С‹</string>
+    <string name="menu_item_add_url">Р”РѕР±Р°РІРёС‚СЊ URL</string>
+    <string name="menu_item_scan_qrcode">РЎРєР°РЅРёСЂРѕРІР°С‚СЊ QR-РєРѕРґ</string>
     <string name="title_url" translatable="false">URL</string>
-    <string name="menu_item_download_file">Загрузить файлы</string>
-    <string name="title_user_asset_add_url">Добавить URL ресурса</string>
-    <string name="msg_file_not_found">Файл не найден</string>
-    <string name="msg_remark_is_duplicate">Название уже существует</string>
-    <string name="asset_geo_files_sources">Источник геофайлов (необязательно)</string>
+    <string name="menu_item_download_file">Р—Р°РіСЂСѓР·РёС‚СЊ С„Р°Р№Р»С‹</string>
+    <string name="title_user_asset_add_url">Р”РѕР±Р°РІРёС‚СЊ URL СЂРµСЃСѓСЂСЃР°</string>
+    <string name="msg_file_not_found">Р¤Р°Р№Р» РЅРµ РЅР°Р№РґРµРЅ</string>
+    <string name="msg_remark_is_duplicate">РќР°Р·РІР°РЅРёРµ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚</string>
+    <string name="asset_geo_files_sources">РСЃС‚РѕС‡РЅРёРє РіРµРѕС„Р°Р№Р»РѕРІ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
 
     <!-- PerAppProxyActivity -->
-    <string name="msg_dialog_progress">Загрузка…</string>
-    <string name="menu_item_search">Поиск</string>
-    <string name="menu_item_select_all">Выбрать все</string>
-    <string name="menu_item_invert_selection">Инвертировать выбор</string>
-    <string name="msg_enter_keywords">Введите ключевое слово</string>
-    <string name="switch_bypass_apps_mode">Обход</string>
-    <string name="menu_item_select_proxy_app">Автовыбор проксируемых приложений</string>
-    <string name="msg_downloading_content">Загрузка данных</string>
-    <string name="menu_item_export_proxy_app">Экспорт в буфер обмена</string>
-    <string name="menu_item_import_proxy_app">Импорт из буфера обмена</string>
-    <string name="per_app_proxy_settings">Выбор приложений</string>
-    <string name="per_app_proxy_settings_enable">Использовать выбор</string>
-    <string name="app_picker_unknown_app">Неизвестное приложение (неопознанный UID)</string>
+    <string name="msg_dialog_progress">Р—Р°РіСЂСѓР·РєР°вЂ¦</string>
+    <string name="menu_item_search">РџРѕРёСЃРє</string>
+    <string name="menu_item_select_all">Р’С‹Р±СЂР°С‚СЊ РІСЃРµ</string>
+    <string name="menu_item_invert_selection">РРЅРІРµСЂС‚РёСЂРѕРІР°С‚СЊ РІС‹Р±РѕСЂ</string>
+    <string name="msg_enter_keywords">Р’РІРµРґРёС‚Рµ РєР»СЋС‡РµРІРѕРµ СЃР»РѕРІРѕ</string>
+    <string name="switch_bypass_apps_mode">РћР±С…РѕРґ</string>
+    <string name="menu_item_select_proxy_app">РђРІС‚РѕРІС‹Р±РѕСЂ РїСЂРѕРєСЃРёСЂСѓРµРјС‹С… РїСЂРёР»РѕР¶РµРЅРёР№</string>
+    <string name="msg_downloading_content">Р—Р°РіСЂСѓР·РєР° РґР°РЅРЅС‹С…</string>
+    <string name="menu_item_export_proxy_app">Р­РєСЃРїРѕСЂС‚ РІ Р±СѓС„РµСЂ РѕР±РјРµРЅР°</string>
+    <string name="menu_item_import_proxy_app">РРјРїРѕСЂС‚ РёР· Р±СѓС„РµСЂР° РѕР±РјРµРЅР°</string>
+    <string name="per_app_proxy_settings">Р’С‹Р±РѕСЂ РїСЂРёР»РѕР¶РµРЅРёР№</string>
+    <string name="per_app_proxy_settings_enable">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РІС‹Р±РѕСЂ</string>
+    <string name="app_picker_unknown_app">РќРµРёР·РІРµСЃС‚РЅРѕРµ РїСЂРёР»РѕР¶РµРЅРёРµ (РЅРµРѕРїРѕР·РЅР°РЅРЅС‹Р№ UID)</string>
 
     <!-- Preferences -->
-    <string name="title_settings">Настройки</string>
-    <string name="title_advanced">Расширенные настройки</string>
-    <string name="title_core_settings">Настройки ядра</string>
-    <string name="title_vpn_settings">Настройки VPN</string>
-    <string name="title_pref_per_app_proxy">Прокси для выбранных приложений</string>
-    <string name="summary_pref_per_app_proxy">Основной: выбранное приложение соединяется через прокси, не выбранное — напрямую;\nОбход: выбранное приложение соединяется напрямую, не выбранное — через прокси.\nВ меню можно автоматически выбрать приложения, которые должны использовать прокси.</string>
-    <string name="title_pref_is_booted">Автоподключение при загрузке устройства</string>
-    <string name="summary_pref_is_booted">Автоматически подключаться к выбранному серверу после загрузки устройства. Android может ограничивать запуск в фоне.</string>
-    <string name="title_system_vpn_settings">Системные настройки VPN</string>
-    <string name="summary_system_vpn_settings">Открыть настройки VPN в Android для включения постоянного VPN-подключения, если устройство его поддерживает</string>
-    <string name="toast_system_vpn_settings_unavailable">Системные настройки VPN недоступны.</string>
+    <string name="title_settings">РќР°СЃС‚СЂРѕР№РєРё</string>
+    <string name="title_advanced">Р Р°СЃС€РёСЂРµРЅРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё</string>
+    <string name="title_core_settings">РќР°СЃС‚СЂРѕР№РєРё СЏРґСЂР°</string>
+    <string name="title_vpn_settings">РќР°СЃС‚СЂРѕР№РєРё VPN</string>
+    <string name="title_pref_per_app_proxy">РџСЂРѕРєСЃРё РґР»СЏ РІС‹Р±СЂР°РЅРЅС‹С… РїСЂРёР»РѕР¶РµРЅРёР№</string>
+    <string name="summary_pref_per_app_proxy">РћСЃРЅРѕРІРЅРѕР№: РІС‹Р±СЂР°РЅРЅРѕРµ РїСЂРёР»РѕР¶РµРЅРёРµ СЃРѕРµРґРёРЅСЏРµС‚СЃСЏ С‡РµСЂРµР· РїСЂРѕРєСЃРё, РЅРµ РІС‹Р±СЂР°РЅРЅРѕРµ вЂ” РЅР°РїСЂСЏРјСѓСЋ;\nРћР±С…РѕРґ: РІС‹Р±СЂР°РЅРЅРѕРµ РїСЂРёР»РѕР¶РµРЅРёРµ СЃРѕРµРґРёРЅСЏРµС‚СЃСЏ РЅР°РїСЂСЏРјСѓСЋ, РЅРµ РІС‹Р±СЂР°РЅРЅРѕРµ вЂ” С‡РµСЂРµР· РїСЂРѕРєСЃРё.\nР’ РјРµРЅСЋ РјРѕР¶РЅРѕ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РІС‹Р±СЂР°С‚СЊ РїСЂРёР»РѕР¶РµРЅРёСЏ, РєРѕС‚РѕСЂС‹Рµ РґРѕР»Р¶РЅС‹ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РїСЂРѕРєСЃРё.</string>
+    <string name="title_pref_is_booted">РђРІС‚РѕРїРѕРґРєР»СЋС‡РµРЅРёРµ РїСЂРё Р·Р°РіСЂСѓР·РєРµ СѓСЃС‚СЂРѕР№СЃС‚РІР°</string>
+    <string name="summary_pref_is_booted">РђРІС‚РѕРјР°С‚РёС‡РµСЃРєРё РїРѕРґРєР»СЋС‡Р°С‚СЊСЃСЏ Рє РІС‹Р±СЂР°РЅРЅРѕРјСѓ СЃРµСЂРІРµСЂСѓ РїРѕСЃР»Рµ Р·Р°РіСЂСѓР·РєРё СѓСЃС‚СЂРѕР№СЃС‚РІР°. Android РјРѕР¶РµС‚ РѕРіСЂР°РЅРёС‡РёРІР°С‚СЊ Р·Р°РїСѓСЃРє РІ С„РѕРЅРµ.</string>
+    <string name="title_system_vpn_settings">РЎРёСЃС‚РµРјРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё VPN</string>
+    <string name="summary_system_vpn_settings">РћС‚РєСЂС‹С‚СЊ РЅР°СЃС‚СЂРѕР№РєРё VPN РІ Android РґР»СЏ РІРєР»СЋС‡РµРЅРёСЏ РїРѕСЃС‚РѕСЏРЅРЅРѕРіРѕ VPN-РїРѕРґРєР»СЋС‡РµРЅРёСЏ, РµСЃР»Рё СѓСЃС‚СЂРѕР№СЃС‚РІРѕ РµРіРѕ РїРѕРґРґРµСЂР¶РёРІР°РµС‚</string>
+    <string name="toast_system_vpn_settings_unavailable">РЎРёСЃС‚РµРјРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё VPN РЅРµРґРѕСЃС‚СѓРїРЅС‹.</string>
 
 
-    <string name="subscription_updater_job_tips">Задача будет выполняться в фоновом режиме, информация о ходе выполнения будет отображаться в уведомлении.</string>
-    <string name="title_pref_auto_test_after_update_subscription">Автопроверка после обновления подписки</string>
-    <string name="summary_pref_auto_test_after_update_subscription">Автоматическая проверка занимает много времени. Если включено, задача выполняется в фоновом режиме; иначе — для текущей вкладки.</string>
-    <string name="title_pref_auto_remove_invalid_after_test">Автоудаление нерабочих профилей после проверки</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">Результаты проверки могут быть неточными, восстановление удалённых профилей невозможно</string>
-    <string name="title_pref_auto_sort_after_test">Автосортировка профилей</string>
-    <string name="summary_pref_auto_sort_after_test">Автоматическая сортировка профилей после проверки (результаты проверки могут быть неточными)</string>
+    <string name="subscription_updater_job_tips">Р—Р°РґР°С‡Р° Р±СѓРґРµС‚ РІС‹РїРѕР»РЅСЏС‚СЊСЃСЏ РІ С„РѕРЅРѕРІРѕРј СЂРµР¶РёРјРµ, РёРЅС„РѕСЂРјР°С†РёСЏ Рѕ С…РѕРґРµ РІС‹РїРѕР»РЅРµРЅРёСЏ Р±СѓРґРµС‚ РѕС‚РѕР±СЂР°Р¶Р°С‚СЊСЃСЏ РІ СѓРІРµРґРѕРјР»РµРЅРёРё.</string>
+    <string name="title_pref_auto_test_after_update_subscription">РђРІС‚РѕРїСЂРѕРІРµСЂРєР° РїРѕСЃР»Рµ РѕР±РЅРѕРІР»РµРЅРёСЏ РїРѕРґРїРёСЃРєРё</string>
+    <string name="summary_pref_auto_test_after_update_subscription">РђРІС‚РѕРјР°С‚РёС‡РµСЃРєР°СЏ РїСЂРѕРІРµСЂРєР° Р·Р°РЅРёРјР°РµС‚ РјРЅРѕРіРѕ РІСЂРµРјРµРЅРё. Р•СЃР»Рё РІРєР»СЋС‡РµРЅРѕ, Р·Р°РґР°С‡Р° РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ РІ С„РѕРЅРѕРІРѕРј СЂРµР¶РёРјРµ; РёРЅР°С‡Рµ вЂ” РґР»СЏ С‚РµРєСѓС‰РµР№ РІРєР»Р°РґРєРё.</string>
+    <string name="title_pref_auto_remove_invalid_after_test">РђРІС‚РѕСѓРґР°Р»РµРЅРёРµ РЅРµСЂР°Р±РѕС‡РёС… РїСЂРѕС„РёР»РµР№ РїРѕСЃР»Рµ РїСЂРѕРІРµСЂРєРё</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">Р РµР·СѓР»СЊС‚Р°С‚С‹ РїСЂРѕРІРµСЂРєРё РјРѕРіСѓС‚ Р±С‹С‚СЊ РЅРµС‚РѕС‡РЅС‹РјРё, РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ СѓРґР°Р»С‘РЅРЅС‹С… РїСЂРѕС„РёР»РµР№ РЅРµРІРѕР·РјРѕР¶РЅРѕ</string>
+    <string name="title_pref_auto_sort_after_test">РђРІС‚РѕСЃРѕСЂС‚РёСЂРѕРІРєР° РїСЂРѕС„РёР»РµР№</string>
+    <string name="summary_pref_auto_sort_after_test">РђРІС‚РѕРјР°С‚РёС‡РµСЃРєР°СЏ СЃРѕСЂС‚РёСЂРѕРІРєР° РїСЂРѕС„РёР»РµР№ РїРѕСЃР»Рµ РїСЂРѕРІРµСЂРєРё (СЂРµР·СѓР»СЊС‚Р°С‚С‹ РїСЂРѕРІРµСЂРєРё РјРѕРіСѓС‚ Р±С‹С‚СЊ РЅРµС‚РѕС‡РЅС‹РјРё)</string>
 
-    <string name="title_mux_settings">Настройки мультиплексирования</string>
-    <string name="title_pref_mux_enabled">Использовать мультиплексирование</string>
-    <string name="summary_pref_mux_enabled">Быстрее, но это может привести к нестабильному соединению.\nНиже можно настроить обработку TCP, UDP и QUIC.</string>
-    <string name="title_pref_mux_concurrency">TCP-соединения (диапазон от -1 до 1024)</string>
-    <string name="title_pref_mux_xudp_concurrency">XUDP-соединения (диапазон от -1 до 1024)</string>
-    <string name="title_pref_mux_xudp_quic">Обработка QUIC в мультиплексном туннеле</string>
+    <string name="title_mux_settings">РќР°СЃС‚СЂРѕР№РєРё РјСѓР»СЊС‚РёРїР»РµРєСЃРёСЂРѕРІР°РЅРёСЏ</string>
+    <string name="title_pref_mux_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РјСѓР»СЊС‚РёРїР»РµРєСЃРёСЂРѕРІР°РЅРёРµ</string>
+    <string name="summary_pref_mux_enabled">Р‘С‹СЃС‚СЂРµРµ, РЅРѕ СЌС‚Рѕ РјРѕР¶РµС‚ РїСЂРёРІРµСЃС‚Рё Рє РЅРµСЃС‚Р°Р±РёР»СЊРЅРѕРјСѓ СЃРѕРµРґРёРЅРµРЅРёСЋ.\nРќРёР¶Рµ РјРѕР¶РЅРѕ РЅР°СЃС‚СЂРѕРёС‚СЊ РѕР±СЂР°Р±РѕС‚РєСѓ TCP, UDP Рё QUIC.</string>
+    <string name="title_pref_mux_concurrency">TCP-СЃРѕРµРґРёРЅРµРЅРёСЏ (РґРёР°РїР°Р·РѕРЅ РѕС‚ -1 РґРѕ 1024)</string>
+    <string name="title_pref_mux_xudp_concurrency">XUDP-СЃРѕРµРґРёРЅРµРЅРёСЏ (РґРёР°РїР°Р·РѕРЅ РѕС‚ -1 РґРѕ 1024)</string>
+    <string name="title_pref_mux_xudp_quic">РћР±СЂР°Р±РѕС‚РєР° QUIC РІ РјСѓР»СЊС‚РёРїР»РµРєСЃРЅРѕРј С‚СѓРЅРЅРµР»Рµ</string>
     <string-array name="mux_xudp_quic_entries">
-        <item>Отклонять</item>
-        <item>Разрешать</item>
-        <item>Пропускать</item>
+        <item>РћС‚РєР»РѕРЅСЏС‚СЊ</item>
+        <item>Р Р°Р·СЂРµС€Р°С‚СЊ</item>
+        <item>РџСЂРѕРїСѓСЃРєР°С‚СЊ</item>
     </string-array>
 
-    <string name="title_pref_speed_enabled">Показывать скорость</string>
-    <string name="summary_pref_speed_enabled">Показывать текущую скорость в уведомлении.\nЗначок указывает, какой трафик преобладает: через прокси или напрямую.</string>
+    <string name="title_pref_speed_enabled">РџРѕРєР°Р·С‹РІР°С‚СЊ СЃРєРѕСЂРѕСЃС‚СЊ</string>
+    <string name="summary_pref_speed_enabled">РџРѕРєР°Р·С‹РІР°С‚СЊ С‚РµРєСѓС‰СѓСЋ СЃРєРѕСЂРѕСЃС‚СЊ РІ СѓРІРµРґРѕРјР»РµРЅРёРё.\nР—РЅР°С‡РѕРє СѓРєР°Р·С‹РІР°РµС‚, РєР°РєРѕР№ С‚СЂР°С„РёРє РїСЂРµРѕР±Р»Р°РґР°РµС‚: С‡РµСЂРµР· РїСЂРѕРєСЃРё РёР»Рё РЅР°РїСЂСЏРјСѓСЋ.</string>
 
-    <string name="title_pref_sniffing_enabled">Анализировать трафик (sniffing)</string>
-    <string name="summary_pref_sniffing_enabled">Определять домены назначения в трафике (по умолчанию включено)</string>
-    <string name="title_pref_route_only_enabled">Домен только для маршрутизации (routeOnly)</string>
-    <string name="summary_pref_route_only_enabled">Использовать доменное имя только для маршрутизации и сохранять целевой адрес в виде IP</string>
+    <string name="title_pref_sniffing_enabled">РђРЅР°Р»РёР·РёСЂРѕРІР°С‚СЊ С‚СЂР°С„РёРє (sniffing)</string>
+    <string name="summary_pref_sniffing_enabled">РћРїСЂРµРґРµР»СЏС‚СЊ РґРѕРјРµРЅС‹ РЅР°Р·РЅР°С‡РµРЅРёСЏ РІ С‚СЂР°С„РёРєРµ (РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡РµРЅРѕ)</string>
+    <string name="title_pref_route_only_enabled">Р”РѕРјРµРЅ С‚РѕР»СЊРєРѕ РґР»СЏ РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё (routeOnly)</string>
+    <string name="summary_pref_route_only_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РґРѕРјРµРЅРЅРѕРµ РёРјСЏ С‚РѕР»СЊРєРѕ РґР»СЏ РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё Рё СЃРѕС…СЂР°РЅСЏС‚СЊ С†РµР»РµРІРѕР№ Р°РґСЂРµСЃ РІ РІРёРґРµ IP</string>
 
-    <string name="title_pref_local_dns_enabled">Использовать локальный сервер DNS</string>
-    <string name="summary_pref_local_dns_enabled">Обслуживание выполняется DNS-модулем ядра (в настройках маршрутизации рекомендуется выбрать режим «Все, кроме LAN и Китая»)</string>
+    <string name="title_pref_local_dns_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Р»РѕРєР°Р»СЊРЅС‹Р№ СЃРµСЂРІРµСЂ DNS</string>
+    <string name="summary_pref_local_dns_enabled">РћР±СЃР»СѓР¶РёРІР°РЅРёРµ РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ DNS-РјРѕРґСѓР»РµРј СЏРґСЂР° (РІ РЅР°СЃС‚СЂРѕР№РєР°С… РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё СЂРµРєРѕРјРµРЅРґСѓРµС‚СЃСЏ РІС‹Р±СЂР°С‚СЊ СЂРµР¶РёРј В«Р’СЃРµ, РєСЂРѕРјРµ LAN Рё РљРёС‚Р°СЏВ»)</string>
 
-    <string name="title_pref_fake_dns_enabled">Использовать виртуальный сервер DNS (FakeDNS)</string>
-    <string name="summary_pref_fake_dns_enabled">FakeDNS возвращает виртуальные IP-адреса при определении доменов (быстрее, но может не работать с некоторыми приложениями)</string>
+    <string name="title_pref_fake_dns_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ СЃРµСЂРІРµСЂ DNS (FakeDNS)</string>
+    <string name="summary_pref_fake_dns_enabled">FakeDNS РІРѕР·РІСЂР°С‰Р°РµС‚ РІРёСЂС‚СѓР°Р»СЊРЅС‹Рµ IP-Р°РґСЂРµСЃР° РїСЂРё РѕРїСЂРµРґРµР»РµРЅРёРё РґРѕРјРµРЅРѕРІ (Р±С‹СЃС‚СЂРµРµ, РЅРѕ РјРѕР¶РµС‚ РЅРµ СЂР°Р±РѕС‚Р°С‚СЊ СЃ РЅРµРєРѕС‚РѕСЂС‹РјРё РїСЂРёР»РѕР¶РµРЅРёСЏРјРё)</string>
 
-    <string name="title_pref_ipv6_enabled">Использовать IPv6</string>
-    <string name="summary_pref_ipv6_enabled">Добавить IPv6-адрес и маршруты в VPN-интерфейс</string>
+    <string name="title_pref_ipv6_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ IPv6</string>
+    <string name="summary_pref_ipv6_enabled">Р”РѕР±Р°РІРёС‚СЊ IPv6-Р°РґСЂРµСЃ Рё РјР°СЂС€СЂСѓС‚С‹ РІ VPN-РёРЅС‚РµСЂС„РµР№СЃ</string>
 
-    <string name="title_pref_prefer_ipv6">Предпочитать IPv6</string>
-    <string name="summary_pref_prefer_ipv6">Предпочитать IPv6-адреса при определении доменных имён</string>
+    <string name="title_pref_prefer_ipv6">РџСЂРµРґРїРѕС‡РёС‚Р°С‚СЊ IPv6</string>
+    <string name="summary_pref_prefer_ipv6">РџСЂРµРґРїРѕС‡РёС‚Р°С‚СЊ IPv6-Р°РґСЂРµСЃР° РїСЂРё РѕРїСЂРµРґРµР»РµРЅРёРё РґРѕРјРµРЅРЅС‹С… РёРјС‘РЅ</string>
 
-    <string name="title_pref_remote_dns">Удалённый сервер DNS (UDP/TCP/HTTPS/QUIC) (необязательно)</string>
+    <string name="title_pref_remote_dns">РЈРґР°Р»С‘РЅРЅС‹Р№ СЃРµСЂРІРµСЂ DNS (UDP/TCP/HTTPS/QUIC) (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS (только IPv4/IPv6)</string>
-    <string name="title_pref_vpn_bypass_lan">VPN обходит LAN</string>
+    <string name="title_pref_vpn_dns">VPN DNS (С‚РѕР»СЊРєРѕ IPv4/IPv6)</string>
+    <string name="title_pref_vpn_bypass_lan">VPN РѕР±С…РѕРґРёС‚ LAN</string>
 
-    <string name="title_pref_vpn_interface_address">Адрес интерфейса VPN</string>
+    <string name="title_pref_vpn_interface_address">РђРґСЂРµСЃ РёРЅС‚РµСЂС„РµР№СЃР° VPN</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (по умолчанию 1500)</string>
+    <string name="title_pref_vpn_mtu">VPN MTU (РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 1500)</string>
 
 
-    <string name="title_pref_domestic_dns">DNS для прямых подключений (необязательно)</string>
+    <string name="title_pref_domestic_dns">DNS РґР»СЏ РїСЂСЏРјС‹С… РїРѕРґРєР»СЋС‡РµРЅРёР№ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_hosts">Сопоставления DNS (формат: domain:address,…)</string>
-    <string name="summary_pref_dns_hosts">домен:адрес,…</string>
+    <string name="title_pref_dns_hosts">РЎРѕРїРѕСЃС‚Р°РІР»РµРЅРёСЏ DNS (С„РѕСЂРјР°С‚: domain:address,вЂ¦)</string>
+    <string name="summary_pref_dns_hosts">РґРѕРјРµРЅ:Р°РґСЂРµСЃ,вЂ¦</string>
 
-    <string name="title_pref_delay_test_url">Сервис проверки реальной задержки</string>
+    <string name="title_pref_delay_test_url">РЎРµСЂРІРёСЃ РїСЂРѕРІРµСЂРєРё СЂРµР°Р»СЊРЅРѕР№ Р·Р°РґРµСЂР¶РєРё</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
-    <string name="title_pref_real_ping_concurrency">Параллельные тесты реальной задержки</string>
+    <string name="title_pref_real_ping_concurrency">РџР°СЂР°Р»Р»РµР»СЊРЅС‹Рµ С‚РµСЃС‚С‹ СЂРµР°Р»СЊРЅРѕР№ Р·Р°РґРµСЂР¶РєРё</string>
 
-    <string name="title_pref_ip_api_url">Сервис проверки текущего соединения</string>
+    <string name="title_pref_ip_api_url">РЎРµСЂРІРёСЃ РїСЂРѕРІРµСЂРєРё С‚РµРєСѓС‰РµРіРѕ СЃРѕРµРґРёРЅРµРЅРёСЏ</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
 
-    <string name="title_pref_proxy_sharing_enabled">Разрешать соединения из LAN</string>
-    <string name="summary_pref_proxy_sharing_enabled">Другие устройства могут подключаться, используя ваш IP-адрес, чтобы использовать локальный прокси. Используйте только в доверенной сети, чтобы избежать несанкционированного подключения</string>
-    <string name="toast_warning_pref_proxysharing_short">Доступ из LAN разрешён, убедитесь, что вы находитесь в доверенной сети</string>
+    <string name="title_pref_proxy_sharing_enabled">Р Р°Р·СЂРµС€Р°С‚СЊ СЃРѕРµРґРёРЅРµРЅРёСЏ РёР· LAN</string>
+    <string name="summary_pref_proxy_sharing_enabled">Р”СЂСѓРіРёРµ СѓСЃС‚СЂРѕР№СЃС‚РІР° РјРѕРіСѓС‚ РїРѕРґРєР»СЋС‡Р°С‚СЊСЃСЏ, РёСЃРїРѕР»СЊР·СѓСЏ РІР°С€ IP-Р°РґСЂРµСЃ, С‡С‚РѕР±С‹ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Р»РѕРєР°Р»СЊРЅС‹Р№ РїСЂРѕРєСЃРё. РСЃРїРѕР»СЊР·СѓР№С‚Рµ С‚РѕР»СЊРєРѕ РІ РґРѕРІРµСЂРµРЅРЅРѕР№ СЃРµС‚Рё, С‡С‚РѕР±С‹ РёР·Р±РµР¶Р°С‚СЊ РЅРµСЃР°РЅРєС†РёРѕРЅРёСЂРѕРІР°РЅРЅРѕРіРѕ РїРѕРґРєР»СЋС‡РµРЅРёСЏ</string>
+    <string name="toast_warning_pref_proxysharing_short">Р”РѕСЃС‚СѓРї РёР· LAN СЂР°Р·СЂРµС€С‘РЅ, СѓР±РµРґРёС‚РµСЃСЊ, С‡С‚Рѕ РІС‹ РЅР°С…РѕРґРёС‚РµСЃСЊ РІ РґРѕРІРµСЂРµРЅРЅРѕР№ СЃРµС‚Рё</string>
 
-    <string name="title_pref_socks_port">Порт локального прокси</string>
-    <string name="title_pref_enable_local_proxy">Использовать локальный прокси</string>
-    <string name="summary_pref_enable_local_proxy">Если отключено, SOCKS-прокси недоступен, поэтому обновления подписки и подобные действия не смогут использовать прокси</string>
+    <string name="title_pref_socks_port">РџРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё</string>
+    <string name="title_pref_enable_local_proxy">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Р»РѕРєР°Р»СЊРЅС‹Р№ РїСЂРѕРєСЃРё</string>
+    <string name="summary_pref_enable_local_proxy">Р•СЃР»Рё РѕС‚РєР»СЋС‡РµРЅРѕ, SOCKS-РїСЂРѕРєСЃРё РЅРµРґРѕСЃС‚СѓРїРµРЅ, РїРѕСЌС‚РѕРјСѓ РѕР±РЅРѕРІР»РµРЅРёСЏ РїРѕРґРїРёСЃРєРё Рё РїРѕРґРѕР±РЅС‹Рµ РґРµР№СЃС‚РІРёСЏ РЅРµ СЃРјРѕРіСѓС‚ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РїСЂРѕРєСЃРё</string>
     <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
-    <string name="summary_pref_socks_enable_udp">Аутентификация SOCKS5 не полностью безопасна при использовании UDP</string>
-    <string name="summary_pref_socks_port">Порт локального прокси</string>
-    <string name="title_pref_dynamic_socks_port">Динамически менять порт локального прокси</string>
-    <string name="summary_pref_dynamic_socks_port">Использовать случайный порт локального прокси для каждого входящего подключения</string>
-    <string name="title_pref_socks_username">Пользователь локального прокси (необязательно)</string>
-    <string name="summary_pref_socks_username">Имя пользователя</string>
-    <string name="title_pref_socks_password">Пароль локального прокси (необязательно)</string>
-    <string name="summary_pref_socks_password">Пароль</string>
+    <string name="summary_pref_socks_enable_udp">РђСѓС‚РµРЅС‚РёС„РёРєР°С†РёСЏ SOCKS5 РЅРµ РїРѕР»РЅРѕСЃС‚СЊСЋ Р±РµР·РѕРїР°СЃРЅР° РїСЂРё РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРё UDP</string>
+    <string name="summary_pref_socks_port">РџРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё</string>
+    <string name="title_pref_dynamic_socks_port">Р”РёРЅР°РјРёС‡РµСЃРєРё РјРµРЅСЏС‚СЊ РїРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё</string>
+    <string name="summary_pref_dynamic_socks_port">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ СЃР»СѓС‡Р°Р№РЅС‹Р№ РїРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё РґР»СЏ РєР°Р¶РґРѕРіРѕ РІС…РѕРґСЏС‰РµРіРѕ РїРѕРґРєР»СЋС‡РµРЅРёСЏ</string>
+    <string name="title_pref_socks_username">РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
+    <string name="summary_pref_socks_username">РРјСЏ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ</string>
+    <string name="title_pref_socks_password">РџР°СЂРѕР»СЊ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РїСЂРѕРєСЃРё (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
+    <string name="summary_pref_socks_password">РџР°СЂРѕР»СЊ</string>
 
-    <string name="title_pref_local_dns_port">Порт локального сервера DNS</string>
-    <string name="summary_pref_local_dns_port">Порт локального сервера DNS</string>
+    <string name="title_pref_local_dns_port">РџРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ СЃРµСЂРІРµСЂР° DNS</string>
+    <string name="summary_pref_local_dns_port">РџРѕСЂС‚ Р»РѕРєР°Р»СЊРЅРѕРіРѕ СЃРµСЂРІРµСЂР° DNS</string>
 
-    <string name="title_pref_confirm_remove">Подтверждать удаление профиля</string>
-    <string name="summary_pref_confirm_remove">Обязательное подтверждение удаления профиля</string>
+    <string name="title_pref_confirm_remove">РџРѕРґС‚РІРµСЂР¶РґР°С‚СЊ СѓРґР°Р»РµРЅРёРµ РїСЂРѕС„РёР»СЏ</string>
+    <string name="summary_pref_confirm_remove">РћР±СЏР·Р°С‚РµР»СЊРЅРѕРµ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёРµ СѓРґР°Р»РµРЅРёСЏ РїСЂРѕС„РёР»СЏ</string>
 
 
-    <string name="title_pref_append_http_proxy">Дополнительный HTTP-прокси</string>
-    <string name="summary_pref_append_http_proxy">Браузеры и поддерживаемые приложения смогут использовать HTTP-прокси напрямую, минуя виртуальный сетевой адаптер (Android 10+)</string>
+    <string name="title_pref_append_http_proxy">Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Р№ HTTP-РїСЂРѕРєСЃРё</string>
+    <string name="summary_pref_append_http_proxy">Р‘СЂР°СѓР·РµСЂС‹ Рё РїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Рµ РїСЂРёР»РѕР¶РµРЅРёСЏ СЃРјРѕРіСѓС‚ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ HTTP-РїСЂРѕРєСЃРё РЅР°РїСЂСЏРјСѓСЋ, РјРёРЅСѓСЏ РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ СЃРµС‚РµРІРѕР№ Р°РґР°РїС‚РµСЂ (Android 10+)</string>
 
-    <string name="title_pref_double_column_display">Профили в два столбца</string>
-    <string name="summary_pref_double_column_display">Список профилей отображается двумя столбцами, что позволяет показать больше информации на экране</string>
+    <string name="title_pref_double_column_display">РџСЂРѕС„РёР»Рё РІ РґРІР° СЃС‚РѕР»Р±С†Р°</string>
+    <string name="summary_pref_double_column_display">РЎРїРёСЃРѕРє РїСЂРѕС„РёР»РµР№ РѕС‚РѕР±СЂР°Р¶Р°РµС‚СЃСЏ РґРІСѓРјСЏ СЃС‚РѕР»Р±С†Р°РјРё, С‡С‚Рѕ РїРѕР·РІРѕР»СЏРµС‚ РїРѕРєР°Р·Р°С‚СЊ Р±РѕР»СЊС€Рµ РёРЅС„РѕСЂРјР°С†РёРё РЅР° СЌРєСЂР°РЅРµ</string>
 
-    <string name="title_pref_group_all_display">Показывать вкладку «Все»</string>
-    <string name="summary_pref_group_all_display">Вкладка, объединяющая профили из всех групп</string>
+    <string name="title_pref_group_all_display">РџРѕРєР°Р·С‹РІР°С‚СЊ РІРєР»Р°РґРєСѓ В«Р’СЃРµВ»</string>
+    <string name="summary_pref_group_all_display">Р’РєР»Р°РґРєР°, РѕР±СЉРµРґРёРЅСЏСЋС‰Р°СЏ РїСЂРѕС„РёР»Рё РёР· РІСЃРµС… РіСЂСѓРїРї</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">Обратная связь</string>
-    <string name="summary_pref_feedback">Предложить улучшение или сообщить об ошибке на GitHub</string>
-    <string name="summary_pref_tg_group">Присоединиться к группе в Telegram</string>
-    <string name="toast_tg_app_not_found">Приложение Telegram не найдено</string>
-    <string name="title_privacy_policy">Политика конфиденциальности</string>
-    <string name="title_qr_code">QR-код</string>
-    <string name="title_about">О приложении</string>
-    <string name="title_source_code">Исходный код</string>
-    <string name="title_oss_license">Лицензии открытого исходного кода</string>
-    <string name="title_translators">Переводчики</string>
-    <string name="title_tg_channel">Telegram-канал</string>
+    <string name="title_pref_feedback">РћР±СЂР°С‚РЅР°СЏ СЃРІСЏР·СЊ</string>
+    <string name="summary_pref_feedback">РџСЂРµРґР»РѕР¶РёС‚СЊ СѓР»СѓС‡С€РµРЅРёРµ РёР»Рё СЃРѕРѕР±С‰РёС‚СЊ РѕР± РѕС€РёР±РєРµ РЅР° GitHub</string>
+    <string name="summary_pref_tg_group">РџСЂРёСЃРѕРµРґРёРЅРёС‚СЊСЃСЏ Рє РіСЂСѓРїРїРµ РІ Telegram</string>
+    <string name="toast_tg_app_not_found">РџСЂРёР»РѕР¶РµРЅРёРµ Telegram РЅРµ РЅР°Р№РґРµРЅРѕ</string>
+    <string name="title_privacy_policy">РџРѕР»РёС‚РёРєР° РєРѕРЅС„РёРґРµРЅС†РёР°Р»СЊРЅРѕСЃС‚Рё</string>
+    <string name="title_qr_code">QR-РєРѕРґ</string>
+    <string name="title_about">Рћ РїСЂРёР»РѕР¶РµРЅРёРё</string>
+    <string name="title_source_code">РСЃС…РѕРґРЅС‹Р№ РєРѕРґ</string>
+    <string name="title_oss_license">Р›РёС†РµРЅР·РёРё РѕС‚РєСЂС‹С‚РѕРіРѕ РёСЃС…РѕРґРЅРѕРіРѕ РєРѕРґР°</string>
+    <string name="title_translators">РџРµСЂРµРІРѕРґС‡РёРєРё</string>
+    <string name="title_tg_channel">Telegram-РєР°РЅР°Р»</string>
 
-    <string name="title_pref_promotion">Предложения</string>
+    <string name="title_pref_promotion">РџСЂРµРґР»РѕР¶РµРЅРёСЏ</string>
 
-    <string name="title_pref_auto_update_subscription">Автоматически обновлять подписки</string>
-    <string name="summary_pref_auto_update_subscription">Автоматическое обновление подписок в фоновом режиме с указанным интервалом. В зависимости от устройства эта функция может работать не всегда.</string>
-    <string name="title_pref_auto_update_interval">Интервал автообновления (минут, не менее 15)</string>
+    <string name="title_pref_auto_update_subscription">РђРІС‚РѕРјР°С‚РёС‡РµСЃРєРё РѕР±РЅРѕРІР»СЏС‚СЊ РїРѕРґРїРёСЃРєРё</string>
+    <string name="summary_pref_auto_update_subscription">РђРІС‚РѕРјР°С‚РёС‡РµСЃРєРѕРµ РѕР±РЅРѕРІР»РµРЅРёРµ РїРѕРґРїРёСЃРѕРє РІ С„РѕРЅРѕРІРѕРј СЂРµР¶РёРјРµ СЃ СѓРєР°Р·Р°РЅРЅС‹Рј РёРЅС‚РµСЂРІР°Р»РѕРј. Р’ Р·Р°РІРёСЃРёРјРѕСЃС‚Рё РѕС‚ СѓСЃС‚СЂРѕР№СЃС‚РІР° СЌС‚Р° С„СѓРЅРєС†РёСЏ РјРѕР¶РµС‚ СЂР°Р±РѕС‚Р°С‚СЊ РЅРµ РІСЃРµРіРґР°.</string>
+    <string name="title_pref_auto_update_interval">РРЅС‚РµСЂРІР°Р» Р°РІС‚РѕРѕР±РЅРѕРІР»РµРЅРёСЏ (РјРёРЅСѓС‚, РЅРµ РјРµРЅРµРµ 15)</string>
 
-    <string name="title_core_loglevel">Подробность ведения журнала</string>
-    <string name="title_outbound_domain_resolve_method">Определение доменов исходящих подключений</string>
-    <string name="title_mode">Режим</string>
-    <string name="title_mode_help">Нажмите для получения дополнительной информации</string>
-    <string name="title_language">Язык</string>
-    <string name="title_ui_settings">Настройки интерфейса</string>
-    <string name="title_pref_ui_mode_night">Тема интерфейса</string>
-    <string name="title_pref_dynamic_color">Динамические цвета</string>
-    <string name="summary_pref_dynamic_color">Работает только на Android 12+</string>
-    <string name="title_pref_use_hev_tunnel">Использовать Hev TUN</string>
-    <string name="summary_pref_use_hev_tunnel">Если включено, TUN будет использовать hev-socks5-tunnel; иначе будет использован xray-core</string>
-    <string name="title_pref_hev_tunnel_loglevel">Уровень журналирования Hev TUN</string>
-    <string name="title_pref_hev_tunnel_rw_timeout">Время ожидания чтения/записи Hev TUN (секунды; значения TCP/UDP по умолчанию: 300/60)</string>
-    <string name="title_mode_settings">Настройки режима</string>
-    <string name="title_root_mode_enabled">Использовать root-режим</string>
-    <string name="summary_root_mode_enabled">Использовать root-доступ для низкоуровневого прозрачного проксирования. Root-режим управляет сетевым трафиком напрямую вместо службы VPN Android. Пока он включён, обычный режим, маршрутизация отдельных приложений и связанные настройки VPN не действуют.</string>
-    <string name="toast_root_required">Для этой функции требуется доступ с правами root</string>
-    <string name="title_root_lan_sharing">Доступ к VPN для устройств LAN/точки доступа (root)</string>
-    <string name="summary_root_lan_sharing">Направлять через VPN трафик устройств, подключённых к точке доступа Wi-Fi или по USB</string>
+    <string name="title_core_loglevel">РџРѕРґСЂРѕР±РЅРѕСЃС‚СЊ РІРµРґРµРЅРёСЏ Р¶СѓСЂРЅР°Р»Р°</string>
+    <string name="title_outbound_domain_resolve_method">РћРїСЂРµРґРµР»РµРЅРёРµ РґРѕРјРµРЅРѕРІ РёСЃС…РѕРґСЏС‰РёС… РїРѕРґРєР»СЋС‡РµРЅРёР№</string>
+    <string name="title_mode">Р РµР¶РёРј</string>
+    <string name="title_mode_help">РќР°Р¶РјРёС‚Рµ РґР»СЏ РїРѕР»СѓС‡РµРЅРёСЏ РґРѕРїРѕР»РЅРёС‚РµР»СЊРЅРѕР№ РёРЅС„РѕСЂРјР°С†РёРё</string>
+    <string name="title_language">РЇР·С‹Рє</string>
+    <string name="title_ui_settings">РќР°СЃС‚СЂРѕР№РєРё РёРЅС‚РµСЂС„РµР№СЃР°</string>
+    <string name="title_pref_ui_mode_night">РўРµРјР° РёРЅС‚РµСЂС„РµР№СЃР°</string>
+    <string name="title_pref_dynamic_color">Р”РёРЅР°РјРёС‡РµСЃРєРёРµ С†РІРµС‚Р°</string>
+    <string name="summary_pref_dynamic_color">Р Р°Р±РѕС‚Р°РµС‚ С‚РѕР»СЊРєРѕ РЅР° Android 12+</string>
+    <string name="title_pref_use_hev_tunnel">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Hev TUN</string>
+    <string name="summary_pref_use_hev_tunnel">Р•СЃР»Рё РІРєР»СЋС‡РµРЅРѕ, TUN Р±СѓРґРµС‚ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ hev-socks5-tunnel; РёРЅР°С‡Рµ Р±СѓРґРµС‚ РёСЃРїРѕР»СЊР·РѕРІР°РЅ xray-core</string>
+    <string name="title_pref_hev_tunnel_loglevel">РЈСЂРѕРІРµРЅСЊ Р¶СѓСЂРЅР°Р»РёСЂРѕРІР°РЅРёСЏ Hev TUN</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Р’СЂРµРјСЏ РѕР¶РёРґР°РЅРёСЏ С‡С‚РµРЅРёСЏ/Р·Р°РїРёСЃРё Hev TUN (СЃРµРєСѓРЅРґС‹; Р·РЅР°С‡РµРЅРёСЏ TCP/UDP РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ: 300/60)</string>
+    <string name="title_mode_settings">РќР°СЃС‚СЂРѕР№РєРё СЂРµР¶РёРјР°</string>
+    <string name="title_root_mode_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ root-СЂРµР¶РёРј</string>
+    <string name="summary_root_mode_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ root-РґРѕСЃС‚СѓРї РґР»СЏ РЅРёР·РєРѕСѓСЂРѕРІРЅРµРІРѕРіРѕ РїСЂРѕР·СЂР°С‡РЅРѕРіРѕ РїСЂРѕРєСЃРёСЂРѕРІР°РЅРёСЏ. Root-СЂРµР¶РёРј СѓРїСЂР°РІР»СЏРµС‚ СЃРµС‚РµРІС‹Рј С‚СЂР°С„РёРєРѕРј РЅР°РїСЂСЏРјСѓСЋ РІРјРµСЃС‚Рѕ СЃР»СѓР¶Р±С‹ VPN Android. РџРѕРєР° РѕРЅ РІРєР»СЋС‡С‘РЅ, РѕР±С‹С‡РЅС‹Р№ СЂРµР¶РёРј, РјР°СЂС€СЂСѓС‚РёР·Р°С†РёСЏ РѕС‚РґРµР»СЊРЅС‹С… РїСЂРёР»РѕР¶РµРЅРёР№ Рё СЃРІСЏР·Р°РЅРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё VPN РЅРµ РґРµР№СЃС‚РІСѓСЋС‚.</string>
+    <string name="toast_root_required">Р”Р»СЏ СЌС‚РѕР№ С„СѓРЅРєС†РёРё С‚СЂРµР±СѓРµС‚СЃСЏ РґРѕСЃС‚СѓРї СЃ РїСЂР°РІР°РјРё root</string>
+    <string name="title_root_lan_sharing">Р”РѕСЃС‚СѓРї Рє VPN РґР»СЏ СѓСЃС‚СЂРѕР№СЃС‚РІ LAN/С‚РѕС‡РєРё РґРѕСЃС‚СѓРїР° (root)</string>
+    <string name="summary_root_lan_sharing">РќР°РїСЂР°РІР»СЏС‚СЊ С‡РµСЂРµР· VPN С‚СЂР°С„РёРє СѓСЃС‚СЂРѕР№СЃС‚РІ, РїРѕРґРєР»СЋС‡С‘РЅРЅС‹С… Рє С‚РѕС‡РєРµ РґРѕСЃС‚СѓРїР° Wi-Fi РёР»Рё РїРѕ USB</string>
 
     <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_copy">Копировать</string>
-    <string name="logcat_clear">Очистить</string>
-    <string name="logcat_share">Поделиться журналом</string>
-    <string name="title_service_restart">Перезапуск службы</string>
-    <string name="title_del_all_config">Удалить профили</string>
-    <string name="title_del_duplicate_config">Удалить дубликаты профилей</string>
-    <string name="title_del_invalid_config">Удалить нерабочие профили</string>
-    <string name="title_export_all">Экспорт профилей в буфер обмена</string>
-    <string name="title_sub_setting">Группы</string>
-    <string name="sub_setting_remarks">Название</string>
-    <string name="sub_setting_url">URL (необязательно)</string>
+    <string name="logcat_copy">РљРѕРїРёСЂРѕРІР°С‚СЊ</string>
+    <string name="logcat_clear">РћС‡РёСЃС‚РёС‚СЊ</string>
+    <string name="logcat_share">РџРѕРґРµР»РёС‚СЊСЃСЏ Р¶СѓСЂРЅР°Р»РѕРј</string>
+    <string name="title_service_restart">РџРµСЂРµР·Р°РїСѓСЃРє СЃР»СѓР¶Р±С‹</string>
+    <string name="title_del_all_config">РЈРґР°Р»РёС‚СЊ РїСЂРѕС„РёР»Рё</string>
+    <string name="title_del_duplicate_config">РЈРґР°Р»РёС‚СЊ РґСѓР±Р»РёРєР°С‚С‹ РїСЂРѕС„РёР»РµР№</string>
+    <string name="title_del_invalid_config">РЈРґР°Р»РёС‚СЊ РЅРµСЂР°Р±РѕС‡РёРµ РїСЂРѕС„РёР»Рё</string>
+    <string name="title_export_all">Р­РєСЃРїРѕСЂС‚ РїСЂРѕС„РёР»РµР№ РІ Р±СѓС„РµСЂ РѕР±РјРµРЅР°</string>
+    <string name="title_sub_setting">Р“СЂСѓРїРїС‹</string>
+    <string name="sub_setting_remarks">РќР°Р·РІР°РЅРёРµ</string>
+    <string name="sub_setting_url">URL (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">Заголовки запроса (формат JSON)</string>
-    <string name="sub_setting_filter">Фильтр названий (регулярное выражение)</string>
-    <string name="sub_setting_enable">Использовать обновление</string>
-    <string name="sub_auto_update">Использовать автообновление</string>
-    <string name="sub_allow_insecure_url">Разрешать незащищённые HTTP-адреса</string>
-    <string name="sub_setting_pre_profile">Входной прокси</string>
-    <string name="sub_setting_next_profile">Выходной прокси</string>
-    <string name="sub_setting_pre_profile_tip">Убедитесь, что профиль с таким названием существует и его название уникально.</string>
-    <string name="sub_setting_entry_proxy_tip">Выбранный прокси добавляется перед каждым профилем подписки и становится входным участником цепочки прокси для этого профиля.</string>
-    <string name="sub_setting_exit_proxy_tip">Выбранный прокси добавляется после каждого профиля подписки и становится выходным участником цепочки прокси для этого профиля.</string>
-    <string name="toast_invalid_update_interval">Неправильный интервал обновления. Минимум 15 минут.</string>
-    <string name="title_sub_update">Обновить подписку</string>
-    <string name="title_ping_all_server">Проверить TCP-задержку</string>
-    <string name="title_real_ping_all_server">Проверить реальную задержку</string>
-    <string name="title_user_asset_setting">Файлы ресурсов</string>
-    <string name="title_sort_by_test_results">Сортировать по результатам теста</string>
-    <string name="title_filter_config">Фильтр профилей</string>
-    <string name="filter_config_all">Все</string>
-    <string name="summary_scan_qrcode">Нажмите на экран, чтобы открыть камеру для сканирования</string>
-    <string name="title_del_duplicate_config_count">Удалено дубликатов профилей: %d</string>
-    <string name="title_del_config_count">Удалено профилей: %d</string>
-    <string name="title_import_config_count">Импортировано профилей: %d</string>
-    <string name="title_export_config_count">Экспортировано профилей: %d</string>
+    <string name="sub_setting_request_headers">Р—Р°РіРѕР»РѕРІРєРё Р·Р°РїСЂРѕСЃР° (С„РѕСЂРјР°С‚ JSON)</string>
+    <string name="sub_setting_filter">Р¤РёР»СЊС‚СЂ РЅР°Р·РІР°РЅРёР№ (СЂРµРіСѓР»СЏСЂРЅРѕРµ РІС‹СЂР°Р¶РµРЅРёРµ)</string>
+    <string name="sub_setting_enable">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РѕР±РЅРѕРІР»РµРЅРёРµ</string>
+    <string name="sub_auto_update">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Р°РІС‚РѕРѕР±РЅРѕРІР»РµРЅРёРµ</string>
+    <string name="sub_allow_insecure_url">Р Р°Р·СЂРµС€Р°С‚СЊ РЅРµР·Р°С‰РёС‰С‘РЅРЅС‹Рµ HTTP-Р°РґСЂРµСЃР°</string>
+    <string name="sub_setting_pre_profile">Р’С…РѕРґРЅРѕР№ РїСЂРѕРєСЃРё</string>
+    <string name="sub_setting_next_profile">Р’С‹С…РѕРґРЅРѕР№ РїСЂРѕРєСЃРё</string>
+    <string name="sub_setting_pre_profile_tip">РЈР±РµРґРёС‚РµСЃСЊ, С‡С‚Рѕ РїСЂРѕС„РёР»СЊ СЃ С‚Р°РєРёРј РЅР°Р·РІР°РЅРёРµРј СЃСѓС‰РµСЃС‚РІСѓРµС‚ Рё РµРіРѕ РЅР°Р·РІР°РЅРёРµ СѓРЅРёРєР°Р»СЊРЅРѕ.</string>
+    <string name="sub_setting_entry_proxy_tip">Р’С‹Р±СЂР°РЅРЅС‹Р№ РїСЂРѕРєСЃРё РґРѕР±Р°РІР»СЏРµС‚СЃСЏ РїРµСЂРµРґ РєР°Р¶РґС‹Рј РїСЂРѕС„РёР»РµРј РїРѕРґРїРёСЃРєРё Рё СЃС‚Р°РЅРѕРІРёС‚СЃСЏ РІС…РѕРґРЅС‹Рј СѓС‡Р°СЃС‚РЅРёРєРѕРј С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё РґР»СЏ СЌС‚РѕРіРѕ РїСЂРѕС„РёР»СЏ.</string>
+    <string name="sub_setting_exit_proxy_tip">Р’С‹Р±СЂР°РЅРЅС‹Р№ РїСЂРѕРєСЃРё РґРѕР±Р°РІР»СЏРµС‚СЃСЏ РїРѕСЃР»Рµ РєР°Р¶РґРѕРіРѕ РїСЂРѕС„РёР»СЏ РїРѕРґРїРёСЃРєРё Рё СЃС‚Р°РЅРѕРІРёС‚СЃСЏ РІС‹С…РѕРґРЅС‹Рј СѓС‡Р°СЃС‚РЅРёРєРѕРј С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё РґР»СЏ СЌС‚РѕРіРѕ РїСЂРѕС„РёР»СЏ.</string>
+    <string name="toast_invalid_update_interval">РќРµРїСЂР°РІРёР»СЊРЅС‹Р№ РёРЅС‚РµСЂРІР°Р» РѕР±РЅРѕРІР»РµРЅРёСЏ. РњРёРЅРёРјСѓРј 15 РјРёРЅСѓС‚.</string>
+    <string name="title_sub_update">РћР±РЅРѕРІРёС‚СЊ РїРѕРґРїРёСЃРєСѓ</string>
+    <string name="title_ping_all_server">РџСЂРѕРІРµСЂРёС‚СЊ TCP-Р·Р°РґРµСЂР¶РєСѓ</string>
+    <string name="title_real_ping_all_server">РџСЂРѕРІРµСЂРёС‚СЊ СЂРµР°Р»СЊРЅСѓСЋ Р·Р°РґРµСЂР¶РєСѓ</string>
+    <string name="title_user_asset_setting">Р¤Р°Р№Р»С‹ СЂРµСЃСѓСЂСЃРѕРІ</string>
+    <string name="title_sort_by_test_results">РЎРѕСЂС‚РёСЂРѕРІР°С‚СЊ РїРѕ СЂРµР·СѓР»СЊС‚Р°С‚Р°Рј С‚РµСЃС‚Р°</string>
+    <string name="title_filter_config">Р¤РёР»СЊС‚СЂ РїСЂРѕС„РёР»РµР№</string>
+    <string name="filter_config_all">Р’СЃРµ</string>
+    <string name="summary_scan_qrcode">РќР°Р¶РјРёС‚Рµ РЅР° СЌРєСЂР°РЅ, С‡С‚РѕР±С‹ РѕС‚РєСЂС‹С‚СЊ РєР°РјРµСЂСѓ РґР»СЏ СЃРєР°РЅРёСЂРѕРІР°РЅРёСЏ</string>
+    <string name="title_del_duplicate_config_count">РЈРґР°Р»РµРЅРѕ РґСѓР±Р»РёРєР°С‚РѕРІ РїСЂРѕС„РёР»РµР№: %d</string>
+    <string name="title_del_config_count">РЈРґР°Р»РµРЅРѕ РїСЂРѕС„РёР»РµР№: %d</string>
+    <string name="title_import_config_count">РРјРїРѕСЂС‚РёСЂРѕРІР°РЅРѕ РїСЂРѕС„РёР»РµР№: %d</string>
+    <string name="title_export_config_count">Р­РєСЃРїРѕСЂС‚РёСЂРѕРІР°РЅРѕ РїСЂРѕС„РёР»РµР№: %d</string>
     <plurals name="title_update_config_count">
-        <item quantity="one">Обновлён %1$d профиль</item>
-        <item quantity="few">Обновлено %1$d профиля</item>
-        <item quantity="many">Обновлено %1$d профилей</item>
-        <item quantity="other">Обновлено %1$d профиля</item>
+        <item quantity="one">РћР±РЅРѕРІР»С‘РЅ %1$d РїСЂРѕС„РёР»СЊ</item>
+        <item quantity="few">РћР±РЅРѕРІР»РµРЅРѕ %1$d РїСЂРѕС„РёР»СЏ</item>
+        <item quantity="many">РћР±РЅРѕРІР»РµРЅРѕ %1$d РїСЂРѕС„РёР»РµР№</item>
+        <item quantity="other">РћР±РЅРѕРІР»РµРЅРѕ %1$d РїСЂРѕС„РёР»СЏ</item>
     </plurals>
     <plurals name="title_update_asset_count">
-        <item quantity="one">Обновлён %1$d файл ресурсов</item>
-        <item quantity="few">Обновлено %1$d файла ресурсов</item>
-        <item quantity="many">Обновлено %1$d файлов ресурсов</item>
-        <item quantity="other">Обновлено %1$d файла ресурсов</item>
+        <item quantity="one">РћР±РЅРѕРІР»С‘РЅ %1$d С„Р°Р№Р» СЂРµСЃСѓСЂСЃРѕРІ</item>
+        <item quantity="few">РћР±РЅРѕРІР»РµРЅРѕ %1$d С„Р°Р№Р»Р° СЂРµСЃСѓСЂСЃРѕРІ</item>
+        <item quantity="many">РћР±РЅРѕРІР»РµРЅРѕ %1$d С„Р°Р№Р»РѕРІ СЂРµСЃСѓСЂСЃРѕРІ</item>
+        <item quantity="other">РћР±РЅРѕРІР»РµРЅРѕ %1$d С„Р°Р№Р»Р° СЂРµСЃСѓСЂСЃРѕРІ</item>
     </plurals>
-    <string name="title_update_subscription_result">Обновлено профилей: %1$d (успешно: %2$d, ошибки: %3$d, пропущено: %4$d)</string>
-    <string name="title_update_subscription_no_subscription">Нет подписок</string>
-    <string name="toast_server_not_found_in_group">Выбранный профиль не найден в текущей группе</string>
-    <string name="title_locate_selected_config">Найти выбранный профиль</string>
+    <string name="title_update_subscription_result">РћР±РЅРѕРІР»РµРЅРѕ РїСЂРѕС„РёР»РµР№: %1$d (СѓСЃРїРµС€РЅРѕ: %2$d, РѕС€РёР±РєРё: %3$d, РїСЂРѕРїСѓС‰РµРЅРѕ: %4$d)</string>
+    <string name="title_update_subscription_no_subscription">РќРµС‚ РїРѕРґРїРёСЃРѕРє</string>
+    <string name="toast_server_not_found_in_group">Р’С‹Р±СЂР°РЅРЅС‹Р№ РїСЂРѕС„РёР»СЊ РЅРµ РЅР°Р№РґРµРЅ РІ С‚РµРєСѓС‰РµР№ РіСЂСѓРїРїРµ</string>
+    <string name="title_locate_selected_config">РќР°Р№С‚Рё РІС‹Р±СЂР°РЅРЅС‹Р№ РїСЂРѕС„РёР»СЊ</string>
 
-    <string name="tasker_start_service">Запуск службы</string>
-    <string name="tasker_setting_confirm">Подтвердить</string>
+    <string name="tasker_start_service">Р—Р°РїСѓСЃРє СЃР»СѓР¶Р±С‹</string>
+    <string name="tasker_setting_confirm">РџРѕРґС‚РІРµСЂРґРёС‚СЊ</string>
 
     <!-- RoutingSettingActivity -->
-    <string name="routing_settings_domain_strategy">Доменная стратегия</string>
-    <string name="routing_settings_title">Маршрутизация</string>
-    <string name="routing_settings_tips">Правило применяется, только если одновременно выполняются все заданные условия сопоставления (логический оператор «И»). Правила проверяются сверху вниз; применяется первое совпавшее правило.</string>
-    <string name="routing_settings_comma_tip">Разделяйте несколько значений запятыми (,).</string>
-    <string name="routing_settings_save">Сохранить</string>
-    <string name="routing_settings_delete">Очистить</string>
-    <string name="routing_settings_rule_title">Настройка правил маршрутизации</string>
-    <string name="routing_settings_add_rule">Добавить правило</string>
-    <string name="routing_settings_import_predefined_rulesets">Импорт набора правил</string>
-    <string name="routing_settings_import_rulesets_tip">Существующие правила будут удалены. Продолжить?</string>
-    <string name="routing_settings_import_rulesets_from_clipboard">Импорт правил из буфера обмена</string>
-    <string name="routing_settings_import_rulesets_from_qrcode">Импорт правил из QR-кода</string>
-    <string name="routing_settings_export_rulesets_to_clipboard">Экспорт правил в буфер обмена</string>
-    <string name="routing_settings_locked">Постоянное (сохранится при импорте правил)</string>
+    <string name="routing_settings_domain_strategy">Р”РѕРјРµРЅРЅР°СЏ СЃС‚СЂР°С‚РµРіРёСЏ</string>
+    <string name="routing_settings_title">РњР°СЂС€СЂСѓС‚РёР·Р°С†РёСЏ</string>
+    <string name="routing_settings_tips">РџСЂР°РІРёР»Рѕ РїСЂРёРјРµРЅСЏРµС‚СЃСЏ, С‚РѕР»СЊРєРѕ РµСЃР»Рё РѕРґРЅРѕРІСЂРµРјРµРЅРЅРѕ РІС‹РїРѕР»РЅСЏСЋС‚СЃСЏ РІСЃРµ Р·Р°РґР°РЅРЅС‹Рµ СѓСЃР»РѕРІРёСЏ СЃРѕРїРѕСЃС‚Р°РІР»РµРЅРёСЏ (Р»РѕРіРёС‡РµСЃРєРёР№ РѕРїРµСЂР°С‚РѕСЂ В«РВ»). РџСЂР°РІРёР»Р° РїСЂРѕРІРµСЂСЏСЋС‚СЃСЏ СЃРІРµСЂС…Сѓ РІРЅРёР·; РїСЂРёРјРµРЅСЏРµС‚СЃСЏ РїРµСЂРІРѕРµ СЃРѕРІРїР°РІС€РµРµ РїСЂР°РІРёР»Рѕ.</string>
+    <string name="routing_settings_comma_tip">Р Р°Р·РґРµР»СЏР№С‚Рµ РЅРµСЃРєРѕР»СЊРєРѕ Р·РЅР°С‡РµРЅРёР№ Р·Р°РїСЏС‚С‹РјРё (,).</string>
+    <string name="routing_settings_save">РЎРѕС…СЂР°РЅРёС‚СЊ</string>
+    <string name="routing_settings_delete">РћС‡РёСЃС‚РёС‚СЊ</string>
+    <string name="routing_settings_rule_title">РќР°СЃС‚СЂРѕР№РєР° РїСЂР°РІРёР» РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё</string>
+    <string name="routing_settings_add_rule">Р”РѕР±Р°РІРёС‚СЊ РїСЂР°РІРёР»Рѕ</string>
+    <string name="routing_settings_import_predefined_rulesets">РРјРїРѕСЂС‚ РЅР°Р±РѕСЂР° РїСЂР°РІРёР»</string>
+    <string name="routing_settings_import_rulesets_tip">РЎСѓС‰РµСЃС‚РІСѓСЋС‰РёРµ РїСЂР°РІРёР»Р° Р±СѓРґСѓС‚ СѓРґР°Р»РµРЅС‹. РџСЂРѕРґРѕР»Р¶РёС‚СЊ?</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">РРјРїРѕСЂС‚ РїСЂР°РІРёР» РёР· Р±СѓС„РµСЂР° РѕР±РјРµРЅР°</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">РРјРїРѕСЂС‚ РїСЂР°РІРёР» РёР· QR-РєРѕРґР°</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">Р­РєСЃРїРѕСЂС‚ РїСЂР°РІРёР» РІ Р±СѓС„РµСЂ РѕР±РјРµРЅР°</string>
+    <string name="routing_settings_locked">РџРѕСЃС‚РѕСЏРЅРЅРѕРµ (СЃРѕС…СЂР°РЅРёС‚СЃСЏ РїСЂРё РёРјРїРѕСЂС‚Рµ РїСЂР°РІРёР»)</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (имя пакета — поддерживается только при использовании Xray TUN, включённой функции «Домен только для маршрутизации (routeOnly)» и Android 10+)</string>
-    <string name="routing_settings_process_select">Выбор названия пакета</string>
+    <string name="routing_settings_process">process (РёРјСЏ РїР°РєРµС‚Р° вЂ” РїРѕРґРґРµСЂР¶РёРІР°РµС‚СЃСЏ С‚РѕР»СЊРєРѕ РїСЂРё РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРё Xray TUN, РІРєР»СЋС‡С‘РЅРЅРѕР№ С„СѓРЅРєС†РёРё В«Р”РѕРјРµРЅ С‚РѕР»СЊРєРѕ РґР»СЏ РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё (routeOnly)В» Рё Android 10+)</string>
+    <string name="routing_settings_process_select">Р’С‹Р±РѕСЂ РЅР°Р·РІР°РЅРёСЏ РїР°РєРµС‚Р°</string>
     <string name="routing_settings_port" translatable="false">port</string>
     <string name="routing_settings_protocol" translatable="false">protocol</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
@@ -412,171 +412,171 @@
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
     <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
 
-    <string name="connection_test_pending">Проверить соединение</string>
-    <string name="connection_test_testing">Проверка…</string>
-    <string name="connection_test_testing_count">Проверка профилей (%d)…</string>
-    <string name="connection_test_available">Соединение установлено за %1$s</string>
-    <string name="server_test_delay_value">%1$d мс</string>
-    <string name="connection_test_error">Ошибка проверки соединения: %s</string>
-    <string name="connection_test_fail">Интернет недоступен</string>
-    <string name="connection_test_error_status_code">Код ошибки: #%d</string>
-    <string name="connection_connected">Подключено.\nНажмите, чтобы проверить соединение.</string>
-    <string name="connection_not_connected">Нет соединения</string>
-    <string name="connection_running_task_left">Выполняется проверок: %s</string>
+    <string name="connection_test_pending">РџСЂРѕРІРµСЂРёС‚СЊ СЃРѕРµРґРёРЅРµРЅРёРµ</string>
+    <string name="connection_test_testing">РџСЂРѕРІРµСЂРєР°вЂ¦</string>
+    <string name="connection_test_testing_count">РџСЂРѕРІРµСЂРєР° РїСЂРѕС„РёР»РµР№ (%d)вЂ¦</string>
+    <string name="connection_test_available">РЎРѕРµРґРёРЅРµРЅРёРµ СѓСЃС‚Р°РЅРѕРІР»РµРЅРѕ Р·Р° %1$s</string>
+    <string name="server_test_delay_value">%1$d РјСЃ</string>
+    <string name="connection_test_error">РћС€РёР±РєР° РїСЂРѕРІРµСЂРєРё СЃРѕРµРґРёРЅРµРЅРёСЏ: %s</string>
+    <string name="connection_test_fail">РРЅС‚РµСЂРЅРµС‚ РЅРµРґРѕСЃС‚СѓРїРµРЅ</string>
+    <string name="connection_test_error_status_code">РљРѕРґ РѕС€РёР±РєРё: #%d</string>
+    <string name="connection_connected">РџРѕРґРєР»СЋС‡РµРЅРѕ.\nРќР°Р¶РјРёС‚Рµ, С‡С‚РѕР±С‹ РїСЂРѕРІРµСЂРёС‚СЊ СЃРѕРµРґРёРЅРµРЅРёРµ.</string>
+    <string name="connection_not_connected">РќРµС‚ СЃРѕРµРґРёРЅРµРЅРёСЏ</string>
+    <string name="connection_running_task_left">Р’С‹РїРѕР»РЅСЏРµС‚СЃСЏ РїСЂРѕРІРµСЂРѕРє: %s</string>
 
-    <string name="import_subscription_success">Подписка импортирована</string>
-    <string name="import_subscription_failure">Невозможно импортировать подписку</string>
-    <string name="title_fragment_settings">Настройки фрагментирования</string>
-    <string name="title_pref_fragment_packets">Фрагментирование пакетов</string>
-    <string name="title_pref_fragment_length">Длина фрагмента (от — до)</string>
-    <string name="title_pref_fragment_interval">Интервал фрагментов (от — до)</string>
-    <string name="title_pref_fragment_enabled">Использовать фрагментирование</string>
-    <string name="title_pref_fragment_maxsplit">Максимальное число фрагментов</string>
-    <string name="title_observatory_settings">Настройки контроля соединений</string>
-    <string name="title_pref_observatory_least_ping_interval">Интервал leastPing</string>
-    <string name="title_pref_observatory_least_load_interval">Интервал leastLoad</string>
-    <string name="title_pref_observatory_least_load_method">HTTP-метод leastLoad</string>
-    <string name="title_pref_observatory_least_load_sampling">Выборка leastLoad</string>
-    <string name="title_pref_observatory_least_load_timeout">Время ожидания leastLoad</string>
-    <string name="toast_invalid_observatory_duration">Недопустимая длительность. Используйте значение вроде 3m или 30s.</string>
-    <string name="toast_invalid_observatory_sampling">Недопустимый размер выборки. Используйте положительное число.</string>
+    <string name="import_subscription_success">РџРѕРґРїРёСЃРєР° РёРјРїРѕСЂС‚РёСЂРѕРІР°РЅР°</string>
+    <string name="import_subscription_failure">РќРµРІРѕР·РјРѕР¶РЅРѕ РёРјРїРѕСЂС‚РёСЂРѕРІР°С‚СЊ РїРѕРґРїРёСЃРєСѓ</string>
+    <string name="title_fragment_settings">РќР°СЃС‚СЂРѕР№РєРё С„СЂР°РіРјРµРЅС‚РёСЂРѕРІР°РЅРёСЏ</string>
+    <string name="title_pref_fragment_packets">Р¤СЂР°РіРјРµРЅС‚РёСЂРѕРІР°РЅРёРµ РїР°РєРµС‚РѕРІ</string>
+    <string name="title_pref_fragment_length">Р”Р»РёРЅР° С„СЂР°РіРјРµРЅС‚Р° (РѕС‚ вЂ” РґРѕ)</string>
+    <string name="title_pref_fragment_interval">РРЅС‚РµСЂРІР°Р» С„СЂР°РіРјРµРЅС‚РѕРІ (РѕС‚ вЂ” РґРѕ)</string>
+    <string name="title_pref_fragment_enabled">РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ С„СЂР°РіРјРµРЅС‚РёСЂРѕРІР°РЅРёРµ</string>
+    <string name="title_pref_fragment_maxsplit">РњР°РєСЃРёРјР°Р»СЊРЅРѕРµ С‡РёСЃР»Рѕ С„СЂР°РіРјРµРЅС‚РѕРІ</string>
+    <string name="title_observatory_settings">РќР°СЃС‚СЂРѕР№РєРё РєРѕРЅС‚СЂРѕР»СЏ СЃРѕРµРґРёРЅРµРЅРёР№</string>
+    <string name="title_pref_observatory_least_ping_interval">РРЅС‚РµСЂРІР°Р» leastPing</string>
+    <string name="title_pref_observatory_least_load_interval">РРЅС‚РµСЂРІР°Р» leastLoad</string>
+    <string name="title_pref_observatory_least_load_method">HTTP-РјРµС‚РѕРґ leastLoad</string>
+    <string name="title_pref_observatory_least_load_sampling">Р’С‹Р±РѕСЂРєР° leastLoad</string>
+    <string name="title_pref_observatory_least_load_timeout">Р’СЂРµРјСЏ РѕР¶РёРґР°РЅРёСЏ leastLoad</string>
+    <string name="toast_invalid_observatory_duration">РќРµРґРѕРїСѓСЃС‚РёРјР°СЏ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ. РСЃРїРѕР»СЊР·СѓР№С‚Рµ Р·РЅР°С‡РµРЅРёРµ РІСЂРѕРґРµ 3m РёР»Рё 30s.</string>
+    <string name="toast_invalid_observatory_sampling">РќРµРґРѕРїСѓСЃС‚РёРјС‹Р№ СЂР°Р·РјРµСЂ РІС‹Р±РѕСЂРєРё. РСЃРїРѕР»СЊР·СѓР№С‚Рµ РїРѕР»РѕР¶РёС‚РµР»СЊРЅРѕРµ С‡РёСЃР»Рѕ.</string>
 
-    <string name="update_check_for_update">Проверить обновление</string>
-    <string name="update_already_latest_version">Установлена последняя версия</string>
-    <string name="update_new_version_found">Найдена новая версия: %s</string>
-    <string name="update_now">Обновить</string>
-    <string name="update_check_pre_release">Проверять предварительные версии</string>
-    <string name="update_checking_for_update">Проверка обновления…</string>
+    <string name="update_check_for_update">РџСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёРµ</string>
+    <string name="update_already_latest_version">РЈСЃС‚Р°РЅРѕРІР»РµРЅР° РїРѕСЃР»РµРґРЅСЏСЏ РІРµСЂСЃРёСЏ</string>
+    <string name="update_new_version_found">РќР°Р№РґРµРЅР° РЅРѕРІР°СЏ РІРµСЂСЃРёСЏ: %s</string>
+    <string name="update_now">РћР±РЅРѕРІРёС‚СЊ</string>
+    <string name="update_check_pre_release">РџСЂРѕРІРµСЂСЏС‚СЊ РїСЂРµРґРІР°СЂРёС‚РµР»СЊРЅС‹Рµ РІРµСЂСЃРёРё</string>
+    <string name="update_checking_for_update">РџСЂРѕРІРµСЂРєР° РѕР±РЅРѕРІР»РµРЅРёСЏвЂ¦</string>
 
-    <string name="title_policy_group_type">Тип политики группы</string>
-    <string name="title_policy_group_subscription_id">Из группы подписки</string>
-    <string name="title_policy_group_subscription_filter">Фильтр примечаний (регулярное выражение)</string>
-    <string name="title_policy_group_test_outbounds">Тестировать исходящие подключения</string>
-    <string name="title_policy_group_fallback">Резервное исходящее подключение (необязательно)</string>
+    <string name="title_policy_group_type">РўРёРї РїРѕР»РёС‚РёРєРё РіСЂСѓРїРїС‹</string>
+    <string name="title_policy_group_subscription_id">РР· РіСЂСѓРїРїС‹ РїРѕРґРїРёСЃРєРё</string>
+    <string name="title_policy_group_subscription_filter">Р¤РёР»СЊС‚СЂ РїСЂРёРјРµС‡Р°РЅРёР№ (СЂРµРіСѓР»СЏСЂРЅРѕРµ РІС‹СЂР°Р¶РµРЅРёРµ)</string>
+    <string name="title_policy_group_test_outbounds">РўРµСЃС‚РёСЂРѕРІР°С‚СЊ РёСЃС…РѕРґСЏС‰РёРµ РїРѕРґРєР»СЋС‡РµРЅРёСЏ</string>
+    <string name="title_policy_group_fallback">Р РµР·РµСЂРІРЅРѕРµ РёСЃС…РѕРґСЏС‰РµРµ РїРѕРґРєР»СЋС‡РµРЅРёРµ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
 
-    <string name="server_proxy_chain_members">Участники цепочки прокси</string>
-    <string name="server_proxy_chain_pick_members">Нажмите здесь, чтобы выбрать участника</string>
-    <string name="server_proxy_chain_member_unselected">Выбор участника</string>
-    <string name="server_proxy_chain_members_unselected">Выберите участника для каждого звена цепочки</string>
-    <string name="server_proxy_chain_members_insufficient">Недостаточно участников</string>
-    <string name="server_proxy_chain_members_invalid">Недопустимые участники цепочки: %1$s</string>
+    <string name="server_proxy_chain_members">РЈС‡Р°СЃС‚РЅРёРєРё С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё</string>
+    <string name="server_proxy_chain_pick_members">РќР°Р¶РјРёС‚Рµ Р·РґРµСЃСЊ, С‡С‚РѕР±С‹ РІС‹Р±СЂР°С‚СЊ СѓС‡Р°СЃС‚РЅРёРєР°</string>
+    <string name="server_proxy_chain_member_unselected">Р’С‹Р±РѕСЂ СѓС‡Р°СЃС‚РЅРёРєР°</string>
+    <string name="server_proxy_chain_members_unselected">Р’С‹Р±РµСЂРёС‚Рµ СѓС‡Р°СЃС‚РЅРёРєР° РґР»СЏ РєР°Р¶РґРѕРіРѕ Р·РІРµРЅР° С†РµРїРѕС‡РєРё</string>
+    <string name="server_proxy_chain_members_insufficient">РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СѓС‡Р°СЃС‚РЅРёРєРѕРІ</string>
+    <string name="server_proxy_chain_members_invalid">РќРµРґРѕРїСѓСЃС‚РёРјС‹Рµ СѓС‡Р°СЃС‚РЅРёРєРё С†РµРїРѕС‡РєРё: %1$s</string>
 
     <!-- BackupActivity -->
-    <string name="title_configuration_backup_restore">Резервирование и восстановление</string>
-    <string name="title_configuration_backup">Резервирование конфигурации</string>
-    <string name="title_configuration_restore">Восстановление конфигурации</string>
-    <string name="title_profile_storage_cleanup">Исправить хранилище профилей</string>
-    <string name="summary_profile_storage_cleanup">Удалить данные неиспользуемых профилей</string>
-    <string name="message_profile_storage_cleanup">Удалить данные профилей, которые больше не используются ни в одной группе? Выбранный профиль и данные, которые нельзя с уверенностью отнести к неиспользуемым, будут сохранены.</string>
-    <string name="toast_profile_storage_cleanup">Удалено неиспользуемых профилей: %1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">Не удалось достоверно определить неиспользуемые данные профилей. Ничего не удалено.</string>
-    <string name="title_configuration_share">Поделиться конфигурацией</string>
-    <string name="title_webdav_config_setting">Настройки WebDAV</string>
-    <string name="title_webdav_config_setting_unknown">Необходимо настроить WebDAV</string>
-    <string name="title_webdav_url">URL сервера</string>
-    <string name="title_webdav_user">Пользователь</string>
-    <string name="title_webdav_pass">Пароль</string>
-    <string name="title_webdav_remote_path">Удалённый путь (необязательно)</string>
+    <string name="title_configuration_backup_restore">Р РµР·РµСЂРІРёСЂРѕРІР°РЅРёРµ Рё РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ</string>
+    <string name="title_configuration_backup">Р РµР·РµСЂРІРёСЂРѕРІР°РЅРёРµ РєРѕРЅС„РёРіСѓСЂР°С†РёРё</string>
+    <string name="title_configuration_restore">Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ РєРѕРЅС„РёРіСѓСЂР°С†РёРё</string>
+    <string name="title_profile_storage_cleanup">РСЃРїСЂР°РІРёС‚СЊ С…СЂР°РЅРёР»РёС‰Рµ РїСЂРѕС„РёР»РµР№</string>
+    <string name="summary_profile_storage_cleanup">РЈРґР°Р»РёС‚СЊ РґР°РЅРЅС‹Рµ РЅРµРёСЃРїРѕР»СЊР·СѓРµРјС‹С… РїСЂРѕС„РёР»РµР№</string>
+    <string name="message_profile_storage_cleanup">РЈРґР°Р»РёС‚СЊ РґР°РЅРЅС‹Рµ РїСЂРѕС„РёР»РµР№, РєРѕС‚РѕСЂС‹Рµ Р±РѕР»СЊС€Рµ РЅРµ РёСЃРїРѕР»СЊР·СѓСЋС‚СЃСЏ РЅРё РІ РѕРґРЅРѕР№ РіСЂСѓРїРїРµ? Р’С‹Р±СЂР°РЅРЅС‹Р№ РїСЂРѕС„РёР»СЊ Рё РґР°РЅРЅС‹Рµ, РєРѕС‚РѕСЂС‹Рµ РЅРµР»СЊР·СЏ СЃ СѓРІРµСЂРµРЅРЅРѕСЃС‚СЊСЋ РѕС‚РЅРµСЃС‚Рё Рє РЅРµРёСЃРїРѕР»СЊР·СѓРµРјС‹Рј, Р±СѓРґСѓС‚ СЃРѕС…СЂР°РЅРµРЅС‹.</string>
+    <string name="toast_profile_storage_cleanup">РЈРґР°Р»РµРЅРѕ РЅРµРёСЃРїРѕР»СЊР·СѓРµРјС‹С… РїСЂРѕС„РёР»РµР№: %1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">РќРµ СѓРґР°Р»РѕСЃСЊ РґРѕСЃС‚РѕРІРµСЂРЅРѕ РѕРїСЂРµРґРµР»РёС‚СЊ РЅРµРёСЃРїРѕР»СЊР·СѓРµРјС‹Рµ РґР°РЅРЅС‹Рµ РїСЂРѕС„РёР»РµР№. РќРёС‡РµРіРѕ РЅРµ СѓРґР°Р»РµРЅРѕ.</string>
+    <string name="title_configuration_share">РџРѕРґРµР»РёС‚СЊСЃСЏ РєРѕРЅС„РёРіСѓСЂР°С†РёРµР№</string>
+    <string name="title_webdav_config_setting">РќР°СЃС‚СЂРѕР№РєРё WebDAV</string>
+    <string name="title_webdav_config_setting_unknown">РќРµРѕР±С…РѕРґРёРјРѕ РЅР°СЃС‚СЂРѕРёС‚СЊ WebDAV</string>
+    <string name="title_webdav_url">URL СЃРµСЂРІРµСЂР°</string>
+    <string name="title_webdav_user">РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ</string>
+    <string name="title_webdav_pass">РџР°СЂРѕР»СЊ</string>
+    <string name="title_webdav_remote_path">РЈРґР°Р»С‘РЅРЅС‹Р№ РїСѓС‚СЊ (РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ)</string>
 
-    <string name="share_method_qrcode">QR-код</string>
-    <string name="share_method_clipboard">Копировать ссылку профиля</string>
-    <string name="share_method_full_content">Копировать полную конфигурацию</string>
-    <string name="action_edit">Изменить</string>
-    <string name="action_delete">Удалить</string>
-    <string name="action_close">Закрыть</string>
+    <string name="share_method_qrcode">QR-РєРѕРґ</string>
+    <string name="share_method_clipboard">РљРѕРїРёСЂРѕРІР°С‚СЊ СЃСЃС‹Р»РєСѓ РїСЂРѕС„РёР»СЏ</string>
+    <string name="share_method_full_content">РљРѕРїРёСЂРѕРІР°С‚СЊ РїРѕР»РЅСѓСЋ РєРѕРЅС„РёРіСѓСЂР°С†РёСЋ</string>
+    <string name="action_edit">РР·РјРµРЅРёС‚СЊ</string>
+    <string name="action_delete">РЈРґР°Р»РёС‚СЊ</string>
+    <string name="action_close">Р—Р°РєСЂС‹С‚СЊ</string>
 
-    <string name="share_subscription_qrcode">QR-код</string>
-    <string name="share_subscription_clipboard">Копировать ссылку</string>
+    <string name="share_subscription_qrcode">QR-РєРѕРґ</string>
+    <string name="share_subscription_clipboard">РљРѕРїРёСЂРѕРІР°С‚СЊ СЃСЃС‹Р»РєСѓ</string>
 
     <string-array name="mode_entries">
         <item>VPN</item>
-        <item>Прокси</item>
+        <item>РџСЂРѕРєСЃРё</item>
     </string-array>
 
     <string-array name="browser_dialer_mode">
-        <item>Отключено</item>
+        <item>РћС‚РєР»СЋС‡РµРЅРѕ</item>
         <item>OkHttp</item>
         <item>WebView</item>
     </string-array>
 
     <string-array name="ui_mode_night">
-        <item>Как в системе</item>
-        <item>Светлая</item>
-        <item>Тёмная</item>
+        <item>РљР°Рє РІ СЃРёСЃС‚РµРјРµ</item>
+        <item>РЎРІРµС‚Р»Р°СЏ</item>
+        <item>РўС‘РјРЅР°СЏ</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">Белый список Китая</string>
-    <string name="routing_preset_china_blacklist">Чёрный список Китая</string>
-    <string name="routing_preset_global">Весь трафик через туннель</string>
-    <string name="routing_preset_iran_whitelist">Белый список Ирана</string>
-    <string name="routing_preset_russia_whitelist">Российские сайты — напрямую</string>
+    <string name="routing_preset_china_whitelist">Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє РљРёС‚Р°СЏ</string>
+    <string name="routing_preset_china_blacklist">Р§С‘СЂРЅС‹Р№ СЃРїРёСЃРѕРє РљРёС‚Р°СЏ</string>
+    <string name="routing_preset_global">Р’РµСЃСЊ С‚СЂР°С„РёРє С‡РµСЂРµР· С‚СѓРЅРЅРµР»СЊ</string>
+    <string name="routing_preset_iran_whitelist">Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє РСЂР°РЅР°</string>
+    <string name="routing_preset_russia_whitelist">Р РѕСЃСЃРёР№СЃРєРёРµ СЃР°Р№С‚С‹ вЂ” РЅР°РїСЂСЏРјСѓСЋ</string>
 
     <string-array name="vpn_bypass_lan">
-        <item>Как в профиле</item>
-        <item>Обходит</item>
-        <item>Не обходит</item>
+        <item>РљР°Рє РІ РїСЂРѕС„РёР»Рµ</item>
+        <item>РћР±С…РѕРґРёС‚</item>
+        <item>РќРµ РѕР±С…РѕРґРёС‚</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
-        <item>Не определять</item>
-        <item>Определять и добавлять к узлам DNS</item>
-        <item>Определять и заменять домен</item>
+        <item>РќРµ РѕРїСЂРµРґРµР»СЏС‚СЊ</item>
+        <item>РћРїСЂРµРґРµР»СЏС‚СЊ Рё РґРѕР±Р°РІР»СЏС‚СЊ Рє СѓР·Р»Р°Рј DNS</item>
+        <item>РћРїСЂРµРґРµР»СЏС‚СЊ Рё Р·Р°РјРµРЅСЏС‚СЊ РґРѕРјРµРЅ</item>
     </string-array>
 
     <string-array name="policy_group_type">
-        <item>Наименьшая задержка (leastPing)</item>
-        <item>Наименьшая нагрузка (leastLoad)</item>
-        <item>Случайный выбор (random)</item>
-        <item>Циклический выбор (roundRobin)</item>
+        <item>РќР°РёРјРµРЅСЊС€Р°СЏ Р·Р°РґРµСЂР¶РєР° (leastPing)</item>
+        <item>РќР°РёРјРµРЅСЊС€Р°СЏ РЅР°РіСЂСѓР·РєР° (leastLoad)</item>
+        <item>РЎР»СѓС‡Р°Р№РЅС‹Р№ РІС‹Р±РѕСЂ (random)</item>
+        <item>Р¦РёРєР»РёС‡РµСЃРєРёР№ РІС‹Р±РѕСЂ (roundRobin)</item>
     </string-array>
 
-    <string name="backup_location_local">Локально</string>
+    <string name="backup_location_local">Р›РѕРєР°Р»СЊРЅРѕ</string>
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
-    <string name="acc_refresh">Обновить журнал</string>
-    <string name="toast_permission_denied_for">Нет разрешения: %1$s</string>
-    <string name="acc_add_subscription">Добавить подписку</string>
-    <string name="toast_malformed_json_detail">Некорректная конфигурация: %1$s</string>
-    <string name="acc_add_asset">Добавить источник ресурсов</string>
-    <string name="acc_download_file">Загрузить файлы ресурсов</string>
-    <string name="acc_qr_code">QR-код</string>
-    <string name="acc_copy_log">Копировать журнал</string>
-    <string name="acc_clear_log">Очистить журнал</string>
-    <string name="acc_add_rule">Добавить правило маршрутизации</string>
-    <string name="acc_start">Запустить службу</string>
-    <string name="acc_stop">Остановить службу</string>
-    <string name="acc_back">Назад</string>
-    <string name="acc_search">Поиск</string>
-    <string name="acc_add">Добавить профиль</string>
-    <string name="acc_more">Дополнительные параметры</string>
-    <string name="acc_selected_server">Выбран</string>
-    <string name="acc_share_subscription">Поделиться ссылкой на подписку</string>
-    <string name="acc_share_log">Поделиться журналом</string>
-    <string name="acc_remove">Удалить участника цепочки прокси</string>
-    <string name="acc_add_member">Добавить участника цепочки прокси</string>
-    <string name="acc_start_scanner">Запустить сканер QR-кодов</string>
-    <string name="acc_stop_scanner">Остановить сканер QR-кодов</string>
-    <string name="acc_turn_torch_on">Включить фонарик</string>
-    <string name="acc_turn_torch_off">Отключить фонарик</string>
-    <string name="acc_select_image">Выбрать изображение для сканирования</string>
-    <string name="acc_locked">Правило сохраняется при импорте набора</string>
-    <string name="acc_open_menu">Открыть меню навигации</string>
-    <string name="acc_edit">Изменить</string>
-    <string name="acc_delete">Удалить</string>
-    <string name="acc_save">Сохранить</string>
-    <string name="acc_update_subscriptions">Обновить подписки</string>
-    <string name="acc_per_app_proxy_information">Сведения о прокси для приложений</string>
-    <string name="permission_camera">Камера</string>
-    <string name="permission_notification">Уведомления</string>
-    <string name="permission_local_network">Локальная сеть</string>
-    <string name="subscription_update_updating">Обновление подписки: %1$s</string>
-    <string name="subscription_update_progress">Тестирование %2$s: %1$s</string>
-    <string name="tasker_blurb_start">Запустить %1$s</string>
-    <string name="tasker_blurb_stop">Остановить %1$s</string>
-    <string name="connection_test_empty_message">подробности отсутствуют</string>
-    <string name="value_unknown">неизвестно</string>
-    <string name="sub_info_open_support">Открыть ссылку поддержки</string>
-    <string name="sub_info_open_page">Открыть страницу подписки</string>
-    <string name="sub_info_unlimited">Без ограничений</string>
+    <string name="acc_refresh">РћР±РЅРѕРІРёС‚СЊ Р¶СѓСЂРЅР°Р»</string>
+    <string name="toast_permission_denied_for">РќРµС‚ СЂР°Р·СЂРµС€РµРЅРёСЏ: %1$s</string>
+    <string name="acc_add_subscription">Р”РѕР±Р°РІРёС‚СЊ РїРѕРґРїРёСЃРєСѓ</string>
+    <string name="toast_malformed_json_detail">РќРµРєРѕСЂСЂРµРєС‚РЅР°СЏ РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ: %1$s</string>
+    <string name="acc_add_asset">Р”РѕР±Р°РІРёС‚СЊ РёСЃС‚РѕС‡РЅРёРє СЂРµСЃСѓСЂСЃРѕРІ</string>
+    <string name="acc_download_file">Р—Р°РіСЂСѓР·РёС‚СЊ С„Р°Р№Р»С‹ СЂРµСЃСѓСЂСЃРѕРІ</string>
+    <string name="acc_qr_code">QR-РєРѕРґ</string>
+    <string name="acc_copy_log">РљРѕРїРёСЂРѕРІР°С‚СЊ Р¶СѓСЂРЅР°Р»</string>
+    <string name="acc_clear_log">РћС‡РёСЃС‚РёС‚СЊ Р¶СѓСЂРЅР°Р»</string>
+    <string name="acc_add_rule">Р”РѕР±Р°РІРёС‚СЊ РїСЂР°РІРёР»Рѕ РјР°СЂС€СЂСѓС‚РёР·Р°С†РёРё</string>
+    <string name="acc_start">Р—Р°РїСѓСЃС‚РёС‚СЊ СЃР»СѓР¶Р±Сѓ</string>
+    <string name="acc_stop">РћСЃС‚Р°РЅРѕРІРёС‚СЊ СЃР»СѓР¶Р±Сѓ</string>
+    <string name="acc_back">РќР°Р·Р°Рґ</string>
+    <string name="acc_search">РџРѕРёСЃРє</string>
+    <string name="acc_add">Р”РѕР±Р°РІРёС‚СЊ РїСЂРѕС„РёР»СЊ</string>
+    <string name="acc_more">Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ РїР°СЂР°РјРµС‚СЂС‹</string>
+    <string name="acc_selected_server">Р’С‹Р±СЂР°РЅ</string>
+    <string name="acc_share_subscription">РџРѕРґРµР»РёС‚СЊСЃСЏ СЃСЃС‹Р»РєРѕР№ РЅР° РїРѕРґРїРёСЃРєСѓ</string>
+    <string name="acc_share_log">РџРѕРґРµР»РёС‚СЊСЃСЏ Р¶СѓСЂРЅР°Р»РѕРј</string>
+    <string name="acc_remove">РЈРґР°Р»РёС‚СЊ СѓС‡Р°СЃС‚РЅРёРєР° С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё</string>
+    <string name="acc_add_member">Р”РѕР±Р°РІРёС‚СЊ СѓС‡Р°СЃС‚РЅРёРєР° С†РµРїРѕС‡РєРё РїСЂРѕРєСЃРё</string>
+    <string name="acc_start_scanner">Р—Р°РїСѓСЃС‚РёС‚СЊ СЃРєР°РЅРµСЂ QR-РєРѕРґРѕРІ</string>
+    <string name="acc_stop_scanner">РћСЃС‚Р°РЅРѕРІРёС‚СЊ СЃРєР°РЅРµСЂ QR-РєРѕРґРѕРІ</string>
+    <string name="acc_turn_torch_on">Р’РєР»СЋС‡РёС‚СЊ С„РѕРЅР°СЂРёРє</string>
+    <string name="acc_turn_torch_off">РћС‚РєР»СЋС‡РёС‚СЊ С„РѕРЅР°СЂРёРє</string>
+    <string name="acc_select_image">Р’С‹Р±СЂР°С‚СЊ РёР·РѕР±СЂР°Р¶РµРЅРёРµ РґР»СЏ СЃРєР°РЅРёСЂРѕРІР°РЅРёСЏ</string>
+    <string name="acc_locked">РџСЂР°РІРёР»Рѕ СЃРѕС…СЂР°РЅСЏРµС‚СЃСЏ РїСЂРё РёРјРїРѕСЂС‚Рµ РЅР°Р±РѕСЂР°</string>
+    <string name="acc_open_menu">РћС‚РєСЂС‹С‚СЊ РјРµРЅСЋ РЅР°РІРёРіР°С†РёРё</string>
+    <string name="acc_edit">РР·РјРµРЅРёС‚СЊ</string>
+    <string name="acc_delete">РЈРґР°Р»РёС‚СЊ</string>
+    <string name="acc_save">РЎРѕС…СЂР°РЅРёС‚СЊ</string>
+    <string name="acc_update_subscriptions">РћР±РЅРѕРІРёС‚СЊ РїРѕРґРїРёСЃРєРё</string>
+    <string name="acc_per_app_proxy_information">РЎРІРµРґРµРЅРёСЏ Рѕ РїСЂРѕРєСЃРё РґР»СЏ РїСЂРёР»РѕР¶РµРЅРёР№</string>
+    <string name="permission_camera">РљР°РјРµСЂР°</string>
+    <string name="permission_notification">РЈРІРµРґРѕРјР»РµРЅРёСЏ</string>
+    <string name="permission_local_network">Р›РѕРєР°Р»СЊРЅР°СЏ СЃРµС‚СЊ</string>
+    <string name="subscription_update_updating">РћР±РЅРѕРІР»РµРЅРёРµ РїРѕРґРїРёСЃРєРё: %1$s</string>
+    <string name="subscription_update_progress">РўРµСЃС‚РёСЂРѕРІР°РЅРёРµ %2$s: %1$s</string>
+    <string name="tasker_blurb_start">Р—Р°РїСѓСЃС‚РёС‚СЊ %1$s</string>
+    <string name="tasker_blurb_stop">РћСЃС‚Р°РЅРѕРІРёС‚СЊ %1$s</string>
+    <string name="connection_test_empty_message">РїРѕРґСЂРѕР±РЅРѕСЃС‚Рё РѕС‚СЃСѓС‚СЃС‚РІСѓСЋС‚</string>
+    <string name="value_unknown">РЅРµРёР·РІРµСЃС‚РЅРѕ</string>
+    <string name="sub_info_open_support">РћС‚РєСЂС‹С‚СЊ СЃСЃС‹Р»РєСѓ РїРѕРґРґРµСЂР¶РєРё</string>
+    <string name="sub_info_open_page">РћС‚РєСЂС‹С‚СЊ СЃС‚СЂР°РЅРёС†Сѓ РїРѕРґРїРёСЃРєРё</string>
+    <string name="sub_info_unlimited">Р‘РµР· РѕРіСЂР°РЅРёС‡РµРЅРёР№</string>
 
 </resources>

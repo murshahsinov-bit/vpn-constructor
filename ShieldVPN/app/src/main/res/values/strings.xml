@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">ShieldVPN</string>
-    <string name="app_tile_name">ShieldVPN</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">TASKO VPN</string>
+    <string name="app_tile_name">TASKO VPN</string>
 
-    <!-- ShieldVPN minimal UI (single-locale branded build) -->
+    <!-- TASKO VPN minimal UI (single-locale branded build) -->
     <string name="shield_tagline">Быстрый и безопасный доступ в интернет</string>
     <string name="shield_connect">Подключиться</string>
     <string name="shield_disconnect">Отключиться</string>
@@ -34,10 +34,10 @@
     <!-- v2: пинг и режим -->
     <string name="shield_ping_all">Пинг серверов</string>
     <string name="shield_telegram">Telegram</string>
-    <string name="shield_telegram_hint">Откроется через ShieldVPN — настраивать ничего не нужно</string>
+    <string name="shield_telegram_hint">Откроется через TASKO VPN — настраивать ничего не нужно</string>
     <string name="shield_telegram_proxy">Подключаю Telegram через MTProto-прокси</string>
     <string name="shield_telegram_missing">Telegram не установлен — открываю страницу загрузки</string>
-    <string name="shield_telegram_connecting">Прокси недоступен — подключаю ShieldVPN и открываю Telegram</string>
+    <string name="shield_telegram_connecting">Прокси недоступен — подключаю TASKO VPN и открываю Telegram</string>
     <string name="shield_ping_unknown">—</string>
     <string name="shield_ping_offline">офлайн</string>
     <string name="shield_ping_value">%1$d мс</string>
@@ -46,8 +46,8 @@
     <string name="shield_auto_best">Лучший сервер</string>
     <string name="shield_auto_mode_hint">Выбирается автоматически по пингу</string>
 
-    <!-- ShieldVPN settings screen -->
-    <string name="shield_settings_title">Настройки ShieldVPN</string>
+    <!-- TASKO VPN settings screen -->
+    <string name="shield_settings_title">Настройки TASKO VPN</string>
     <string name="shield_settings_appearance">Оформление</string>
     <string name="shield_settings_theme">Тема оформления</string>
     <string name="shield_settings_theme_option_system">Как в системе</string>
@@ -60,10 +60,11 @@
     <string name="shield_settings_routing">Настройки маршрутизации</string>
     <string name="shield_settings_routing_hint">Правила обхода DPI и выбора серверов</string>
     <string name="shield_settings_about">О приложении</string>
-    <string name="shield_settings_version">Версия ShieldVPN</string>
+    <string name="shield_settings_version">Версия TASKO VPN</string>
+    <string name="shield_settings_version_value" translatable="false">TASKO VPN %1$s</string>
     <string name="shield_settings_updated_never">Ещё не обновлялась</string>
     <string name="shield_settings_updated_at">Обновлено %1$s</string>
-    <string name="shield_settings_footer">ShieldVPN · быстрый и безопасный доступ</string>
+    <string name="shield_settings_footer">TASKO VPN · быстрый и безопасный доступ</string>
     <string name="shield_subscription_failed">Не удалось обновить подписку</string>
 
     <!-- Лицензия и монетизация -->
@@ -99,7 +100,7 @@
     <string name="pull_down_to_refresh">Please pull down to refresh!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">v2rayNG service</string>
+    <string name="notification_channel_service">TASKO VPN service</string>
     <string name="notification_channel_subscription_updates">Subscription updates</string>
     <string name="notification_channel_connection_checks">Connection checks</string>
     <string name="notification_action_stop_v2ray">Stop</string>

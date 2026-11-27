@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "billing_bot"
-OUT = ROOT / "shieldvpn-bothost-bot.zip"
+OUT = ROOT / "taskovpn-bothost-bot.zip"
 
 FILES = [
     "main.py",

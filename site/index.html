@@ -1,239 +1,165 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ShieldVPN — быстрый интернет без блокировок</title>
-  <meta name="description" content="ShieldVPN: VPN с обходом DPI для YouTube, автовыбором серверов и подпиской от 149 ₽. 3 дня бесплатно, оплата звёздами Telegram. Android и iPhone." />
-  <meta name="theme-color" content="#0b1220" />
-  <meta property="og:title" content="ShieldVPN — быстрый интернет без блокировок" />
-  <meta property="og:description" content="Обход DPI для YouTube, автовыбор серверов, 3 дня бесплатно. Подписка от 149 ₽ в месяц." />
-  <meta property="og:type" content="website" />
-  <link rel="icon" href="icon.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090D16">
+  <title>TASKO VPN — собственные серверы, одно касание</title>
+  <meta name="description" content="TASKO VPN: собственные серверы в Европе и США, автовыбор узла, YouTube без замедления. Пробный период 3 дня.">
+  <link rel="icon" href="/icon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header class="nav">
-    <a class="brand" href="#top">
-      <img src="icon.png" alt="" width="36" height="36" />
-      <span>ShieldVPN</span>
-    </a>
-    <nav>
-      <a href="#features">Возможности</a>
-      <a href="#platforms">Устройства</a>
-      <a href="#pricing">Тарифы</a>
-      <a href="#install">Установка</a>
-      <a class="nav-cta" href="https://t.me/shieldvpn_bot" target="_blank" rel="noopener">Попробовать</a>
-    </nav>
-  </header>
+<svg class="svg-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-4 4l3 3"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.3-1.5 2.5M12 17h.01"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5l5 5-5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
+</svg>
 
-  <main id="top">
-    <section class="hero">
-      <div class="glow" aria-hidden="true"></div>
-      <div class="hero-inner">
-        <img class="hero-icon" src="icon.png" alt="Иконка ShieldVPN" width="96" height="96" />
-        <h1>ShieldVPN —<br />интернет без блокировок</h1>
-        <p class="lead">
-          YouTube снова грузится, сайты открываются, сервер выбирается сам.
-          Три дня бесплатно, потом — от 149 ₽ в месяц. Оплата звёздами
-          Telegram: карта и паспорт не нужны.
-        </p>
+<header class="topbar">
+  <a class="wordmark" href="#top" aria-label="TASKO VPN — на главную">
+    <svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span>
+  </a>
+  <nav class="nav" aria-label="Основная навигация">
+    <a href="#plans">Тарифы</a>
+    <a href="#download">Скачать</a>
+    <a href="#faq">Вопросы</a>
+    <a href="#cabinet">Кабинет</a>
+  </nav>
+  <a class="nav-cta" href="https://t.me/taskovpnbot">Открыть бот</a>
+</header>
 
-        <div class="hero-actions">
-          <div class="cta-row">
-            <a class="btn btn-primary" id="download" href="https://github.com/murshahsinov-bit/vpn-constructor/releases/latest">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path fill="currentColor" d="M12 3v10.6l3.3-3.3 1.4 1.4L12 17.4l-4.7-4.7 1.4-1.4 3.3 3.3V3h2ZM5 19h14v2H5v-2Z"/>
-              </svg>
-              Скачать для Android
-            </a>
-            <a class="btn btn-ghost" href="#platforms">У меня iPhone</a>
-          </div>
-          <span class="meta" id="release-meta">3 дня бесплатно · Android 7.0+ · iPhone через Happ/INCY</span>
-        </div>
-
-        <ul class="pills">
-          <li>3 дня бесплатно</li>
-          <li>Обход DPI для YouTube</li>
-          <li>Автовыбор сервера</li>
-          <li>Без рекламы</li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="features" class="features">
-      <article class="card">
-        <div class="card-icon">⚡</div>
-        <h2>Умный автовыбор</h2>
-        <p>
-          При запуске приложение пингует весь список серверов и подключается к
-          самому быстрому. Нужен другой — открой список: флаг, название и пинг в
-          миллисекундах видны сразу.
-        </p>
-      </article>
-
-      <article class="card">
-        <div class="card-icon">▶</div>
-        <h2>YouTube без замедления</h2>
-        <p>
-          Видео и музыка идут через защищённый VLESS-туннель, поэтому ограничения
-          провайдера на <code>youtube.com</code> и <code>googlevideo.com</code> не
-          действуют. Весь трафик защищён одним туннелем.
-        </p>
-      </article>
-
-      <article class="card">
-        <div class="card-icon">🛡</div>
-        <h2>Не бесплатно — честно</h2>
-        <p>
-          Подписка от 149 ₽ в месяц держит серверы живыми. Никакой рекламы,
-          продажи истории и «безлимита», который умирает через неделю.
-          Пробный период — 3 дня на устройство.
-        </p>
-      </article>
-    </section>
-
-    <section id="platforms" class="platforms">
-      <h2>Выберите своё устройство</h2>
-      <div class="platform-grid">
-        <article class="platform">
-          <div class="platform-head">
-            <span class="platform-icon">🤖</span>
-            <h3>Android</h3>
-          </div>
-          <p>
-            Наше приложение: одна кнопка «Подключиться», YouTube без замедления,
-            автовыбор сервера. Ссылка активации вставляется прямо в приложении.
-          </p>
-          <div class="platform-actions">
-            <a class="btn btn-primary btn-sm" id="download-android" href="https://github.com/murshahsinov-bit/vpn-constructor/releases/latest">Скачать APK</a>
-            <a class="btn btn-ghost btn-sm" href="https://happ.su" target="_blank" rel="noopener">Или Happ</a>
-          </div>
-        </article>
-
-        <article class="platform">
-          <div class="platform-head">
-            <span class="platform-icon">🍏</span>
-            <h3>iPhone / iPad</h3>
-          </div>
-          <p>
-            На iOS подписка работает через Happ или INCY: бот пришлёт ссылку,
-            вы добавляете её в приложение и подключаетесь к ближайшему серверу.
-          </p>
-          <div class="platform-actions">
-            <a class="btn btn-primary btn-sm" href="https://t.me/shieldvpn_bot" target="_blank" rel="noopener">Получить подписку</a>
-            <a class="btn btn-ghost btn-sm" href="https://happ.su" target="_blank" rel="noopener">Happ / INCY</a>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section id="pricing" class="pricing">
-      <h2>Тарифы</h2>
-      <p class="pricing-lead">
-        Один аккаунт — одно устройство. Оплата звёздами Telegram, срок
-        начинается сразу после оплаты. Первые 3 дня — бесплатно, без карты.
-      </p>
-
-      <div class="price-grid">
-        <article class="price" data-plan="m1">
-          <h3>1 месяц</h3>
-          <div class="price-value"><span data-price="m1">149</span> ₽</div>
-          <div class="price-stars"><span data-stars="m1">111</span> ⭐ в Telegram</div>
-          <a class="btn btn-ghost btn-sm" href="https://t.me/shieldvpn_bot?start=buy" target="_blank" rel="noopener">Оформить</a>
-        </article>
-
-        <article class="price price-hot" data-plan="m3">
-          <span class="badge">Популярный</span>
-          <h3>3 месяца</h3>
-          <div class="price-value"><span data-price="m3">349</span> ₽</div>
-          <div class="price-stars"><span data-stars="m3">259</span> ⭐ в Telegram</div>
-          <div class="price-note">116 ₽ в месяц</div>
-          <a class="btn btn-primary btn-sm" href="https://t.me/shieldvpn_bot?start=buy" target="_blank" rel="noopener">Оформить</a>
-        </article>
-
-        <article class="price" data-plan="m12">
-          <h3>12 месяцев</h3>
-          <div class="price-value"><span data-price="m12">990</span> ₽</div>
-          <div class="price-stars"><span data-stars="m12">734</span> ⭐ в Telegram</div>
-          <div class="price-note">83 ₽ в месяц</div>
-          <a class="btn btn-ghost btn-sm" href="https://t.me/shieldvpn_bot?start=buy" target="_blank" rel="noopener">Оформить</a>
-        </article>
-      </div>
-
-      <div class="notice notice-center">
-        <strong>Сначала попробуйте.</strong> Нажмите «Пробный период» в
-        <a href="https://t.me/shieldvpn_bot" target="_blank" rel="noopener">боте</a>
-        или в приложении — 3 дня бесплатно, один раз на устройство.
-      </div>
-    </section>
-
-    <section id="install" class="install">
-      <h2>Как подключиться</h2>
-      <ol>
-        <li>
-          <span class="step">1</span>
-          <div>
-            <strong>Получите ссылку активации</strong>
-            <p>В Telegram-боте: «Пробный период» или «Купить подписку» → Android / iPhone → тариф. Бот пришлёт ссылку и код.</p>
-          </div>
-        </li>
-        <li>
-          <span class="step">2</span>
-          <div>
-            <strong>Android: установите приложение</strong>
-            <p>Скачайте APK и разрешите установку из неизвестных источников. Откройте ShieldVPN, войдите и вставьте ссылку из бота на экране активации — серверы подтянутся сами.</p>
-          </div>
-        </li>
-        <li>
-          <span class="step">3</span>
-          <div>
-            <strong>iPhone: добавьте подписку в Happ или INCY</strong>
-            <p>Скопируйте ссылку подписки из бота, в приложении выберите «Добавить подписку» и вставьте её. Затем подключитесь к ближайшему серверу.</p>
-          </div>
-        </li>
-      </ol>
-
-      <div class="notice">
-        <strong>Из России?</strong> Если GitHub открывается с трудом, скачайте APK
-        через зеркало или попросите файл у того, у кого он уже есть: подпись
-        сборки проверяется Android автоматически.
-      </div>
-    </section>
-
-    <section class="faq">
-      <h2>Частые вопросы</h2>
-      <details>
-        <summary>Почему подписка, а не бесплатно?</summary>
-        <p>Серверы, трафик и обход DPI стоят денег. 149 ₽ в месяц покрывают их без рекламы и продажи данных.</p>
-      </details>
-      <details>
-        <summary>Чем платить?</summary>
-        <p>Звёздами Telegram — они покупаются внутри Telegram картой или через бота. Никаких передач данных карты сайту.</p>
-      </details>
-      <details>
-        <summary>Сколько устройств можно подключить?</summary>
-        <p>Одна лицензия — одно устройство. Для второй установки оформите отдельную подписку в боте.</p>
-      </details>
-      <details>
-        <summary>Что будет после пробного периода?</summary>
-        <p>Доступ остановится, серверы останутся в приложении. Оплатите тариф в боте и вставьте новую ссылку активации.</p>
-      </details>
-    </section>
-  </main>
-
-  <footer>
-    <div class="footer-inner">
-      <span>© <span id="year">2026</span> ShieldVPN</span>
-      <span class="dot">·</span>
-      <a href="https://t.me/shieldvpn_bot" target="_blank" rel="noopener">Telegram-бот</a>
-      <span class="dot">·</span>
-      <a href="https://github.com/murshahsinov-bit/vpn-constructor" target="_blank" rel="noopener">GitHub</a>
-      <span class="dot">·</span>
-      <a href="https://github.com/murshahsinov-bit/vpn-constructor/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
+<main id="top">
+  <section class="hero">
+    <div class="eyebrow"><span class="dot"></span> Собственная сеть · Европа и США</div>
+    <h1>Свой VPN.<br><span class="muted">Без лишнего.</span></h1>
+    <p class="lead">Сервер выбирается по пингу, YouTube идёт без замедления, подключение — в одно касание. Никаких ручных настроек.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://t.me/taskovpnbot?start=trial">Пробный период — 3 дня <svg class="icon"><use href="#i-arrow"/></svg></a>
+      <a class="btn btn-secondary" href="#download">Скачать приложение</a>
     </div>
-  </footer>
+    <div class="hero-meta">
+      <span><svg class="icon"><use href="#i-check"/></svg> Один раз на аккаунт</span>
+      <span><svg class="icon"><use href="#i-check"/></svg> Без карты для старта</span>
+    </div>
+  </section>
 
-  <script src="app.js"></script>
+  <section class="facts" aria-label="Что вы получаете">
+    <article class="fact"><svg class="icon accent"><use href="#i-shield"/></svg><h3>Свои серверы</h3><p>Не арендованные VPS, а собственная сеть с контролем маршрутизации.</p></article>
+    <article class="fact"><svg class="icon accent"><use href="#i-chart"/></svg><h3>Автовыбор узла</h3><p>Приложение само выбирает сервер с минимальным пингом.</p></article>
+    <article class="fact"><svg class="icon accent"><use href="#i-phone"/></svg><h3>Одно касание</h3><p>Ссылка из бота активирует доступ — без ручного импорта конфигов.</p></article>
+  </section>
+
+  <section id="plans" class="section">
+    <div class="section-head">
+      <div><div class="kicker">Доступ</div><h2>Тарифы</h2></div>
+      <p class="section-note">Цены берутся из одного источника — воркера. В боте и приложении они是一样的.</p>
+    </div>
+    <div id="plan-list" class="plans" aria-live="polite"><div class="skeleton">Загружаем тарифы…</div></div>
+  </section>
+
+  <section id="download" class="section">
+    <div class="section-head">
+      <div><div class="kicker">Клиенты</div><h2>Скачать</h2></div>
+      <p class="section-note">Файл приходит и в Telegram-бот — ссылка здесь для тех, кто скачивает с сайта.</p>
+    </div>
+    <div class="download-grid">
+      <article class="card download-card">
+        <div class="card-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
+        <h3>Android</h3><p>Прямой APK от TASKO VPN. Установите файл и вставьте ссылку активации из бота.</p>
+        <a class="btn btn-primary btn-sm" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a>
+      </article>
+      <article class="card download-card">
+        <div class="card-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
+        <h3>iPhone / iPad</h3><p>Основной клиент — INCY. Бот пришлёт готовую подписку и ссылку на приложение.</p>
+        <a class="btn btn-secondary btn-sm" id="ios-link" href="https://t.me/taskovpnbot">Подписка INCY</a>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" class="section">
+    <div class="section-head"><div><div class="kicker">Коротко</div><h2>Вопросы и ответы</h2></div></div>
+    <div class="faq">
+      <details><summary>Как начать?</summary><p>Возьмите пробный период в боте, укажите устройство и сохраните ссылку активации. Дальше — одно касание в приложении.</p></details>
+      <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом, на сайте есть прямая ссылка. Для iPhone используйте INCY — подписка придёт из бота.</p></details>
+      <details><summary>Как проходит оплата?</summary><p>Доступны Telegram Stars, СБП, карта и криптовалюта. Данные карты видит только платёжный провайдер — бот их не сохраняет.</p></details>
+      <details><summary>Сколько устройств?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии.</p></details>
+      <details><summary>Как продлить?</summary><p>Нажмите «Продлить подписку» в кабинете или в боте. Напомним за 7 и за 3 дня до окончания доступа.</p></details>
+      <details><summary>Не подключается</summary><p>Проверьте, что ссылка вставлена целиком, и перезапустите приложение. Если проблема осталась — напишите в поддержку.</p></details>
+    </div>
+  </section>
+
+  <section id="cabinet" class="section">
+    <div class="section-head">
+      <div><div class="kicker">Лицензия</div><h2>Кабинет</h2></div>
+      <p class="section-note">Откройте сайт из бота командой <code>/site</code> — ссылка подписана и действует 30 дней.</p>
+    </div>
+    <div id="cabinet-panel" class="card cabinet">
+      <div id="cabinet-guest">
+        <p class="muted">Проверьте лицензию по токену или откройте кабинет из бота, чтобы увидеть статус, платежи и промокод.</p>
+        <form id="license-form" class="inline-form">
+          <label class="sr-only" for="license-token">Токен лицензии</label>
+          <input id="license-token" name="token" type="text" placeholder="Ссылка или код лицензии" autocomplete="off">
+          <button class="btn btn-secondary btn-sm" type="submit">Проверить</button>
+        </form>
+        <p id="license-result" class="result" aria-live="polite"></p>
+      </div>
+      <div id="cabinet-user" hidden>
+        <div class="status-row"><span class="status-pill" id="cab-status"></span><span id="cab-id" class="muted num"></span></div>
+        <dl class="stats">
+          <div><dt>Осталось дней</dt><dd id="cab-days" class="num">—</dd></div>
+          <div><dt>Оплат</dt><dd id="cab-payments" class="num">—</dd></div>
+          <div><dt>Приглашений</dt><dd id="cab-referrals" class="num">—</dd></div>
+        </dl>
+        <div id="cab-license" class="license-box" hidden>
+          <div class="license-line"><span class="muted">Подписка</span><span id="cab-plan"></span></div>
+          <div class="license-line"><span class="muted">Действует до</span><span id="cab-expires" class="num"></span></div>
+          <div class="license-line"><span class="muted">Лицензия</span><code id="cab-token"></code></div>
+          <button class="btn btn-ghost btn-sm" id="copy-license" type="button"><svg class="icon"><use href="#i-copy"/></svg> Скопировать ссылку</button>
+        </div>
+        <div id="cab-history" class="history"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="payment" class="section">
+    <div class="section-head">
+      <div><div class="kicker">Оплата</div><h2>Способы и промо</h2></div>
+      <p class="section-note">Платежи проходят в боте — здесь можно проверить промокод и задать вопрос.</p>
+    </div>
+    <div class="download-grid">
+      <article class="card">
+        <h3>Четыре способа</h3>
+        <p>Telegram Stars · СБП · карта через WATA · криптовалюта. Лицензия приходит сразу после оплаты.</p>
+        <a class="text-link" href="https://t.me/taskovpnbot?start=buy">Выбрать тариф <svg class="icon"><use href="#i-arrow"/></svg></a>
+      </article>
+      <article class="card">
+        <h3>Промокод</h3>
+        <p>Введите код, чтобы применить его к следующей покупке в боте.</p>
+        <form id="promo-form" class="inline-form">
+          <label class="sr-only" for="promo-code">Промокод</label>
+          <input id="promo-code" name="code" type="text" placeholder="Например, TASKO10" autocomplete="off">
+          <button class="btn btn-secondary btn-sm" type="submit">Применить</button>
+        </form>
+        <p id="promo-result" class="result" aria-live="polite"></p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wordmark"><svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span></div>
+  <p>Собственные серверы. Поддержка: <a href="https://t.me/taskovpnbot">@taskovpnbot</a> · <a href="https://t.me/SKPbITb">@SKPbITb</a></p>
+  <p class="muted">TASKO · Владелец и разработчик</p>
+</footer>
+
+<script src="/app.js" defer></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ShieldVPN talks to four kinds of endpoints:
+  TASKO VPN talks to four kinds of endpoints:
 
   * the local ByeDPI listener (127.0.0.1:1080) and the local Xray socks inbound,
   * subscription and profile endpoints, some of which are plain HTTP only,

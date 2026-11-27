@@ -24,7 +24,7 @@ def test_core_subscription_headers(monkeypatch):
 
     headers = worker.build_subscription_headers(client)
 
-    assert headers["profile-title"] == "VPN Constructor"
+    assert headers["profile-title"] == "TASKO VPN"
     assert len(headers["profile-title"]) <= 25
     assert headers["profile-update-interval"] == "1"
     assert headers["hide-url"] == "1"
@@ -92,7 +92,7 @@ def test_auto_json_route_returns_headers(monkeypatch):
 
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "application/json"
-    assert response.headers["profile-title"] == "VPN Constructor"
+    assert response.headers["profile-title"] == "TASKO VPN"
     assert "subscription-userinfo" in response.headers
     assert response.headers["hide-url"] == "1"
 
@@ -115,7 +115,7 @@ def test_txt_routes_return_plain_text(monkeypatch):
         response = worker.app.test_client().get(path + "?token=" + "a" * 32)
         assert response.status_code == 200
         assert response.headers["Content-Type"].startswith("text/plain")
-        assert response.headers["profile-title"] == "VPN Constructor"
+        assert response.headers["profile-title"] == "TASKO VPN"
         assert b"vless://" in response.data
 
 
@@ -144,7 +144,7 @@ def test_invalid_token_is_forbidden(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# Аккаунт ShieldVPN (Firebase UID / e-mail) и iOS-подписка
+# Аккаунт TASKO VPN (Firebase UID / e-mail) и iOS-подписка
 # --------------------------------------------------------------------------- #
 
 FIREBASE_UID = "Zx8Qw3Er5Ty7Ui9Op1As3Df5Gh7J"  # 28 символов, как настоящий UID
@@ -239,7 +239,7 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
 
     assert response.status_code == 200
     assert response.headers["Content-Type"].startswith("text/plain")
-    assert response.headers["profile-title"] == "ShieldVPN iOS"
+    assert response.headers["profile-title"] == "TASKO VPN iOS"
 
     lines = [line for line in response.data.decode("utf-8").splitlines() if line]
     assert len(lines) == 1

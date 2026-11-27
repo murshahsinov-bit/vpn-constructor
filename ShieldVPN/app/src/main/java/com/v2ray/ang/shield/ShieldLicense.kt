@@ -10,7 +10,7 @@ import java.net.URL
 import java.util.UUID
 
 /**
- * Лицензия ShieldVPN: пробный период или оплаченный тариф.
+ * Лицензия TASKO VPN: пробный период или оплаченный тариф.
  *
  * Лицензия — подписанный воркером токен `SVS1.<payload>.<signature>`. Клиент не
  * может её продлить: подпись проверяет панель при выдаче подписки. Локально
@@ -81,7 +81,7 @@ object ShieldLicense {
 
     /**
      * Активирует лицензию по ссылке из бота (`https://…/activate/SVS1…`),
-     * deep link (`shieldvpn://activate?token=…`) или просто по коду.
+     * deep link (`taskovpn://activate?token=…`, старые `shieldvpn://` тоже работают) или просто по коду.
      */
     fun activate(raw: String): ShieldLicenseInfo {
         val token = extractToken(raw)

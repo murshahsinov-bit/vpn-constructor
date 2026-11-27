@@ -1,71 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">Kết nối ngay</string>
-    <string name="app_tile_name">Kết nối ngay</string>
-    <string name="app_tile_first_use">Vui lòng thêm một cấu hình vào v2rayNG để sử dụng!</string>
-    <string name="navigation_drawer_open">Mở Menu ứng dụng</string>
-    <string name="navigation_drawer_close">Đóng Menu ứng dụng</string>
-    <string name="migration_success">Đã chuyển dữ liệu!</string>
-    <string name="action_stop_service">Dừng dịch vụ</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">Kбєїt nб»‘i ngay</string>
+    <string name="app_tile_name">Kбєїt nб»‘i ngay</string>
+    <string name="app_tile_first_use">Vui lГІng thГЄm mб»™t cбєҐu hГ¬nh vГ o v2rayNG Д‘б»ѓ sб»­ dб»Ґng!</string>
+    <string name="navigation_drawer_open">Mб»џ Menu б»©ng dб»Ґng</string>
+    <string name="navigation_drawer_close">ДђГіng Menu б»©ng dб»Ґng</string>
+    <string name="migration_success">ДђГЈ chuyб»ѓn dб»Ї liб»‡u!</string>
+    <string name="action_stop_service">Dб»«ng dб»‹ch vб»Ґ</string>
     <string name="action_ok">OK</string>
-    <string name="action_cancel">Hủy</string>
-    <string name="migration_fail">Không thể chuyển dữ liệu!</string>
-    <string name="pull_down_to_refresh">Kéo xuống để làm mới!</string>
+    <string name="action_cancel">Hб»§y</string>
+    <string name="migration_fail">KhГґng thб»ѓ chuyб»ѓn dб»Ї liб»‡u!</string>
+    <string name="pull_down_to_refresh">KГ©o xuб»‘ng Д‘б»ѓ lГ m mб»›i!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">Dịch vụ v2rayNG</string>
-    <string name="notification_channel_subscription_updates">Cập nhật gói đăng ký</string>
-    <string name="notification_channel_connection_checks">Kiểm tra kết nối</string>
-    <string name="notification_action_stop_v2ray">Ngắt kết nối v2rayNG</string>
-    <string name="toast_permission_denied">Vui lòng cấp các quyền cần thiết cho v2rayNG. Bạn có thể đã từ chối quyền truy cập máy ảnh hoặc bộ nhớ.</string>
-    <string name="toast_permission_denied_notification">Không thể nhận quyền thông báo</string>
-    <string name="notification_action_more">Nhấn để biết thêm…</string>
-    <string name="toast_services_start">Đang khởi động v2rayNG…</string>
-    <string name="toast_services_stop">Đã dừng v2rayNG!</string>
-    <string name="toast_services_success">Đã khởi động v2rayNG!</string>
-    <string name="toast_services_failure">Không thể khởi động v2rayNG, kiểm tra lại cấu hình!</string>
+    <string name="notification_channel_service">Dб»‹ch vб»Ґ v2rayNG</string>
+    <string name="notification_channel_subscription_updates">Cбє­p nhбє­t gГіi Д‘Дѓng kГЅ</string>
+    <string name="notification_channel_connection_checks">Kiб»ѓm tra kбєїt nб»‘i</string>
+    <string name="notification_action_stop_v2ray">NgбєЇt kбєїt nб»‘i v2rayNG</string>
+    <string name="toast_permission_denied">Vui lГІng cбєҐp cГЎc quyб»Ѓn cбє§n thiбєїt cho v2rayNG. BбєЎn cГі thб»ѓ Д‘ГЈ tб»« chб»‘i quyб»Ѓn truy cбє­p mГЎy бєЈnh hoбє·c bб»™ nhб»›.</string>
+    <string name="toast_permission_denied_notification">KhГґng thб»ѓ nhбє­n quyб»Ѓn thГґng bГЎo</string>
+    <string name="notification_action_more">NhбєҐn Д‘б»ѓ biбєїt thГЄmвЂ¦</string>
+    <string name="toast_services_start">Дђang khб»џi Д‘б»™ng v2rayNGвЂ¦</string>
+    <string name="toast_services_stop">ДђГЈ dб»«ng v2rayNG!</string>
+    <string name="toast_services_success">ДђГЈ khб»џi Д‘б»™ng v2rayNG!</string>
+    <string name="toast_services_failure">KhГґng thб»ѓ khб»џi Д‘б»™ng v2rayNG, kiб»ѓm tra lбєЎi cбєҐu hГ¬nh!</string>
 
     <!--ServerActivity-->
-    <string name="title_server">ShieldVPN</string>
-    <string name="menu_item_add_config">Thêm cấu hình</string>
-    <string name="menu_item_save_config">Lưu cấu hình</string>
-    <string name="menu_item_edit_config">Chỉnh sửa cấu hình</string>
-    <string name="menu_item_del_config">Xoá cấu hình</string>
-    <string name="menu_item_import_config_qrcode">Nhập cấu hình từ mã QR</string>
-    <string name="menu_item_import_config_clipboard">Nhập cấu hình từ bảng tạm</string>
-    <string name="menu_item_import_config_local">Nhập cấu hình từ thiết bị</string>
-    <string name="menu_item_import_config_policy_group">Thêm [Nhóm chính sách]</string>
-    <string name="menu_item_import_config_proxy_chain">Thêm [Chuỗi proxy]</string>
-    <string name="menu_item_import_config_manually_vmess">Thêm [VMess]</string>
-    <string name="menu_item_import_config_manually_vless">Thêm [VLESS]</string>
-    <string name="menu_item_import_config_manually_ss">Thêm [Shadowsocks]</string>
-    <string name="menu_item_import_config_manually_socks">Thêm [SOCKS]</string>
-    <string name="menu_item_import_config_manually_http">Thêm [HTTP]</string>
-    <string name="menu_item_import_config_manually_trojan">Thêm [Trojan]</string>
-    <string name="menu_item_import_config_manually_wireguard">Thêm [WireGuard]</string>
-    <string name="menu_item_import_config_manually_hysteria2">Thêm [Hysteria2]</string>
-    <string name="menu_item_import_config_manually_masque">Thêm [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">Bạn có chắc muốn xóa tất cả cấu hình đang hiển thị không?</string>
-    <string name="confirm_delete_duplicate_profiles">Bạn có chắc muốn xóa tất cả cấu hình trùng lặp đang hiển thị không?</string>
-    <string name="confirm_delete_invalid_profiles">Vui lòng kiểm tra các cấu hình trước. Bạn có chắc muốn xóa tất cả cấu hình không hợp lệ đang hiển thị không?</string>
-    <string name="confirm_delete_profile">Bạn có chắc muốn xóa cấu hình này không?</string>
-    <string name="confirm_delete_policy_group">Bạn có chắc muốn xóa nhóm chính sách này không?</string>
-    <string name="confirm_delete_proxy_chain_member">Bạn có chắc muốn xóa thành viên này khỏi chuỗi proxy không?</string>
-    <string name="confirm_delete_routing_rule">Bạn có chắc muốn xóa quy tắc định tuyến này không?</string>
-    <string name="confirm_delete_subscription_group">Bạn có chắc muốn xóa nhóm đăng ký này không?</string>
-    <string name="confirm_delete_asset_file">Bạn có chắc muốn xóa tệp tài nguyên này không?</string>
-    <string name="confirm_delete_asset_source">Bạn có chắc muốn xóa nguồn tài nguyên này không?</string>
-    <string name="server_lab_remarks">Tên cấu hình</string>
-    <string name="server_lab_address">Địa chỉ</string>
-    <string name="server_lab_port">Cổng</string>
+    <string name="title_server">TASKO VPN</string>
+    <string name="menu_item_add_config">ThГЄm cбєҐu hГ¬nh</string>
+    <string name="menu_item_save_config">LЖ°u cбєҐu hГ¬nh</string>
+    <string name="menu_item_edit_config">Chб»‰nh sб»­a cбєҐu hГ¬nh</string>
+    <string name="menu_item_del_config">XoГЎ cбєҐu hГ¬nh</string>
+    <string name="menu_item_import_config_qrcode">Nhбє­p cбєҐu hГ¬nh tб»« mГЈ QR</string>
+    <string name="menu_item_import_config_clipboard">Nhбє­p cбєҐu hГ¬nh tб»« bбєЈng tбєЎm</string>
+    <string name="menu_item_import_config_local">Nhбє­p cбєҐu hГ¬nh tб»« thiбєїt bб»‹</string>
+    <string name="menu_item_import_config_policy_group">ThГЄm [NhГіm chГ­nh sГЎch]</string>
+    <string name="menu_item_import_config_proxy_chain">ThГЄm [Chuб»—i proxy]</string>
+    <string name="menu_item_import_config_manually_vmess">ThГЄm [VMess]</string>
+    <string name="menu_item_import_config_manually_vless">ThГЄm [VLESS]</string>
+    <string name="menu_item_import_config_manually_ss">ThГЄm [Shadowsocks]</string>
+    <string name="menu_item_import_config_manually_socks">ThГЄm [SOCKS]</string>
+    <string name="menu_item_import_config_manually_http">ThГЄm [HTTP]</string>
+    <string name="menu_item_import_config_manually_trojan">ThГЄm [Trojan]</string>
+    <string name="menu_item_import_config_manually_wireguard">ThГЄm [WireGuard]</string>
+    <string name="menu_item_import_config_manually_hysteria2">ThГЄm [Hysteria2]</string>
+    <string name="menu_item_import_config_manually_masque">ThГЄm [MASQUE]</string>
+    <string name="confirm_delete_visible_profiles">BбєЎn cГі chбєЇc muб»‘n xГіa tбєҐt cбєЈ cбєҐu hГ¬nh Д‘ang hiб»ѓn thб»‹ khГґng?</string>
+    <string name="confirm_delete_duplicate_profiles">BбєЎn cГі chбєЇc muб»‘n xГіa tбєҐt cбєЈ cбєҐu hГ¬nh trГ№ng lбє·p Д‘ang hiб»ѓn thб»‹ khГґng?</string>
+    <string name="confirm_delete_invalid_profiles">Vui lГІng kiб»ѓm tra cГЎc cбєҐu hГ¬nh trЖ°б»›c. BбєЎn cГі chбєЇc muб»‘n xГіa tбєҐt cбєЈ cбєҐu hГ¬nh khГґng hб»Јp lб»‡ Д‘ang hiб»ѓn thб»‹ khГґng?</string>
+    <string name="confirm_delete_profile">BбєЎn cГі chбєЇc muб»‘n xГіa cбєҐu hГ¬nh nГ y khГґng?</string>
+    <string name="confirm_delete_policy_group">BбєЎn cГі chбєЇc muб»‘n xГіa nhГіm chГ­nh sГЎch nГ y khГґng?</string>
+    <string name="confirm_delete_proxy_chain_member">BбєЎn cГі chбєЇc muб»‘n xГіa thГ nh viГЄn nГ y khб»Џi chuб»—i proxy khГґng?</string>
+    <string name="confirm_delete_routing_rule">BбєЎn cГі chбєЇc muб»‘n xГіa quy tбєЇc Д‘б»‹nh tuyбєїn nГ y khГґng?</string>
+    <string name="confirm_delete_subscription_group">BбєЎn cГі chбєЇc muб»‘n xГіa nhГіm Д‘Дѓng kГЅ nГ y khГґng?</string>
+    <string name="confirm_delete_asset_file">BбєЎn cГі chбєЇc muб»‘n xГіa tб»‡p tГ i nguyГЄn nГ y khГґng?</string>
+    <string name="confirm_delete_asset_source">BбєЎn cГі chбєЇc muб»‘n xГіa nguб»“n tГ i nguyГЄn nГ y khГґng?</string>
+    <string name="server_lab_remarks">TГЄn cбєҐu hГ¬nh</string>
+    <string name="server_lab_address">Дђб»‹a chб»‰</string>
+    <string name="server_lab_port">Cб»•ng</string>
     <string name="server_lab_id">ID</string>
-    <string name="server_lab_alterid">ID bổ sung (AlterID)</string>
-    <string name="server_lab_security">Thuật toán mã hóa</string>
-    <string name="server_lab_network">Giao thức truyền tải (Network)</string>
-    <string name="server_lab_more_function">Truyền tải</string>
-    <string name="server_lab_head_type">Kiểu ngụy trang (Type)</string>
-    <string name="server_lab_mode_type">Chế độ gRPC</string>
+    <string name="server_lab_alterid">ID bб»• sung (AlterID)</string>
+    <string name="server_lab_security">Thuбє­t toГЎn mГЈ hГіa</string>
+    <string name="server_lab_network">Giao thб»©c truyб»Ѓn tбєЈi (Network)</string>
+    <string name="server_lab_more_function">Truyб»Ѓn tбєЈi</string>
+    <string name="server_lab_head_type">Kiб»ѓu ngб»Ґy trang (Type)</string>
+    <string name="server_lab_mode_type">Chбєї Д‘б»™ gRPC</string>
     <string name="server_lab_request_host">host</string>
     <string name="server_lab_request_host_http">http host</string>
     <string name="server_lab_request_host_ws">ws host</string>
@@ -87,318 +87,318 @@
     <string name="server_lab_stream_security" translatable="false">TLS</string>
     <string name="server_lab_stream_fingerprint">Fingerprint</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
-    <string name="server_lab_allow_insecure">Bỏ qua xác minh chứng chỉ (allowInsecure)</string>
+    <string name="server_lab_allow_insecure">Bб»Џ qua xГЎc minh chб»©ng chб»‰ (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
-    <string name="server_lab_address3">Địa chỉ</string>
-    <string name="server_lab_port3">Cổng</string>
-    <string name="server_lab_id3">Mật khẩu</string>
-    <string name="server_lab_security3">Thuật toán mã hóa</string>
-    <string name="server_lab_id4">Mật khẩu (Không bắt buộc)</string>
-    <string name="server_lab_security4">Tên người dùng (Không bắt buộc)</string>
-    <string name="server_lab_encryption">Mã hóa</string>
-    <string name="server_lab_flow">Kiểm soát lưu lượng (flow)</string>
+    <string name="server_lab_address3">Дђб»‹a chб»‰</string>
+    <string name="server_lab_port3">Cб»•ng</string>
+    <string name="server_lab_id3">Mбє­t khбє©u</string>
+    <string name="server_lab_security3">Thuбє­t toГЎn mГЈ hГіa</string>
+    <string name="server_lab_id4">Mбє­t khбє©u (KhГґng bбєЇt buб»™c)</string>
+    <string name="server_lab_security4">TГЄn ngЖ°б»ќi dГ№ng (KhГґng bбєЇt buб»™c)</string>
+    <string name="server_lab_encryption">MГЈ hГіa</string>
+    <string name="server_lab_flow">Kiб»ѓm soГЎt lЖ°u lЖ°б»Јng (flow)</string>
     <string name="server_lab_public_key">PublicKey</string>
-    <string name="server_lab_preshared_key">PreSharedKey (không bắt buộc)</string>
+    <string name="server_lab_preshared_key">PreSharedKey (khГґng bбєЇt buб»™c)</string>
     <string name="server_lab_short_id">ShortId</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
     <string name="server_lab_secret_key">SecretKey</string>
-    <string name="server_lab_reserved">Reserved (không bắt buộc, phân cách bằng dấu phẩy)</string>
-    <string name="server_lab_local_address">Địa chỉ cục bộ (IPv4/IPv6 không bắt buộc, phân cách bằng dấu phẩy)</string>
-    <string name="server_lab_local_address_hint">Nếu để trống, mặc định là %1$s. Địa chỉ IPv6 chỉ được dùng khi IPv6 được bật.</string>
+    <string name="server_lab_reserved">Reserved (khГґng bбєЇt buб»™c, phГўn cГЎch bбє±ng dбєҐu phбє©y)</string>
+    <string name="server_lab_local_address">Дђб»‹a chб»‰ cб»Ґc bб»™ (IPv4/IPv6 khГґng bбєЇt buб»™c, phГўn cГЎch bбє±ng dбєҐu phбє©y)</string>
+    <string name="server_lab_local_address_hint">Nбєїu Д‘б»ѓ trб»‘ng, mбє·c Д‘б»‹nh lГ  %1$s. Дђб»‹a chб»‰ IPv6 chб»‰ Д‘Ж°б»Јc dГ№ng khi IPv6 Д‘Ж°б»Јc bбє­t.</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
     <string name="server_lab_masque_warp_private_key">WARP PrivateKey</string>
     <string name="server_lab_masque_warp_public_key">WARP PublicKey</string>
-    <string name="server_lab_local_mtu">MTU (không bắt buộc, mặc định 1420)</string>
-    <string name="server_lab_remote_dns">remoteDNS (tùy chọn, các địa chỉ IPv4/IPv6 cách nhau bằng dấu phẩy)</string>
-    <string name="server_lab_remote_dns_hint">Nếu để trống, mặc định là %1$s. Địa chỉ IPv6 chỉ được dùng khi IPv6 được bật.</string>
-    <string name="server_lab_kcp_mtu">mKCP MTU (không bắt buộc, mặc định 1350)</string>
-    <string name="server_lab_kcp_tti">mKCP TTI (không bắt buộc, mặc định 50 ms)</string>
-    <string name="toast_success">Thành công!</string>
-    <string name="toast_failure">Đã xảy ra lỗi, vui lòng thử lại!</string>
-    <string name="toast_none_data">Không có gì ở đây!</string>
-    <string name="toast_incorrect_protocol">Giao thức không hợp lệ.</string>
-    <string name="toast_decoding_failed">Không thể giải mã!</string>
-    <string name="title_file_chooser">Vui lòng chọn tệp cấu hình!</string>
-    <string name="toast_require_file_manager">Vui lòng cài đặt trình quản lý tệp để tiếp tục!</string>
-    <string name="server_customize_config">Cấu hình tùy chỉnh</string>
-    <string name="toast_config_file_invalid">Cấu hình không hợp lệ!</string>
-    <string name="server_lab_content">Nội dung</string>
-    <string name="toast_none_data_clipboard">Không có dữ liệu trong bảng tạm!</string>
-    <string name="toast_invalid_url">URL không hợp lệ hoặc trống!</string>
-    <string name="toast_insecure_url_protocol">Vui lòng không dùng địa chỉ đăng ký với giao thức HTTP không an toàn</string>
-    <string name="server_lab_need_inbound">Đảm bảo cổng inbound khớp với cài đặt</string>
-    <string name="toast_malformed_json">Cấu hình không hợp lệ.</string>
-    <string name="server_lab_request_host6">Host (SNI) (không bắt buộc)</string>
-    <string name="toast_action_not_allowed">Hành động này bị cấm!</string>
-    <string name="server_obfs_password">Mật khẩu Obfs</string>
-    <string name="server_obfs_type">Loại Obfs</string>
-    <string name="server_lab_min_packet_size">Kích thước gói tin tối thiểu (tùy chọn, mặc định 512)</string>
-    <string name="server_lab_max_packet_size">Kích thước gói tin tối đa (tùy chọn, mặc định 1200)</string>
-    <string name="server_lab_port_hop">Nhảy cổng (sẽ ghi đè cổng)</string>
-    <string name="server_lab_port_hop_interval">Khoảng thời gian đổi cổng (giây)</string>
-    <string name="server_lab_bandwidth_down">Băng thông tải xuống (đơn vị hỗ trợ: k/m/g/t)</string>
-    <string name="server_lab_bandwidth_up">Băng thông tải lên (đơn vị hỗ trợ: k/m/g/t)</string>
-    <string name="server_lab_xhttp_mode">Chế độ XHTTP</string>
-    <string name="server_lab_xhttp_extra">JSON thô của XHTTP Extra, định dạng: { XHTTPObject }</string>
-    <string name="server_lab_final_mask">JSON thô của finalMask, định dạng: { FinalMaskObject }</string>
+    <string name="server_lab_local_mtu">MTU (khГґng bбєЇt buб»™c, mбє·c Д‘б»‹nh 1420)</string>
+    <string name="server_lab_remote_dns">remoteDNS (tГ№y chб»Ќn, cГЎc Д‘б»‹a chб»‰ IPv4/IPv6 cГЎch nhau bбє±ng dбєҐu phбє©y)</string>
+    <string name="server_lab_remote_dns_hint">Nбєїu Д‘б»ѓ trб»‘ng, mбє·c Д‘б»‹nh lГ  %1$s. Дђб»‹a chб»‰ IPv6 chб»‰ Д‘Ж°б»Јc dГ№ng khi IPv6 Д‘Ж°б»Јc bбє­t.</string>
+    <string name="server_lab_kcp_mtu">mKCP MTU (khГґng bбєЇt buб»™c, mбє·c Д‘б»‹nh 1350)</string>
+    <string name="server_lab_kcp_tti">mKCP TTI (khГґng bбєЇt buб»™c, mбє·c Д‘б»‹nh 50 ms)</string>
+    <string name="toast_success">ThГ nh cГґng!</string>
+    <string name="toast_failure">ДђГЈ xбєЈy ra lб»—i, vui lГІng thб»­ lбєЎi!</string>
+    <string name="toast_none_data">KhГґng cГі gГ¬ б»џ Д‘Гўy!</string>
+    <string name="toast_incorrect_protocol">Giao thб»©c khГґng hб»Јp lб»‡.</string>
+    <string name="toast_decoding_failed">KhГґng thб»ѓ giбєЈi mГЈ!</string>
+    <string name="title_file_chooser">Vui lГІng chб»Ќn tб»‡p cбєҐu hГ¬nh!</string>
+    <string name="toast_require_file_manager">Vui lГІng cГ i Д‘бє·t trГ¬nh quбєЈn lГЅ tб»‡p Д‘б»ѓ tiбєїp tб»Ґc!</string>
+    <string name="server_customize_config">CбєҐu hГ¬nh tГ№y chб»‰nh</string>
+    <string name="toast_config_file_invalid">CбєҐu hГ¬nh khГґng hб»Јp lб»‡!</string>
+    <string name="server_lab_content">Nб»™i dung</string>
+    <string name="toast_none_data_clipboard">KhГґng cГі dб»Ї liб»‡u trong bбєЈng tбєЎm!</string>
+    <string name="toast_invalid_url">URL khГґng hб»Јp lб»‡ hoбє·c trб»‘ng!</string>
+    <string name="toast_insecure_url_protocol">Vui lГІng khГґng dГ№ng Д‘б»‹a chб»‰ Д‘Дѓng kГЅ vб»›i giao thб»©c HTTP khГґng an toГ n</string>
+    <string name="server_lab_need_inbound">ДђбєЈm bбєЈo cб»•ng inbound khб»›p vб»›i cГ i Д‘бє·t</string>
+    <string name="toast_malformed_json">CбєҐu hГ¬nh khГґng hб»Јp lб»‡.</string>
+    <string name="server_lab_request_host6">Host (SNI) (khГґng bбєЇt buб»™c)</string>
+    <string name="toast_action_not_allowed">HГ nh Д‘б»™ng nГ y bб»‹ cбєҐm!</string>
+    <string name="server_obfs_password">Mбє­t khбє©u Obfs</string>
+    <string name="server_obfs_type">LoбєЎi Obfs</string>
+    <string name="server_lab_min_packet_size">KГ­ch thЖ°б»›c gГіi tin tб»‘i thiб»ѓu (tГ№y chб»Ќn, mбє·c Д‘б»‹nh 512)</string>
+    <string name="server_lab_max_packet_size">KГ­ch thЖ°б»›c gГіi tin tб»‘i Д‘a (tГ№y chб»Ќn, mбє·c Д‘б»‹nh 1200)</string>
+    <string name="server_lab_port_hop">NhбєЈy cб»•ng (sбєЅ ghi Д‘ГЁ cб»•ng)</string>
+    <string name="server_lab_port_hop_interval">KhoбєЈng thб»ќi gian Д‘б»•i cб»•ng (giГўy)</string>
+    <string name="server_lab_bandwidth_down">BДѓng thГґng tбєЈi xuб»‘ng (Д‘ЖЎn vб»‹ hб»— trб»Ј: k/m/g/t)</string>
+    <string name="server_lab_bandwidth_up">BДѓng thГґng tбєЈi lГЄn (Д‘ЖЎn vб»‹ hб»— trб»Ј: k/m/g/t)</string>
+    <string name="server_lab_xhttp_mode">Chбєї Д‘б»™ XHTTP</string>
+    <string name="server_lab_xhttp_extra">JSON thГґ cб»§a XHTTP Extra, Д‘б»‹nh dбєЎng: { XHTTPObject }</string>
+    <string name="server_lab_final_mask">JSON thГґ cб»§a finalMask, Д‘б»‹nh dбєЎng: { FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
-    <string name="server_lab_verify_peer_cert_by_name">Xác minh chứng chỉ ngang hàng theo tên</string>
-    <string name="server_lab_pinned_ca256">Dấu vân tay chứng chỉ (SHA-256)</string>
-    <string name="server_lab_browser_dialer">Bật Browser Dialer</string>
-    <string name="server_lab_browser_dialer_tip">Chỉ hỗ trợ đầu ra xhttp (packet-up) và ws; các cài đặt liên quan đến TLS có thể bị bỏ qua hoặc xung đột</string>
-    <string name="toast_allow_insecure_deprecated">Nút hiện tại sử dụng kết nối không mã hóa. Hạ tầng trung gian mạng do các chính phủ độc tài kiểm soát có thể xem trực tiếp nội dung liên lạc của bạn.\nVì lý do bảo mật, không thể kết nối đến các nút như vậy bằng Xray core phiên bản 26.2.6 trở lên.\nNếu đây là nút do bạn tự dựng, hãy bật mã hóa an toàn như TLS hoặc ghim dấu vân tay chứng chỉ pinnedCA256.\nNếu đây là nút của nhà cung cấp dịch vụ, hãy liên hệ với họ để hoàn tất nâng cấp kỹ thuật. Nếu nhà cung cấp từ chối hợp tác, bạn nên chuyển sang nhà cung cấp coi trọng bảo mật người dùng hơn.\nĐể biết thêm thông tin, hãy truy cập https://github.com/2dust/v2rayN/discussions/9460</string>
-    <string name="pinned_ca256_action_fetch">Lấy dấu vân tay chứng chỉ</string>
-    <string name="toast_fetch_cert_sha256_success">Đã lấy dấu vân tay chứng chỉ thành công</string>
-    <string name="toast_fetch_cert_sha256_failed">Không thể lấy dấu vân tay chứng chỉ</string>
+    <string name="server_lab_verify_peer_cert_by_name">XГЎc minh chб»©ng chб»‰ ngang hГ ng theo tГЄn</string>
+    <string name="server_lab_pinned_ca256">DбєҐu vГўn tay chб»©ng chб»‰ (SHA-256)</string>
+    <string name="server_lab_browser_dialer">Bбє­t Browser Dialer</string>
+    <string name="server_lab_browser_dialer_tip">Chб»‰ hб»— trб»Ј Д‘бє§u ra xhttp (packet-up) vГ  ws; cГЎc cГ i Д‘бє·t liГЄn quan Д‘бєїn TLS cГі thб»ѓ bб»‹ bб»Џ qua hoбє·c xung Д‘б»™t</string>
+    <string name="toast_allow_insecure_deprecated">NГєt hiб»‡n tбєЎi sб»­ dб»Ґng kбєїt nб»‘i khГґng mГЈ hГіa. HбєЎ tбє§ng trung gian mбєЎng do cГЎc chГ­nh phб»§ Д‘б»™c tГ i kiб»ѓm soГЎt cГі thб»ѓ xem trб»±c tiбєїp nб»™i dung liГЄn lбєЎc cб»§a bбєЎn.\nVГ¬ lГЅ do bбєЈo mбє­t, khГґng thб»ѓ kбєїt nб»‘i Д‘бєїn cГЎc nГєt nhЖ° vбє­y bбє±ng Xray core phiГЄn bбєЈn 26.2.6 trб»џ lГЄn.\nNбєїu Д‘Гўy lГ  nГєt do bбєЎn tб»± dб»±ng, hГЈy bбє­t mГЈ hГіa an toГ n nhЖ° TLS hoбє·c ghim dбєҐu vГўn tay chб»©ng chб»‰ pinnedCA256.\nNбєїu Д‘Гўy lГ  nГєt cб»§a nhГ  cung cбєҐp dб»‹ch vб»Ґ, hГЈy liГЄn hб»‡ vб»›i hб»Ќ Д‘б»ѓ hoГ n tбєҐt nГўng cбєҐp kб»№ thuбє­t. Nбєїu nhГ  cung cбєҐp tб»« chб»‘i hб»Јp tГЎc, bбєЎn nГЄn chuyб»ѓn sang nhГ  cung cбєҐp coi trб»Ќng bбєЈo mбє­t ngЖ°б»ќi dГ№ng hЖЎn.\nДђб»ѓ biбєїt thГЄm thГґng tin, hГЈy truy cбє­p https://github.com/2dust/v2rayN/discussions/9460</string>
+    <string name="pinned_ca256_action_fetch">LбєҐy dбєҐu vГўn tay chб»©ng chб»‰</string>
+    <string name="toast_fetch_cert_sha256_success">ДђГЈ lбєҐy dбєҐu vГўn tay chб»©ng chб»‰ thГ nh cГґng</string>
+    <string name="toast_fetch_cert_sha256_failed">KhГґng thб»ѓ lбєҐy dбєҐu vГўn tay chб»©ng chб»‰</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">Không thể sao chép tệp tin, hãy dùng trình quản lý tệp!</string>
-    <string name="menu_item_add_asset">Thêm tài nguyên</string>
-    <string name="menu_item_add_file">Thêm tệp</string>
-    <string name="menu_item_add_url">Thêm URL</string>
-    <string name="menu_item_scan_qrcode">Quét mã QR</string>
+    <string name="toast_asset_copy_failed">KhГґng thб»ѓ sao chГ©p tб»‡p tin, hГЈy dГ№ng trГ¬nh quбєЈn lГЅ tб»‡p!</string>
+    <string name="menu_item_add_asset">ThГЄm tГ i nguyГЄn</string>
+    <string name="menu_item_add_file">ThГЄm tб»‡p</string>
+    <string name="menu_item_add_url">ThГЄm URL</string>
+    <string name="menu_item_scan_qrcode">QuГ©t mГЈ QR</string>
     <string name="title_url" translatable="false">URL</string>
-    <string name="menu_item_download_file">Tải xuống tệp tin</string>
-    <string name="title_user_asset_add_url">Thêm URL tài nguyên</string>
-    <string name="msg_file_not_found">Không tìm thấy tập tin!</string>
-    <string name="msg_remark_is_duplicate">Tên này đã tồn tại!</string>
-    <string name="asset_geo_files_sources">Nguồn tệp Geo (tùy chọn)</string>
+    <string name="menu_item_download_file">TбєЈi xuб»‘ng tб»‡p tin</string>
+    <string name="title_user_asset_add_url">ThГЄm URL tГ i nguyГЄn</string>
+    <string name="msg_file_not_found">KhГґng tГ¬m thбєҐy tбє­p tin!</string>
+    <string name="msg_remark_is_duplicate">TГЄn nГ y Д‘ГЈ tб»“n tбєЎi!</string>
+    <string name="asset_geo_files_sources">Nguб»“n tб»‡p Geo (tГ№y chб»Ќn)</string>
 
     <!-- PerAppProxyActivity -->
-    <string name="msg_dialog_progress">Đang tải…</string>
-    <string name="menu_item_search">Tìm kiếm</string>
-    <string name="menu_item_select_all">Chọn tất cả</string>
-    <string name="menu_item_invert_selection">Đảo chọn</string>
-    <string name="msg_enter_keywords">Nhập từ khoá</string>
-    <string name="switch_bypass_apps_mode">Chế độ bỏ qua</string>
-    <string name="menu_item_select_proxy_app">Tự động chọn ứng dụng cần dùng proxy</string>
-    <string name="msg_downloading_content">Đang tải xuống nội dung…</string>
-    <string name="menu_item_export_proxy_app">Xuất và Sao chép</string>
-    <string name="menu_item_import_proxy_app">Nhập từ bảng tạm</string>
-    <string name="per_app_proxy_settings">Cài đặt theo ứng dụng</string>
-    <string name="per_app_proxy_settings_enable">Bật cài đặt theo ứng dụng</string>
-    <string name="app_picker_unknown_app">Ứng dụng không xác định (không nhận dạng được UID)</string>
+    <string name="msg_dialog_progress">Дђang tбєЈiвЂ¦</string>
+    <string name="menu_item_search">TГ¬m kiбєїm</string>
+    <string name="menu_item_select_all">Chб»Ќn tбєҐt cбєЈ</string>
+    <string name="menu_item_invert_selection">ДђбєЈo chб»Ќn</string>
+    <string name="msg_enter_keywords">Nhбє­p tб»« khoГЎ</string>
+    <string name="switch_bypass_apps_mode">Chбєї Д‘б»™ bб»Џ qua</string>
+    <string name="menu_item_select_proxy_app">Tб»± Д‘б»™ng chб»Ќn б»©ng dб»Ґng cбє§n dГ№ng proxy</string>
+    <string name="msg_downloading_content">Дђang tбєЈi xuб»‘ng nб»™i dungвЂ¦</string>
+    <string name="menu_item_export_proxy_app">XuбєҐt vГ  Sao chГ©p</string>
+    <string name="menu_item_import_proxy_app">Nhбє­p tб»« bбєЈng tбєЎm</string>
+    <string name="per_app_proxy_settings">CГ i Д‘бє·t theo б»©ng dб»Ґng</string>
+    <string name="per_app_proxy_settings_enable">Bбє­t cГ i Д‘бє·t theo б»©ng dб»Ґng</string>
+    <string name="app_picker_unknown_app">б»Ёng dб»Ґng khГґng xГЎc Д‘б»‹nh (khГґng nhбє­n dбєЎng Д‘Ж°б»Јc UID)</string>
 
     <!-- Preferences -->
-    <string name="title_settings">Cài đặt</string>
-    <string name="title_advanced">Cài đặt nâng cao</string>
-    <string name="title_core_settings">Cài đặt lõi</string>
-    <string name="title_vpn_settings">Cài đặt VPN</string>
-    <string name="title_pref_per_app_proxy">Proxy theo từng ứng dụng</string>
-    <string name="summary_pref_per_app_proxy">Thông thường: ứng dụng đã chọn dùng proxy, ứng dụng chưa chọn kết nối trực tiếp;\nChế độ bỏ qua: ứng dụng đã chọn kết nối trực tiếp, ứng dụng chưa chọn dùng proxy.\nTrong trình đơn có tùy chọn tự động chọn các ứng dụng sẽ dùng proxy.</string>
-    <string name="title_pref_is_booted">Kết nối sau khi thiết bị khởi động</string>
-    <string name="summary_pref_is_booted">Tự động kết nối với máy chủ đã chọn sau khi thiết bị khởi động. Android có thể hạn chế khởi chạy trong nền.</string>
-    <string name="title_system_vpn_settings">Cài đặt VPN hệ thống</string>
-    <string name="summary_system_vpn_settings">Mở cài đặt VPN của Android để cấu hình VPN luôn bật, nếu thiết bị này hỗ trợ.</string>
-    <string name="toast_system_vpn_settings_unavailable">Không có cài đặt VPN hệ thống.</string>
+    <string name="title_settings">CГ i Д‘бє·t</string>
+    <string name="title_advanced">CГ i Д‘бє·t nГўng cao</string>
+    <string name="title_core_settings">CГ i Д‘бє·t lГµi</string>
+    <string name="title_vpn_settings">CГ i Д‘бє·t VPN</string>
+    <string name="title_pref_per_app_proxy">Proxy theo tб»«ng б»©ng dб»Ґng</string>
+    <string name="summary_pref_per_app_proxy">ThГґng thЖ°б»ќng: б»©ng dб»Ґng Д‘ГЈ chб»Ќn dГ№ng proxy, б»©ng dб»Ґng chЖ°a chб»Ќn kбєїt nб»‘i trб»±c tiбєїp;\nChбєї Д‘б»™ bб»Џ qua: б»©ng dб»Ґng Д‘ГЈ chб»Ќn kбєїt nб»‘i trб»±c tiбєїp, б»©ng dб»Ґng chЖ°a chб»Ќn dГ№ng proxy.\nTrong trГ¬nh Д‘ЖЎn cГі tГ№y chб»Ќn tб»± Д‘б»™ng chб»Ќn cГЎc б»©ng dб»Ґng sбєЅ dГ№ng proxy.</string>
+    <string name="title_pref_is_booted">Kбєїt nб»‘i sau khi thiбєїt bб»‹ khб»џi Д‘б»™ng</string>
+    <string name="summary_pref_is_booted">Tб»± Д‘б»™ng kбєїt nб»‘i vб»›i mГЎy chб»§ Д‘ГЈ chб»Ќn sau khi thiбєїt bб»‹ khб»џi Д‘б»™ng. Android cГі thб»ѓ hбєЎn chбєї khб»џi chбєЎy trong nб»Ѓn.</string>
+    <string name="title_system_vpn_settings">CГ i Д‘бє·t VPN hб»‡ thб»‘ng</string>
+    <string name="summary_system_vpn_settings">Mб»џ cГ i Д‘бє·t VPN cб»§a Android Д‘б»ѓ cбєҐu hГ¬nh VPN luГґn bбє­t, nбєїu thiбєїt bб»‹ nГ y hб»— trб»Ј.</string>
+    <string name="toast_system_vpn_settings_unavailable">KhГґng cГі cГ i Д‘бє·t VPN hб»‡ thб»‘ng.</string>
 
 
-    <string name="subscription_updater_job_tips">Tác vụ sẽ chạy trong nền và thông tin tiến độ sẽ hiển thị trong thông báo.</string>
-    <string name="title_pref_auto_test_after_update_subscription">Tự động kiểm tra sau khi cập nhật đăng ký</string>
-    <string name="summary_pref_auto_test_after_update_subscription">Quá trình kiểm tra tự động mất nhiều thời gian. Nếu bật, tác vụ sẽ chạy trong nền; nếu không, tác vụ sẽ chạy trên trang hiện tại.</string>
-    <string name="title_pref_auto_remove_invalid_after_test">Tự động xóa cấu hình không hợp lệ sau khi kiểm tra</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">Kết quả kiểm tra có thể không chính xác; cấu hình đã xóa không thể khôi phục.</string>
-    <string name="title_pref_auto_sort_after_test">Tự động sắp xếp sau khi kiểm tra</string>
-    <string name="summary_pref_auto_sort_after_test">Kết quả kiểm tra có thể không chính xác;</string>
+    <string name="subscription_updater_job_tips">TГЎc vб»Ґ sбєЅ chбєЎy trong nб»Ѓn vГ  thГґng tin tiбєїn Д‘б»™ sбєЅ hiб»ѓn thб»‹ trong thГґng bГЎo.</string>
+    <string name="title_pref_auto_test_after_update_subscription">Tб»± Д‘б»™ng kiб»ѓm tra sau khi cбє­p nhбє­t Д‘Дѓng kГЅ</string>
+    <string name="summary_pref_auto_test_after_update_subscription">QuГЎ trГ¬nh kiб»ѓm tra tб»± Д‘б»™ng mбєҐt nhiб»Ѓu thб»ќi gian. Nбєїu bбє­t, tГЎc vб»Ґ sбєЅ chбєЎy trong nб»Ѓn; nбєїu khГґng, tГЎc vб»Ґ sбєЅ chбєЎy trГЄn trang hiб»‡n tбєЎi.</string>
+    <string name="title_pref_auto_remove_invalid_after_test">Tб»± Д‘б»™ng xГіa cбєҐu hГ¬nh khГґng hб»Јp lб»‡ sau khi kiб»ѓm tra</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">Kбєїt quбєЈ kiб»ѓm tra cГі thб»ѓ khГґng chГ­nh xГЎc; cбєҐu hГ¬nh Д‘ГЈ xГіa khГґng thб»ѓ khГґi phб»Ґc.</string>
+    <string name="title_pref_auto_sort_after_test">Tб»± Д‘б»™ng sбєЇp xбєїp sau khi kiб»ѓm tra</string>
+    <string name="summary_pref_auto_sort_after_test">Kбєїt quбєЈ kiб»ѓm tra cГі thб»ѓ khГґng chГ­nh xГЎc;</string>
 
-    <string name="title_mux_settings">Cài đặt Mux</string>
-    <string name="title_pref_mux_enabled">Bật Mux</string>
-    <string name="summary_pref_mux_enabled">Nhanh hơn nhưng có thể làm kết nối không ổn định.\nTùy chỉnh cách xử lý TCP, UDP và QUIC bên dưới.</string>
-    <string name="title_pref_mux_concurrency">Số kết nối con TCP được ghép kênh (-1 đến 1024)</string>
-    <string name="title_pref_mux_xudp_concurrency">Số kết nối con XUDP được ghép kênh (-1 đến 1024)</string>
-    <string name="title_pref_mux_xudp_quic">Phương pháp xử lý lưu lượng QUIC</string>
+    <string name="title_mux_settings">CГ i Д‘бє·t Mux</string>
+    <string name="title_pref_mux_enabled">Bбє­t Mux</string>
+    <string name="summary_pref_mux_enabled">Nhanh hЖЎn nhЖ°ng cГі thб»ѓ lГ m kбєїt nб»‘i khГґng б»•n Д‘б»‹nh.\nTГ№y chб»‰nh cГЎch xб»­ lГЅ TCP, UDP vГ  QUIC bГЄn dЖ°б»›i.</string>
+    <string name="title_pref_mux_concurrency">Sб»‘ kбєїt nб»‘i con TCP Д‘Ж°б»Јc ghГ©p kГЄnh (-1 Д‘бєїn 1024)</string>
+    <string name="title_pref_mux_xudp_concurrency">Sб»‘ kбєїt nб»‘i con XUDP Д‘Ж°б»Јc ghГ©p kГЄnh (-1 Д‘бєїn 1024)</string>
+    <string name="title_pref_mux_xudp_quic">PhЖ°ЖЎng phГЎp xб»­ lГЅ lЖ°u lЖ°б»Јng QUIC</string>
     <string-array name="mux_xudp_quic_entries">
-        <item>Từ chối</item>
-        <item>Cho phép</item>
-        <item>Bỏ qua</item>
+        <item>Tб»« chб»‘i</item>
+        <item>Cho phГ©p</item>
+        <item>Bб»Џ qua</item>
     </string-array>
 
-    <string name="title_pref_speed_enabled">Hiển thị tốc độ mạng</string>
-    <string name="summary_pref_speed_enabled">Hiển thị tốc độ hiện tại trong thông báo.\nBiểu tượng cho biết lưu lượng proxy hay trực tiếp đang chiếm ưu thế.</string>
+    <string name="title_pref_speed_enabled">Hiб»ѓn thб»‹ tб»‘c Д‘б»™ mбєЎng</string>
+    <string name="summary_pref_speed_enabled">Hiб»ѓn thб»‹ tб»‘c Д‘б»™ hiб»‡n tбєЎi trong thГґng bГЎo.\nBiб»ѓu tЖ°б»Јng cho biбєїt lЖ°u lЖ°б»Јng proxy hay trб»±c tiбєїp Д‘ang chiбєїm Ж°u thбєї.</string>
 
-    <string name="title_pref_sniffing_enabled">Bật Sniffing</string>
-    <string name="summary_pref_sniffing_enabled">Phát hiện tên miền đích từ lưu lượng truy cập (bật theo mặc định).</string>
-    <string name="title_pref_route_only_enabled">Bật routeOnly</string>
-    <string name="summary_pref_route_only_enabled">Chỉ dùng tên miền phát hiện được để định tuyến và giữ địa chỉ đích ở dạng địa chỉ IP.</string>
+    <string name="title_pref_sniffing_enabled">Bбє­t Sniffing</string>
+    <string name="summary_pref_sniffing_enabled">PhГЎt hiб»‡n tГЄn miб»Ѓn Д‘Г­ch tб»« lЖ°u lЖ°б»Јng truy cбє­p (bбє­t theo mбє·c Д‘б»‹nh).</string>
+    <string name="title_pref_route_only_enabled">Bбє­t routeOnly</string>
+    <string name="summary_pref_route_only_enabled">Chб»‰ dГ№ng tГЄn miб»Ѓn phГЎt hiб»‡n Д‘Ж°б»Јc Д‘б»ѓ Д‘б»‹nh tuyбєїn vГ  giб»Ї Д‘б»‹a chб»‰ Д‘Г­ch б»џ dбєЎng Д‘б»‹a chб»‰ IP.</string>
 
-    <string name="title_pref_local_dns_enabled">Bật DNS cục bộ</string>
-    <string name="summary_pref_local_dns_enabled">DNS được xử lý bởi mô-đun DNS của Xray-core (khuyên dùng nếu cần định tuyến bỏ qua mạng LAN và địa chỉ ở Trung Quốc đại lục).</string>
+    <string name="title_pref_local_dns_enabled">Bбє­t DNS cб»Ґc bб»™</string>
+    <string name="summary_pref_local_dns_enabled">DNS Д‘Ж°б»Јc xб»­ lГЅ bб»џi mГґ-Д‘un DNS cб»§a Xray-core (khuyГЄn dГ№ng nбєїu cбє§n Д‘б»‹nh tuyбєїn bб»Џ qua mбєЎng LAN vГ  Д‘б»‹a chб»‰ б»џ Trung Quб»‘c Д‘бєЎi lб»Ґc).</string>
 
-    <string name="title_pref_fake_dns_enabled">Bật DNS ảo (FakeDNS)</string>
-    <string name="summary_pref_fake_dns_enabled">FakeDNS trả về địa chỉ IP ảo khi phân giải tên miền (nhanh hơn nhưng có thể không hoạt động với một số ứng dụng).</string>
+    <string name="title_pref_fake_dns_enabled">Bбє­t DNS бєЈo (FakeDNS)</string>
+    <string name="summary_pref_fake_dns_enabled">FakeDNS trбєЈ vб»Ѓ Д‘б»‹a chб»‰ IP бєЈo khi phГўn giбєЈi tГЄn miб»Ѓn (nhanh hЖЎn nhЖ°ng cГі thб»ѓ khГґng hoбєЎt Д‘б»™ng vб»›i mб»™t sб»‘ б»©ng dб»Ґng).</string>
 
-    <string name="title_pref_ipv6_enabled">Bật IPv6</string>
-    <string name="summary_pref_ipv6_enabled">Thêm địa chỉ và tuyến IPv6 vào giao diện VPN</string>
+    <string name="title_pref_ipv6_enabled">Bбє­t IPv6</string>
+    <string name="summary_pref_ipv6_enabled">ThГЄm Д‘б»‹a chб»‰ vГ  tuyбєїn IPv6 vГ o giao diб»‡n VPN</string>
 
-    <string name="title_pref_prefer_ipv6">Ưu tiên IPv6</string>
-    <string name="summary_pref_prefer_ipv6">Ưu tiên địa chỉ IPv6 khi phân giải tên miền</string>
+    <string name="title_pref_prefer_ipv6">ЖЇu tiГЄn IPv6</string>
+    <string name="summary_pref_prefer_ipv6">ЖЇu tiГЄn Д‘б»‹a chб»‰ IPv6 khi phГўn giбєЈi tГЄn miб»Ѓn</string>
 
-    <string name="title_pref_remote_dns">DNS từ xa (UDP/TCP/HTTPS/QUIC) (không bắt buộc)</string>
+    <string name="title_pref_remote_dns">DNS tб»« xa (UDP/TCP/HTTPS/QUIC) (khГґng bбєЇt buб»™c)</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS (chỉ IPv4/IPv6)</string>
-    <string name="title_pref_vpn_bypass_lan">VPN có bỏ qua LAN không</string>
+    <string name="title_pref_vpn_dns">VPN DNS (chб»‰ IPv4/IPv6)</string>
+    <string name="title_pref_vpn_bypass_lan">VPN cГі bб»Џ qua LAN khГґng</string>
 
-    <string name="title_pref_vpn_interface_address">Địa chỉ giao diện VPN</string>
+    <string name="title_pref_vpn_interface_address">Дђб»‹a chб»‰ giao diб»‡n VPN</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (mặc định 1500)</string>
+    <string name="title_pref_vpn_mtu">VPN MTU (mбє·c Д‘б»‹nh 1500)</string>
 
 
-    <string name="title_pref_domestic_dns">DNS cho kết nối trực tiếp (không bắt buộc)</string>
+    <string name="title_pref_domestic_dns">DNS cho kбєїt nб»‘i trб»±c tiбєїp (khГґng bбєЇt buб»™c)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_hosts">Ánh xạ máy chủ DNS (định dạng: domain:address,…)</string>
-    <string name="summary_pref_dns_hosts">domain:address,…</string>
+    <string name="title_pref_dns_hosts">ГЃnh xбєЎ mГЎy chб»§ DNS (Д‘б»‹nh dбєЎng: domain:address,вЂ¦)</string>
+    <string name="summary_pref_dns_hosts">domain:address,вЂ¦</string>
 
-    <string name="title_pref_delay_test_url">URL kiểm tra độ trễ thực</string>
+    <string name="title_pref_delay_test_url">URL kiб»ѓm tra Д‘б»™ trб»… thб»±c</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
-    <string name="title_pref_real_ping_concurrency">Số lượt kiểm tra độ trễ thực đồng thời</string>
+    <string name="title_pref_real_ping_concurrency">Sб»‘ lЖ°б»Јt kiб»ѓm tra Д‘б»™ trб»… thб»±c Д‘б»“ng thб»ќi</string>
 
-    <string name="title_pref_ip_api_url">URL kiểm tra thông tin kết nối hiện tại</string>
+    <string name="title_pref_ip_api_url">URL kiб»ѓm tra thГґng tin kбєїt nб»‘i hiб»‡n tбєЎi</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
 
-    <string name="title_pref_proxy_sharing_enabled">Cho phép kết nối từ mạng LAN</string>
-    <string name="summary_pref_proxy_sharing_enabled">Các thiết bị khác có thể kết nối với proxy SOCKS/HTTP trên thiết bị của bạn qua mạng LAN.\nChỉ bật tính năng này trong các mạng đáng tin cậy để tránh kết nối trái phép.</string>
-    <string name="toast_warning_pref_proxysharing_short">Đã cho phép kết nối từ mạng LAN. Hãy đảm bảo bạn đang dùng mạng đáng tin cậy.</string>
+    <string name="title_pref_proxy_sharing_enabled">Cho phГ©p kбєїt nб»‘i tб»« mбєЎng LAN</string>
+    <string name="summary_pref_proxy_sharing_enabled">CГЎc thiбєїt bб»‹ khГЎc cГі thб»ѓ kбєїt nб»‘i vб»›i proxy SOCKS/HTTP trГЄn thiбєїt bб»‹ cб»§a bбєЎn qua mбєЎng LAN.\nChб»‰ bбє­t tГ­nh nДѓng nГ y trong cГЎc mбєЎng Д‘ГЎng tin cбє­y Д‘б»ѓ trГЎnh kбєїt nб»‘i trГЎi phГ©p.</string>
+    <string name="toast_warning_pref_proxysharing_short">ДђГЈ cho phГ©p kбєїt nб»‘i tб»« mбєЎng LAN. HГЈy Д‘бєЈm bбєЈo bбєЎn Д‘ang dГ№ng mбєЎng Д‘ГЎng tin cбє­y.</string>
 
-    <string name="title_pref_socks_port">Cổng proxy cục bộ</string>
-    <string name="title_pref_enable_local_proxy">Bật proxy cục bộ</string>
-    <string name="summary_pref_enable_local_proxy">Khi tắt, proxy SOCKS sẽ không khả dụng nên việc cập nhật đăng ký và các thao tác tương tự không thể dùng proxy</string>
+    <string name="title_pref_socks_port">Cб»•ng proxy cб»Ґc bб»™</string>
+    <string name="title_pref_enable_local_proxy">Bбє­t proxy cб»Ґc bб»™</string>
+    <string name="summary_pref_enable_local_proxy">Khi tбєЇt, proxy SOCKS sбєЅ khГґng khбєЈ dб»Ґng nГЄn viб»‡c cбє­p nhбє­t Д‘Дѓng kГЅ vГ  cГЎc thao tГЎc tЖ°ЖЎng tб»± khГґng thб»ѓ dГ№ng proxy</string>
     <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
-    <string name="summary_pref_socks_enable_udp">Xác thực SOCKS5 không hoàn toàn an toàn khi sử dụng UDP.</string>
-    <string name="summary_pref_socks_port">Cổng proxy cục bộ</string>
-    <string name="title_pref_dynamic_socks_port">Bật cổng proxy cục bộ động</string>
-    <string name="summary_pref_dynamic_socks_port">Tạo một cổng proxy cục bộ ngẫu nhiên mỗi khi inbound được tạo</string>
-    <string name="title_pref_socks_username">Tên người dùng proxy cục bộ (Không bắt buộc)</string>
-    <string name="summary_pref_socks_username">Tên người dùng</string>
-    <string name="title_pref_socks_password">Mật khẩu proxy cục bộ (Không bắt buộc)</string>
-    <string name="summary_pref_socks_password">Mật khẩu</string>
+    <string name="summary_pref_socks_enable_udp">XГЎc thб»±c SOCKS5 khГґng hoГ n toГ n an toГ n khi sб»­ dб»Ґng UDP.</string>
+    <string name="summary_pref_socks_port">Cб»•ng proxy cб»Ґc bб»™</string>
+    <string name="title_pref_dynamic_socks_port">Bбє­t cб»•ng proxy cб»Ґc bб»™ Д‘б»™ng</string>
+    <string name="summary_pref_dynamic_socks_port">TбєЎo mб»™t cб»•ng proxy cб»Ґc bб»™ ngбє«u nhiГЄn mб»—i khi inbound Д‘Ж°б»Јc tбєЎo</string>
+    <string name="title_pref_socks_username">TГЄn ngЖ°б»ќi dГ№ng proxy cб»Ґc bб»™ (KhГґng bбєЇt buб»™c)</string>
+    <string name="summary_pref_socks_username">TГЄn ngЖ°б»ќi dГ№ng</string>
+    <string name="title_pref_socks_password">Mбє­t khбє©u proxy cб»Ґc bб»™ (KhГґng bбєЇt buб»™c)</string>
+    <string name="summary_pref_socks_password">Mбє­t khбє©u</string>
 
-    <string name="title_pref_local_dns_port">Cổng DNS cục bộ</string>
-    <string name="summary_pref_local_dns_port">Cổng DNS cục bộ</string>
+    <string name="title_pref_local_dns_port">Cб»•ng DNS cб»Ґc bб»™</string>
+    <string name="summary_pref_local_dns_port">Cб»•ng DNS cб»Ґc bб»™</string>
 
-    <string name="title_pref_confirm_remove">Xác nhận xóa tệp cấu hình</string>
-    <string name="summary_pref_confirm_remove">Yêu cầu xác nhận từ người dùng khi thực hiện xóa tệp cấu hình.</string>
+    <string name="title_pref_confirm_remove">XГЎc nhбє­n xГіa tб»‡p cбєҐu hГ¬nh</string>
+    <string name="summary_pref_confirm_remove">YГЄu cбє§u xГЎc nhбє­n tб»« ngЖ°б»ќi dГ№ng khi thб»±c hiб»‡n xГіa tб»‡p cбєҐu hГ¬nh.</string>
 
 
-    <string name="title_pref_append_http_proxy">Thêm proxy HTTP vào VPN</string>
-    <string name="summary_pref_append_http_proxy">Proxy HTTP sẽ được trình duyệt hoặc một số ứng dụng hỗ trợ dùng trực tiếp mà không đi qua thiết bị NIC ảo (Android 10+)</string>
+    <string name="title_pref_append_http_proxy">ThГЄm proxy HTTP vГ o VPN</string>
+    <string name="summary_pref_append_http_proxy">Proxy HTTP sбєЅ Д‘Ж°б»Јc trГ¬nh duyб»‡t hoбє·c mб»™t sб»‘ б»©ng dб»Ґng hб»— trб»Ј dГ№ng trб»±c tiбєїp mГ  khГґng Д‘i qua thiбєїt bб»‹ NIC бєЈo (Android 10+)</string>
 
-    <string name="title_pref_double_column_display">Bật hiển thị hai cột</string>
-    <string name="summary_pref_double_column_display">Danh sách hồ sơ được hiển thị thành hai cột để màn hình chứa được nhiều nội dung hơn.</string>
+    <string name="title_pref_double_column_display">Bбє­t hiб»ѓn thб»‹ hai cб»™t</string>
+    <string name="summary_pref_double_column_display">Danh sГЎch hб»“ sЖЎ Д‘Ж°б»Јc hiб»ѓn thб»‹ thГ nh hai cб»™t Д‘б»ѓ mГ n hГ¬nh chб»©a Д‘Ж°б»Јc nhiб»Ѓu nб»™i dung hЖЎn.</string>
 
-    <string name="title_pref_group_all_display">Hiển thị thẻ nhóm “Tất cả”</string>
-    <string name="summary_pref_group_all_display">Gộp cấu hình từ mọi nhóm đăng ký vào một thẻ.</string>
+    <string name="title_pref_group_all_display">Hiб»ѓn thб»‹ thбє» nhГіm вЂњTбєҐt cбєЈвЂќ</string>
+    <string name="summary_pref_group_all_display">Gб»™p cбєҐu hГ¬nh tб»« mб»Ќi nhГіm Д‘Дѓng kГЅ vГ o mб»™t thбє».</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">Phản hồi lỗi</string>
-    <string name="summary_pref_feedback">Phản hồi cải tiến hoặc lỗi lên GitHub</string>
-    <string name="summary_pref_tg_group">Tham gia nhóm Telegram</string>
-    <string name="toast_tg_app_not_found">Không tìm thấy ứng dụng Telegram!</string>
-    <string name="title_privacy_policy">Chính sách bảo mật</string>
-    <string name="title_qr_code">Mã QR</string>
-    <string name="title_about">Giới thiệu</string>
-    <string name="title_source_code">Mã nguồn</string>
-    <string name="title_oss_license">Giấy phép mã nguồn mở</string>
-    <string name="title_translators">Người dịch</string>
-    <string name="title_tg_channel">Kênh Telegram</string>
+    <string name="title_pref_feedback">PhбєЈn hб»“i lб»—i</string>
+    <string name="summary_pref_feedback">PhбєЈn hб»“i cбєЈi tiбєїn hoбє·c lб»—i lГЄn GitHub</string>
+    <string name="summary_pref_tg_group">Tham gia nhГіm Telegram</string>
+    <string name="toast_tg_app_not_found">KhГґng tГ¬m thбєҐy б»©ng dб»Ґng Telegram!</string>
+    <string name="title_privacy_policy">ChГ­nh sГЎch bбєЈo mбє­t</string>
+    <string name="title_qr_code">MГЈ QR</string>
+    <string name="title_about">Giб»›i thiб»‡u</string>
+    <string name="title_source_code">MГЈ nguб»“n</string>
+    <string name="title_oss_license">GiбєҐy phГ©p mГЈ nguб»“n mб»џ</string>
+    <string name="title_translators">NgЖ°б»ќi dб»‹ch</string>
+    <string name="title_tg_channel">KГЄnh Telegram</string>
 
-    <string name="title_pref_promotion">Ưu đãi</string>
+    <string name="title_pref_promotion">ЖЇu Д‘ГЈi</string>
 
-    <string name="title_pref_auto_update_subscription">Tự động cập nhật các gói đăng ký</string>
-    <string name="summary_pref_auto_update_subscription">Tự động cập nhật các gói đăng ký của bạn ở trong nền với khoảng thời gian cố định. Tùy thiết bị, tính năng này có thể không luôn hoạt động đúng như mong đợi.</string>
-    <string name="title_pref_auto_update_interval">Khoảng thời gian cập nhật tự động (phút; tối thiểu 15)</string>
+    <string name="title_pref_auto_update_subscription">Tб»± Д‘б»™ng cбє­p nhбє­t cГЎc gГіi Д‘Дѓng kГЅ</string>
+    <string name="summary_pref_auto_update_subscription">Tб»± Д‘б»™ng cбє­p nhбє­t cГЎc gГіi Д‘Дѓng kГЅ cб»§a bбєЎn б»џ trong nб»Ѓn vб»›i khoбєЈng thб»ќi gian cб»‘ Д‘б»‹nh. TГ№y thiбєїt bб»‹, tГ­nh nДѓng nГ y cГі thб»ѓ khГґng luГґn hoбєЎt Д‘б»™ng Д‘Гєng nhЖ° mong Д‘б»Јi.</string>
+    <string name="title_pref_auto_update_interval">KhoбєЈng thб»ќi gian cбє­p nhбє­t tб»± Д‘б»™ng (phГєt; tб»‘i thiб»ѓu 15)</string>
 
-    <string name="title_core_loglevel">Cấp độ nhật ký</string>
-    <string name="title_outbound_domain_resolve_method">Phân giải tên miền cho kết nối đi (outbound)</string>
-    <string name="title_mode">Chế độ kết nối</string>
-    <string name="title_mode_help">Nhấn vào đây nếu bạn cần trợ giúp!</string>
-    <string name="title_language">Ngôn ngữ</string>
-    <string name="title_ui_settings">Cài đặt UI</string>
-    <string name="title_pref_ui_mode_night">Cài đặt chế độ UI</string>
-    <string name="title_pref_dynamic_color">Bật màu động</string>
-    <string name="summary_pref_dynamic_color">Chỉ hoạt động trên Android 12+</string>
-    <string name="title_pref_use_hev_tunnel">Dùng Hev TUN</string>
-    <string name="summary_pref_use_hev_tunnel">Khi bật, TUN sẽ dùng hev-socks5-tunnel; nếu không, TUN sẽ dùng xray-core.</string>
-    <string name="title_pref_hev_tunnel_loglevel">Mức nhật ký Hev TUN</string>
-    <string name="title_pref_hev_tunnel_rw_timeout">Thời gian chờ đọc/ghi của Hev TUN (giây; mặc định TCP/UDP: 300/60)</string>
-    <string name="title_mode_settings">Cài đặt chế độ</string>
-    <string name="title_root_mode_enabled">Bật chế độ Root (dành cho người dùng Root)</string>
-    <string name="summary_root_mode_enabled">Dùng quyền Root cho proxy trong suốt cấp thấp. Chế độ Root xử lý trực tiếp lưu lượng mạng thay vì dùng dịch vụ VPN của Android. Khi chế độ này bật, chế độ thông thường, định tuyến theo ứng dụng và các cài đặt VPN liên quan sẽ không được áp dụng.</string>
-    <string name="toast_root_required">Tính năng này yêu cầu quyền truy cập Root</string>
-    <string name="title_root_lan_sharing">Chia sẻ VPN với thiết bị LAN / chia sẻ kết nối (dành cho người dùng Root)</string>
-    <string name="summary_root_lan_sharing">Định tuyến lưu lượng từ thiết bị dùng điểm phát Wi-Fi và chia sẻ kết nối USB qua VPN.</string>
+    <string name="title_core_loglevel">CбєҐp Д‘б»™ nhбє­t kГЅ</string>
+    <string name="title_outbound_domain_resolve_method">PhГўn giбєЈi tГЄn miб»Ѓn cho kбєїt nб»‘i Д‘i (outbound)</string>
+    <string name="title_mode">Chбєї Д‘б»™ kбєїt nб»‘i</string>
+    <string name="title_mode_help">NhбєҐn vГ o Д‘Гўy nбєїu bбєЎn cбє§n trб»Ј giГєp!</string>
+    <string name="title_language">NgГґn ngб»Ї</string>
+    <string name="title_ui_settings">CГ i Д‘бє·t UI</string>
+    <string name="title_pref_ui_mode_night">CГ i Д‘бє·t chбєї Д‘б»™ UI</string>
+    <string name="title_pref_dynamic_color">Bбє­t mГ u Д‘б»™ng</string>
+    <string name="summary_pref_dynamic_color">Chб»‰ hoбєЎt Д‘б»™ng trГЄn Android 12+</string>
+    <string name="title_pref_use_hev_tunnel">DГ№ng Hev TUN</string>
+    <string name="summary_pref_use_hev_tunnel">Khi bбє­t, TUN sбєЅ dГ№ng hev-socks5-tunnel; nбєїu khГґng, TUN sбєЅ dГ№ng xray-core.</string>
+    <string name="title_pref_hev_tunnel_loglevel">Mб»©c nhбє­t kГЅ Hev TUN</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Thб»ќi gian chб»ќ Д‘б»Ќc/ghi cб»§a Hev TUN (giГўy; mбє·c Д‘б»‹nh TCP/UDP: 300/60)</string>
+    <string name="title_mode_settings">CГ i Д‘бє·t chбєї Д‘б»™</string>
+    <string name="title_root_mode_enabled">Bбє­t chбєї Д‘б»™ Root (dГ nh cho ngЖ°б»ќi dГ№ng Root)</string>
+    <string name="summary_root_mode_enabled">DГ№ng quyб»Ѓn Root cho proxy trong suб»‘t cбєҐp thбєҐp. Chбєї Д‘б»™ Root xб»­ lГЅ trб»±c tiбєїp lЖ°u lЖ°б»Јng mбєЎng thay vГ¬ dГ№ng dб»‹ch vб»Ґ VPN cб»§a Android. Khi chбєї Д‘б»™ nГ y bбє­t, chбєї Д‘б»™ thГґng thЖ°б»ќng, Д‘б»‹nh tuyбєїn theo б»©ng dб»Ґng vГ  cГЎc cГ i Д‘бє·t VPN liГЄn quan sбєЅ khГґng Д‘Ж°б»Јc ГЎp dб»Ґng.</string>
+    <string name="toast_root_required">TГ­nh nДѓng nГ y yГЄu cбє§u quyб»Ѓn truy cбє­p Root</string>
+    <string name="title_root_lan_sharing">Chia sбє» VPN vб»›i thiбєїt bб»‹ LAN / chia sбє» kбєїt nб»‘i (dГ nh cho ngЖ°б»ќi dГ№ng Root)</string>
+    <string name="summary_root_lan_sharing">Дђб»‹nh tuyбєїn lЖ°u lЖ°б»Јng tб»« thiбєїt bб»‹ dГ№ng Д‘iб»ѓm phГЎt Wi-Fi vГ  chia sбє» kбєїt nб»‘i USB qua VPN.</string>
 
     <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_copy">Sao chép</string>
-    <string name="logcat_clear">Xoá</string>
-    <string name="logcat_share">Chia sẻ nhật ký</string>
-    <string name="title_service_restart">Khởi động lại dịch vụ lõi</string>
-    <string name="title_del_all_config">Xoá tất cả cấu hình</string>
-    <string name="title_del_duplicate_config">Xoá cấu hình trùng lặp</string>
-    <string name="title_del_invalid_config">Xoá cấu hình lỗi</string>
-    <string name="title_export_all">Xuất cấu hình vào bảng tạm</string>
-    <string name="title_sub_setting">Gói đăng ký</string>
-    <string name="sub_setting_remarks">Tên gói đăng ký</string>
-    <string name="sub_setting_url">URL gói đăng ký (không bắt buộc)</string>
+    <string name="logcat_copy">Sao chГ©p</string>
+    <string name="logcat_clear">XoГЎ</string>
+    <string name="logcat_share">Chia sбє» nhбє­t kГЅ</string>
+    <string name="title_service_restart">Khб»џi Д‘б»™ng lбєЎi dб»‹ch vб»Ґ lГµi</string>
+    <string name="title_del_all_config">XoГЎ tбєҐt cбєЈ cбєҐu hГ¬nh</string>
+    <string name="title_del_duplicate_config">XoГЎ cбєҐu hГ¬nh trГ№ng lбє·p</string>
+    <string name="title_del_invalid_config">XoГЎ cбєҐu hГ¬nh lб»—i</string>
+    <string name="title_export_all">XuбєҐt cбєҐu hГ¬nh vГ o bбєЈng tбєЎm</string>
+    <string name="title_sub_setting">GГіi Д‘Дѓng kГЅ</string>
+    <string name="sub_setting_remarks">TГЄn gГіi Д‘Дѓng kГЅ</string>
+    <string name="sub_setting_url">URL gГіi Д‘Дѓng kГЅ (khГґng bбєЇt buб»™c)</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">Tiêu đề yêu cầu (định dạng JSON)</string>
-    <string name="sub_setting_filter">Bộ lọc biểu thức chính quy cho tên ghi chú</string>
-    <string name="sub_setting_enable">Bật cập nhật</string>
-    <string name="sub_auto_update">Bật tự động cập nhật</string>
-    <string name="sub_allow_insecure_url">Cho phép địa chỉ HTTP không an toàn</string>
-    <string name="sub_setting_pre_profile">Proxy đầu vào</string>
-    <string name="sub_setting_next_profile">Proxy đầu ra</string>
-    <string name="sub_setting_pre_profile_tip">Tên ghi chú của cấu hình phải tồn tại và là duy nhất</string>
-    <string name="sub_setting_entry_proxy_tip">Proxy đã chọn được thêm trước mỗi cấu hình trong gói đăng ký, làm mắt xích đầu vào của chuỗi proxy cho cấu hình đó.</string>
-    <string name="sub_setting_exit_proxy_tip">Proxy đã chọn được thêm sau mỗi cấu hình trong gói đăng ký, làm mắt xích đầu ra của chuỗi proxy cho cấu hình đó.</string>
-    <string name="toast_invalid_update_interval">Khoảng thời gian cập nhật không hợp lệ. Giá trị tối thiểu là 15 phút.</string>
-    <string name="title_sub_update">Cập nhật gói đăng ký</string>
-    <string name="title_ping_all_server">Kiểm tra độ trễ TCP (TCPing)</string>
-    <string name="title_real_ping_all_server">Kiểm tra độ trễ thực</string>
-    <string name="title_user_asset_setting">Tệp tài nguyên</string>
-    <string name="title_sort_by_test_results">Sắp xếp theo kết quả kiểm tra</string>
-    <string name="title_filter_config">Lọc cấu hình</string>
-    <string name="filter_config_all">Tất cả</string>
-    <string name="summary_scan_qrcode">Chạm vào màn hình để mở camera và quét</string>
-    <string name="title_del_duplicate_config_count">Xoá %d cấu hình trùng lặp</string>
-    <string name="title_del_config_count">Xóa %d cấu hình</string>
-    <string name="title_import_config_count">Nhập %d cấu hình</string>
-    <string name="title_export_config_count">Xuất %d cấu hình</string>
+    <string name="sub_setting_request_headers">TiГЄu Д‘б»Ѓ yГЄu cбє§u (Д‘б»‹nh dбєЎng JSON)</string>
+    <string name="sub_setting_filter">Bб»™ lб»Ќc biб»ѓu thб»©c chГ­nh quy cho tГЄn ghi chГє</string>
+    <string name="sub_setting_enable">Bбє­t cбє­p nhбє­t</string>
+    <string name="sub_auto_update">Bбє­t tб»± Д‘б»™ng cбє­p nhбє­t</string>
+    <string name="sub_allow_insecure_url">Cho phГ©p Д‘б»‹a chб»‰ HTTP khГґng an toГ n</string>
+    <string name="sub_setting_pre_profile">Proxy Д‘бє§u vГ o</string>
+    <string name="sub_setting_next_profile">Proxy Д‘бє§u ra</string>
+    <string name="sub_setting_pre_profile_tip">TГЄn ghi chГє cб»§a cбєҐu hГ¬nh phбєЈi tб»“n tбєЎi vГ  lГ  duy nhбєҐt</string>
+    <string name="sub_setting_entry_proxy_tip">Proxy Д‘ГЈ chб»Ќn Д‘Ж°б»Јc thГЄm trЖ°б»›c mб»—i cбєҐu hГ¬nh trong gГіi Д‘Дѓng kГЅ, lГ m mбєЇt xГ­ch Д‘бє§u vГ o cб»§a chuб»—i proxy cho cбєҐu hГ¬nh Д‘Гі.</string>
+    <string name="sub_setting_exit_proxy_tip">Proxy Д‘ГЈ chб»Ќn Д‘Ж°б»Јc thГЄm sau mб»—i cбєҐu hГ¬nh trong gГіi Д‘Дѓng kГЅ, lГ m mбєЇt xГ­ch Д‘бє§u ra cб»§a chuб»—i proxy cho cбєҐu hГ¬nh Д‘Гі.</string>
+    <string name="toast_invalid_update_interval">KhoбєЈng thб»ќi gian cбє­p nhбє­t khГґng hб»Јp lб»‡. GiГЎ trб»‹ tб»‘i thiб»ѓu lГ  15 phГєt.</string>
+    <string name="title_sub_update">Cбє­p nhбє­t gГіi Д‘Дѓng kГЅ</string>
+    <string name="title_ping_all_server">Kiб»ѓm tra Д‘б»™ trб»… TCP (TCPing)</string>
+    <string name="title_real_ping_all_server">Kiб»ѓm tra Д‘б»™ trб»… thб»±c</string>
+    <string name="title_user_asset_setting">Tб»‡p tГ i nguyГЄn</string>
+    <string name="title_sort_by_test_results">SбєЇp xбєїp theo kбєїt quбєЈ kiб»ѓm tra</string>
+    <string name="title_filter_config">Lб»Ќc cбєҐu hГ¬nh</string>
+    <string name="filter_config_all">TбєҐt cбєЈ</string>
+    <string name="summary_scan_qrcode">ChбєЎm vГ o mГ n hГ¬nh Д‘б»ѓ mб»џ camera vГ  quГ©t</string>
+    <string name="title_del_duplicate_config_count">XoГЎ %d cбєҐu hГ¬nh trГ№ng lбє·p</string>
+    <string name="title_del_config_count">XГіa %d cбєҐu hГ¬nh</string>
+    <string name="title_import_config_count">Nhбє­p %d cбєҐu hГ¬nh</string>
+    <string name="title_export_config_count">XuбєҐt %d cбєҐu hГ¬nh</string>
     <plurals name="title_update_config_count">
-        <item quantity="other">Đã cập nhật %1$d cấu hình</item>
+        <item quantity="other">ДђГЈ cбє­p nhбє­t %1$d cбєҐu hГ¬nh</item>
     </plurals>
     <plurals name="title_update_asset_count">
-        <item quantity="other">Đã cập nhật %1$d tệp tài nguyên</item>
+        <item quantity="other">ДђГЈ cбє­p nhбє­t %1$d tб»‡p tГ i nguyГЄn</item>
     </plurals>
-    <string name="title_update_subscription_result">Đã cập nhật %1$d cấu hình (%2$d thành công, %3$d thất bại, %4$d bỏ qua)</string>
-    <string name="title_update_subscription_no_subscription">Không có đăng ký</string>
-    <string name="toast_server_not_found_in_group">Không tìm thấy máy chủ đã chọn trong nhóm hiện tại</string>
-    <string name="title_locate_selected_config">Tìm cấu hình đã chọn</string>
+    <string name="title_update_subscription_result">ДђГЈ cбє­p nhбє­t %1$d cбєҐu hГ¬nh (%2$d thГ nh cГґng, %3$d thбєҐt bбєЎi, %4$d bб»Џ qua)</string>
+    <string name="title_update_subscription_no_subscription">KhГґng cГі Д‘Дѓng kГЅ</string>
+    <string name="toast_server_not_found_in_group">KhГґng tГ¬m thбєҐy mГЎy chб»§ Д‘ГЈ chб»Ќn trong nhГіm hiб»‡n tбєЎi</string>
+    <string name="title_locate_selected_config">TГ¬m cбєҐu hГ¬nh Д‘ГЈ chб»Ќn</string>
 
-    <string name="tasker_start_service">Khởi động v2rayNG</string>
-    <string name="tasker_setting_confirm">Xác nhận</string>
+    <string name="tasker_start_service">Khб»џi Д‘б»™ng v2rayNG</string>
+    <string name="tasker_setting_confirm">XГЎc nhбє­n</string>
 
     <!-- RoutingSettingActivity -->
-    <string name="routing_settings_domain_strategy">Chiến lược tên miền (DomainStrategy)</string>
-    <string name="routing_settings_title">Cài đặt định tuyến</string>
-    <string name="routing_settings_tips">Quy tắc chỉ được áp dụng khi tất cả điều kiện đối sánh đã đặt đều được thỏa mãn cùng lúc (AND). Các quy tắc được kiểm tra từ trên xuống; quy tắc khớp đầu tiên sẽ được áp dụng.</string>
-    <string name="routing_settings_comma_tip">Phân cách nhiều mục bằng dấu phẩy (,).</string>
-    <string name="routing_settings_save">Lưu lại</string>
-    <string name="routing_settings_delete">Xoá</string>
-    <string name="routing_settings_rule_title">Cài đặt quy tắc định tuyến</string>
-    <string name="routing_settings_add_rule">Thêm quy tắc</string>
-    <string name="routing_settings_import_predefined_rulesets">Nhập các bộ quy tắc được xác định trước</string>
-    <string name="routing_settings_import_rulesets_tip">Các bộ quy tắc hiện có sẽ bị xóa. Bạn có chắc muốn tiếp tục không?</string>
-    <string name="routing_settings_import_rulesets_from_clipboard">Nhập bộ quy tắc từ bảng tạm</string>
-    <string name="routing_settings_import_rulesets_from_qrcode">Nhập bộ quy tắc từ mã QR</string>
-    <string name="routing_settings_export_rulesets_to_clipboard">Xuất bộ quy tắc vào bảng tạm</string>
-    <string name="routing_settings_locked">Đã khóa; giữ quy tắc này khi nhập cài đặt sẵn</string>
+    <string name="routing_settings_domain_strategy">Chiбєїn lЖ°б»Јc tГЄn miб»Ѓn (DomainStrategy)</string>
+    <string name="routing_settings_title">CГ i Д‘бє·t Д‘б»‹nh tuyбєїn</string>
+    <string name="routing_settings_tips">Quy tбєЇc chб»‰ Д‘Ж°б»Јc ГЎp dб»Ґng khi tбєҐt cбєЈ Д‘iб»Ѓu kiб»‡n Д‘б»‘i sГЎnh Д‘ГЈ Д‘бє·t Д‘б»Ѓu Д‘Ж°б»Јc thб»Џa mГЈn cГ№ng lГєc (AND). CГЎc quy tбєЇc Д‘Ж°б»Јc kiб»ѓm tra tб»« trГЄn xuб»‘ng; quy tбєЇc khб»›p Д‘бє§u tiГЄn sбєЅ Д‘Ж°б»Јc ГЎp dб»Ґng.</string>
+    <string name="routing_settings_comma_tip">PhГўn cГЎch nhiб»Ѓu mб»Ґc bбє±ng dбєҐu phбє©y (,).</string>
+    <string name="routing_settings_save">LЖ°u lбєЎi</string>
+    <string name="routing_settings_delete">XoГЎ</string>
+    <string name="routing_settings_rule_title">CГ i Д‘бє·t quy tбєЇc Д‘б»‹nh tuyбєїn</string>
+    <string name="routing_settings_add_rule">ThГЄm quy tбєЇc</string>
+    <string name="routing_settings_import_predefined_rulesets">Nhбє­p cГЎc bб»™ quy tбєЇc Д‘Ж°б»Јc xГЎc Д‘б»‹nh trЖ°б»›c</string>
+    <string name="routing_settings_import_rulesets_tip">CГЎc bб»™ quy tбєЇc hiб»‡n cГі sбєЅ bб»‹ xГіa. BбєЎn cГі chбєЇc muб»‘n tiбєїp tб»Ґc khГґng?</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">Nhбє­p bб»™ quy tбєЇc tб»« bбєЈng tбєЎm</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">Nhбє­p bб»™ quy tбєЇc tб»« mГЈ QR</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">XuбєҐt bб»™ quy tбєЇc vГ o bбєЈng tбєЎm</string>
+    <string name="routing_settings_locked">ДђГЈ khГіa; giб»Ї quy tбєЇc nГ y khi nhбє­p cГ i Д‘бє·t sбєµn</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (tên gói — chỉ được hỗ trợ khi dùng Xray TUN, bật routeOnly và chạy Android 10+)</string>
-    <string name="routing_settings_process_select">Chọn tên gói</string>
+    <string name="routing_settings_process">process (tГЄn gГіi вЂ” chб»‰ Д‘Ж°б»Јc hб»— trб»Ј khi dГ№ng Xray TUN, bбє­t routeOnly vГ  chбєЎy Android 10+)</string>
+    <string name="routing_settings_process_select">Chб»Ќn tГЄn gГіi</string>
     <string name="routing_settings_port" translatable="false">port</string>
     <string name="routing_settings_protocol" translatable="false">protocol</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
@@ -406,171 +406,171 @@
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
     <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
 
-    <string name="connection_test_pending">Kiểm tra kết nối</string>
-    <string name="connection_test_testing">Đang kiểm tra kết nối mạng…</string>
-    <string name="connection_test_testing_count">Đang kiểm tra %d cấu hình…</string>
-    <string name="connection_test_available">Kết nối thành công sau %1$s</string>
-    <string name="server_test_delay_value">%1$d mili giây</string>
-    <string name="connection_test_error">Kiểm tra kết nối thất bại: %s</string>
-    <string name="connection_test_fail">Không thể truy cập Internet</string>
-    <string name="connection_test_error_status_code">Mã lỗi: #%d</string>
-    <string name="connection_connected">Đã kết nối.\nNhấn để kiểm tra kết nối.</string>
-    <string name="connection_not_connected">Chưa kết nối</string>
-    <string name="connection_running_task_left">Số lượt kiểm tra đang chạy: %s</string>
+    <string name="connection_test_pending">Kiб»ѓm tra kбєїt nб»‘i</string>
+    <string name="connection_test_testing">Дђang kiб»ѓm tra kбєїt nб»‘i mбєЎngвЂ¦</string>
+    <string name="connection_test_testing_count">Дђang kiб»ѓm tra %d cбєҐu hГ¬nhвЂ¦</string>
+    <string name="connection_test_available">Kбєїt nб»‘i thГ nh cГґng sau %1$s</string>
+    <string name="server_test_delay_value">%1$d mili giГўy</string>
+    <string name="connection_test_error">Kiб»ѓm tra kбєїt nб»‘i thбєҐt bбєЎi: %s</string>
+    <string name="connection_test_fail">KhГґng thб»ѓ truy cбє­p Internet</string>
+    <string name="connection_test_error_status_code">MГЈ lб»—i: #%d</string>
+    <string name="connection_connected">ДђГЈ kбєїt nб»‘i.\nNhбєҐn Д‘б»ѓ kiб»ѓm tra kбєїt nб»‘i.</string>
+    <string name="connection_not_connected">ChЖ°a kбєїt nб»‘i</string>
+    <string name="connection_running_task_left">Sб»‘ lЖ°б»Јt kiб»ѓm tra Д‘ang chбєЎy: %s</string>
 
-    <string name="import_subscription_success">Nhập gói đăng ký thành công!</string>
-    <string name="import_subscription_failure">Nhập gói đăng ký không thành công!</string>
-    <string name="title_fragment_settings">Cài đặt phân mảnh (Fragment)</string>
-    <string name="title_pref_fragment_packets">Gói tin cần phân mảnh</string>
-    <string name="title_pref_fragment_length">Độ dài phân mảnh (tối thiểu-tối đa)</string>
-    <string name="title_pref_fragment_interval">Khoảng phân mảnh (tối thiểu-tối đa)</string>
-    <string name="title_pref_fragment_enabled">Bật phân mảnh</string>
-    <string name="title_pref_fragment_maxsplit">Số lần chia nhỏ tối đa</string>
-    <string name="title_observatory_settings">Cài đặt giám sát kết nối (Observatory)</string>
-    <string name="title_pref_observatory_least_ping_interval">Khoảng thời gian leastPing</string>
-    <string name="title_pref_observatory_least_load_interval">Khoảng thời gian leastLoad</string>
-    <string name="title_pref_observatory_least_load_method">Phương thức HTTP leastLoad</string>
-    <string name="title_pref_observatory_least_load_sampling">Lấy mẫu leastLoad</string>
-    <string name="title_pref_observatory_least_load_timeout">Thời gian chờ leastLoad</string>
-    <string name="toast_invalid_observatory_duration">Khoảng thời gian không hợp lệ. Dùng giá trị như 3m hoặc 30s.</string>
-    <string name="toast_invalid_observatory_sampling">Lấy mẫu không hợp lệ. Dùng một số dương.</string>
+    <string name="import_subscription_success">Nhбє­p gГіi Д‘Дѓng kГЅ thГ nh cГґng!</string>
+    <string name="import_subscription_failure">Nhбє­p gГіi Д‘Дѓng kГЅ khГґng thГ nh cГґng!</string>
+    <string name="title_fragment_settings">CГ i Д‘бє·t phГўn mбєЈnh (Fragment)</string>
+    <string name="title_pref_fragment_packets">GГіi tin cбє§n phГўn mбєЈnh</string>
+    <string name="title_pref_fragment_length">Дђб»™ dГ i phГўn mбєЈnh (tб»‘i thiб»ѓu-tб»‘i Д‘a)</string>
+    <string name="title_pref_fragment_interval">KhoбєЈng phГўn mбєЈnh (tб»‘i thiб»ѓu-tб»‘i Д‘a)</string>
+    <string name="title_pref_fragment_enabled">Bбє­t phГўn mбєЈnh</string>
+    <string name="title_pref_fragment_maxsplit">Sб»‘ lбє§n chia nhб»Џ tб»‘i Д‘a</string>
+    <string name="title_observatory_settings">CГ i Д‘бє·t giГЎm sГЎt kбєїt nб»‘i (Observatory)</string>
+    <string name="title_pref_observatory_least_ping_interval">KhoбєЈng thб»ќi gian leastPing</string>
+    <string name="title_pref_observatory_least_load_interval">KhoбєЈng thб»ќi gian leastLoad</string>
+    <string name="title_pref_observatory_least_load_method">PhЖ°ЖЎng thб»©c HTTP leastLoad</string>
+    <string name="title_pref_observatory_least_load_sampling">LбєҐy mбє«u leastLoad</string>
+    <string name="title_pref_observatory_least_load_timeout">Thб»ќi gian chб»ќ leastLoad</string>
+    <string name="toast_invalid_observatory_duration">KhoбєЈng thб»ќi gian khГґng hб»Јp lб»‡. DГ№ng giГЎ trб»‹ nhЖ° 3m hoбє·c 30s.</string>
+    <string name="toast_invalid_observatory_sampling">LбєҐy mбє«u khГґng hб»Јp lб»‡. DГ№ng mб»™t sб»‘ dЖ°ЖЎng.</string>
 
-    <string name="update_check_for_update">Kiểm tra bản cập nhật</string>
-    <string name="update_already_latest_version">Đã dùng phiên bản mới nhất</string>
-    <string name="update_new_version_found">Đã tìm thấy phiên bản mới: %s</string>
-    <string name="update_now">Cập nhật ngay</string>
-    <string name="update_check_pre_release">Kiểm tra bản phát hành thử</string>
-    <string name="update_checking_for_update">Đang kiểm tra bản cập nhật…</string>
+    <string name="update_check_for_update">Kiб»ѓm tra bбєЈn cбє­p nhбє­t</string>
+    <string name="update_already_latest_version">ДђГЈ dГ№ng phiГЄn bбєЈn mб»›i nhбєҐt</string>
+    <string name="update_new_version_found">ДђГЈ tГ¬m thбєҐy phiГЄn bбєЈn mб»›i: %s</string>
+    <string name="update_now">Cбє­p nhбє­t ngay</string>
+    <string name="update_check_pre_release">Kiб»ѓm tra bбєЈn phГЎt hГ nh thб»­</string>
+    <string name="update_checking_for_update">Дђang kiб»ѓm tra bбєЈn cбє­p nhбє­tвЂ¦</string>
 
-    <string name="title_policy_group_type">Loại nhóm chính sách</string>
-    <string name="title_policy_group_subscription_id">Từ nhóm đăng ký</string>
-    <string name="title_policy_group_subscription_filter">Bộ lọc biểu thức chính quy cho tên ghi chú</string>
-    <string name="title_policy_group_test_outbounds">Kiểm tra các kết nối đi (outbounds)</string>
-    <string name="title_policy_group_fallback">Kết nối dự phòng (outbound, tùy chọn)</string>
+    <string name="title_policy_group_type">LoбєЎi nhГіm chГ­nh sГЎch</string>
+    <string name="title_policy_group_subscription_id">Tб»« nhГіm Д‘Дѓng kГЅ</string>
+    <string name="title_policy_group_subscription_filter">Bб»™ lб»Ќc biб»ѓu thб»©c chГ­nh quy cho tГЄn ghi chГє</string>
+    <string name="title_policy_group_test_outbounds">Kiб»ѓm tra cГЎc kбєїt nб»‘i Д‘i (outbounds)</string>
+    <string name="title_policy_group_fallback">Kбєїt nб»‘i dб»± phГІng (outbound, tГ№y chб»Ќn)</string>
 
-    <string name="server_proxy_chain_members">Thành viên chuỗi proxy</string>
-    <string name="server_proxy_chain_pick_members">Chạm vào đây để chọn thành viên</string>
-    <string name="server_proxy_chain_member_unselected">Chọn một thành viên</string>
-    <string name="server_proxy_chain_members_unselected">Vui lòng chọn thành viên cho từng hàng trong chuỗi</string>
-    <string name="server_proxy_chain_members_insufficient">Không đủ thành viên</string>
-    <string name="server_proxy_chain_members_invalid">Thành viên chuỗi không hợp lệ: %1$s</string>
+    <string name="server_proxy_chain_members">ThГ nh viГЄn chuб»—i proxy</string>
+    <string name="server_proxy_chain_pick_members">ChбєЎm vГ o Д‘Гўy Д‘б»ѓ chб»Ќn thГ nh viГЄn</string>
+    <string name="server_proxy_chain_member_unselected">Chб»Ќn mб»™t thГ nh viГЄn</string>
+    <string name="server_proxy_chain_members_unselected">Vui lГІng chб»Ќn thГ nh viГЄn cho tб»«ng hГ ng trong chuб»—i</string>
+    <string name="server_proxy_chain_members_insufficient">KhГґng Д‘б»§ thГ nh viГЄn</string>
+    <string name="server_proxy_chain_members_invalid">ThГ nh viГЄn chuб»—i khГґng hб»Јp lб»‡: %1$s</string>
 
     <!-- BackupActivity -->
-    <string name="title_configuration_backup_restore">Sao lưu &amp; khôi phục</string>
-    <string name="title_configuration_backup">Sao lưu cấu hình</string>
-    <string name="title_configuration_restore">Khôi phục cấu hình</string>
-    <string name="title_profile_storage_cleanup">Sửa dữ liệu cấu hình</string>
-    <string name="summary_profile_storage_cleanup">Xóa dữ liệu cấu hình không còn được sử dụng</string>
-    <string name="message_profile_storage_cleanup">Xóa dữ liệu cấu hình không còn được nhóm nào sử dụng? Cấu hình đang chọn và dữ liệu không thể xác định chắc chắn là không còn được sử dụng sẽ được giữ lại.</string>
-    <string name="toast_profile_storage_cleanup">Đã xóa cấu hình không dùng: %1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">Không thể xác định chắc chắn dữ liệu cấu hình không còn được sử dụng. Không có dữ liệu nào bị xóa.</string>
-    <string name="title_configuration_share">Chia sẻ cấu hình</string>
-    <string name="title_webdav_config_setting">Cài đặt WebDAV</string>
-    <string name="title_webdav_config_setting_unknown">Vui lòng cấu hình WebDAV trước.</string>
-    <string name="title_webdav_url">URL máy chủ WebDAV</string>
-    <string name="title_webdav_user">Tên người dùng</string>
-    <string name="title_webdav_pass">Mật khẩu</string>
-    <string name="title_webdav_remote_path">Thư mục từ xa (không bắt buộc)</string>
+    <string name="title_configuration_backup_restore">Sao lЖ°u &amp; khГґi phб»Ґc</string>
+    <string name="title_configuration_backup">Sao lЖ°u cбєҐu hГ¬nh</string>
+    <string name="title_configuration_restore">KhГґi phб»Ґc cбєҐu hГ¬nh</string>
+    <string name="title_profile_storage_cleanup">Sб»­a dб»Ї liб»‡u cбєҐu hГ¬nh</string>
+    <string name="summary_profile_storage_cleanup">XГіa dб»Ї liб»‡u cбєҐu hГ¬nh khГґng cГІn Д‘Ж°б»Јc sб»­ dб»Ґng</string>
+    <string name="message_profile_storage_cleanup">XГіa dб»Ї liб»‡u cбєҐu hГ¬nh khГґng cГІn Д‘Ж°б»Јc nhГіm nГ o sб»­ dб»Ґng? CбєҐu hГ¬nh Д‘ang chб»Ќn vГ  dб»Ї liб»‡u khГґng thб»ѓ xГЎc Д‘б»‹nh chбєЇc chбєЇn lГ  khГґng cГІn Д‘Ж°б»Јc sб»­ dб»Ґng sбєЅ Д‘Ж°б»Јc giб»Ї lбєЎi.</string>
+    <string name="toast_profile_storage_cleanup">ДђГЈ xГіa cбєҐu hГ¬nh khГґng dГ№ng: %1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">KhГґng thб»ѓ xГЎc Д‘б»‹nh chбєЇc chбєЇn dб»Ї liб»‡u cбєҐu hГ¬nh khГґng cГІn Д‘Ж°б»Јc sб»­ dб»Ґng. KhГґng cГі dб»Ї liб»‡u nГ o bб»‹ xГіa.</string>
+    <string name="title_configuration_share">Chia sбє» cбєҐu hГ¬nh</string>
+    <string name="title_webdav_config_setting">CГ i Д‘бє·t WebDAV</string>
+    <string name="title_webdav_config_setting_unknown">Vui lГІng cбєҐu hГ¬nh WebDAV trЖ°б»›c.</string>
+    <string name="title_webdav_url">URL mГЎy chб»§ WebDAV</string>
+    <string name="title_webdav_user">TГЄn ngЖ°б»ќi dГ№ng</string>
+    <string name="title_webdav_pass">Mбє­t khбє©u</string>
+    <string name="title_webdav_remote_path">ThЖ° mб»Ґc tб»« xa (khГґng bбєЇt buб»™c)</string>
 
-    <string name="share_method_qrcode">Mã QR</string>
-    <string name="share_method_clipboard">Sao chép liên kết cấu hình</string>
-    <string name="share_method_full_content">Sao chép toàn bộ cấu hình</string>
-    <string name="action_edit">Chỉnh sửa</string>
-    <string name="action_delete">Xoá</string>
-    <string name="action_close">Đóng</string>
+    <string name="share_method_qrcode">MГЈ QR</string>
+    <string name="share_method_clipboard">Sao chГ©p liГЄn kбєїt cбєҐu hГ¬nh</string>
+    <string name="share_method_full_content">Sao chГ©p toГ n bб»™ cбєҐu hГ¬nh</string>
+    <string name="action_edit">Chб»‰nh sб»­a</string>
+    <string name="action_delete">XoГЎ</string>
+    <string name="action_close">ДђГіng</string>
 
-    <string name="share_subscription_qrcode">Xuất gói ra mã QR (Chụp màn hình để lưu)</string>
-    <string name="share_subscription_clipboard">Xuất gói vào bảng tạm</string>
+    <string name="share_subscription_qrcode">XuбєҐt gГіi ra mГЈ QR (Chб»Ґp mГ n hГ¬nh Д‘б»ѓ lЖ°u)</string>
+    <string name="share_subscription_clipboard">XuбєҐt gГіi vГ o bбєЈng tбєЎm</string>
 
     <string-array name="mode_entries">
-        <item>Chế độ VPN</item>
-        <item>Chế độ Proxy</item>
+        <item>Chбєї Д‘б»™ VPN</item>
+        <item>Chбєї Д‘б»™ Proxy</item>
     </string-array>
 
     <string-array name="browser_dialer_mode">
-        <item>Tắt</item>
+        <item>TбєЇt</item>
         <item>OkHttp</item>
         <item>WebView</item>
     </string-array>
 
     <string-array name="ui_mode_night">
-        <item>Theo hệ thống</item>
-        <item>Sáng</item>
-        <item>Tối</item>
+        <item>Theo hб»‡ thб»‘ng</item>
+        <item>SГЎng</item>
+        <item>Tб»‘i</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">Danh sách trắng Trung Quốc</string>
-    <string name="routing_preset_china_blacklist">Danh sách đen Trung Quốc</string>
-    <string name="routing_preset_global">Toàn cầu</string>
-    <string name="routing_preset_iran_whitelist">Danh sách trắng Iran</string>
-    <string name="routing_preset_russia_whitelist">Danh sách trắng Nga</string>
+    <string name="routing_preset_china_whitelist">Danh sГЎch trбєЇng Trung Quб»‘c</string>
+    <string name="routing_preset_china_blacklist">Danh sГЎch Д‘en Trung Quб»‘c</string>
+    <string name="routing_preset_global">ToГ n cбє§u</string>
+    <string name="routing_preset_iran_whitelist">Danh sГЎch trбєЇng Iran</string>
+    <string name="routing_preset_russia_whitelist">Danh sГЎch trбєЇng Nga</string>
 
     <string-array name="vpn_bypass_lan">
-        <item>Theo cấu hình</item>
-        <item>Bỏ qua</item>
-        <item>Không bỏ qua</item>
+        <item>Theo cбєҐu hГ¬nh</item>
+        <item>Bб»Џ qua</item>
+        <item>KhГґng bб»Џ qua</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
-        <item>Không phân giải</item>
-        <item>Phân giải và thêm vào DNS Hosts</item>
-        <item>Phân giải và thay thế tên miền</item>
+        <item>KhГґng phГўn giбєЈi</item>
+        <item>PhГўn giбєЈi vГ  thГЄm vГ o DNS Hosts</item>
+        <item>PhГўn giбєЈi vГ  thay thбєї tГЄn miб»Ѓn</item>
     </string-array>
 
     <string-array name="policy_group_type">
-        <item>Ping thấp nhất (leastPing)</item>
-        <item>Tải thấp nhất (leastLoad)</item>
-        <item>Ngẫu nhiên (random)</item>
-        <item>Luân phiên (roundRobin)</item>
+        <item>Ping thбєҐp nhбєҐt (leastPing)</item>
+        <item>TбєЈi thбєҐp nhбєҐt (leastLoad)</item>
+        <item>Ngбє«u nhiГЄn (random)</item>
+        <item>LuГўn phiГЄn (roundRobin)</item>
     </string-array>
 
-    <string name="backup_location_local">Cục bộ</string>
+    <string name="backup_location_local">Cб»Ґc bб»™</string>
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
-    <string name="acc_refresh">Làm mới nhật ký</string>
-    <string name="toast_permission_denied_for">Chưa cấp quyền: %1$s</string>
-    <string name="acc_add_subscription">Thêm gói đăng ký</string>
-    <string name="toast_malformed_json_detail">Cấu hình không hợp lệ: %1$s</string>
-    <string name="acc_add_asset">Thêm nguồn tệp tài nguyên</string>
-    <string name="acc_download_file">Tải xuống tệp tài nguyên</string>
-    <string name="acc_qr_code">Mã QR</string>
-    <string name="acc_copy_log">Sao chép nhật ký</string>
-    <string name="acc_clear_log">Xóa nhật ký</string>
-    <string name="acc_add_rule">Thêm quy tắc định tuyến</string>
-    <string name="acc_start">Khởi động dịch vụ</string>
-    <string name="acc_stop">Dừng dịch vụ</string>
-    <string name="acc_back">Quay lại</string>
-    <string name="acc_search">Tìm kiếm</string>
-    <string name="acc_add">Thêm cấu hình</string>
-    <string name="acc_more">Tùy chọn khác</string>
+    <string name="acc_refresh">LГ m mб»›i nhбє­t kГЅ</string>
+    <string name="toast_permission_denied_for">ChЖ°a cбєҐp quyб»Ѓn: %1$s</string>
+    <string name="acc_add_subscription">ThГЄm gГіi Д‘Дѓng kГЅ</string>
+    <string name="toast_malformed_json_detail">CбєҐu hГ¬nh khГґng hб»Јp lб»‡: %1$s</string>
+    <string name="acc_add_asset">ThГЄm nguб»“n tб»‡p tГ i nguyГЄn</string>
+    <string name="acc_download_file">TбєЈi xuб»‘ng tб»‡p tГ i nguyГЄn</string>
+    <string name="acc_qr_code">MГЈ QR</string>
+    <string name="acc_copy_log">Sao chГ©p nhбє­t kГЅ</string>
+    <string name="acc_clear_log">XГіa nhбє­t kГЅ</string>
+    <string name="acc_add_rule">ThГЄm quy tбєЇc Д‘б»‹nh tuyбєїn</string>
+    <string name="acc_start">Khб»џi Д‘б»™ng dб»‹ch vб»Ґ</string>
+    <string name="acc_stop">Dб»«ng dб»‹ch vб»Ґ</string>
+    <string name="acc_back">Quay lбєЎi</string>
+    <string name="acc_search">TГ¬m kiбєїm</string>
+    <string name="acc_add">ThГЄm cбєҐu hГ¬nh</string>
+    <string name="acc_more">TГ№y chб»Ќn khГЎc</string>
     <string name="acc_selected_server">Selected</string>
-    <string name="acc_share_subscription">Chia sẻ liên kết đăng ký</string>
-    <string name="acc_share_log">Chia sẻ nhật ký</string>
-    <string name="acc_remove">Xóa thành viên khỏi chuỗi proxy</string>
-    <string name="acc_add_member">Thêm thành viên vào chuỗi proxy</string>
-    <string name="acc_start_scanner">Khởi động trình quét mã QR</string>
-    <string name="acc_stop_scanner">Dừng trình quét mã QR</string>
-    <string name="acc_turn_torch_on">Bật đèn pin</string>
-    <string name="acc_turn_torch_off">Tắt đèn pin</string>
-    <string name="acc_select_image">Chọn ảnh để quét</string>
-    <string name="acc_locked">Giữ quy tắc khi nhập cài đặt sẵn</string>
-    <string name="acc_open_menu">Mở trình đơn điều hướng</string>
-    <string name="acc_edit">Chỉnh sửa</string>
-    <string name="acc_delete">Xóa</string>
-    <string name="acc_save">Lưu</string>
-    <string name="acc_update_subscriptions">Cập nhật các gói đăng ký</string>
-    <string name="acc_per_app_proxy_information">Thông tin proxy theo ứng dụng</string>
-    <string name="permission_camera">Máy ảnh</string>
-    <string name="permission_notification">Thông báo</string>
-    <string name="permission_local_network">Mạng cục bộ</string>
-    <string name="subscription_update_updating">Đang cập nhật gói đăng ký: %1$s</string>
-    <string name="subscription_update_progress">Đang kiểm tra %2$s: %1$s</string>
-    <string name="tasker_blurb_start">Khởi động %1$s</string>
-    <string name="tasker_blurb_stop">Dừng %1$s</string>
-    <string name="connection_test_empty_message">không có thông tin chi tiết</string>
-    <string name="value_unknown">không xác định</string>
-    <string name="sub_info_open_support">Mở liên kết hỗ trợ</string>
-    <string name="sub_info_open_page">Mở trang thông tin đăng ký</string>
-    <string name="sub_info_unlimited">Không giới hạn</string>
+    <string name="acc_share_subscription">Chia sбє» liГЄn kбєїt Д‘Дѓng kГЅ</string>
+    <string name="acc_share_log">Chia sбє» nhбє­t kГЅ</string>
+    <string name="acc_remove">XГіa thГ nh viГЄn khб»Џi chuб»—i proxy</string>
+    <string name="acc_add_member">ThГЄm thГ nh viГЄn vГ o chuб»—i proxy</string>
+    <string name="acc_start_scanner">Khб»џi Д‘б»™ng trГ¬nh quГ©t mГЈ QR</string>
+    <string name="acc_stop_scanner">Dб»«ng trГ¬nh quГ©t mГЈ QR</string>
+    <string name="acc_turn_torch_on">Bбє­t Д‘ГЁn pin</string>
+    <string name="acc_turn_torch_off">TбєЇt Д‘ГЁn pin</string>
+    <string name="acc_select_image">Chб»Ќn бєЈnh Д‘б»ѓ quГ©t</string>
+    <string name="acc_locked">Giб»Ї quy tбєЇc khi nhбє­p cГ i Д‘бє·t sбєµn</string>
+    <string name="acc_open_menu">Mб»џ trГ¬nh Д‘ЖЎn Д‘iб»Ѓu hЖ°б»›ng</string>
+    <string name="acc_edit">Chб»‰nh sб»­a</string>
+    <string name="acc_delete">XГіa</string>
+    <string name="acc_save">LЖ°u</string>
+    <string name="acc_update_subscriptions">Cбє­p nhбє­t cГЎc gГіi Д‘Дѓng kГЅ</string>
+    <string name="acc_per_app_proxy_information">ThГґng tin proxy theo б»©ng dб»Ґng</string>
+    <string name="permission_camera">MГЎy бєЈnh</string>
+    <string name="permission_notification">ThГґng bГЎo</string>
+    <string name="permission_local_network">MбєЎng cб»Ґc bб»™</string>
+    <string name="subscription_update_updating">Дђang cбє­p nhбє­t gГіi Д‘Дѓng kГЅ: %1$s</string>
+    <string name="subscription_update_progress">Дђang kiб»ѓm tra %2$s: %1$s</string>
+    <string name="tasker_blurb_start">Khб»џi Д‘б»™ng %1$s</string>
+    <string name="tasker_blurb_stop">Dб»«ng %1$s</string>
+    <string name="connection_test_empty_message">khГґng cГі thГґng tin chi tiбєїt</string>
+    <string name="value_unknown">khГґng xГЎc Д‘б»‹nh</string>
+    <string name="sub_info_open_support">Mб»џ liГЄn kбєїt hб»— trб»Ј</string>
+    <string name="sub_info_open_page">Mб»џ trang thГґng tin Д‘Дѓng kГЅ</string>
+    <string name="sub_info_unlimited">KhГґng giб»›i hбєЎn</string>
 
 </resources>

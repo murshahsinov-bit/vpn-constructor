@@ -8,8 +8,9 @@
 
 Состояние (`data/trials.json`, `clients.json`, `auto.json`) в архив не попадает:
 это данные конкретной установки. APK для выдачи кладётся отдельно в
-`assets/ShieldVPN.apk` — если файл есть, он тоже включается в архив.
+`assets/TaskoVPN.apk` — если файл есть, он тоже включается в архив.
 Картинки для экранов бота лежат в `assets/bot/*.png` и уезжают вместе с ним.
+Публичный сайт лежит в `site/` (файлы в корне архива, как и expects воркер).
 
 Запуск: C:\\Python315\\python.exe scripts\\build_worker_zip.py
 """
@@ -62,7 +63,10 @@ BOT_INCLUDE = [
     "README.md",
 ]
 
-APK = ROOT / "assets" / "ShieldVPN.apk"
+SITE_SOURCE = ROOT / "site"
+SITE_INCLUDE = ["index.html", "styles.css", "app.js", "icon.png"]
+
+APK = ROOT / "assets" / "TaskoVPN.apk"
 BOT_PHOTOS = [
     "welcome.png",
     "plans.png",
@@ -77,6 +81,7 @@ BOT_PHOTOS = [
 def main() -> None:
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
     missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
+    missing += [f"site/{name}" for name in SITE_INCLUDE if not (SITE_SOURCE / name).is_file()]
     missing += [
         f"assets/bot/{name}" for name in BOT_PHOTOS
         if not (ROOT / "assets" / "bot" / name).is_file()
@@ -88,11 +93,16 @@ def main() -> None:
             archive.write(SOURCE / name, name)
         for name in BOT_INCLUDE:
             archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
+        for name in SITE_INCLUDE:
+            archive.write(SITE_SOURCE / name, f"site/{name}")
         for name in BOT_PHOTOS:
             archive.write(ROOT / "assets" / "bot" / name, f"assets/bot/{name}")
         if APK.is_file():
-            archive.write(APK, "assets/ShieldVPN.apk")
-    count = len(INCLUDE) + len(BOT_INCLUDE) + len(BOT_PHOTOS) + int(APK.is_file())
+            archive.write(APK, "assets/TaskoVPN.apk")
+    count = (
+        len(INCLUDE) + len(BOT_INCLUDE) + len(SITE_INCLUDE)
+        + len(BOT_PHOTOS) + int(APK.is_file())
+    )
     size = TARGET.stat().st_size
     print(f"{TARGET.name}: {count} файлов, {size / 1024:.0f} КБ")
 

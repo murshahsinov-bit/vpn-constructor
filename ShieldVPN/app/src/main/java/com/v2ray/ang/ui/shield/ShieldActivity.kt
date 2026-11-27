@@ -119,7 +119,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The only user-facing screen of ShieldVPN.
+ * The only user-facing screen of TASKO VPN.
  *
  * Flow: activation link -> one layered connect button -> server picker ("Авто" by
  * default). There is no e-mail/account gate: a licence token from the bot is the
@@ -158,12 +158,16 @@ class ShieldActivity : HelperBaseComponentActivity() {
     }
 
     /**
-     * `shieldvpn://activate?token=SVS1…` from the sales bot or the activation
-     * page. Applied immediately: the licence screen is already on top.
+     * `taskovpn://activate?token=SVS1…` from the sales bot or the activation
+     * page. Old `shieldvpn://` links are still accepted. Applied immediately:
+     * the licence screen is already on top.
      */
     private fun handleActivationIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme != ShieldConfig.ACTIVATION_SCHEME) return
+        val scheme = data.scheme.orEmpty()
+        if (scheme != ShieldConfig.ACTIVATION_SCHEME &&
+            scheme != ShieldConfig.LEGACY_ACTIVATION_SCHEME
+        ) return
         if (data.host != ShieldConfig.ACTIVATION_HOST) return
         val token = data.getQueryParameter("token").orEmpty()
         if (token.isBlank()) return

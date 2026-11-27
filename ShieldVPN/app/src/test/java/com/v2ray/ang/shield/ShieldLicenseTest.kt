@@ -12,11 +12,13 @@ class ShieldLicenseTest {
     @Test
     fun extractsTokenFromEveryLinkShape() {
         val link = "https://vpn-auth.de1.netrun.io/activate/$token"
-        val deepLink = "shieldvpn://activate?token=$token"
+        val deepLink = "taskovpn://activate?token=$token"
+        val legacyDeepLink = "shieldvpn://activate?token=$token"
         val message = "Ваша ссылка: $link — сохраните её"
 
         assertEquals(token, ShieldLicense.extractToken(link))
         assertEquals(token, ShieldLicense.extractToken(deepLink))
+        assertEquals(token, ShieldLicense.extractToken(legacyDeepLink))
         assertEquals(token, ShieldLicense.extractToken(message))
         assertEquals(token, ShieldLicense.extractToken("  $token  "))
     }

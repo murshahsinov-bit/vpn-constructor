@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Telegram-бот продаж ShieldVPN.
+"""Telegram-бот продаж TASKO VPN.
 
 Работает на длинном опросе `getUpdates`. Оплата — Telegram Stars (``XTR``),
 СБП через YooKassa, карты через WATA и USDT/TON через Crypto Pay; статус
@@ -15,6 +15,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import json
 import logging
@@ -201,7 +203,7 @@ def _apk_path_from_env() -> Path:
     configured = os.getenv("APK_FILE", "").strip()
     if configured:
         return Path(configured).expanduser()
-    return Path(__file__).resolve().parent.parent / "assets" / "ShieldVPN.apk"
+    return Path(__file__).resolve().parent.parent / "assets" / "TaskoVPN.apk"
 
 
 #: Изображения для визуальных экранов бота; путь можно переопределить
@@ -210,7 +212,7 @@ PHOTO_KEYS: tuple[str, ...] = (
     "welcome", "plans", "android", "iphone", "subscription", "support", "payment",
 )
 PHOTO_CAPTIONS: dict[str, str] = {
-    "welcome": "ShieldVPN",
+    "welcome": "TASKO VPN",
     "plans": "Выберите тариф",
     "android": "Android",
     "iphone": "iPhone / iPad",
@@ -716,7 +718,7 @@ class BillingBot:
         title = PAYMENT_TITLES.get(str(provider), str(provider))
         amount_text = f" — {html.escape(str(amount))}" if amount else ""
         text = (
-            f"💰 <b>Новая опла ShieldVPN</b>\n"
+            f"💰 <b>Новая опла TASKO VPN</b>\n"
             f"Тариф: <code>{html.escape(str(plan_id))}</code>, "
             f"устройство: {html.escape(str(device))}\n"
             f"Способ: {html.escape(title)}{amount_text}\n"
@@ -1068,7 +1070,7 @@ class BillingBot:
         revenue = stats["revenue"]
         active = sum(1 for entry in self._licenses.values() if int(entry.get("days_left") or 0) > 0)
         lines = [
-            "📊 <b>Сводка ShieldVPN</b>",
+            "📊 <b>Сводка TASKO VPN</b>",
             f"Аккаунтов с лицензией: {len(self._licenses)}",
             f"Активных подписок: {active}",
             f"Оплачено счетов: {counts.get('paid', 0)}",
@@ -1140,7 +1142,7 @@ class BillingBot:
             self.api_document(
                 chat_id,
                 archive,
-                f"💾 <b>Бэкап ShieldVPN</b> от {stamp}.\n"
+                f"💾 <b>Бэкап TASKO VPN</b> от {stamp}.\n"
                 "В архиве: платежи, обработанные счета, лицензии и очередь выдачи.",
                 None,
                 content_type="application/gzip",
@@ -1222,7 +1224,7 @@ class BillingBot:
             if not self.apk_path:
                 self._send(chat_id, "APK временно недоступен, попробуйте позже.", client_keyboard())
                 return
-            caption = "<b>ShieldVPN для Android</b> — установочный APK во вложении."
+            caption = "<b>TASKO VPN для Android</b> — установочный APK во вложении."
             if token:
                 caption += (
                     "\n\nПосле установки вставьте ссылку активации:\n"
@@ -1232,7 +1234,7 @@ class BillingBot:
             photo = self.photos.get("android")
             if photo is not None and photo.is_file():
                 try:
-                    self.api_photo(chat_id, photo, "🤖 ShieldVPN для Android")
+                    self.api_photo(chat_id, photo, "🤖 TASKO VPN для Android")
                 except TelegramError as exc:
                     logger.warning("не удалось отправить фото Android: %s", exc)
             self.api_document(chat_id, self.apk_path, caption, client_keyboard())
@@ -1305,7 +1307,7 @@ class BillingBot:
                 if len(text) <= PHOTO_CAPTION_LIMIT:
                     self.api_photo(chat_id, path, text, keyboard)
                     return
-                self.api_photo(chat_id, path, PHOTO_CAPTIONS.get(photo, "ShieldVPN"))
+                self.api_photo(chat_id, path, PHOTO_CAPTIONS.get(photo, "TASKO VPN"))
             except TelegramError as exc:
                 logger.warning("не удалось отправить фото %s: %s", photo, exc)
         self._send(chat_id, text, keyboard)
@@ -1321,6 +1323,28 @@ class BillingBot:
                     days_left, str(stored.get("expires_on") or "")
                 )
         return text
+
+    def _site_auth(self, user_id: int) -> str:
+        """Подписанный вход в веб-кабинет (без пароля и без новых секретов)."""
+        secret = (
+            os.getenv("LICENSE_SECRET", "").strip()
+            or os.getenv("BOT_TOKEN", "").strip()
+            or self.token
+        )
+        expires = int(time.time()) + 30 * 86400
+        payload = f"{int(user_id)}|{expires}"
+        signature = hmac.new(
+            f"taskovpn-site|{secret}".encode("utf-8"),
+            payload.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        return f"{payload}|{signature}"
+
+    def _site_link(self, user_id: int) -> str:
+        base = str(self.public_base_url or "").rstrip("/")
+        if not base:
+            return ""
+        return f"{base}/?auth={urllib.parse.quote(self._site_auth(user_id))}"
 
     # --------------------------------------------------------------- messages
 
@@ -1440,6 +1464,24 @@ class BillingBot:
                 "support",
             )
             return
+        if lowered.startswith("/site"):
+            link = self._site_link(user_id)
+            keyboard = {
+                "inline_keyboard": [[{"text": "Открыть сайт", "url": link}]] if link else []
+            }
+            self._send_visual(
+                chat_id,
+                (
+                    "Веб-кабинет TASKO VPN: подписка, статус, история, промокоды "
+                    "и скачивание приложения. Ссылка привязана к вашему аккаунту "
+                    "и действует 30 дней."
+                    if link
+                    else "Веб-кабинет ещё не настроен на сервере."
+                ),
+                keyboard,
+                "welcome",
+            )
+            return
         if lowered.startswith("/admin"):
             user_id = int((message.get("from") or {}).get("id") or 0)
             self.on_admin(chat_id, user_id, text)
@@ -1463,7 +1505,7 @@ class BillingBot:
 
         self._send_visual(
             chat_id,
-            "Я помогу оформить подписку ShieldVPN.\n\n"
+            "Я помогу оформить подписку TASKO VPN.\n\n"
             "• /start — меню и тарифы\n"
             "• /buy — купить подписку\n"
             "• /mine — моя подписка\n"
@@ -1556,7 +1598,7 @@ class BillingBot:
                 referral_link_value=self._referral_link(user_id),
                 support_url=self.support_url,
             ),
-            cabinet_keyboard(),
+            cabinet_keyboard(self._site_link(user_id)),
             "subscription",
         )
 

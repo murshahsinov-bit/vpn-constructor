@@ -45,10 +45,13 @@ object ShieldConfig {
     }
 
     /** Deep link the bot and the activation page hand back to the app. */
-    const val ACTIVATION_SCHEME = "shieldvpn"
+    const val ACTIVATION_SCHEME = "taskovpn"
+
+    /** Старые ссылки продолжают работать после переименования. */
+    const val LEGACY_ACTIVATION_SCHEME = "shieldvpn"
     const val ACTIVATION_HOST = "activate"
 
-    const val SUBSCRIPTION_TITLE = "ShieldVPN"
+    const val SUBSCRIPTION_TITLE = "TASKO VPN"
 
     /**
      * Free nodes die fast: re-download the subscription whenever the cached copy

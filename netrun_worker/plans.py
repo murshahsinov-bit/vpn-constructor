@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тарифы ShieldVPN в рублях и их эквивалент в Telegram Stars."""
+"""Тарифы TASKO VPN в рублях и их эквивалент в Telegram Stars."""
 
 from __future__ import annotations
 

@@ -6,7 +6,7 @@
 сайте и в приложении нельзя было рассинхронизировать.
 
 Тексты брендовые и нейтральные: клиенту не нужно знать, как устроена сеть
-серверов. Есть только сеть ShieldVPN, автовыбор узла и предсказуемая работа.
+серверов. Есть только сеть TASKO VPN, автовыбор узла и предсказуемая работа.
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ def start_text(plans: Iterable[Plan], trial_days: int) -> str:
         for plan in plans
     )
     return (
-        "<b>ShieldVPN</b> — собственная сеть серверов в Европе и США.\n\n"
+        "<b>TASKO VPN</b> — собственная сеть серверов в Европе и США.\n\n"
         "Автовыбор узла по пингу, YouTube без замедления, "
         "подключение в одно касание.\n\n"
         f"Пробный период: <b>{trial_days} дня</b>, один раз на аккаунт.\n\n"
@@ -323,7 +323,7 @@ def client_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
-                {"text": "ShieldVPN (APK)", "callback_data": "platform:apk"},
+                {"text": "TASKO VPN (APK)", "callback_data": "platform:apk"},
                 {"text": "Incy", "callback_data": "platform:incy"},
             ],
             [{"text": "В меню", "callback_data": "menu"}],
@@ -331,20 +331,21 @@ def client_keyboard() -> dict[str, Any]:
     }
 
 
-def cabinet_keyboard() -> dict[str, Any]:
-    return {
-        "inline_keyboard": [
-            [
-                {"text": "Моя подписка", "callback_data": "mine"},
-                {"text": "История платежей", "callback_data": "history"},
-            ],
-            [
-                {"text": "Промокод", "callback_data": "promo:input"},
-                {"text": "Приглашения", "callback_data": "referral"},
-            ],
-            [{"text": "В меню", "callback_data": "menu"}],
-        ]
-    }
+def cabinet_keyboard(site_url: str = "") -> dict[str, Any]:
+    rows: list[list[dict[str, Any]]] = [
+        [
+            {"text": "Моя подписка", "callback_data": "mine"},
+            {"text": "История платежей", "callback_data": "history"},
+        ],
+        [
+            {"text": "Промокод", "callback_data": "promo:input"},
+            {"text": "Приглашения", "callback_data": "referral"},
+        ],
+    ]
+    if site_url:
+        rows.append([{"text": "Открыть сайт", "url": site_url}])
+    rows.append([{"text": "В меню", "callback_data": "menu"}])
+    return {"inline_keyboard": rows}
 
 
 def promo_keyboard() -> dict[str, Any]:
@@ -401,7 +402,7 @@ def license_text(
         details = "\n".join(parts) + "\n\n"
     if device == DEVICE_ANDROID:
         app_link = (
-            "1. Нажмите кнопку «ShieldVPN (APK)» ниже — бот пришлёт "
+            "1. Нажмите кнопку «TASKO VPN (APK)» ниже — бот пришлёт "
             "установочный файл.\n\n"
             "2. Установите его и на экране активации вставьте ссылку:\n"
             f"<code>{activate}</code>\n"
@@ -443,7 +444,7 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
     activate = activation_url(base_url, token)
     if client == "apk":
         return (
-            "<b>ShieldVPN для Android</b>\n\n"
+            "<b>TASKO VPN для Android</b>\n\n"
             "APK уже отправлен файлом выше — ссылки на скачивание нет, "
             "файл работает без интернета после установки.\n\n"
             "Откройте приложение и вставьте ссылку активации:\n"
@@ -524,7 +525,7 @@ def cabinet_text(
     support_url: str,
 ) -> str:
     lines = [
-        "<b>Кабинет ShieldVPN</b>",
+        "<b>Кабинет TASKO VPN</b>",
         subscription_status_text(days_left, expires_on),
         f"Оплаченных подписок: {payments_count}",
         f"Приглашено друзей: {referrals}",
@@ -586,7 +587,7 @@ def expired_text(expires_on: str) -> str:
     tail = f" (истекла {expires_on})" if expires_on else ""
     return (
         f"<b>Подписка закончилась</b>{tail}.\n\n"
-        "Продлите её, чтобы снова подключиться к серверам ShieldVPN."
+        "Продлите её, чтобы снова подключиться к серверам TASKO VPN."
     )
 
 
@@ -659,7 +660,7 @@ def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") 
     if device == DEVICE_ANDROID:
         return (
             "<b>Android — рекомендуемый способ</b>\n\n"
-            "1. Нажмите кнопку «ShieldVPN (APK)» — бот пришлёт APK файлом.\n"
+            "1. Нажмите кнопку «TASKO VPN (APK)» — бот пришлёт APK файлом.\n"
             "2. Разрешите установку из неизвестных источников.\n"
             "3. Откройте приложение и вставьте ссылку активации из бота.\n"
             "4. Нажмите «Подключиться» и разрешите VPN.\n\n"

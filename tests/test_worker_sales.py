@@ -194,5 +194,101 @@ def test_activation_page_renders_license(sales):
     response = sales.get(f"/activate/{token}")
 
     assert response.status_code == 200
-    assert "shieldvpn://activate?token=SVS1." in response.get_data(as_text=True)
-    assert "Действует до" in response.get_data(as_text=True)
+    body = response.get_data(as_text=True)
+    assert "taskovpn://activate?token=SVS1." in body
+    assert "shieldvpn://activate?token=SVS1." in body  # старые ссылки работают
+    assert "TASKO VPN" in body
+    assert "Действует до" in body
+
+
+def test_public_site_serves_files(sales, monkeypatch, tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    for name, data in (
+        ("index.html", b"<h1>TASKO VPN</h1>"),
+        ("styles.css", b"body{}"),
+        ("app.js", b"// app"),
+        ("icon.png", b"\x89PNG"),
+    ):
+        (site / name).write_bytes(data)
+    apk = tmp_path / "TaskoVPN.apk"
+    apk.write_bytes(b"APK-DATA")
+
+    monkeypatch.setattr(worker, "SITE_DIR", site)
+    monkeypatch.setattr(worker, "APK_SITE_FILE", apk)
+
+    assert "TASKO VPN" in sales.get("/").get_data(as_text=True)
+    assert sales.get("/styles.css").status_code == 200
+    assert sales.get("/app.js").status_code == 200
+    assert sales.get("/icon.png").status_code == 200
+    download = sales.get("/download")
+    assert download.status_code == 200
+    assert download.data == b"APK-DATA"
+    assert "TaskoVPN.apk" in download.headers["Content-Disposition"]
+
+
+def test_site_session_accepts_bot_signed_link(sales, monkeypatch):
+    from billing_bot.handler import BillingBot
+
+    monkeypatch.setenv("LICENSE_SECRET", SECRET)
+    monkeypatch.delenv("BOT_TOKEN", raising=False)
+    monkeypatch.setattr(worker, "telegram_bot", None)
+
+    class BotStub:
+        token = ""
+
+    auth = BillingBot._site_auth(BotStub(), 4242)
+
+    assert sales.get("/api/site/session").status_code == 403
+    assert sales.get("/api/site/session?auth=broken").status_code == 403
+    response = sales.get("/api/site/session", query_string={"auth": auth})
+    assert response.status_code == 200
+    assert response.get_json()["user_id"] == 4242
+
+
+def test_site_session_shows_only_own_license(sales, monkeypatch):
+    from billing_bot.handler import BillingBot
+
+    token = issue_license(SECRET, sub="abc", plan="m1", device="android", days=30)
+    monkeypatch.setenv("LICENSE_SECRET", SECRET)
+    monkeypatch.delenv("BOT_TOKEN", raising=False)
+
+    class StoreStub:
+        def recent_for_user(self, user_id, limit=5):
+            return []
+
+        def paid_count_for_user(self, user_id):
+            return 2
+
+        def get_user_promo(self, user_id):
+            return "TASKO10"
+
+        def referrals_count(self, user_id):
+            return 3
+
+    class BotStub:
+        store = StoreStub()
+        _licenses = {}
+
+    BotStub._licenses = {"7": {"token": token}}
+
+    class TelegramStub:
+        _lock = __import__("threading").RLock()
+
+        @staticmethod
+        def get_bot():
+            return BotStub()
+
+    monkeypatch.setattr(worker, "telegram_bot", TelegramStub)
+    auth = BillingBot._site_auth(BotStub(), 7)
+
+    response = sales.get("/api/site/session", query_string={"auth": auth})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["license"]["plan"] == "m1"
+    assert body["license"]["token_masked"].startswith("SVS1.")
+    assert "SVS1." not in body["license"]["token_masked"].split("…")[1]
+    assert body["payments_count"] == 2
+    assert body["promo"] == "TASKO10"
+    assert body["referrals"] == 3

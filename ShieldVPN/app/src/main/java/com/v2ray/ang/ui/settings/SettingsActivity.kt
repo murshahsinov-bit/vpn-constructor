@@ -214,7 +214,10 @@ private fun VersionRow() {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "ShieldVPN ${BuildConfig.VERSION_NAME}",
+                text = stringResource(
+                    R.string.shield_settings_version_value,
+                    BuildConfig.VERSION_NAME
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),

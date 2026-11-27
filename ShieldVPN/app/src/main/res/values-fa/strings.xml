@@ -1,406 +1,406 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">تعویض</string>
-    <string name="app_tile_name">تعویض</string>
-    <string name="app_tile_first_use">برای اولین استفاده از این قابلیت، لطفاً ابتدا از داخل برنامه یک سرور اضافه کنید</string>
-    <string name="navigation_drawer_open">باز کردن منو کشویی</string>
-    <string name="navigation_drawer_close">بستن منو کشویی</string>
-    <string name="migration_success">انتقال داده‌ها با موفقیت انجام شد!</string>
-    <string name="action_stop_service">توقف سرویس</string>
-    <string name="action_ok">تأیید</string>
-    <string name="action_cancel">لغو</string>
-    <string name="migration_fail">انتقال داده‌ها با شکست مواجه شد!</string>
-    <string name="pull_down_to_refresh">برای بروزرسانی، صفحه را به پایین بکشید!</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">ШЄШ№Щ€ЫЊШ¶</string>
+    <string name="app_tile_name">ШЄШ№Щ€ЫЊШ¶</string>
+    <string name="app_tile_first_use">ШЁШ±Ш§ЫЊ Ш§Щ€Щ„ЫЊЩ† Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш§ШІ Ш§ЫЊЩ† Щ‚Ш§ШЁЩ„ЫЊШЄШЊ Щ„Ш·ЩЃШ§Щ‹ Ш§ШЁШЄШЇШ§ Ш§ШІ ШЇШ§Ш®Щ„ ШЁШ±Щ†Ш§Щ…Щ‡ ЫЊЪ© ШіШ±Щ€Ш± Ш§Ш¶Ш§ЩЃЩ‡ Ъ©Щ†ЫЊШЇ</string>
+    <string name="navigation_drawer_open">ШЁШ§ШІ Ъ©Ш±ШЇЩ† Щ…Щ†Щ€ Ъ©ШґЩ€ЫЊЫЊ</string>
+    <string name="navigation_drawer_close">ШЁШіШЄЩ† Щ…Щ†Щ€ Ъ©ШґЩ€ЫЊЫЊ</string>
+    <string name="migration_success">Ш§Щ†ШЄЩ‚Ш§Щ„ ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ ШЁШ§ Щ…Щ€ЩЃЩ‚ЫЊШЄ Ш§Щ†Ш¬Ш§Щ… ШґШЇ!</string>
+    <string name="action_stop_service">ШЄЩ€Щ‚ЩЃ ШіШ±Щ€ЫЊШі</string>
+    <string name="action_ok">ШЄШЈЫЊЫЊШЇ</string>
+    <string name="action_cancel">Щ„ШєЩ€</string>
+    <string name="migration_fail">Ш§Щ†ШЄЩ‚Ш§Щ„ ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ ШЁШ§ ШґЪ©ШіШЄ Щ…Щ€Ш§Ш¬Щ‡ ШґШЇ!</string>
+    <string name="pull_down_to_refresh">ШЁШ±Ш§ЫЊ ШЁШ±Щ€ШІШ±ШіШ§Щ†ЫЊШЊ ШµЩЃШ­Щ‡ Ш±Ш§ ШЁЩ‡ ЩѕШ§ЫЊЫЊЩ† ШЁЪ©ШґЫЊШЇ!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">سرویس v2rayNG</string>
-    <string name="notification_channel_subscription_updates">به‌روزرسانی اشتراک‌ها</string>
-    <string name="notification_channel_connection_checks">بررسی اتصال</string>
-    <string name="notification_action_stop_v2ray">توقف</string>
-    <string name="toast_permission_denied">امکان دریافت مجوز وجود ندارد</string>
-    <string name="toast_permission_denied_notification">امکان دریافت مجوز ارسال اعلان وجود ندارد</string>
-    <string name="notification_action_more">برای اطلاعات بیشتر کلیک کنید</string>
-    <string name="toast_services_start">شروع خدمات</string>
-    <string name="toast_services_stop">توقف سرویس</string>
-    <string name="toast_services_success">سرویس با موفقیت شروع شد</string>
-    <string name="toast_services_failure">شروع سرویس با شکست مواجه شد</string>
+    <string name="notification_channel_service">ШіШ±Щ€ЫЊШі v2rayNG</string>
+    <string name="notification_channel_subscription_updates">ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш§ШґШЄШ±Ш§Ъ©вЂЊЩ‡Ш§</string>
+    <string name="notification_channel_connection_checks">ШЁШ±Ш±ШіЫЊ Ш§ШЄШµШ§Щ„</string>
+    <string name="notification_action_stop_v2ray">ШЄЩ€Щ‚ЩЃ</string>
+    <string name="toast_permission_denied">Ш§Щ…Ъ©Ш§Щ† ШЇШ±ЫЊШ§ЩЃШЄ Щ…Ш¬Щ€ШІ Щ€Ш¬Щ€ШЇ Щ†ШЇШ§Ш±ШЇ</string>
+    <string name="toast_permission_denied_notification">Ш§Щ…Ъ©Ш§Щ† ШЇШ±ЫЊШ§ЩЃШЄ Щ…Ш¬Щ€ШІ Ш§Ш±ШіШ§Щ„ Ш§Ш№Щ„Ш§Щ† Щ€Ш¬Щ€ШЇ Щ†ШЇШ§Ш±ШЇ</string>
+    <string name="notification_action_more">ШЁШ±Ш§ЫЊ Ш§Ш·Щ„Ш§Ш№Ш§ШЄ ШЁЫЊШґШЄШ± Ъ©Щ„ЫЊЪ© Ъ©Щ†ЫЊШЇ</string>
+    <string name="toast_services_start">ШґШ±Щ€Ш№ Ш®ШЇЩ…Ш§ШЄ</string>
+    <string name="toast_services_stop">ШЄЩ€Щ‚ЩЃ ШіШ±Щ€ЫЊШі</string>
+    <string name="toast_services_success">ШіШ±Щ€ЫЊШі ШЁШ§ Щ…Щ€ЩЃЩ‚ЫЊШЄ ШґШ±Щ€Ш№ ШґШЇ</string>
+    <string name="toast_services_failure">ШґШ±Щ€Ш№ ШіШ±Щ€ЫЊШі ШЁШ§ ШґЪ©ШіШЄ Щ…Щ€Ш§Ш¬Щ‡ ШґШЇ</string>
 
     <!--ServerActivity-->
-    <string name="title_server">فایل کانفیگ</string>
-    <string name="menu_item_add_config">افزودن کانفیگ</string>
-    <string name="menu_item_save_config">ذخیره کانفیگ</string>
-    <string name="menu_item_edit_config">ویرایش کردن کانفیگ</string>
-    <string name="menu_item_del_config">حذف کانفیگ</string>
-    <string name="menu_item_import_config_qrcode">کانفیگ را از کد QR وارد کنید</string>
-    <string name="menu_item_import_config_clipboard">کانفیگ را از کلیپ ‌بورد وارد کنید</string>
-    <string name="menu_item_import_config_local">کانفیگ را از محلی وارد کنید</string>
-    <string name="menu_item_import_config_policy_group">افزودن [گروه خط‌‌ مشی]</string>
-    <string name="menu_item_import_config_proxy_chain">افزودن [زنجیره پروکسی]</string>
-    <string name="menu_item_import_config_manually_vmess">افزودن [VMess]</string>
-    <string name="menu_item_import_config_manually_vless">افزودن [VLESS]</string>
-    <string name="menu_item_import_config_manually_ss">افزودن [Shadowsocks]</string>
-    <string name="menu_item_import_config_manually_socks">افزودن [SOCKS]</string>
-    <string name="menu_item_import_config_manually_http">افزودن [HTTP]</string>
-    <string name="menu_item_import_config_manually_trojan">افزودن [Trojan]</string>
-    <string name="menu_item_import_config_manually_wireguard">افزودن [WireGuard]</string>
-    <string name="menu_item_import_config_manually_hysteria2">افزودن [Hysteria2]</string>
-    <string name="menu_item_import_config_manually_masque">افزودن [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">آیا مطمئن هستید که می‌خواهید همه پروفایل‌های نمایش‌داده‌شده را حذف کنید؟</string>
-    <string name="confirm_delete_duplicate_profiles">آیا مطمئن هستید که می‌خواهید همه پروفایل‌های تکراری نمایش‌داده‌شده را حذف کنید؟</string>
-    <string name="confirm_delete_invalid_profiles">لطفاً ابتدا پروفایل‌ها را آزمایش کنید. آیا مطمئن هستید که می‌خواهید همه پروفایل‌های نامعتبر نمایش‌داده‌شده را حذف کنید؟</string>
-    <string name="confirm_delete_profile">آیا مطمئن هستید که می‌خواهید این پروفایل را حذف کنید؟</string>
-    <string name="confirm_delete_policy_group">آیا مطمئن هستید که می‌خواهید این گروه سیاست را حذف کنید؟</string>
-    <string name="confirm_delete_proxy_chain_member">آیا مطمئن هستید که می‌خواهید این عضو زنجیره پراکسی را حذف کنید؟</string>
-    <string name="confirm_delete_routing_rule">آیا مطمئن هستید که می‌خواهید این قانون مسیریابی را حذف کنید؟</string>
-    <string name="confirm_delete_subscription_group">آیا مطمئن هستید که می‌خواهید این گروه اشتراک را حذف کنید؟</string>
-    <string name="confirm_delete_asset_file">آیا مطمئن هستید که می‌خواهید این فایل دارایی را حذف کنید؟</string>
-    <string name="confirm_delete_asset_source">آیا مطمئن هستید که می‌خواهید این منبع دارایی را حذف کنید؟</string>
-    <string name="server_lab_remarks">ملاحظات</string>
-    <string name="server_lab_address">نشانی</string>
-    <string name="server_lab_port">پورت</string>
-    <string name="server_lab_id">شناسه</string>
-    <string name="server_lab_alterid">شناسه جایگزین</string>
-    <string name="server_lab_security">امنیت</string>
-    <string name="server_lab_network">شبکه</string>
-    <string name="server_lab_more_function">انتقال</string>
-    <string name="server_lab_head_type">نوع هدر</string>
-    <string name="server_lab_mode_type">حالت gRPC</string>
-    <string name="server_lab_request_host">هاست</string>
-    <string name="server_lab_request_host_http">هاست HTTP</string>
-    <string name="server_lab_request_host_ws">هاست WS</string>
-    <string name="server_lab_request_host_httpupgrade">هاست HTTPUpgrade</string>
-    <string name="server_lab_request_host_xhttp">هاست XHTTP</string>
-    <string name="server_lab_request_host_h2">هاست H2</string>
-    <string name="server_lab_request_host_quic">QUIC امنیت</string>
+    <string name="title_server">ЩЃШ§ЫЊЩ„ Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="menu_item_add_config">Ш§ЩЃШІЩ€ШЇЩ† Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="menu_item_save_config">Ш°Ш®ЫЊШ±Щ‡ Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="menu_item_edit_config">Щ€ЫЊШ±Ш§ЫЊШґ Ъ©Ш±ШЇЩ† Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="menu_item_del_config">Ш­Ш°ЩЃ Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="menu_item_import_config_qrcode">Ъ©Ш§Щ†ЩЃЫЊЪЇ Ш±Ш§ Ш§ШІ Ъ©ШЇ QR Щ€Ш§Ш±ШЇ Ъ©Щ†ЫЊШЇ</string>
+    <string name="menu_item_import_config_clipboard">Ъ©Ш§Щ†ЩЃЫЊЪЇ Ш±Ш§ Ш§ШІ Ъ©Щ„ЫЊЩѕ вЂЊШЁЩ€Ш±ШЇ Щ€Ш§Ш±ШЇ Ъ©Щ†ЫЊШЇ</string>
+    <string name="menu_item_import_config_local">Ъ©Ш§Щ†ЩЃЫЊЪЇ Ш±Ш§ Ш§ШІ Щ…Ш­Щ„ЫЊ Щ€Ш§Ш±ШЇ Ъ©Щ†ЫЊШЇ</string>
+    <string name="menu_item_import_config_policy_group">Ш§ЩЃШІЩ€ШЇЩ† [ЪЇШ±Щ€Щ‡ Ш®Ш·вЂЊвЂЊ Щ…ШґЫЊ]</string>
+    <string name="menu_item_import_config_proxy_chain">Ш§ЩЃШІЩ€ШЇЩ† [ШІЩ†Ш¬ЫЊШ±Щ‡ ЩѕШ±Щ€Ъ©ШіЫЊ]</string>
+    <string name="menu_item_import_config_manually_vmess">Ш§ЩЃШІЩ€ШЇЩ† [VMess]</string>
+    <string name="menu_item_import_config_manually_vless">Ш§ЩЃШІЩ€ШЇЩ† [VLESS]</string>
+    <string name="menu_item_import_config_manually_ss">Ш§ЩЃШІЩ€ШЇЩ† [Shadowsocks]</string>
+    <string name="menu_item_import_config_manually_socks">Ш§ЩЃШІЩ€ШЇЩ† [SOCKS]</string>
+    <string name="menu_item_import_config_manually_http">Ш§ЩЃШІЩ€ШЇЩ† [HTTP]</string>
+    <string name="menu_item_import_config_manually_trojan">Ш§ЩЃШІЩ€ШЇЩ† [Trojan]</string>
+    <string name="menu_item_import_config_manually_wireguard">Ш§ЩЃШІЩ€ШЇЩ† [WireGuard]</string>
+    <string name="menu_item_import_config_manually_hysteria2">Ш§ЩЃШІЩ€ШЇЩ† [Hysteria2]</string>
+    <string name="menu_item_import_config_manually_masque">Ш§ЩЃШІЩ€ШЇЩ† [MASQUE]</string>
+    <string name="confirm_delete_visible_profiles">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Щ‡Щ…Щ‡ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ Щ†Щ…Ш§ЫЊШґвЂЊШЇШ§ШЇЩ‡вЂЊШґШЇЩ‡ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_duplicate_profiles">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Щ‡Щ…Щ‡ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ ШЄЪ©Ш±Ш§Ш±ЫЊ Щ†Щ…Ш§ЫЊШґвЂЊШЇШ§ШЇЩ‡вЂЊШґШЇЩ‡ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_invalid_profiles">Щ„Ш·ЩЃШ§Щ‹ Ш§ШЁШЄШЇШ§ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ Ш±Ш§ ШўШІЩ…Ш§ЫЊШґ Ъ©Щ†ЫЊШЇ. ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Щ‡Щ…Щ‡ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Щ†Щ…Ш§ЫЊШґвЂЊШЇШ§ШЇЩ‡вЂЊШґШЇЩ‡ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_profile">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_policy_group">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† ЪЇШ±Щ€Щ‡ ШіЫЊШ§ШіШЄ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_proxy_chain_member">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† Ш№Ш¶Щ€ ШІЩ†Ш¬ЫЊШ±Щ‡ ЩѕШ±Ш§Ъ©ШіЫЊ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_routing_rule">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† Щ‚Ш§Щ†Щ€Щ† Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_subscription_group">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† ЪЇШ±Щ€Щ‡ Ш§ШґШЄШ±Ш§Ъ© Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_asset_file">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† ЩЃШ§ЫЊЩ„ ШЇШ§Ш±Ш§ЫЊЫЊ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="confirm_delete_asset_source">ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Щ…ЫЊвЂЊШ®Щ€Ш§Щ‡ЫЊШЇ Ш§ЫЊЩ† Щ…Щ†ШЁШ№ ШЇШ§Ш±Ш§ЫЊЫЊ Ш±Ш§ Ш­Ш°ЩЃ Ъ©Щ†ЫЊШЇШџ</string>
+    <string name="server_lab_remarks">Щ…Щ„Ш§Ш­ШёШ§ШЄ</string>
+    <string name="server_lab_address">Щ†ШґШ§Щ†ЫЊ</string>
+    <string name="server_lab_port">ЩѕЩ€Ш±ШЄ</string>
+    <string name="server_lab_id">ШґЩ†Ш§ШіЩ‡</string>
+    <string name="server_lab_alterid">ШґЩ†Ш§ШіЩ‡ Ш¬Ш§ЫЊЪЇШІЫЊЩ†</string>
+    <string name="server_lab_security">Ш§Щ…Щ†ЫЊШЄ</string>
+    <string name="server_lab_network">ШґШЁЪ©Щ‡</string>
+    <string name="server_lab_more_function">Ш§Щ†ШЄЩ‚Ш§Щ„</string>
+    <string name="server_lab_head_type">Щ†Щ€Ш№ Щ‡ШЇШ±</string>
+    <string name="server_lab_mode_type">Ш­Ш§Щ„ШЄ gRPC</string>
+    <string name="server_lab_request_host">Щ‡Ш§ШіШЄ</string>
+    <string name="server_lab_request_host_http">Щ‡Ш§ШіШЄ HTTP</string>
+    <string name="server_lab_request_host_ws">Щ‡Ш§ШіШЄ WS</string>
+    <string name="server_lab_request_host_httpupgrade">Щ‡Ш§ШіШЄ HTTPUpgrade</string>
+    <string name="server_lab_request_host_xhttp">Щ‡Ш§ШіШЄ XHTTP</string>
+    <string name="server_lab_request_host_h2">Щ‡Ш§ШіШЄ H2</string>
+    <string name="server_lab_request_host_quic">QUIC Ш§Щ…Щ†ЫЊШЄ</string>
     <string name="server_lab_request_host_grpc">gRPC Authority</string>
-    <string name="server_lab_request_host_masque">هاست MASQUE</string>
-    <string name="server_lab_path">مسیر</string>
-    <string name="server_lab_path_ws">مسیر WS</string>
-    <string name="server_lab_path_httpupgrade">مسیر HTTPUpgrade</string>
-    <string name="server_lab_path_xhttp">مسیر XHTTP</string>
-    <string name="server_lab_path_h2">مسیر H2</string>
-    <string name="server_lab_path_quic">کلید QUIC</string>
-    <string name="server_lab_path_kcp">KCP سید</string>
-    <string name="server_lab_path_grpc">gRPC نام سرویس</string>
-    <string name="server_lab_path_masque">مسیر MASQUE</string>
+    <string name="server_lab_request_host_masque">Щ‡Ш§ШіШЄ MASQUE</string>
+    <string name="server_lab_path">Щ…ШіЫЊШ±</string>
+    <string name="server_lab_path_ws">Щ…ШіЫЊШ± WS</string>
+    <string name="server_lab_path_httpupgrade">Щ…ШіЫЊШ± HTTPUpgrade</string>
+    <string name="server_lab_path_xhttp">Щ…ШіЫЊШ± XHTTP</string>
+    <string name="server_lab_path_h2">Щ…ШіЫЊШ± H2</string>
+    <string name="server_lab_path_quic">Ъ©Щ„ЫЊШЇ QUIC</string>
+    <string name="server_lab_path_kcp">KCP ШіЫЊШЇ</string>
+    <string name="server_lab_path_grpc">gRPC Щ†Ш§Щ… ШіШ±Щ€ЫЊШі</string>
+    <string name="server_lab_path_masque">Щ…ШіЫЊШ± MASQUE</string>
     <string name="server_lab_stream_security" translatable="false">TLS</string>
-    <string name="server_lab_stream_fingerprint">اثرانگشت</string>
+    <string name="server_lab_stream_fingerprint">Ш§Ш«Ш±Ш§Щ†ЪЇШґШЄ</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
-    <string name="server_lab_allow_insecure">نادیده گرفتن تأیید گواهی (allowInsecure)</string>
+    <string name="server_lab_allow_insecure">Щ†Ш§ШЇЫЊШЇЩ‡ ЪЇШ±ЩЃШЄЩ† ШЄШЈЫЊЫЊШЇ ЪЇЩ€Ш§Щ‡ЫЊ (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
-    <string name="server_lab_address3">نشانی</string>
-    <string name="server_lab_port3">پورت</string>
-    <string name="server_lab_id3">رمز عبور</string>
-    <string name="server_lab_security3">امنیت</string>
-    <string name="server_lab_id4">رمز عبور (اختیاری)</string>
-    <string name="server_lab_security4">نام‌ کاربری (اختیاری)</string>
-    <string name="server_lab_encryption">رمزنگاری</string>
-    <string name="server_lab_flow">حالت جریان (flow)</string>
-    <string name="server_lab_public_key">کلید عمومی</string>
-    <string name="server_lab_preshared_key">کلید پیش‌اشتراکی (اختیاری)</string>
-    <string name="server_lab_short_id">شناسه کوتاه</string>
+    <string name="server_lab_address3">Щ†ШґШ§Щ†ЫЊ</string>
+    <string name="server_lab_port3">ЩѕЩ€Ш±ШЄ</string>
+    <string name="server_lab_id3">Ш±Щ…ШІ Ш№ШЁЩ€Ш±</string>
+    <string name="server_lab_security3">Ш§Щ…Щ†ЫЊШЄ</string>
+    <string name="server_lab_id4">Ш±Щ…ШІ Ш№ШЁЩ€Ш± (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="server_lab_security4">Щ†Ш§Щ…вЂЊ Ъ©Ш§Ш±ШЁШ±ЫЊ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="server_lab_encryption">Ш±Щ…ШІЩ†ЪЇШ§Ш±ЫЊ</string>
+    <string name="server_lab_flow">Ш­Ш§Щ„ШЄ Ш¬Ш±ЫЊШ§Щ† (flow)</string>
+    <string name="server_lab_public_key">Ъ©Щ„ЫЊШЇ Ш№Щ…Щ€Щ…ЫЊ</string>
+    <string name="server_lab_preshared_key">Ъ©Щ„ЫЊШЇ ЩѕЫЊШґвЂЊШ§ШґШЄШ±Ш§Ъ©ЫЊ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="server_lab_short_id">ШґЩ†Ш§ШіЩ‡ Ъ©Щ€ШЄШ§Щ‡</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
-    <string name="server_lab_secret_key">کلید خصوصی</string>
-    <string name="server_lab_reserved">Reserved (اختیاری، جدا شده با کاما)</string>
-    <string name="server_lab_local_address">آدرس محلی (IPv4/IPv6 اختیاری، جدا شده با کاما)</string>
-    <string name="server_lab_local_address_hint">اگر خالی باشد، به‌طور پیش‌فرض از %1$s استفاده می‌شود. آدرس‌های IPv6 فقط زمانی استفاده می‌شوند که IPv6 فعال باشد.</string>
+    <string name="server_lab_secret_key">Ъ©Щ„ЫЊШЇ Ш®ШµЩ€ШµЫЊ</string>
+    <string name="server_lab_reserved">Reserved (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ Ш¬ШЇШ§ ШґШЇЩ‡ ШЁШ§ Ъ©Ш§Щ…Ш§)</string>
+    <string name="server_lab_local_address">ШўШЇШ±Ші Щ…Ш­Щ„ЫЊ (IPv4/IPv6 Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ Ш¬ШЇШ§ ШґШЇЩ‡ ШЁШ§ Ъ©Ш§Щ…Ш§)</string>
+    <string name="server_lab_local_address_hint">Ш§ЪЇШ± Ш®Ш§Щ„ЫЊ ШЁШ§ШґШЇШЊ ШЁЩ‡вЂЊШ·Щ€Ш± ЩѕЫЊШґвЂЊЩЃШ±Ш¶ Ш§ШІ %1$s Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ. ШўШЇШ±ШівЂЊЩ‡Ш§ЫЊ IPv6 ЩЃЩ‚Ш· ШІЩ…Ш§Щ†ЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊШґЩ€Щ†ШЇ Ъ©Щ‡ IPv6 ЩЃШ№Ш§Щ„ ШЁШ§ШґШЇ.</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
-    <string name="server_lab_masque_warp_private_key">کلید خصوصی WARP</string>
-    <string name="server_lab_masque_warp_public_key">کلید عمومی WARP</string>
-    <string name="server_lab_local_mtu">MTU (اختیاری، پیش‌فرض 1420)</string>
-    <string name="server_lab_remote_dns">remoteDNS (اختیاری، آدرس‌های IPv4/IPv6 جدا شده با کاما)</string>
-    <string name="server_lab_remote_dns_hint">اگر خالی باشد، به‌طور پیش‌فرض از %1$s استفاده می‌شود. آدرس‌های IPv6 فقط زمانی استفاده می‌شوند که IPv6 فعال باشد.</string>
-    <string name="server_lab_kcp_mtu">mKCP MTU (اختیاری، پیش‌فرض 1350)</string>
-    <string name="server_lab_kcp_tti">mKCP TTI (اختیاری، پیش‌فرض 50 میلی‌ثانیه)</string>
-    <string name="toast_success">موفقیت‌آمیز</string>
-    <string name="toast_failure">شکست!</string>
-    <string name="toast_none_data">داده‌ای یافت نشد</string>
-    <string name="toast_incorrect_protocol">پروتکل نادرست</string>
-    <string name="toast_decoding_failed">رمزگشایی انجام نشد</string>
-    <string name="title_file_chooser">انتخاب فایل کانفیگ</string>
-    <string name="toast_require_file_manager">لطفا یک برنامه مدیریت فایل نصب کنید.</string>
-    <string name="server_customize_config">کانفیگ سفارشی</string>
-    <string name="toast_config_file_invalid">کانفیگ معتبر نیست</string>
-    <string name="server_lab_content">محتوا</string>
-    <string name="toast_none_data_clipboard">داده‌ای در کلیپ‌بورد وجود ندارد</string>
-    <string name="toast_invalid_url">نشانی اینترنتی نامعتبر است</string>
-    <string name="toast_insecure_url_protocol">لطفاً از آدرس های اشتراک پروتکل HTTP ناامن استفاده نکنید</string>
-    <string name="server_lab_need_inbound">اطمینان حاصل کنید که پورت ورودی با تنظیمات مطابقت دارد</string>
-    <string name="toast_malformed_json">قالب پیکربندی نامعتبر است.</string>
-    <string name="server_lab_request_host6">هاست (SNI) (اختیاری)</string>
-    <string name="toast_action_not_allowed">این عمل ممنوع است</string>
-    <string name="server_obfs_password">رمز عبور obfs</string>
-    <string name="server_obfs_type">نوع مبهم‌سازی</string>
-    <string name="server_lab_min_packet_size">حداقل اندازه بسته (اختیاری، پیش‌فرض 512)</string>
-    <string name="server_lab_max_packet_size">حداکثر اندازه بسته (اختیاری، پیش‌فرض 1200)</string>
-    <string name="server_lab_port_hop">پرش پورت (پورت سرور را بازنویسی می‌کند)</string>
-    <string name="server_lab_port_hop_interval">فاصله پورت پرش (ثانیه)</string>
-    <string name="server_lab_bandwidth_down">پهنای باند دانلود (واحدهای پشتیبانی‌شده: k/m/g/t)</string>
-    <string name="server_lab_bandwidth_up">پهنای باند آپلود (واحدهای پشتیبانی‌شده: k/m/g/t)</string>
-    <string name="server_lab_xhttp_mode">حالت XHTTP</string>
-    <string name="server_lab_xhttp_extra">خام JSON XHTTP Extra، قالب: { XHTTPObject }</string>
-    <string name="server_lab_final_mask">JSON خام finalMask، قالب: { FinalMaskObject }</string>
+    <string name="server_lab_masque_warp_private_key">Ъ©Щ„ЫЊШЇ Ш®ШµЩ€ШµЫЊ WARP</string>
+    <string name="server_lab_masque_warp_public_key">Ъ©Щ„ЫЊШЇ Ш№Щ…Щ€Щ…ЫЊ WARP</string>
+    <string name="server_lab_local_mtu">MTU (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 1420)</string>
+    <string name="server_lab_remote_dns">remoteDNS (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ШўШЇШ±ШівЂЊЩ‡Ш§ЫЊ IPv4/IPv6 Ш¬ШЇШ§ ШґШЇЩ‡ ШЁШ§ Ъ©Ш§Щ…Ш§)</string>
+    <string name="server_lab_remote_dns_hint">Ш§ЪЇШ± Ш®Ш§Щ„ЫЊ ШЁШ§ШґШЇШЊ ШЁЩ‡вЂЊШ·Щ€Ш± ЩѕЫЊШґвЂЊЩЃШ±Ш¶ Ш§ШІ %1$s Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ. ШўШЇШ±ШівЂЊЩ‡Ш§ЫЊ IPv6 ЩЃЩ‚Ш· ШІЩ…Ш§Щ†ЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊШґЩ€Щ†ШЇ Ъ©Щ‡ IPv6 ЩЃШ№Ш§Щ„ ШЁШ§ШґШЇ.</string>
+    <string name="server_lab_kcp_mtu">mKCP MTU (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 1350)</string>
+    <string name="server_lab_kcp_tti">mKCP TTI (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 50 Щ…ЫЊЩ„ЫЊвЂЊШ«Ш§Щ†ЫЊЩ‡)</string>
+    <string name="toast_success">Щ…Щ€ЩЃЩ‚ЫЊШЄвЂЊШўЩ…ЫЊШІ</string>
+    <string name="toast_failure">ШґЪ©ШіШЄ!</string>
+    <string name="toast_none_data">ШЇШ§ШЇЩ‡вЂЊШ§ЫЊ ЫЊШ§ЩЃШЄ Щ†ШґШЇ</string>
+    <string name="toast_incorrect_protocol">ЩѕШ±Щ€ШЄЪ©Щ„ Щ†Ш§ШЇШ±ШіШЄ</string>
+    <string name="toast_decoding_failed">Ш±Щ…ШІЪЇШґШ§ЫЊЫЊ Ш§Щ†Ш¬Ш§Щ… Щ†ШґШЇ</string>
+    <string name="title_file_chooser">Ш§Щ†ШЄШ®Ш§ШЁ ЩЃШ§ЫЊЩ„ Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="toast_require_file_manager">Щ„Ш·ЩЃШ§ ЫЊЪ© ШЁШ±Щ†Ш§Щ…Щ‡ Щ…ШЇЫЊШ±ЫЊШЄ ЩЃШ§ЫЊЩ„ Щ†ШµШЁ Ъ©Щ†ЫЊШЇ.</string>
+    <string name="server_customize_config">Ъ©Ш§Щ†ЩЃЫЊЪЇ ШіЩЃШ§Ш±ШґЫЊ</string>
+    <string name="toast_config_file_invalid">Ъ©Ш§Щ†ЩЃЫЊЪЇ Щ…Ш№ШЄШЁШ± Щ†ЫЊШіШЄ</string>
+    <string name="server_lab_content">Щ…Ш­ШЄЩ€Ш§</string>
+    <string name="toast_none_data_clipboard">ШЇШ§ШЇЩ‡вЂЊШ§ЫЊ ШЇШ± Ъ©Щ„ЫЊЩѕвЂЊШЁЩ€Ш±ШЇ Щ€Ш¬Щ€ШЇ Щ†ШЇШ§Ш±ШЇ</string>
+    <string name="toast_invalid_url">Щ†ШґШ§Щ†ЫЊ Ш§ЫЊЩ†ШЄШ±Щ†ШЄЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ</string>
+    <string name="toast_insecure_url_protocol">Щ„Ш·ЩЃШ§Щ‹ Ш§ШІ ШўШЇШ±Ші Щ‡Ш§ЫЊ Ш§ШґШЄШ±Ш§Ъ© ЩѕШ±Щ€ШЄЪ©Щ„ HTTP Щ†Ш§Ш§Щ…Щ† Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ†Ъ©Щ†ЫЊШЇ</string>
+    <string name="server_lab_need_inbound">Ш§Ш·Щ…ЫЊЩ†Ш§Щ† Ш­Ш§ШµЩ„ Ъ©Щ†ЫЊШЇ Ъ©Щ‡ ЩѕЩ€Ш±ШЄ Щ€Ш±Щ€ШЇЫЊ ШЁШ§ ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ…Ш·Ш§ШЁЩ‚ШЄ ШЇШ§Ш±ШЇ</string>
+    <string name="toast_malformed_json">Щ‚Ш§Щ„ШЁ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ.</string>
+    <string name="server_lab_request_host6">Щ‡Ш§ШіШЄ (SNI) (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="toast_action_not_allowed">Ш§ЫЊЩ† Ш№Щ…Щ„ Щ…Щ…Щ†Щ€Ш№ Ш§ШіШЄ</string>
+    <string name="server_obfs_password">Ш±Щ…ШІ Ш№ШЁЩ€Ш± obfs</string>
+    <string name="server_obfs_type">Щ†Щ€Ш№ Щ…ШЁЩ‡Щ…вЂЊШіШ§ШІЫЊ</string>
+    <string name="server_lab_min_packet_size">Ш­ШЇШ§Щ‚Щ„ Ш§Щ†ШЇШ§ШІЩ‡ ШЁШіШЄЩ‡ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 512)</string>
+    <string name="server_lab_max_packet_size">Ш­ШЇШ§Ъ©Ш«Ш± Ш§Щ†ШЇШ§ШІЩ‡ ШЁШіШЄЩ‡ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊШЊ ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 1200)</string>
+    <string name="server_lab_port_hop">ЩѕШ±Шґ ЩѕЩ€Ш±ШЄ (ЩѕЩ€Ш±ШЄ ШіШ±Щ€Ш± Ш±Ш§ ШЁШ§ШІЩ†Щ€ЫЊШіЫЊ Щ…ЫЊвЂЊЪ©Щ†ШЇ)</string>
+    <string name="server_lab_port_hop_interval">ЩЃШ§ШµЩ„Щ‡ ЩѕЩ€Ш±ШЄ ЩѕШ±Шґ (Ш«Ш§Щ†ЫЊЩ‡)</string>
+    <string name="server_lab_bandwidth_down">ЩѕЩ‡Щ†Ш§ЫЊ ШЁШ§Щ†ШЇ ШЇШ§Щ†Щ„Щ€ШЇ (Щ€Ш§Ш­ШЇЩ‡Ш§ЫЊ ЩѕШґШЄЫЊШЁШ§Щ†ЫЊвЂЊШґШЇЩ‡: k/m/g/t)</string>
+    <string name="server_lab_bandwidth_up">ЩѕЩ‡Щ†Ш§ЫЊ ШЁШ§Щ†ШЇ ШўЩѕЩ„Щ€ШЇ (Щ€Ш§Ш­ШЇЩ‡Ш§ЫЊ ЩѕШґШЄЫЊШЁШ§Щ†ЫЊвЂЊШґШЇЩ‡: k/m/g/t)</string>
+    <string name="server_lab_xhttp_mode">Ш­Ш§Щ„ШЄ XHTTP</string>
+    <string name="server_lab_xhttp_extra">Ш®Ш§Щ… JSON XHTTP ExtraШЊ Щ‚Ш§Щ„ШЁ: { XHTTPObject }</string>
+    <string name="server_lab_final_mask">JSON Ш®Ш§Щ… finalMaskШЊ Щ‚Ш§Щ„ШЁ: { FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
-    <string name="server_lab_verify_peer_cert_by_name">تأیید گواهی همتا بر اساس نام</string>
-    <string name="server_lab_pinned_ca256">اثر انگشت گواهی (SHA-256)</string>
-    <string name="server_lab_browser_dialer">فعال‌سازی Browser Dialer</string>
-    <string name="server_lab_browser_dialer_tip">فقط خروجی‌های xhttp (packet-up) و ws پشتیبانی می‌شوند؛ تنظیمات مرتبط با TLS ممکن است نادیده گرفته شوند یا تداخل داشته باشند</string>
-    <string name="toast_allow_insecure_deprecated">گره فعلی از اتصال رمزنگاری‌نشده استفاده می‌کند. زیرساخت‌های واسط شبکه که در کنترل حکومت‌های اقتدارگرا هستند ممکن است ارتباطات شما را مستقیماً مشاهده کنند.\nبه‌دلایل امنیتی، اتصال به چنین گره‌هایی با هسته Xray نسخه 26.2.6 و بالاتر امکان‌پذیر نیست.\nاگر گره را خودتان راه‌اندازی کرده‌اید، رمزنگاری امنی مانند TLS را فعال کنید یا اثر انگشت گواهی pinnedCA256 را پین کنید.\nاگر گره متعلق به ارائه‌دهنده خدمات است، برای ارتقای فنی با آن‌ها تماس بگیرید. اگر ارائه‌دهنده همکاری نمی‌کند، توصیه می‌شود به ارائه‌دهنده‌ای بروید که برای امنیت کاربران اهمیت بیشتری قائل است.\nبرای اطلاعات بیشتر به https://github.com/2dust/v2rayN/discussions/9460 مراجعه کنید</string>
-    <string name="pinned_ca256_action_fetch">دریافت اثر انگشت گواهی</string>
-    <string name="toast_fetch_cert_sha256_success">اثر انگشت گواهی با موفقیت دریافت شد</string>
-    <string name="toast_fetch_cert_sha256_failed">دریافت اثر انگشت گواهی ناموفق بود</string>
+    <string name="server_lab_verify_peer_cert_by_name">ШЄШЈЫЊЫЊШЇ ЪЇЩ€Ш§Щ‡ЫЊ Щ‡Щ…ШЄШ§ ШЁШ± Ш§ШіШ§Ші Щ†Ш§Щ…</string>
+    <string name="server_lab_pinned_ca256">Ш§Ш«Ш± Ш§Щ†ЪЇШґШЄ ЪЇЩ€Ш§Щ‡ЫЊ (SHA-256)</string>
+    <string name="server_lab_browser_dialer">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ Browser Dialer</string>
+    <string name="server_lab_browser_dialer_tip">ЩЃЩ‚Ш· Ш®Ш±Щ€Ш¬ЫЊвЂЊЩ‡Ш§ЫЊ xhttp (packet-up) Щ€ ws ЩѕШґШЄЫЊШЁШ§Щ†ЫЊ Щ…ЫЊвЂЊШґЩ€Щ†ШЇШ› ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ…Ш±ШЄШЁШ· ШЁШ§ TLS Щ…Щ…Ъ©Щ† Ш§ШіШЄ Щ†Ш§ШЇЫЊШЇЩ‡ ЪЇШ±ЩЃШЄЩ‡ ШґЩ€Щ†ШЇ ЫЊШ§ ШЄШЇШ§Ш®Щ„ ШЇШ§ШґШЄЩ‡ ШЁШ§ШґЩ†ШЇ</string>
+    <string name="toast_allow_insecure_deprecated">ЪЇШ±Щ‡ ЩЃШ№Щ„ЫЊ Ш§ШІ Ш§ШЄШµШ§Щ„ Ш±Щ…ШІЩ†ЪЇШ§Ш±ЫЊвЂЊЩ†ШґШЇЩ‡ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊЪ©Щ†ШЇ. ШІЫЊШ±ШіШ§Ш®ШЄвЂЊЩ‡Ш§ЫЊ Щ€Ш§ШіШ· ШґШЁЪ©Щ‡ Ъ©Щ‡ ШЇШ± Ъ©Щ†ШЄШ±Щ„ Ш­Ъ©Щ€Щ…ШЄвЂЊЩ‡Ш§ЫЊ Ш§Щ‚ШЄШЇШ§Ш±ЪЇШ±Ш§ Щ‡ШіШЄЩ†ШЇ Щ…Щ…Ъ©Щ† Ш§ШіШЄ Ш§Ш±ШЄШЁШ§Ш·Ш§ШЄ ШґЩ…Ш§ Ш±Ш§ Щ…ШіШЄЩ‚ЫЊЩ…Ш§Щ‹ Щ…ШґШ§Щ‡ШЇЩ‡ Ъ©Щ†Щ†ШЇ.\nШЁЩ‡вЂЊШЇЩ„Ш§ЫЊЩ„ Ш§Щ…Щ†ЫЊШЄЫЊШЊ Ш§ШЄШµШ§Щ„ ШЁЩ‡ Ъ†Щ†ЫЊЩ† ЪЇШ±Щ‡вЂЊЩ‡Ш§ЫЊЫЊ ШЁШ§ Щ‡ШіШЄЩ‡ Xray Щ†ШіШ®Щ‡ 26.2.6 Щ€ ШЁШ§Щ„Ш§ШЄШ± Ш§Щ…Ъ©Ш§Щ†вЂЊЩѕШ°ЫЊШ± Щ†ЫЊШіШЄ.\nШ§ЪЇШ± ЪЇШ±Щ‡ Ш±Ш§ Ш®Щ€ШЇШЄШ§Щ† Ш±Ш§Щ‡вЂЊШ§Щ†ШЇШ§ШІЫЊ Ъ©Ш±ШЇЩ‡вЂЊШ§ЫЊШЇШЊ Ш±Щ…ШІЩ†ЪЇШ§Ш±ЫЊ Ш§Щ…Щ†ЫЊ Щ…Ш§Щ†Щ†ШЇ TLS Ш±Ш§ ЩЃШ№Ш§Щ„ Ъ©Щ†ЫЊШЇ ЫЊШ§ Ш§Ш«Ш± Ш§Щ†ЪЇШґШЄ ЪЇЩ€Ш§Щ‡ЫЊ pinnedCA256 Ш±Ш§ ЩѕЫЊЩ† Ъ©Щ†ЫЊШЇ.\nШ§ЪЇШ± ЪЇШ±Щ‡ Щ…ШЄШ№Щ„Щ‚ ШЁЩ‡ Ш§Ш±Ш§Ш¦Щ‡вЂЊШЇЩ‡Щ†ШЇЩ‡ Ш®ШЇЩ…Ш§ШЄ Ш§ШіШЄШЊ ШЁШ±Ш§ЫЊ Ш§Ш±ШЄЩ‚Ш§ЫЊ ЩЃЩ†ЫЊ ШЁШ§ ШўЩ†вЂЊЩ‡Ш§ ШЄЩ…Ш§Ші ШЁЪЇЫЊШ±ЫЊШЇ. Ш§ЪЇШ± Ш§Ш±Ш§Ш¦Щ‡вЂЊШЇЩ‡Щ†ШЇЩ‡ Щ‡Щ…Ъ©Ш§Ш±ЫЊ Щ†Щ…ЫЊвЂЊЪ©Щ†ШЇШЊ ШЄЩ€ШµЫЊЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ ШЁЩ‡ Ш§Ш±Ш§Ш¦Щ‡вЂЊШЇЩ‡Щ†ШЇЩ‡вЂЊШ§ЫЊ ШЁШ±Щ€ЫЊШЇ Ъ©Щ‡ ШЁШ±Ш§ЫЊ Ш§Щ…Щ†ЫЊШЄ Ъ©Ш§Ш±ШЁШ±Ш§Щ† Ш§Щ‡Щ…ЫЊШЄ ШЁЫЊШґШЄШ±ЫЊ Щ‚Ш§Ш¦Щ„ Ш§ШіШЄ.\nШЁШ±Ш§ЫЊ Ш§Ш·Щ„Ш§Ш№Ш§ШЄ ШЁЫЊШґШЄШ± ШЁЩ‡ https://github.com/2dust/v2rayN/discussions/9460 Щ…Ш±Ш§Ш¬Ш№Щ‡ Ъ©Щ†ЫЊШЇ</string>
+    <string name="pinned_ca256_action_fetch">ШЇШ±ЫЊШ§ЩЃШЄ Ш§Ш«Ш± Ш§Щ†ЪЇШґШЄ ЪЇЩ€Ш§Щ‡ЫЊ</string>
+    <string name="toast_fetch_cert_sha256_success">Ш§Ш«Ш± Ш§Щ†ЪЇШґШЄ ЪЇЩ€Ш§Щ‡ЫЊ ШЁШ§ Щ…Щ€ЩЃЩ‚ЫЊШЄ ШЇШ±ЫЊШ§ЩЃШЄ ШґШЇ</string>
+    <string name="toast_fetch_cert_sha256_failed">ШЇШ±ЫЊШ§ЩЃШЄ Ш§Ш«Ш± Ш§Щ†ЪЇШґШЄ ЪЇЩ€Ш§Щ‡ЫЊ Щ†Ш§Щ…Щ€ЩЃЩ‚ ШЁЩ€ШЇ</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">کپی فایل شکست خورد، لطفا از برنامه مدیریت فایل استفاده کنید</string>
-    <string name="menu_item_add_asset">افزودن منبع</string>
-    <string name="menu_item_add_file">افزودن فایل ‌ها</string>
-    <string name="menu_item_add_url">افزودن URL</string>
-    <string name="menu_item_scan_qrcode">اسکن کد QR</string>
+    <string name="toast_asset_copy_failed">Ъ©ЩѕЫЊ ЩЃШ§ЫЊЩ„ ШґЪ©ШіШЄ Ш®Щ€Ш±ШЇШЊ Щ„Ш·ЩЃШ§ Ш§ШІ ШЁШ±Щ†Ш§Щ…Щ‡ Щ…ШЇЫЊШ±ЫЊШЄ ЩЃШ§ЫЊЩ„ Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†ЫЊШЇ</string>
+    <string name="menu_item_add_asset">Ш§ЩЃШІЩ€ШЇЩ† Щ…Щ†ШЁШ№</string>
+    <string name="menu_item_add_file">Ш§ЩЃШІЩ€ШЇЩ† ЩЃШ§ЫЊЩ„ вЂЊЩ‡Ш§</string>
+    <string name="menu_item_add_url">Ш§ЩЃШІЩ€ШЇЩ† URL</string>
+    <string name="menu_item_scan_qrcode">Ш§ШіЪ©Щ† Ъ©ШЇ QR</string>
     <string name="title_url" translatable="false">URL</string>
-    <string name="menu_item_download_file">دانلود فایل‌ ها</string>
-    <string name="title_user_asset_add_url">افزودن URL منبع</string>
-    <string name="msg_file_not_found">فایل پیدا نشد</string>
-    <string name="msg_remark_is_duplicate">این نام از قبل وجود دارد</string>
-    <string name="asset_geo_files_sources">منبع فایل های جغرافیایی (اختیاری)</string>
+    <string name="menu_item_download_file">ШЇШ§Щ†Щ„Щ€ШЇ ЩЃШ§ЫЊЩ„вЂЊ Щ‡Ш§</string>
+    <string name="title_user_asset_add_url">Ш§ЩЃШІЩ€ШЇЩ† URL Щ…Щ†ШЁШ№</string>
+    <string name="msg_file_not_found">ЩЃШ§ЫЊЩ„ ЩѕЫЊШЇШ§ Щ†ШґШЇ</string>
+    <string name="msg_remark_is_duplicate">Ш§ЫЊЩ† Щ†Ш§Щ… Ш§ШІ Щ‚ШЁЩ„ Щ€Ш¬Щ€ШЇ ШЇШ§Ш±ШЇ</string>
+    <string name="asset_geo_files_sources">Щ…Щ†ШЁШ№ ЩЃШ§ЫЊЩ„ Щ‡Ш§ЫЊ Ш¬ШєШ±Ш§ЩЃЫЊШ§ЫЊЫЊ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
 
     <!-- PerAppProxyActivity -->
-    <string name="msg_dialog_progress">در حال بارگذاری…</string>
-    <string name="menu_item_search">جستجو</string>
-    <string name="menu_item_select_all">انتخاب همه</string>
-    <string name="menu_item_invert_selection">معکوس کردن انتخاب‌ها</string>
-    <string name="msg_enter_keywords">کلمات کلیدی را وارد کنید</string>
-    <string name="switch_bypass_apps_mode">حالت دور زدن</string>
-    <string name="menu_item_select_proxy_app">انتخاب خودکار برنامه‌های نیازمند پروکسی</string>
-    <string name="msg_downloading_content">در حال دانلود محتوا…</string>
-    <string name="menu_item_export_proxy_app">خروجی گرفتن در کلیپ‌ بورد</string>
-    <string name="menu_item_import_proxy_app">وارد کردن از کلیپ‌ بورد</string>
-    <string name="per_app_proxy_settings">تنظیمات به تفکیک برنامه</string>
-    <string name="per_app_proxy_settings_enable">فعال‌سازی به تفکیک برنامه</string>
-    <string name="app_picker_unknown_app">برنامه ناشناس (UID شناسایی‌نشده)</string>
+    <string name="msg_dialog_progress">ШЇШ± Ш­Ш§Щ„ ШЁШ§Ш±ЪЇШ°Ш§Ш±ЫЊвЂ¦</string>
+    <string name="menu_item_search">Ш¬ШіШЄШ¬Щ€</string>
+    <string name="menu_item_select_all">Ш§Щ†ШЄШ®Ш§ШЁ Щ‡Щ…Щ‡</string>
+    <string name="menu_item_invert_selection">Щ…Ш№Ъ©Щ€Ші Ъ©Ш±ШЇЩ† Ш§Щ†ШЄШ®Ш§ШЁвЂЊЩ‡Ш§</string>
+    <string name="msg_enter_keywords">Ъ©Щ„Щ…Ш§ШЄ Ъ©Щ„ЫЊШЇЫЊ Ш±Ш§ Щ€Ш§Ш±ШЇ Ъ©Щ†ЫЊШЇ</string>
+    <string name="switch_bypass_apps_mode">Ш­Ш§Щ„ШЄ ШЇЩ€Ш± ШІШЇЩ†</string>
+    <string name="menu_item_select_proxy_app">Ш§Щ†ШЄШ®Ш§ШЁ Ш®Щ€ШЇЪ©Ш§Ш± ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ Щ†ЫЊШ§ШІЩ…Щ†ШЇ ЩѕШ±Щ€Ъ©ШіЫЊ</string>
+    <string name="msg_downloading_content">ШЇШ± Ш­Ш§Щ„ ШЇШ§Щ†Щ„Щ€ШЇ Щ…Ш­ШЄЩ€Ш§вЂ¦</string>
+    <string name="menu_item_export_proxy_app">Ш®Ш±Щ€Ш¬ЫЊ ЪЇШ±ЩЃШЄЩ† ШЇШ± Ъ©Щ„ЫЊЩѕвЂЊ ШЁЩ€Ш±ШЇ</string>
+    <string name="menu_item_import_proxy_app">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Ш§ШІ Ъ©Щ„ЫЊЩѕвЂЊ ШЁЩ€Ш±ШЇ</string>
+    <string name="per_app_proxy_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ ШЁЩ‡ ШЄЩЃЪ©ЫЊЪ© ШЁШ±Щ†Ш§Щ…Щ‡</string>
+    <string name="per_app_proxy_settings_enable">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ ШЁЩ‡ ШЄЩЃЪ©ЫЊЪ© ШЁШ±Щ†Ш§Щ…Щ‡</string>
+    <string name="app_picker_unknown_app">ШЁШ±Щ†Ш§Щ…Щ‡ Щ†Ш§ШґЩ†Ш§Ші (UID ШґЩ†Ш§ШіШ§ЫЊЫЊвЂЊЩ†ШґШЇЩ‡)</string>
 
     <!-- Preferences -->
-    <string name="title_settings">تنظیمات</string>
-    <string name="title_advanced">تنظیمات پیشرفته</string>
-    <string name="title_core_settings">تنظیمات هسته</string>
-    <string name="title_vpn_settings">تنظیمات VPN</string>
-    <string name="title_pref_per_app_proxy">پروکسی به تفکیک برنامه</string>
-    <string name="summary_pref_per_app_proxy">حالت عادی: برنامه‌های انتخاب‌شده از پروکسی استفاده می‌کنند و برنامه‌های انتخاب‌نشده مستقیماً متصل می‌شوند؛\nحالت دور زدن: برنامه‌های انتخاب‌شده مستقیماً متصل می‌شوند و برنامه‌های انتخاب‌نشده از پروکسی استفاده می‌کنند.\nگزینهٔ انتخاب خودکار برنامه‌هایی که باید از پروکسی استفاده کنند در منو قرار دارد.</string>
-    <string name="title_pref_is_booted">اتصال پس از راه‌اندازی دستگاه</string>
-    <string name="summary_pref_is_booted">پس از راه‌اندازی دستگاه، به‌طور خودکار به سرور انتخاب‌شده متصل شود. ممکن است Android اجرای پس‌زمینه را محدود کند.</string>
-    <string name="title_system_vpn_settings">تنظیمات VPN سیستم</string>
-    <string name="summary_system_vpn_settings">تنظیمات VPN در Android را برای پیکربندی VPN همیشه‌روشن باز کنید، اگر دستگاه از آن پشتیبانی می‌کند.</string>
-    <string name="toast_system_vpn_settings_unavailable">تنظیمات VPN سیستم در دسترس نیست.</string>
+    <string name="title_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ</string>
+    <string name="title_advanced">ШЄЩ†ШёЫЊЩ…Ш§ШЄ ЩѕЫЊШґШ±ЩЃШЄЩ‡</string>
+    <string name="title_core_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ‡ШіШЄЩ‡</string>
+    <string name="title_vpn_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ VPN</string>
+    <string name="title_pref_per_app_proxy">ЩѕШ±Щ€Ъ©ШіЫЊ ШЁЩ‡ ШЄЩЃЪ©ЫЊЪ© ШЁШ±Щ†Ш§Щ…Щ‡</string>
+    <string name="summary_pref_per_app_proxy">Ш­Ш§Щ„ШЄ Ш№Ш§ШЇЫЊ: ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊЪ©Щ†Щ†ШЇ Щ€ ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊЩ†ШґШЇЩ‡ Щ…ШіШЄЩ‚ЫЊЩ…Ш§Щ‹ Щ…ШЄШµЩ„ Щ…ЫЊвЂЊШґЩ€Щ†ШЇШ›\nШ­Ш§Щ„ШЄ ШЇЩ€Ш± ШІШЇЩ†: ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ Щ…ШіШЄЩ‚ЫЊЩ…Ш§Щ‹ Щ…ШЄШµЩ„ Щ…ЫЊвЂЊШґЩ€Щ†ШЇ Щ€ ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊЩ†ШґШЇЩ‡ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊЪ©Щ†Щ†ШЇ.\nЪЇШІЫЊЩ†Щ‡Щ” Ш§Щ†ШЄШ®Ш§ШЁ Ш®Щ€ШЇЪ©Ш§Ш± ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊЫЊ Ъ©Щ‡ ШЁШ§ЫЊШЇ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†Щ†ШЇ ШЇШ± Щ…Щ†Щ€ Щ‚Ш±Ш§Ш± ШЇШ§Ш±ШЇ.</string>
+    <string name="title_pref_is_booted">Ш§ШЄШµШ§Щ„ ЩѕШі Ш§ШІ Ш±Ш§Щ‡вЂЊШ§Щ†ШЇШ§ШІЫЊ ШЇШіШЄЪЇШ§Щ‡</string>
+    <string name="summary_pref_is_booted">ЩѕШі Ш§ШІ Ш±Ш§Щ‡вЂЊШ§Щ†ШЇШ§ШІЫЊ ШЇШіШЄЪЇШ§Щ‡ШЊ ШЁЩ‡вЂЊШ·Щ€Ш± Ш®Щ€ШЇЪ©Ш§Ш± ШЁЩ‡ ШіШ±Щ€Ш± Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ Щ…ШЄШµЩ„ ШґЩ€ШЇ. Щ…Щ…Ъ©Щ† Ш§ШіШЄ Android Ш§Ш¬Ш±Ш§ЫЊ ЩѕШівЂЊШІЩ…ЫЊЩ†Щ‡ Ш±Ш§ Щ…Ш­ШЇЩ€ШЇ Ъ©Щ†ШЇ.</string>
+    <string name="title_system_vpn_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ VPN ШіЫЊШіШЄЩ…</string>
+    <string name="summary_system_vpn_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ VPN ШЇШ± Android Ш±Ш§ ШЁШ±Ш§ЫЊ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ VPN Щ‡Щ…ЫЊШґЩ‡вЂЊШ±Щ€ШґЩ† ШЁШ§ШІ Ъ©Щ†ЫЊШЇШЊ Ш§ЪЇШ± ШЇШіШЄЪЇШ§Щ‡ Ш§ШІ ШўЩ† ЩѕШґШЄЫЊШЁШ§Щ†ЫЊ Щ…ЫЊвЂЊЪ©Щ†ШЇ.</string>
+    <string name="toast_system_vpn_settings_unavailable">ШЄЩ†ШёЫЊЩ…Ш§ШЄ VPN ШіЫЊШіШЄЩ… ШЇШ± ШЇШіШЄШ±Ші Щ†ЫЊШіШЄ.</string>
 
 
-    <string name="subscription_updater_job_tips">این کار در پس‌زمینه اجرا می‌شود و پیشرفت آن در اعلان نمایش داده خواهد شد.</string>
-    <string name="title_pref_auto_test_after_update_subscription">آزمایش خودکار پس از به‌روزرسانی اشتراک</string>
-    <string name="summary_pref_auto_test_after_update_subscription">آزمایش خودکار زمان زیادی می‌برد. در صورت فعال بودن، این کار در پس‌زمینه اجرا می‌شود؛ در غیر این صورت در صفحهٔ فعلی اجرا خواهد شد.</string>
-    <string name="title_pref_auto_remove_invalid_after_test">حذف خودکار کانفیگ‌های نامعتبر بعد از پینگ</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">نتایج پینگ ممکن است همیشه دقیق نباشند؛ کانفیگ‌های حذف‌شده قابل بازیابی نیستند.</string>
-    <string name="title_pref_auto_sort_after_test">مرتب‌سازی خودکار بعد از پینگ گرفتن</string>
-    <string name="summary_pref_auto_sort_after_test">نتایج آزمایش ممکن است کاملاً دقیق نباشند.</string>
+    <string name="subscription_updater_job_tips">Ш§ЫЊЩ† Ъ©Ш§Ш± ШЇШ± ЩѕШівЂЊШІЩ…ЫЊЩ†Щ‡ Ш§Ш¬Ш±Ш§ Щ…ЫЊвЂЊШґЩ€ШЇ Щ€ ЩѕЫЊШґШ±ЩЃШЄ ШўЩ† ШЇШ± Ш§Ш№Щ„Ш§Щ† Щ†Щ…Ш§ЫЊШґ ШЇШ§ШЇЩ‡ Ш®Щ€Ш§Щ‡ШЇ ШґШЇ.</string>
+    <string name="title_pref_auto_test_after_update_subscription">ШўШІЩ…Ш§ЫЊШґ Ш®Щ€ШЇЪ©Ш§Ш± ЩѕШі Ш§ШІ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="summary_pref_auto_test_after_update_subscription">ШўШІЩ…Ш§ЫЊШґ Ш®Щ€ШЇЪ©Ш§Ш± ШІЩ…Ш§Щ† ШІЫЊШ§ШЇЫЊ Щ…ЫЊвЂЊШЁШ±ШЇ. ШЇШ± ШµЩ€Ш±ШЄ ЩЃШ№Ш§Щ„ ШЁЩ€ШЇЩ†ШЊ Ш§ЫЊЩ† Ъ©Ш§Ш± ШЇШ± ЩѕШівЂЊШІЩ…ЫЊЩ†Щ‡ Ш§Ш¬Ш±Ш§ Щ…ЫЊвЂЊШґЩ€ШЇШ› ШЇШ± ШєЫЊШ± Ш§ЫЊЩ† ШµЩ€Ш±ШЄ ШЇШ± ШµЩЃШ­Щ‡Щ” ЩЃШ№Щ„ЫЊ Ш§Ш¬Ш±Ш§ Ш®Щ€Ш§Щ‡ШЇ ШґШЇ.</string>
+    <string name="title_pref_auto_remove_invalid_after_test">Ш­Ш°ЩЃ Ш®Щ€ШЇЪ©Ш§Ш± Ъ©Ш§Щ†ЩЃЫЊЪЇвЂЊЩ‡Ш§ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± ШЁШ№ШЇ Ш§ШІ ЩѕЫЊЩ†ЪЇ</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">Щ†ШЄШ§ЫЊШ¬ ЩѕЫЊЩ†ЪЇ Щ…Щ…Ъ©Щ† Ш§ШіШЄ Щ‡Щ…ЫЊШґЩ‡ ШЇЩ‚ЫЊЩ‚ Щ†ШЁШ§ШґЩ†ШЇШ› Ъ©Ш§Щ†ЩЃЫЊЪЇвЂЊЩ‡Ш§ЫЊ Ш­Ш°ЩЃвЂЊШґШЇЩ‡ Щ‚Ш§ШЁЩ„ ШЁШ§ШІЫЊШ§ШЁЫЊ Щ†ЫЊШіШЄЩ†ШЇ.</string>
+    <string name="title_pref_auto_sort_after_test">Щ…Ш±ШЄШЁвЂЊШіШ§ШІЫЊ Ш®Щ€ШЇЪ©Ш§Ш± ШЁШ№ШЇ Ш§ШІ ЩѕЫЊЩ†ЪЇ ЪЇШ±ЩЃШЄЩ†</string>
+    <string name="summary_pref_auto_sort_after_test">Щ†ШЄШ§ЫЊШ¬ ШўШІЩ…Ш§ЫЊШґ Щ…Щ…Ъ©Щ† Ш§ШіШЄ Ъ©Ш§Щ…Щ„Ш§Щ‹ ШЇЩ‚ЫЊЩ‚ Щ†ШЁШ§ШґЩ†ШЇ.</string>
 
-    <string name="title_mux_settings">تنظیمات Mux</string>
-    <string name="title_pref_mux_enabled">فعال کردن Mux</string>
-    <string name="summary_pref_mux_enabled">سریع‌تر است، اما ممکن است اتصال را ناپایدار کند.\nدر ادامه می‌توانید نحوهٔ پردازش TCP، UDP و QUIC را تنظیم کنید.</string>
-    <string name="title_pref_mux_concurrency">اتصالات TCP (محدوده -1 تا 1024)</string>
-    <string name="title_pref_mux_xudp_concurrency">اتصالات XUDP (محدوده -1 تا 1024)</string>
-    <string name="title_pref_mux_xudp_quic">مدیریت QUIC در تونل MUX</string>
+    <string name="title_mux_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Mux</string>
+    <string name="title_pref_mux_enabled">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† Mux</string>
+    <string name="summary_pref_mux_enabled">ШіШ±ЫЊШ№вЂЊШЄШ± Ш§ШіШЄШЊ Ш§Щ…Ш§ Щ…Щ…Ъ©Щ† Ш§ШіШЄ Ш§ШЄШµШ§Щ„ Ш±Ш§ Щ†Ш§ЩѕШ§ЫЊШЇШ§Ш± Ъ©Щ†ШЇ.\nШЇШ± Ш§ШЇШ§Щ…Щ‡ Щ…ЫЊвЂЊШЄЩ€Ш§Щ†ЫЊШЇ Щ†Ш­Щ€Щ‡Щ” ЩѕШ±ШЇШ§ШІШґ TCPШЊ UDP Щ€ QUIC Ш±Ш§ ШЄЩ†ШёЫЊЩ… Ъ©Щ†ЫЊШЇ.</string>
+    <string name="title_pref_mux_concurrency">Ш§ШЄШµШ§Щ„Ш§ШЄ TCP (Щ…Ш­ШЇЩ€ШЇЩ‡ -1 ШЄШ§ 1024)</string>
+    <string name="title_pref_mux_xudp_concurrency">Ш§ШЄШµШ§Щ„Ш§ШЄ XUDP (Щ…Ш­ШЇЩ€ШЇЩ‡ -1 ШЄШ§ 1024)</string>
+    <string name="title_pref_mux_xudp_quic">Щ…ШЇЫЊШ±ЫЊШЄ QUIC ШЇШ± ШЄЩ€Щ†Щ„ MUX</string>
     <string-array name="mux_xudp_quic_entries">
-        <item>رد کردن</item>
-        <item>مجاز</item>
-        <item>پریدن</item>
+        <item>Ш±ШЇ Ъ©Ш±ШЇЩ†</item>
+        <item>Щ…Ш¬Ш§ШІ</item>
+        <item>ЩѕШ±ЫЊШЇЩ†</item>
     </string-array>
 
-    <string name="title_pref_speed_enabled">فعال کردن نمایش سرعت</string>
-    <string name="summary_pref_speed_enabled">نمایش سرعت‌های فعلی در اعلان.\nنماد نشان می‌دهد ترافیک پروکسی بیشتر است یا ترافیک مستقیم.</string>
+    <string name="title_pref_speed_enabled">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† Щ†Щ…Ш§ЫЊШґ ШіШ±Ш№ШЄ</string>
+    <string name="summary_pref_speed_enabled">Щ†Щ…Ш§ЫЊШґ ШіШ±Ш№ШЄвЂЊЩ‡Ш§ЫЊ ЩЃШ№Щ„ЫЊ ШЇШ± Ш§Ш№Щ„Ш§Щ†.\nЩ†Щ…Ш§ШЇ Щ†ШґШ§Щ† Щ…ЫЊвЂЊШЇЩ‡ШЇ ШЄШ±Ш§ЩЃЫЊЪ© ЩѕШ±Щ€Ъ©ШіЫЊ ШЁЫЊШґШЄШ± Ш§ШіШЄ ЫЊШ§ ШЄШ±Ш§ЩЃЫЊЪ© Щ…ШіШЄЩ‚ЫЊЩ….</string>
 
-    <string name="title_pref_sniffing_enabled">فعال‌سازی تشخیص دامنهٔ مقصد در ترافیک (Sniffing)</string>
-    <string name="summary_pref_sniffing_enabled">شناسایی دامنه‌های مقصد از ترافیک (به‌طور پیش‌فرض فعال است).</string>
-    <string name="title_pref_route_only_enabled">فعال‌سازی routeOnly</string>
-    <string name="summary_pref_route_only_enabled">از نام دامنهٔ شناسایی‌شده فقط برای مسیریابی استفاده کنید و آدرس مقصد را به‌صورت IP نگه دارید.</string>
+    <string name="title_pref_sniffing_enabled">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ ШЄШґШ®ЫЊШµ ШЇШ§Щ…Щ†Щ‡Щ” Щ…Щ‚ШµШЇ ШЇШ± ШЄШ±Ш§ЩЃЫЊЪ© (Sniffing)</string>
+    <string name="summary_pref_sniffing_enabled">ШґЩ†Ш§ШіШ§ЫЊЫЊ ШЇШ§Щ…Щ†Щ‡вЂЊЩ‡Ш§ЫЊ Щ…Щ‚ШµШЇ Ш§ШІ ШЄШ±Ш§ЩЃЫЊЪ© (ШЁЩ‡вЂЊШ·Щ€Ш± ЩѕЫЊШґвЂЊЩЃШ±Ш¶ ЩЃШ№Ш§Щ„ Ш§ШіШЄ).</string>
+    <string name="title_pref_route_only_enabled">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ routeOnly</string>
+    <string name="summary_pref_route_only_enabled">Ш§ШІ Щ†Ш§Щ… ШЇШ§Щ…Щ†Щ‡Щ” ШґЩ†Ш§ШіШ§ЫЊЫЊвЂЊШґШЇЩ‡ ЩЃЩ‚Ш· ШЁШ±Ш§ЫЊ Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†ЫЊШЇ Щ€ ШўШЇШ±Ші Щ…Щ‚ШµШЇ Ш±Ш§ ШЁЩ‡вЂЊШµЩ€Ш±ШЄ IP Щ†ЪЇЩ‡ ШЇШ§Ш±ЫЊШЇ.</string>
 
-    <string name="title_pref_local_dns_enabled">فعال کردن DNS محلی</string>
-    <string name="summary_pref_local_dns_enabled">درخواست های DNS به هسته وارد شده و توسط ماژول DNS پردازش می شوند (توصیه می شود در صورت نیاز به مسیریابی برای دور زدن آدرس های LAN و سرزمین اصلی فعال شود)</string>
+    <string name="title_pref_local_dns_enabled">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† DNS Щ…Ш­Щ„ЫЊ</string>
+    <string name="summary_pref_local_dns_enabled">ШЇШ±Ш®Щ€Ш§ШіШЄ Щ‡Ш§ЫЊ DNS ШЁЩ‡ Щ‡ШіШЄЩ‡ Щ€Ш§Ш±ШЇ ШґШЇЩ‡ Щ€ ШЄЩ€ШіШ· Щ…Ш§ЪЩ€Щ„ DNS ЩѕШ±ШЇШ§ШІШґ Щ…ЫЊ ШґЩ€Щ†ШЇ (ШЄЩ€ШµЫЊЩ‡ Щ…ЫЊ ШґЩ€ШЇ ШЇШ± ШµЩ€Ш±ШЄ Щ†ЫЊШ§ШІ ШЁЩ‡ Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ ШЁШ±Ш§ЫЊ ШЇЩ€Ш± ШІШЇЩ† ШўШЇШ±Ші Щ‡Ш§ЫЊ LAN Щ€ ШіШ±ШІЩ…ЫЊЩ† Ш§ШµЩ„ЫЊ ЩЃШ№Ш§Щ„ ШґЩ€ШЇ)</string>
 
-    <string name="title_pref_fake_dns_enabled">فعال‌سازی DNS مجازی (FakeDNS)</string>
-    <string name="summary_pref_fake_dns_enabled">FakeDNS برای نام‌گشایی دامنه‌ها نشانی‌های IP مجازی برمی‌گرداند (سریع‌تر است، اما ممکن است با برخی برنامه‌ها کار نکند).</string>
+    <string name="title_pref_fake_dns_enabled">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ DNS Щ…Ш¬Ш§ШІЫЊ (FakeDNS)</string>
+    <string name="summary_pref_fake_dns_enabled">FakeDNS ШЁШ±Ш§ЫЊ Щ†Ш§Щ…вЂЊЪЇШґШ§ЫЊЫЊ ШЇШ§Щ…Щ†Щ‡вЂЊЩ‡Ш§ Щ†ШґШ§Щ†ЫЊвЂЊЩ‡Ш§ЫЊ IP Щ…Ш¬Ш§ШІЫЊ ШЁШ±Щ…ЫЊвЂЊЪЇШ±ШЇШ§Щ†ШЇ (ШіШ±ЫЊШ№вЂЊШЄШ± Ш§ШіШЄШЊ Ш§Щ…Ш§ Щ…Щ…Ъ©Щ† Ш§ШіШЄ ШЁШ§ ШЁШ±Ш®ЫЊ ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ Ъ©Ш§Ш± Щ†Ъ©Щ†ШЇ).</string>
 
-    <string name="title_pref_ipv6_enabled">فعال کردن IPv6</string>
-    <string name="summary_pref_ipv6_enabled">آدرس و مسیرهای IPv6 را به رابط VPN اضافه کنید</string>
+    <string name="title_pref_ipv6_enabled">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† IPv6</string>
+    <string name="summary_pref_ipv6_enabled">ШўШЇШ±Ші Щ€ Щ…ШіЫЊШ±Щ‡Ш§ЫЊ IPv6 Ш±Ш§ ШЁЩ‡ Ш±Ш§ШЁШ· VPN Ш§Ш¶Ш§ЩЃЩ‡ Ъ©Щ†ЫЊШЇ</string>
 
-    <string name="title_pref_prefer_ipv6">ترجیح دادن IPv6</string>
-    <string name="summary_pref_prefer_ipv6">هنگام بازیابی نام دامنه، آدرس‌های IPv6 را ترجیح دهید</string>
+    <string name="title_pref_prefer_ipv6">ШЄШ±Ш¬ЫЊШ­ ШЇШ§ШЇЩ† IPv6</string>
+    <string name="summary_pref_prefer_ipv6">Щ‡Щ†ЪЇШ§Щ… ШЁШ§ШІЫЊШ§ШЁЫЊ Щ†Ш§Щ… ШЇШ§Щ…Щ†Щ‡ШЊ ШўШЇШ±ШівЂЊЩ‡Ш§ЫЊ IPv6 Ш±Ш§ ШЄШ±Ш¬ЫЊШ­ ШЇЩ‡ЫЊШЇ</string>
 
-    <string name="title_pref_remote_dns">DNS راه دور (UDP/TCP/HTTPS/QUIC، اختیاری)</string>
+    <string name="title_pref_remote_dns">DNS Ш±Ш§Щ‡ ШЇЩ€Ш± (UDP/TCP/HTTPS/QUICШЊ Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS (فقط IPv4/IPv6)</string>
-    <string name="title_pref_vpn_bypass_lan">آیا VPN از شبکه محلی عبور می کند؟</string>
+    <string name="title_pref_vpn_dns">VPN DNS (ЩЃЩ‚Ш· IPv4/IPv6)</string>
+    <string name="title_pref_vpn_bypass_lan">ШўЫЊШ§ VPN Ш§ШІ ШґШЁЪ©Щ‡ Щ…Ш­Щ„ЫЊ Ш№ШЁЩ€Ш± Щ…ЫЊ Ъ©Щ†ШЇШџ</string>
 
-    <string name="title_pref_vpn_interface_address">آدرس واسط VPN</string>
+    <string name="title_pref_vpn_interface_address">ШўШЇШ±Ші Щ€Ш§ШіШ· VPN</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (پیش‌فرض 1500)</string>
+    <string name="title_pref_vpn_mtu">VPN MTU (ЩѕЫЊШґвЂЊЩЃШ±Ш¶ 1500)</string>
 
 
-    <string name="title_pref_domestic_dns">DNS مستقیم (اختیاری)</string>
+    <string name="title_pref_domestic_dns">DNS Щ…ШіШЄЩ‚ЫЊЩ… (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_hosts">نگاشت‌های میزبان DNS (قالب: domain:address,…)</string>
-    <string name="summary_pref_dns_hosts">دامنه:آدرس،…</string>
+    <string name="title_pref_dns_hosts">Щ†ЪЇШ§ШґШЄвЂЊЩ‡Ш§ЫЊ Щ…ЫЊШІШЁШ§Щ† DNS (Щ‚Ш§Щ„ШЁ: domain:address,вЂ¦)</string>
+    <string name="summary_pref_dns_hosts">ШЇШ§Щ…Щ†Щ‡:ШўШЇШ±ШіШЊвЂ¦</string>
 
-    <string name="title_pref_delay_test_url">URL آزمایش تأخیر واقعی</string>
+    <string name="title_pref_delay_test_url">URL ШўШІЩ…Ш§ЫЊШґ ШЄШЈШ®ЫЊШ± Щ€Ш§Щ‚Ш№ЫЊ</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
-    <string name="title_pref_real_ping_concurrency">آزمایش‌های هم‌زمان تأخیر واقعی</string>
+    <string name="title_pref_real_ping_concurrency">ШўШІЩ…Ш§ЫЊШґвЂЊЩ‡Ш§ЫЊ Щ‡Щ…вЂЊШІЩ…Ш§Щ† ШЄШЈШ®ЫЊШ± Щ€Ш§Щ‚Ш№ЫЊ</string>
 
-    <string name="title_pref_ip_api_url">URL آزمایش اطلاعات اتصال فعلی</string>
+    <string name="title_pref_ip_api_url">URL ШўШІЩ…Ш§ЫЊШґ Ш§Ш·Щ„Ш§Ш№Ш§ШЄ Ш§ШЄШµШ§Щ„ ЩЃШ№Щ„ЫЊ</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
 
-    <string name="title_pref_proxy_sharing_enabled">اشتراک‌گذاری پروکسی در شبکه محلی (LAN)</string>
-    <string name="summary_pref_proxy_sharing_enabled">دستگاه‌های دیگر می‌توانند با وارد کردن IP شما، از پروکسی‌تان استفاده کنند. برای جلوگیری از سوءاستفاده، فقط در شبکه‌های امن و قابل اعتماد این گزینه را روشن کنید.</string>
-    <string name="toast_warning_pref_proxysharing_short">اشتراک‌گذاری در شبکه محلی فعال شد؛ مطمئن شوید در یک شبکه امن هستید.</string>
+    <string name="title_pref_proxy_sharing_enabled">Ш§ШґШЄШ±Ш§Ъ©вЂЊЪЇШ°Ш§Ш±ЫЊ ЩѕШ±Щ€Ъ©ШіЫЊ ШЇШ± ШґШЁЪ©Щ‡ Щ…Ш­Щ„ЫЊ (LAN)</string>
+    <string name="summary_pref_proxy_sharing_enabled">ШЇШіШЄЪЇШ§Щ‡вЂЊЩ‡Ш§ЫЊ ШЇЫЊЪЇШ± Щ…ЫЊвЂЊШЄЩ€Ш§Щ†Щ†ШЇ ШЁШ§ Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† IP ШґЩ…Ш§ШЊ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊвЂЊШЄШ§Щ† Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†Щ†ШЇ. ШЁШ±Ш§ЫЊ Ш¬Щ„Щ€ЪЇЫЊШ±ЫЊ Ш§ШІ ШіЩ€ШЎШ§ШіШЄЩЃШ§ШЇЩ‡ШЊ ЩЃЩ‚Ш· ШЇШ± ШґШЁЪ©Щ‡вЂЊЩ‡Ш§ЫЊ Ш§Щ…Щ† Щ€ Щ‚Ш§ШЁЩ„ Ш§Ш№ШЄЩ…Ш§ШЇ Ш§ЫЊЩ† ЪЇШІЫЊЩ†Щ‡ Ш±Ш§ Ш±Щ€ШґЩ† Ъ©Щ†ЫЊШЇ.</string>
+    <string name="toast_warning_pref_proxysharing_short">Ш§ШґШЄШ±Ш§Ъ©вЂЊЪЇШ°Ш§Ш±ЫЊ ШЇШ± ШґШЁЪ©Щ‡ Щ…Ш­Щ„ЫЊ ЩЃШ№Ш§Щ„ ШґШЇШ› Щ…Ш·Щ…Ш¦Щ† ШґЩ€ЫЊШЇ ШЇШ± ЫЊЪ© ШґШЁЪ©Щ‡ Ш§Щ…Щ† Щ‡ШіШЄЫЊШЇ.</string>
 
-    <string name="title_pref_socks_port">پورت پروکسی محلی</string>
-    <string name="title_pref_enable_local_proxy">فعال‌سازی پروکسی محلی</string>
-    <string name="summary_pref_enable_local_proxy">اگر غیرفعال باشد، هیچ پروکسی SOCKS در دسترس نخواهد بود و کارهایی مثل آپدیت اشتراک‌ها نمی‌توانند از پروکسی استفاده کنند.</string>
+    <string name="title_pref_socks_port">ЩѕЩ€Ш±ШЄ ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ</string>
+    <string name="title_pref_enable_local_proxy">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ</string>
+    <string name="summary_pref_enable_local_proxy">Ш§ЪЇШ± ШєЫЊШ±ЩЃШ№Ш§Щ„ ШЁШ§ШґШЇШЊ Щ‡ЫЊЪ† ЩѕШ±Щ€Ъ©ШіЫЊ SOCKS ШЇШ± ШЇШіШЄШ±Ші Щ†Ш®Щ€Ш§Щ‡ШЇ ШЁЩ€ШЇ Щ€ Ъ©Ш§Ш±Щ‡Ш§ЫЊЫЊ Щ…Ш«Щ„ ШўЩѕШЇЫЊШЄ Ш§ШґШЄШ±Ш§Ъ©вЂЊЩ‡Ш§ Щ†Щ…ЫЊвЂЊШЄЩ€Ш§Щ†Щ†ШЇ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†Щ†ШЇ.</string>
     <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
-    <string name="summary_pref_socks_enable_udp">احراز هویت SOCKS5 هنگام استفاده از UDP کاملاً ایمن نیست.</string>
-    <string name="summary_pref_socks_port">پورت پروکسی محلی</string>
-    <string name="title_pref_dynamic_socks_port">تولید پورت متغیر برای پروکسی محلی</string>
-    <string name="summary_pref_dynamic_socks_port">با هر بار ایجاد یک کانکشن ورودی، یک پورت تصادفی تولید می‌کند.</string>
-    <string name="title_pref_socks_username">نام کاربری پروکسی محلی (اختیاری)</string>
-    <string name="summary_pref_socks_username">نام کاربری</string>
-    <string name="title_pref_socks_password">رمز عبور پروکسی محلی (اختیاری)</string>
-    <string name="summary_pref_socks_password">رمز عبور</string>
+    <string name="summary_pref_socks_enable_udp">Ш§Ш­Ш±Ш§ШІ Щ‡Щ€ЫЊШЄ SOCKS5 Щ‡Щ†ЪЇШ§Щ… Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш§ШІ UDP Ъ©Ш§Щ…Щ„Ш§Щ‹ Ш§ЫЊЩ…Щ† Щ†ЫЊШіШЄ.</string>
+    <string name="summary_pref_socks_port">ЩѕЩ€Ш±ШЄ ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ</string>
+    <string name="title_pref_dynamic_socks_port">ШЄЩ€Щ„ЫЊШЇ ЩѕЩ€Ш±ШЄ Щ…ШЄШєЫЊШ± ШЁШ±Ш§ЫЊ ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ</string>
+    <string name="summary_pref_dynamic_socks_port">ШЁШ§ Щ‡Ш± ШЁШ§Ш± Ш§ЫЊШ¬Ш§ШЇ ЫЊЪ© Ъ©Ш§Щ†Ъ©ШґЩ† Щ€Ш±Щ€ШЇЫЊШЊ ЫЊЪ© ЩѕЩ€Ш±ШЄ ШЄШµШ§ШЇЩЃЫЊ ШЄЩ€Щ„ЫЊШЇ Щ…ЫЊвЂЊЪ©Щ†ШЇ.</string>
+    <string name="title_pref_socks_username">Щ†Ш§Щ… Ъ©Ш§Ш±ШЁШ±ЫЊ ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="summary_pref_socks_username">Щ†Ш§Щ… Ъ©Ш§Ш±ШЁШ±ЫЊ</string>
+    <string name="title_pref_socks_password">Ш±Щ…ШІ Ш№ШЁЩ€Ш± ЩѕШ±Щ€Ъ©ШіЫЊ Щ…Ш­Щ„ЫЊ (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
+    <string name="summary_pref_socks_password">Ш±Щ…ШІ Ш№ШЁЩ€Ш±</string>
 
-    <string name="title_pref_local_dns_port">پورت DNS محلی</string>
-    <string name="summary_pref_local_dns_port">پورت DNS محلی</string>
+    <string name="title_pref_local_dns_port">ЩѕЩ€Ш±ШЄ DNS Щ…Ш­Щ„ЫЊ</string>
+    <string name="summary_pref_local_dns_port">ЩѕЩ€Ш±ШЄ DNS Щ…Ш­Щ„ЫЊ</string>
 
-    <string name="title_pref_confirm_remove">تایید حذف کانفیگ</string>
-    <string name="summary_pref_confirm_remove">آیا برای حذف کانفیگ نیاز به تایید دوم توسط کاربر است</string>
+    <string name="title_pref_confirm_remove">ШЄШ§ЫЊЫЊШЇ Ш­Ш°ЩЃ Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="summary_pref_confirm_remove">ШўЫЊШ§ ШЁШ±Ш§ЫЊ Ш­Ш°ЩЃ Ъ©Ш§Щ†ЩЃЫЊЪЇ Щ†ЫЊШ§ШІ ШЁЩ‡ ШЄШ§ЫЊЫЊШЇ ШЇЩ€Щ… ШЄЩ€ШіШ· Ъ©Ш§Ш±ШЁШ± Ш§ШіШЄ</string>
 
 
-    <string name="title_pref_append_http_proxy">پروکسی HTTP را به VPN اضافه کنید</string>
-    <string name="summary_pref_append_http_proxy">مرورگر و برنامه‌های پشتیبانی‌شده می‌توانند بدون عبور از رابط شبکهٔ مجازی، مستقیماً از پروکسی HTTP استفاده کنند (Android 10+).</string>
+    <string name="title_pref_append_http_proxy">ЩѕШ±Щ€Ъ©ШіЫЊ HTTP Ш±Ш§ ШЁЩ‡ VPN Ш§Ш¶Ш§ЩЃЩ‡ Ъ©Щ†ЫЊШЇ</string>
+    <string name="summary_pref_append_http_proxy">Щ…Ш±Щ€Ш±ЪЇШ± Щ€ ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ЫЊ ЩѕШґШЄЫЊШЁШ§Щ†ЫЊвЂЊШґШЇЩ‡ Щ…ЫЊвЂЊШЄЩ€Ш§Щ†Щ†ШЇ ШЁШЇЩ€Щ† Ш№ШЁЩ€Ш± Ш§ШІ Ш±Ш§ШЁШ· ШґШЁЪ©Щ‡Щ” Щ…Ш¬Ш§ШІЫЊШЊ Щ…ШіШЄЩ‚ЫЊЩ…Ш§Щ‹ Ш§ШІ ЩѕШ±Щ€Ъ©ШіЫЊ HTTP Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†Щ†ШЇ (Android 10+).</string>
 
-    <string name="title_pref_double_column_display">فعال کردن نمایش دو ستون</string>
-    <string name="summary_pref_double_column_display">فهرست پروفایل‌ها در دو ستون نمایش داده می‌شود تا محتوای بیشتری در صفحه دیده شود.</string>
+    <string name="title_pref_double_column_display">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† Щ†Щ…Ш§ЫЊШґ ШЇЩ€ ШіШЄЩ€Щ†</string>
+    <string name="summary_pref_double_column_display">ЩЃЩ‡Ш±ШіШЄ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ ШЇШ± ШЇЩ€ ШіШЄЩ€Щ† Щ†Щ…Ш§ЫЊШґ ШЇШ§ШЇЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ ШЄШ§ Щ…Ш­ШЄЩ€Ш§ЫЊ ШЁЫЊШґШЄШ±ЫЊ ШЇШ± ШµЩЃШ­Щ‡ ШЇЫЊШЇЩ‡ ШґЩ€ШЇ.</string>
 
-    <string name="title_pref_group_all_display">نمایش زبانهٔ «همه»</string>
-    <string name="summary_pref_group_all_display">نمایش پروفایل‌های همهٔ گروه‌های اشتراک در یک زبانه.</string>
+    <string name="title_pref_group_all_display">Щ†Щ…Ш§ЫЊШґ ШІШЁШ§Щ†Щ‡Щ” В«Щ‡Щ…Щ‡В»</string>
+    <string name="summary_pref_group_all_display">Щ†Щ…Ш§ЫЊШґ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ Щ‡Щ…Щ‡Щ” ЪЇШ±Щ€Щ‡вЂЊЩ‡Ш§ЫЊ Ш§ШґШЄШ±Ш§Ъ© ШЇШ± ЫЊЪ© ШІШЁШ§Щ†Щ‡.</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">بازخورد</string>
-    <string name="summary_pref_feedback">بازخورد یا گزارش اشکالات در گیت‌ هاب</string>
-    <string name="summary_pref_tg_group">عضویت در گروه تلگرام</string>
-    <string name="toast_tg_app_not_found">برنامه تلگرام پیدا نشد</string>
-    <string name="title_privacy_policy">حریم خصوصی</string>
-    <string name="title_qr_code">کد QR</string>
-    <string name="title_about">درباره</string>
-    <string name="title_source_code">کد منبع</string>
-    <string name="title_oss_license">مجوز های منبع باز</string>
-    <string name="title_translators">مترجمان</string>
-    <string name="title_tg_channel">کانال تلگرام</string>
+    <string name="title_pref_feedback">ШЁШ§ШІШ®Щ€Ш±ШЇ</string>
+    <string name="summary_pref_feedback">ШЁШ§ШІШ®Щ€Ш±ШЇ ЫЊШ§ ЪЇШІШ§Ш±Шґ Ш§ШґЪ©Ш§Щ„Ш§ШЄ ШЇШ± ЪЇЫЊШЄвЂЊ Щ‡Ш§ШЁ</string>
+    <string name="summary_pref_tg_group">Ш№Ш¶Щ€ЫЊШЄ ШЇШ± ЪЇШ±Щ€Щ‡ ШЄЩ„ЪЇШ±Ш§Щ…</string>
+    <string name="toast_tg_app_not_found">ШЁШ±Щ†Ш§Щ…Щ‡ ШЄЩ„ЪЇШ±Ш§Щ… ЩѕЫЊШЇШ§ Щ†ШґШЇ</string>
+    <string name="title_privacy_policy">Ш­Ш±ЫЊЩ… Ш®ШµЩ€ШµЫЊ</string>
+    <string name="title_qr_code">Ъ©ШЇ QR</string>
+    <string name="title_about">ШЇШ±ШЁШ§Ш±Щ‡</string>
+    <string name="title_source_code">Ъ©ШЇ Щ…Щ†ШЁШ№</string>
+    <string name="title_oss_license">Щ…Ш¬Щ€ШІ Щ‡Ш§ЫЊ Щ…Щ†ШЁШ№ ШЁШ§ШІ</string>
+    <string name="title_translators">Щ…ШЄШ±Ш¬Щ…Ш§Щ†</string>
+    <string name="title_tg_channel">Ъ©Ш§Щ†Ш§Щ„ ШЄЩ„ЪЇШ±Ш§Щ…</string>
 
-    <string name="title_pref_promotion">تبلیغات</string>
+    <string name="title_pref_promotion">ШЄШЁЩ„ЫЊШєШ§ШЄ</string>
 
-    <string name="title_pref_auto_update_subscription">به‌ روزرسانی خودکار اشتراک ها</string>
-    <string name="summary_pref_auto_update_subscription">اشتراک های خود را به طور خودکار با فاصله زمانی در پس زمینه به روز کنید. بسته به دستگاه، این ویژگی ممکن است همیشه کار نکند.</string>
-    <string name="title_pref_auto_update_interval">فاصلهٔ به‌روزرسانی خودکار (دقیقه؛ حداقل 15)</string>
+    <string name="title_pref_auto_update_subscription">ШЁЩ‡вЂЊ Ш±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш®Щ€ШЇЪ©Ш§Ш± Ш§ШґШЄШ±Ш§Ъ© Щ‡Ш§</string>
+    <string name="summary_pref_auto_update_subscription">Ш§ШґШЄШ±Ш§Ъ© Щ‡Ш§ЫЊ Ш®Щ€ШЇ Ш±Ш§ ШЁЩ‡ Ш·Щ€Ш± Ш®Щ€ШЇЪ©Ш§Ш± ШЁШ§ ЩЃШ§ШµЩ„Щ‡ ШІЩ…Ш§Щ†ЫЊ ШЇШ± ЩѕШі ШІЩ…ЫЊЩ†Щ‡ ШЁЩ‡ Ш±Щ€ШІ Ъ©Щ†ЫЊШЇ. ШЁШіШЄЩ‡ ШЁЩ‡ ШЇШіШЄЪЇШ§Щ‡ШЊ Ш§ЫЊЩ† Щ€ЫЊЪЪЇЫЊ Щ…Щ…Ъ©Щ† Ш§ШіШЄ Щ‡Щ…ЫЊШґЩ‡ Ъ©Ш§Ш± Щ†Ъ©Щ†ШЇ.</string>
+    <string name="title_pref_auto_update_interval">ЩЃШ§ШµЩ„Щ‡Щ” ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш®Щ€ШЇЪ©Ш§Ш± (ШЇЩ‚ЫЊЩ‚Щ‡Ш› Ш­ШЇШ§Щ‚Щ„ 15)</string>
 
-    <string name="title_core_loglevel">سطح گزارشات</string>
-    <string name="title_outbound_domain_resolve_method">روش نام‌گشایی دامنهٔ خروجی (outbound)</string>
-    <string name="title_mode">حالت</string>
-    <string name="title_mode_help">برای اطلاعات و راهنمایی بیشتر، روی این متن کلیک کنید</string>
-    <string name="title_language">زبان</string>
-    <string name="title_ui_settings">تنظیمات رابط کاربری</string>
-    <string name="title_pref_ui_mode_night">تنظیمات حالت رابط کاربری</string>
-    <string name="title_pref_dynamic_color">فعال‌سازی رنگ پویا</string>
-    <string name="summary_pref_dynamic_color">فقط روی اندروید ۱۲+ کار می‌کند</string>
-    <string name="title_pref_use_hev_tunnel">استفاده از Hev TUN</string>
-    <string name="summary_pref_use_hev_tunnel">اگر فعال باشد، تونل VPN از hev-socks5-tunnel استفاده می‌کند؛ در غیر این صورت از xray-core استفاده خواهد شد.</string>
-    <string name="title_pref_hev_tunnel_loglevel">سطح گزارش‌های Hev TUN</string>
-    <string name="title_pref_hev_tunnel_rw_timeout">مهلت خواندن/نوشتن Hev TUN (ثانیه؛ پیش‌فرض TCP/UDP: 300/60)</string>
-    <string name="title_mode_settings">تنظیمات حالت</string>
-    <string name="title_root_mode_enabled">فعال‌سازی حالت Root (کاربران Root)</string>
-    <string name="summary_root_mode_enabled">برای پروکسی شفاف سطح پایین از دسترسی Root استفاده می‌کند. حالت Root به‌جای سرویس VPN در Android، ترافیک شبکه را مستقیماً مدیریت می‌کند. هنگام فعال بودن این حالت، حالت عادی، مسیریابی جداگانهٔ برنامه‌ها و تنظیمات مرتبط با VPN اعمال نمی‌شوند.</string>
-    <string name="toast_root_required">این قابلیت به دسترسی Root نیاز دارد</string>
-    <string name="title_root_lan_sharing">اشتراک VPN با شبکهٔ محلی / دستگاه‌های متصل (کاربران Root)</string>
-    <string name="summary_root_lan_sharing">ترافیک دستگاه‌های متصل به نقطهٔ اتصال Wi-Fi و USB را از VPN عبور می‌دهد.</string>
+    <string name="title_core_loglevel">ШіШ·Ш­ ЪЇШІШ§Ш±ШґШ§ШЄ</string>
+    <string name="title_outbound_domain_resolve_method">Ш±Щ€Шґ Щ†Ш§Щ…вЂЊЪЇШґШ§ЫЊЫЊ ШЇШ§Щ…Щ†Щ‡Щ” Ш®Ш±Щ€Ш¬ЫЊ (outbound)</string>
+    <string name="title_mode">Ш­Ш§Щ„ШЄ</string>
+    <string name="title_mode_help">ШЁШ±Ш§ЫЊ Ш§Ш·Щ„Ш§Ш№Ш§ШЄ Щ€ Ш±Ш§Щ‡Щ†Щ…Ш§ЫЊЫЊ ШЁЫЊШґШЄШ±ШЊ Ш±Щ€ЫЊ Ш§ЫЊЩ† Щ…ШЄЩ† Ъ©Щ„ЫЊЪ© Ъ©Щ†ЫЊШЇ</string>
+    <string name="title_language">ШІШЁШ§Щ†</string>
+    <string name="title_ui_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Ш±Ш§ШЁШ· Ъ©Ш§Ш±ШЁШ±ЫЊ</string>
+    <string name="title_pref_ui_mode_night">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Ш­Ш§Щ„ШЄ Ш±Ш§ШЁШ· Ъ©Ш§Ш±ШЁШ±ЫЊ</string>
+    <string name="title_pref_dynamic_color">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ Ш±Щ†ЪЇ ЩѕЩ€ЫЊШ§</string>
+    <string name="summary_pref_dynamic_color">ЩЃЩ‚Ш· Ш±Щ€ЫЊ Ш§Щ†ШЇШ±Щ€ЫЊШЇ Ы±ЫІ+ Ъ©Ш§Ш± Щ…ЫЊвЂЊЪ©Щ†ШЇ</string>
+    <string name="title_pref_use_hev_tunnel">Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш§ШІ Hev TUN</string>
+    <string name="summary_pref_use_hev_tunnel">Ш§ЪЇШ± ЩЃШ№Ш§Щ„ ШЁШ§ШґШЇШЊ ШЄЩ€Щ†Щ„ VPN Ш§ШІ hev-socks5-tunnel Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊЪ©Щ†ШЇШ› ШЇШ± ШєЫЊШ± Ш§ЫЊЩ† ШµЩ€Ш±ШЄ Ш§ШІ xray-core Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш®Щ€Ш§Щ‡ШЇ ШґШЇ.</string>
+    <string name="title_pref_hev_tunnel_loglevel">ШіШ·Ш­ ЪЇШІШ§Ш±ШґвЂЊЩ‡Ш§ЫЊ Hev TUN</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Щ…Щ‡Щ„ШЄ Ш®Щ€Ш§Щ†ШЇЩ†/Щ†Щ€ШґШЄЩ† Hev TUN (Ш«Ш§Щ†ЫЊЩ‡Ш› ЩѕЫЊШґвЂЊЩЃШ±Ш¶ TCP/UDP: 300/60)</string>
+    <string name="title_mode_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Ш­Ш§Щ„ШЄ</string>
+    <string name="title_root_mode_enabled">ЩЃШ№Ш§Щ„вЂЊШіШ§ШІЫЊ Ш­Ш§Щ„ШЄ Root (Ъ©Ш§Ш±ШЁШ±Ш§Щ† Root)</string>
+    <string name="summary_root_mode_enabled">ШЁШ±Ш§ЫЊ ЩѕШ±Щ€Ъ©ШіЫЊ ШґЩЃШ§ЩЃ ШіШ·Ш­ ЩѕШ§ЫЊЫЊЩ† Ш§ШІ ШЇШіШЄШ±ШіЫЊ Root Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ…ЫЊвЂЊЪ©Щ†ШЇ. Ш­Ш§Щ„ШЄ Root ШЁЩ‡вЂЊШ¬Ш§ЫЊ ШіШ±Щ€ЫЊШі VPN ШЇШ± AndroidШЊ ШЄШ±Ш§ЩЃЫЊЪ© ШґШЁЪ©Щ‡ Ш±Ш§ Щ…ШіШЄЩ‚ЫЊЩ…Ш§Щ‹ Щ…ШЇЫЊШ±ЫЊШЄ Щ…ЫЊвЂЊЪ©Щ†ШЇ. Щ‡Щ†ЪЇШ§Щ… ЩЃШ№Ш§Щ„ ШЁЩ€ШЇЩ† Ш§ЫЊЩ† Ш­Ш§Щ„ШЄШЊ Ш­Ш§Щ„ШЄ Ш№Ш§ШЇЫЊШЊ Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ Ш¬ШЇШ§ЪЇШ§Щ†Щ‡Щ” ШЁШ±Щ†Ш§Щ…Щ‡вЂЊЩ‡Ш§ Щ€ ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ…Ш±ШЄШЁШ· ШЁШ§ VPN Ш§Ш№Щ…Ш§Щ„ Щ†Щ…ЫЊвЂЊШґЩ€Щ†ШЇ.</string>
+    <string name="toast_root_required">Ш§ЫЊЩ† Щ‚Ш§ШЁЩ„ЫЊШЄ ШЁЩ‡ ШЇШіШЄШ±ШіЫЊ Root Щ†ЫЊШ§ШІ ШЇШ§Ш±ШЇ</string>
+    <string name="title_root_lan_sharing">Ш§ШґШЄШ±Ш§Ъ© VPN ШЁШ§ ШґШЁЪ©Щ‡Щ” Щ…Ш­Щ„ЫЊ / ШЇШіШЄЪЇШ§Щ‡вЂЊЩ‡Ш§ЫЊ Щ…ШЄШµЩ„ (Ъ©Ш§Ш±ШЁШ±Ш§Щ† Root)</string>
+    <string name="summary_root_lan_sharing">ШЄШ±Ш§ЩЃЫЊЪ© ШЇШіШЄЪЇШ§Щ‡вЂЊЩ‡Ш§ЫЊ Щ…ШЄШµЩ„ ШЁЩ‡ Щ†Щ‚Ш·Щ‡Щ” Ш§ШЄШµШ§Щ„ Wi-Fi Щ€ USB Ш±Ш§ Ш§ШІ VPN Ш№ШЁЩ€Ш± Щ…ЫЊвЂЊШЇЩ‡ШЇ.</string>
 
     <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_copy">کپی</string>
-    <string name="logcat_clear">پاک کردن</string>
-    <string name="logcat_share">اشتراک‌گذاری گزارش</string>
-    <string name="title_service_restart">راه‌اندازی مجدد خدمات</string>
-    <string name="title_del_all_config">حذف تمام کانفیگ های گروه فعلی</string>
-    <string name="title_del_duplicate_config">حذف کانفیگ های تکراری گروه فعلی</string>
-    <string name="title_del_invalid_config">حذف کانفیگ های نامعتبر گروه فعلی (ابتدا آزمایش کنید)</string>
-    <string name="title_export_all">صادر کردن کانفیگ‌ها به کلیپ‌بورد</string>
-    <string name="title_sub_setting">اشتراک‌ها</string>
-    <string name="sub_setting_remarks">ملاحظات</string>
-    <string name="sub_setting_url">URL اختیاری</string>
+    <string name="logcat_copy">Ъ©ЩѕЫЊ</string>
+    <string name="logcat_clear">ЩѕШ§Ъ© Ъ©Ш±ШЇЩ†</string>
+    <string name="logcat_share">Ш§ШґШЄШ±Ш§Ъ©вЂЊЪЇШ°Ш§Ш±ЫЊ ЪЇШІШ§Ш±Шґ</string>
+    <string name="title_service_restart">Ш±Ш§Щ‡вЂЊШ§Щ†ШЇШ§ШІЫЊ Щ…Ш¬ШЇШЇ Ш®ШЇЩ…Ш§ШЄ</string>
+    <string name="title_del_all_config">Ш­Ш°ЩЃ ШЄЩ…Ш§Щ… Ъ©Ш§Щ†ЩЃЫЊЪЇ Щ‡Ш§ЫЊ ЪЇШ±Щ€Щ‡ ЩЃШ№Щ„ЫЊ</string>
+    <string name="title_del_duplicate_config">Ш­Ш°ЩЃ Ъ©Ш§Щ†ЩЃЫЊЪЇ Щ‡Ш§ЫЊ ШЄЪ©Ш±Ш§Ш±ЫЊ ЪЇШ±Щ€Щ‡ ЩЃШ№Щ„ЫЊ</string>
+    <string name="title_del_invalid_config">Ш­Ш°ЩЃ Ъ©Ш§Щ†ЩЃЫЊЪЇ Щ‡Ш§ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± ЪЇШ±Щ€Щ‡ ЩЃШ№Щ„ЫЊ (Ш§ШЁШЄШЇШ§ ШўШІЩ…Ш§ЫЊШґ Ъ©Щ†ЫЊШЇ)</string>
+    <string name="title_export_all">ШµШ§ШЇШ± Ъ©Ш±ШЇЩ† Ъ©Ш§Щ†ЩЃЫЊЪЇвЂЊЩ‡Ш§ ШЁЩ‡ Ъ©Щ„ЫЊЩѕвЂЊШЁЩ€Ш±ШЇ</string>
+    <string name="title_sub_setting">Ш§ШґШЄШ±Ш§Ъ©вЂЊЩ‡Ш§</string>
+    <string name="sub_setting_remarks">Щ…Щ„Ш§Ш­ШёШ§ШЄ</string>
+    <string name="sub_setting_url">URL Ш§Ш®ШЄЫЊШ§Ш±ЫЊ</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">سرآیندهای درخواست (قالب JSON)</string>
-    <string name="sub_setting_filter">فیلتر عبارت منظم برای نام‌ها</string>
-    <string name="sub_setting_enable">فعال کردن به‌روزرسانی</string>
-    <string name="sub_auto_update">فعال سازی به‌روزرسانی خودکار</string>
-    <string name="sub_allow_insecure_url">مجاز کردن آدرس HTTP ناامن</string>
-    <string name="sub_setting_pre_profile">پروکسی ورودی</string>
-    <string name="sub_setting_next_profile">پروکسی خروجی</string>
-    <string name="sub_setting_pre_profile_tip">لطفاً مطمئن شوید که نام مستعار وجود دارد و منحصر به فرد است</string>
-    <string name="sub_setting_entry_proxy_tip">پروکسی انتخاب‌شده پیش از هر پروفایل این اشتراک، به‌عنوان حلقهٔ ورودی زنجیرهٔ پروکسی آن پروفایل اضافه می‌شود.</string>
-    <string name="sub_setting_exit_proxy_tip">پروکسی انتخاب‌شده پس از هر پروفایل این اشتراک، به‌عنوان حلقهٔ خروجی زنجیرهٔ پروکسی آن پروفایل اضافه می‌شود.</string>
-    <string name="toast_invalid_update_interval">بازه بروزرسانی نامعتبر است. حداقل مقدار 15 دقیقه است.</string>
-    <string name="title_sub_update">به‌روزرسانی گروه فعلی اشتراک</string>
-    <string name="title_ping_all_server">آزمایش تأخیر TCP (TCPing)</string>
-    <string name="title_real_ping_all_server">آزمایش تأخیر واقعی</string>
-    <string name="title_user_asset_setting">فایل های منبع جغرافیایی</string>
-    <string name="title_sort_by_test_results">مرتب‌سازی بر اساس نتایج آزمایش</string>
-    <string name="title_filter_config">فیلتر کردن کانفیگ‌ها</string>
-    <string name="filter_config_all">همه</string>
-    <string name="summary_scan_qrcode">برای باز کردن دوربین و اسکن، روی صفحه بزنید</string>
-    <string name="title_del_duplicate_config_count">حذف %d کانفیگ تکراری</string>
-    <string name="title_del_config_count">حذف %d کانفیگ</string>
-    <string name="title_import_config_count">وارد کردن %d کانفیگ</string>
-    <string name="title_export_config_count">صادر کردن %d کانفیگ</string>
+    <string name="sub_setting_request_headers">ШіШ±ШўЫЊЩ†ШЇЩ‡Ш§ЫЊ ШЇШ±Ш®Щ€Ш§ШіШЄ (Щ‚Ш§Щ„ШЁ JSON)</string>
+    <string name="sub_setting_filter">ЩЃЫЊЩ„ШЄШ± Ш№ШЁШ§Ш±ШЄ Щ…Щ†ШёЩ… ШЁШ±Ш§ЫЊ Щ†Ш§Щ…вЂЊЩ‡Ш§</string>
+    <string name="sub_setting_enable">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ</string>
+    <string name="sub_auto_update">ЩЃШ№Ш§Щ„ ШіШ§ШІЫЊ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш®Щ€ШЇЪ©Ш§Ш±</string>
+    <string name="sub_allow_insecure_url">Щ…Ш¬Ш§ШІ Ъ©Ш±ШЇЩ† ШўШЇШ±Ші HTTP Щ†Ш§Ш§Щ…Щ†</string>
+    <string name="sub_setting_pre_profile">ЩѕШ±Щ€Ъ©ШіЫЊ Щ€Ш±Щ€ШЇЫЊ</string>
+    <string name="sub_setting_next_profile">ЩѕШ±Щ€Ъ©ШіЫЊ Ш®Ш±Щ€Ш¬ЫЊ</string>
+    <string name="sub_setting_pre_profile_tip">Щ„Ш·ЩЃШ§Щ‹ Щ…Ш·Щ…Ш¦Щ† ШґЩ€ЫЊШЇ Ъ©Щ‡ Щ†Ш§Щ… Щ…ШіШЄШ№Ш§Ш± Щ€Ш¬Щ€ШЇ ШЇШ§Ш±ШЇ Щ€ Щ…Щ†Ш­ШµШ± ШЁЩ‡ ЩЃШ±ШЇ Ш§ШіШЄ</string>
+    <string name="sub_setting_entry_proxy_tip">ЩѕШ±Щ€Ъ©ШіЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ ЩѕЫЊШґ Ш§ШІ Щ‡Ш± ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш§ЫЊЩ† Ш§ШґШЄШ±Ш§Ъ©ШЊ ШЁЩ‡вЂЊШ№Щ†Щ€Ш§Щ† Ш­Щ„Щ‚Щ‡Щ” Щ€Ш±Щ€ШЇЫЊ ШІЩ†Ш¬ЫЊШ±Щ‡Щ” ЩѕШ±Щ€Ъ©ШіЫЊ ШўЩ† ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш§Ш¶Ш§ЩЃЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ.</string>
+    <string name="sub_setting_exit_proxy_tip">ЩѕШ±Щ€Ъ©ШіЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ ЩѕШі Ш§ШІ Щ‡Ш± ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш§ЫЊЩ† Ш§ШґШЄШ±Ш§Ъ©ШЊ ШЁЩ‡вЂЊШ№Щ†Щ€Ш§Щ† Ш­Щ„Щ‚Щ‡Щ” Ш®Ш±Щ€Ш¬ЫЊ ШІЩ†Ш¬ЫЊШ±Щ‡Щ” ЩѕШ±Щ€Ъ©ШіЫЊ ШўЩ† ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш§Ш¶Ш§ЩЃЩ‡ Щ…ЫЊвЂЊШґЩ€ШЇ.</string>
+    <string name="toast_invalid_update_interval">ШЁШ§ШІЩ‡ ШЁШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ. Ш­ШЇШ§Щ‚Щ„ Щ…Щ‚ШЇШ§Ш± 15 ШЇЩ‚ЫЊЩ‚Щ‡ Ш§ШіШЄ.</string>
+    <string name="title_sub_update">ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ ЪЇШ±Щ€Щ‡ ЩЃШ№Щ„ЫЊ Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="title_ping_all_server">ШўШІЩ…Ш§ЫЊШґ ШЄШЈШ®ЫЊШ± TCP (TCPing)</string>
+    <string name="title_real_ping_all_server">ШўШІЩ…Ш§ЫЊШґ ШЄШЈШ®ЫЊШ± Щ€Ш§Щ‚Ш№ЫЊ</string>
+    <string name="title_user_asset_setting">ЩЃШ§ЫЊЩ„ Щ‡Ш§ЫЊ Щ…Щ†ШЁШ№ Ш¬ШєШ±Ш§ЩЃЫЊШ§ЫЊЫЊ</string>
+    <string name="title_sort_by_test_results">Щ…Ш±ШЄШЁвЂЊШіШ§ШІЫЊ ШЁШ± Ш§ШіШ§Ші Щ†ШЄШ§ЫЊШ¬ ШўШІЩ…Ш§ЫЊШґ</string>
+    <string name="title_filter_config">ЩЃЫЊЩ„ШЄШ± Ъ©Ш±ШЇЩ† Ъ©Ш§Щ†ЩЃЫЊЪЇвЂЊЩ‡Ш§</string>
+    <string name="filter_config_all">Щ‡Щ…Щ‡</string>
+    <string name="summary_scan_qrcode">ШЁШ±Ш§ЫЊ ШЁШ§ШІ Ъ©Ш±ШЇЩ† ШЇЩ€Ш±ШЁЫЊЩ† Щ€ Ш§ШіЪ©Щ†ШЊ Ш±Щ€ЫЊ ШµЩЃШ­Щ‡ ШЁШІЩ†ЫЊШЇ</string>
+    <string name="title_del_duplicate_config_count">Ш­Ш°ЩЃ %d Ъ©Ш§Щ†ЩЃЫЊЪЇ ШЄЪ©Ш±Ш§Ш±ЫЊ</string>
+    <string name="title_del_config_count">Ш­Ш°ЩЃ %d Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="title_import_config_count">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† %d Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="title_export_config_count">ШµШ§ШЇШ± Ъ©Ш±ШЇЩ† %d Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
     <plurals name="title_update_config_count">
-        <item quantity="one">%1$d کانفیگ به‌روزرسانی شد</item>
-        <item quantity="other">%1$d کانفیگ به‌روزرسانی شد</item>
+        <item quantity="one">%1$d Ъ©Ш§Щ†ЩЃЫЊЪЇ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ ШґШЇ</item>
+        <item quantity="other">%1$d Ъ©Ш§Щ†ЩЃЫЊЪЇ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ ШґШЇ</item>
     </plurals>
     <plurals name="title_update_asset_count">
-        <item quantity="one">%1$d فایل منبع به‌روزرسانی شد</item>
-        <item quantity="other">%1$d فایل منبع به‌روزرسانی شد</item>
+        <item quantity="one">%1$d ЩЃШ§ЫЊЩ„ Щ…Щ†ШЁШ№ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ ШґШЇ</item>
+        <item quantity="other">%1$d ЩЃШ§ЫЊЩ„ Щ…Щ†ШЁШ№ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ ШґШЇ</item>
     </plurals>
-    <string name="title_update_subscription_result">بروزرسانی %1$d کانفیگ انجام شد (%2$d موفق، %3$d شکست خورده، %4$d نادیده گرفته شده)</string>
-    <string name="title_update_subscription_no_subscription">هیچ اشتراکی وجود ندارد</string>
-    <string name="toast_server_not_found_in_group">سرور انتخاب‌شده در گروه فعلی پیدا نشد</string>
-    <string name="title_locate_selected_config">یافتن پیکربندی انتخاب‌شده</string>
+    <string name="title_update_subscription_result">ШЁШ±Щ€ШІШ±ШіШ§Щ†ЫЊ %1$d Ъ©Ш§Щ†ЩЃЫЊЪЇ Ш§Щ†Ш¬Ш§Щ… ШґШЇ (%2$d Щ…Щ€ЩЃЩ‚ШЊ %3$d ШґЪ©ШіШЄ Ш®Щ€Ш±ШЇЩ‡ШЊ %4$d Щ†Ш§ШЇЫЊШЇЩ‡ ЪЇШ±ЩЃШЄЩ‡ ШґШЇЩ‡)</string>
+    <string name="title_update_subscription_no_subscription">Щ‡ЫЊЪ† Ш§ШґШЄШ±Ш§Ъ©ЫЊ Щ€Ш¬Щ€ШЇ Щ†ШЇШ§Ш±ШЇ</string>
+    <string name="toast_server_not_found_in_group">ШіШ±Щ€Ш± Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ ШЇШ± ЪЇШ±Щ€Щ‡ ЩЃШ№Щ„ЫЊ ЩѕЫЊШЇШ§ Щ†ШґШЇ</string>
+    <string name="title_locate_selected_config">ЫЊШ§ЩЃШЄЩ† ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡</string>
 
-    <string name="tasker_start_service">شروع خدمات</string>
-    <string name="tasker_setting_confirm">تایید</string>
+    <string name="tasker_start_service">ШґШ±Щ€Ш№ Ш®ШЇЩ…Ш§ШЄ</string>
+    <string name="tasker_setting_confirm">ШЄШ§ЫЊЫЊШЇ</string>
 
     <!-- RoutingSettingActivity -->
-    <string name="routing_settings_domain_strategy">استراتژی دامنه</string>
-    <string name="routing_settings_title">تنظیمات مسیریابی</string>
-    <string name="routing_settings_tips">یک قانون فقط زمانی اعمال می‌شود که همهٔ شرط‌های تطبیق واردشده هم‌زمان برقرار باشند (AND). قوانین از بالا به پایین بررسی می‌شوند و نخستین قانون منطبق اعمال می‌شود.</string>
-    <string name="routing_settings_comma_tip">چند ورودی را با کاما (,) جدا کنید.</string>
-    <string name="routing_settings_save">ذخیره</string>
-    <string name="routing_settings_delete">حذف</string>
-    <string name="routing_settings_rule_title">تنظیمات قانون مسیریابی</string>
-    <string name="routing_settings_add_rule">اضافه کردن قانون</string>
-    <string name="routing_settings_import_predefined_rulesets">وارد کردن مجموعه قوانین از پیش تعریف شده</string>
-    <string name="routing_settings_import_rulesets_tip">مجموعه قوانین موجود حذف خواهند شد، آیا مطمئن هستید که ادامه می دهید؟</string>
-    <string name="routing_settings_import_rulesets_from_clipboard">وارد کردن مجموعه قوانین از کلیپ بورد</string>
-    <string name="routing_settings_import_rulesets_from_qrcode">وارد کردن مجموعه قوانین از کد QR</string>
-    <string name="routing_settings_export_rulesets_to_clipboard">صادر کردن مجموعه قوانین به کلیپ بورد</string>
-    <string name="routing_settings_locked">قفل است، این قانون را هنگام وارد کردن از پیش تنظیم‌ ها حفظ کنید</string>
+    <string name="routing_settings_domain_strategy">Ш§ШіШЄШ±Ш§ШЄЪЫЊ ШЇШ§Щ…Щ†Щ‡</string>
+    <string name="routing_settings_title">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ</string>
+    <string name="routing_settings_tips">ЫЊЪ© Щ‚Ш§Щ†Щ€Щ† ЩЃЩ‚Ш· ШІЩ…Ш§Щ†ЫЊ Ш§Ш№Щ…Ш§Щ„ Щ…ЫЊвЂЊШґЩ€ШЇ Ъ©Щ‡ Щ‡Щ…Щ‡Щ” ШґШ±Ш·вЂЊЩ‡Ш§ЫЊ ШЄШ·ШЁЫЊЩ‚ Щ€Ш§Ш±ШЇШґШЇЩ‡ Щ‡Щ…вЂЊШІЩ…Ш§Щ† ШЁШ±Щ‚Ш±Ш§Ш± ШЁШ§ШґЩ†ШЇ (AND). Щ‚Щ€Ш§Щ†ЫЊЩ† Ш§ШІ ШЁШ§Щ„Ш§ ШЁЩ‡ ЩѕШ§ЫЊЫЊЩ† ШЁШ±Ш±ШіЫЊ Щ…ЫЊвЂЊШґЩ€Щ†ШЇ Щ€ Щ†Ш®ШіШЄЫЊЩ† Щ‚Ш§Щ†Щ€Щ† Щ…Щ†Ш·ШЁЩ‚ Ш§Ш№Щ…Ш§Щ„ Щ…ЫЊвЂЊШґЩ€ШЇ.</string>
+    <string name="routing_settings_comma_tip">Ъ†Щ†ШЇ Щ€Ш±Щ€ШЇЫЊ Ш±Ш§ ШЁШ§ Ъ©Ш§Щ…Ш§ (,) Ш¬ШЇШ§ Ъ©Щ†ЫЊШЇ.</string>
+    <string name="routing_settings_save">Ш°Ш®ЫЊШ±Щ‡</string>
+    <string name="routing_settings_delete">Ш­Ш°ЩЃ</string>
+    <string name="routing_settings_rule_title">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ‚Ш§Щ†Щ€Щ† Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ</string>
+    <string name="routing_settings_add_rule">Ш§Ш¶Ш§ЩЃЩ‡ Ъ©Ш±ШЇЩ† Щ‚Ш§Щ†Щ€Щ†</string>
+    <string name="routing_settings_import_predefined_rulesets">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Щ…Ш¬Щ…Щ€Ш№Щ‡ Щ‚Щ€Ш§Щ†ЫЊЩ† Ш§ШІ ЩѕЫЊШґ ШЄШ№Ш±ЫЊЩЃ ШґШЇЩ‡</string>
+    <string name="routing_settings_import_rulesets_tip">Щ…Ш¬Щ…Щ€Ш№Щ‡ Щ‚Щ€Ш§Щ†ЫЊЩ† Щ…Щ€Ш¬Щ€ШЇ Ш­Ш°ЩЃ Ш®Щ€Ш§Щ‡Щ†ШЇ ШґШЇШЊ ШўЫЊШ§ Щ…Ш·Щ…Ш¦Щ† Щ‡ШіШЄЫЊШЇ Ъ©Щ‡ Ш§ШЇШ§Щ…Щ‡ Щ…ЫЊ ШЇЩ‡ЫЊШЇШџ</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Щ…Ш¬Щ…Щ€Ш№Щ‡ Щ‚Щ€Ш§Щ†ЫЊЩ† Ш§ШІ Ъ©Щ„ЫЊЩѕ ШЁЩ€Ш±ШЇ</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Щ…Ш¬Щ…Щ€Ш№Щ‡ Щ‚Щ€Ш§Щ†ЫЊЩ† Ш§ШІ Ъ©ШЇ QR</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">ШµШ§ШЇШ± Ъ©Ш±ШЇЩ† Щ…Ш¬Щ…Щ€Ш№Щ‡ Щ‚Щ€Ш§Щ†ЫЊЩ† ШЁЩ‡ Ъ©Щ„ЫЊЩѕ ШЁЩ€Ш±ШЇ</string>
+    <string name="routing_settings_locked">Щ‚ЩЃЩ„ Ш§ШіШЄШЊ Ш§ЫЊЩ† Щ‚Ш§Щ†Щ€Щ† Ш±Ш§ Щ‡Щ†ЪЇШ§Щ… Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Ш§ШІ ЩѕЫЊШґ ШЄЩ†ШёЫЊЩ…вЂЊ Щ‡Ш§ Ш­ЩЃШё Ъ©Щ†ЫЊШЇ</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (نام بسته — فقط هنگام استفاده از Xray TUN، فعال بودن routeOnly و Android 10+ پشتیبانی می‌شود)</string>
-    <string name="routing_settings_process_select">انتخاب نام بسته</string>
+    <string name="routing_settings_process">process (Щ†Ш§Щ… ШЁШіШЄЩ‡ вЂ” ЩЃЩ‚Ш· Щ‡Щ†ЪЇШ§Щ… Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш§ШІ Xray TUNШЊ ЩЃШ№Ш§Щ„ ШЁЩ€ШЇЩ† routeOnly Щ€ Android 10+ ЩѕШґШЄЫЊШЁШ§Щ†ЫЊ Щ…ЫЊвЂЊШґЩ€ШЇ)</string>
+    <string name="routing_settings_process_select">Ш§Щ†ШЄШ®Ш§ШЁ Щ†Ш§Щ… ШЁШіШЄЩ‡</string>
     <string name="routing_settings_port" translatable="false">port</string>
     <string name="routing_settings_protocol" translatable="false">protocol</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
@@ -408,171 +408,171 @@
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
     <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
 
-    <string name="connection_test_pending">اتصال را بررسی کنید</string>
-    <string name="connection_test_testing">در حال آزمایش…</string>
-    <string name="connection_test_testing_count">تست کردن %d کانفیگ…</string>
-    <string name="connection_test_available">اتصال در %1$s با موفقیت برقرار شد</string>
-    <string name="server_test_delay_value">%1$d میلی‌ثانیه</string>
-    <string name="connection_test_error">آزمایش اتصال ناموفق بود: %s</string>
-    <string name="connection_test_fail">اینترنت در دسترس نیست</string>
-    <string name="connection_test_error_status_code">کد خطا: #%d</string>
-    <string name="connection_connected">متصل است.\nبرای بررسی اتصال ضربه بزنید.</string>
-    <string name="connection_not_connected">متصل نیست</string>
-    <string name="connection_running_task_left">آزمایش‌های در حال اجرا: %s</string>
+    <string name="connection_test_pending">Ш§ШЄШµШ§Щ„ Ш±Ш§ ШЁШ±Ш±ШіЫЊ Ъ©Щ†ЫЊШЇ</string>
+    <string name="connection_test_testing">ШЇШ± Ш­Ш§Щ„ ШўШІЩ…Ш§ЫЊШґвЂ¦</string>
+    <string name="connection_test_testing_count">ШЄШіШЄ Ъ©Ш±ШЇЩ† %d Ъ©Ш§Щ†ЩЃЫЊЪЇвЂ¦</string>
+    <string name="connection_test_available">Ш§ШЄШµШ§Щ„ ШЇШ± %1$s ШЁШ§ Щ…Щ€ЩЃЩ‚ЫЊШЄ ШЁШ±Щ‚Ш±Ш§Ш± ШґШЇ</string>
+    <string name="server_test_delay_value">%1$d Щ…ЫЊЩ„ЫЊвЂЊШ«Ш§Щ†ЫЊЩ‡</string>
+    <string name="connection_test_error">ШўШІЩ…Ш§ЫЊШґ Ш§ШЄШµШ§Щ„ Щ†Ш§Щ…Щ€ЩЃЩ‚ ШЁЩ€ШЇ: %s</string>
+    <string name="connection_test_fail">Ш§ЫЊЩ†ШЄШ±Щ†ШЄ ШЇШ± ШЇШіШЄШ±Ші Щ†ЫЊШіШЄ</string>
+    <string name="connection_test_error_status_code">Ъ©ШЇ Ш®Ш·Ш§: #%d</string>
+    <string name="connection_connected">Щ…ШЄШµЩ„ Ш§ШіШЄ.\nШЁШ±Ш§ЫЊ ШЁШ±Ш±ШіЫЊ Ш§ШЄШµШ§Щ„ Ш¶Ш±ШЁЩ‡ ШЁШІЩ†ЫЊШЇ.</string>
+    <string name="connection_not_connected">Щ…ШЄШµЩ„ Щ†ЫЊШіШЄ</string>
+    <string name="connection_running_task_left">ШўШІЩ…Ш§ЫЊШґвЂЊЩ‡Ш§ЫЊ ШЇШ± Ш­Ш§Щ„ Ш§Ш¬Ш±Ш§: %s</string>
 
-    <string name="import_subscription_success">اشتراک با موفقیت وارد شد</string>
-    <string name="import_subscription_failure">وارد کردن اشتراک ناموفق بود</string>
-    <string name="title_fragment_settings">تنظیمات قطعه‌بندی بسته‌ها (Fragment)</string>
-    <string name="title_pref_fragment_packets">بسته‌های مورد قطعه‌بندی (Fragment)</string>
-    <string name="title_pref_fragment_length">طول قطعه (حداقل-حداکثر)</string>
-    <string name="title_pref_fragment_interval">فاصلهٔ قطعه‌ها (حداقل-حداکثر)</string>
-    <string name="title_pref_fragment_enabled">فعال کردن Fragment</string>
-    <string name="title_pref_fragment_maxsplit">حداکثر تعداد قطعه‌ها</string>
-    <string name="title_observatory_settings">تنظیمات پایش اتصال (Observatory)</string>
-    <string name="title_pref_observatory_least_ping_interval">فاصله leastPing</string>
-    <string name="title_pref_observatory_least_load_interval">فاصله leastLoad</string>
-    <string name="title_pref_observatory_least_load_method">روش HTTP برای leastLoad</string>
-    <string name="title_pref_observatory_least_load_sampling">نمونه‌برداری leastLoad</string>
-    <string name="title_pref_observatory_least_load_timeout">مهلت زمانی leastLoad</string>
-    <string name="toast_invalid_observatory_duration">مدت زمان نامعتبر است. از مقداری مانند 3m یا 30s استفاده کنید.</string>
-    <string name="toast_invalid_observatory_sampling">مقدار نمونه‌برداری نامعتبر است. از یک عدد مثبت استفاده کنید.</string>
+    <string name="import_subscription_success">Ш§ШґШЄШ±Ш§Ъ© ШЁШ§ Щ…Щ€ЩЃЩ‚ЫЊШЄ Щ€Ш§Ш±ШЇ ШґШЇ</string>
+    <string name="import_subscription_failure">Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† Ш§ШґШЄШ±Ш§Ъ© Щ†Ш§Щ…Щ€ЩЃЩ‚ ШЁЩ€ШЇ</string>
+    <string name="title_fragment_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ Щ‚Ш·Ш№Щ‡вЂЊШЁЩ†ШЇЫЊ ШЁШіШЄЩ‡вЂЊЩ‡Ш§ (Fragment)</string>
+    <string name="title_pref_fragment_packets">ШЁШіШЄЩ‡вЂЊЩ‡Ш§ЫЊ Щ…Щ€Ш±ШЇ Щ‚Ш·Ш№Щ‡вЂЊШЁЩ†ШЇЫЊ (Fragment)</string>
+    <string name="title_pref_fragment_length">Ш·Щ€Щ„ Щ‚Ш·Ш№Щ‡ (Ш­ШЇШ§Щ‚Щ„-Ш­ШЇШ§Ъ©Ш«Ш±)</string>
+    <string name="title_pref_fragment_interval">ЩЃШ§ШµЩ„Щ‡Щ” Щ‚Ш·Ш№Щ‡вЂЊЩ‡Ш§ (Ш­ШЇШ§Щ‚Щ„-Ш­ШЇШ§Ъ©Ш«Ш±)</string>
+    <string name="title_pref_fragment_enabled">ЩЃШ№Ш§Щ„ Ъ©Ш±ШЇЩ† Fragment</string>
+    <string name="title_pref_fragment_maxsplit">Ш­ШЇШ§Ъ©Ш«Ш± ШЄШ№ШЇШ§ШЇ Щ‚Ш·Ш№Щ‡вЂЊЩ‡Ш§</string>
+    <string name="title_observatory_settings">ШЄЩ†ШёЫЊЩ…Ш§ШЄ ЩѕШ§ЫЊШґ Ш§ШЄШµШ§Щ„ (Observatory)</string>
+    <string name="title_pref_observatory_least_ping_interval">ЩЃШ§ШµЩ„Щ‡ leastPing</string>
+    <string name="title_pref_observatory_least_load_interval">ЩЃШ§ШµЩ„Щ‡ leastLoad</string>
+    <string name="title_pref_observatory_least_load_method">Ш±Щ€Шґ HTTP ШЁШ±Ш§ЫЊ leastLoad</string>
+    <string name="title_pref_observatory_least_load_sampling">Щ†Щ…Щ€Щ†Щ‡вЂЊШЁШ±ШЇШ§Ш±ЫЊ leastLoad</string>
+    <string name="title_pref_observatory_least_load_timeout">Щ…Щ‡Щ„ШЄ ШІЩ…Ш§Щ†ЫЊ leastLoad</string>
+    <string name="toast_invalid_observatory_duration">Щ…ШЇШЄ ШІЩ…Ш§Щ† Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ. Ш§ШІ Щ…Щ‚ШЇШ§Ш±ЫЊ Щ…Ш§Щ†Щ†ШЇ 3m ЫЊШ§ 30s Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†ЫЊШЇ.</string>
+    <string name="toast_invalid_observatory_sampling">Щ…Щ‚ШЇШ§Ш± Щ†Щ…Щ€Щ†Щ‡вЂЊШЁШ±ШЇШ§Ш±ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ. Ш§ШІ ЫЊЪ© Ш№ШЇШЇ Щ…Ш«ШЁШЄ Ш§ШіШЄЩЃШ§ШЇЩ‡ Ъ©Щ†ЫЊШЇ.</string>
 
-    <string name="update_check_for_update">بررسی به روز رسانی</string>
-    <string name="update_already_latest_version">در حال حاضر آخرین نسخه نصب شده است</string>
-    <string name="update_new_version_found">نسخه جدید پیدا شد: %s</string>
-    <string name="update_now">اکنون به روز رسانی کنید</string>
-    <string name="update_check_pre_release">بررسی نسخه پیش از انتشار</string>
-    <string name="update_checking_for_update">در حال بررسی برای به‌روزرسانی…</string>
+    <string name="update_check_for_update">ШЁШ±Ш±ШіЫЊ ШЁЩ‡ Ш±Щ€ШІ Ш±ШіШ§Щ†ЫЊ</string>
+    <string name="update_already_latest_version">ШЇШ± Ш­Ш§Щ„ Ш­Ш§Ш¶Ш± ШўШ®Ш±ЫЊЩ† Щ†ШіШ®Щ‡ Щ†ШµШЁ ШґШЇЩ‡ Ш§ШіШЄ</string>
+    <string name="update_new_version_found">Щ†ШіШ®Щ‡ Ш¬ШЇЫЊШЇ ЩѕЫЊШЇШ§ ШґШЇ: %s</string>
+    <string name="update_now">Ш§Ъ©Щ†Щ€Щ† ШЁЩ‡ Ш±Щ€ШІ Ш±ШіШ§Щ†ЫЊ Ъ©Щ†ЫЊШЇ</string>
+    <string name="update_check_pre_release">ШЁШ±Ш±ШіЫЊ Щ†ШіШ®Щ‡ ЩѕЫЊШґ Ш§ШІ Ш§Щ†ШЄШґШ§Ш±</string>
+    <string name="update_checking_for_update">ШЇШ± Ш­Ш§Щ„ ШЁШ±Ш±ШіЫЊ ШЁШ±Ш§ЫЊ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊвЂ¦</string>
 
-    <string name="title_policy_group_type">نوع گروه خط مشی</string>
-    <string name="title_policy_group_subscription_id">از گروه اشتراک</string>
-    <string name="title_policy_group_subscription_filter">فیلتر توضیحات با عبارت منظم</string>
-    <string name="title_policy_group_test_outbounds">آزمایش خروجی‌ها (outbounds)</string>
-    <string name="title_policy_group_fallback">خروجی پشتیبان (outbound، اختیاری)</string>
+    <string name="title_policy_group_type">Щ†Щ€Ш№ ЪЇШ±Щ€Щ‡ Ш®Ш· Щ…ШґЫЊ</string>
+    <string name="title_policy_group_subscription_id">Ш§ШІ ЪЇШ±Щ€Щ‡ Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="title_policy_group_subscription_filter">ЩЃЫЊЩ„ШЄШ± ШЄЩ€Ш¶ЫЊШ­Ш§ШЄ ШЁШ§ Ш№ШЁШ§Ш±ШЄ Щ…Щ†ШёЩ…</string>
+    <string name="title_policy_group_test_outbounds">ШўШІЩ…Ш§ЫЊШґ Ш®Ш±Щ€Ш¬ЫЊвЂЊЩ‡Ш§ (outbounds)</string>
+    <string name="title_policy_group_fallback">Ш®Ш±Щ€Ш¬ЫЊ ЩѕШґШЄЫЊШЁШ§Щ† (outboundШЊ Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
 
-    <string name="server_proxy_chain_members">اعضای زنجیره پروکسی</string>
-    <string name="server_proxy_chain_pick_members">برای انتخاب عضو اینجا بزنید</string>
-    <string name="server_proxy_chain_member_unselected">یک عضو را انتخاب کنید</string>
-    <string name="server_proxy_chain_members_unselected">لطفاً برای هر ردیف زنجیره یک عضو انتخاب کنید</string>
-    <string name="server_proxy_chain_members_insufficient">تعداد اعضا کافی نیست</string>
-    <string name="server_proxy_chain_members_invalid">اعضای نامعتبر زنجیره: %1$s</string>
+    <string name="server_proxy_chain_members">Ш§Ш№Ш¶Ш§ЫЊ ШІЩ†Ш¬ЫЊШ±Щ‡ ЩѕШ±Щ€Ъ©ШіЫЊ</string>
+    <string name="server_proxy_chain_pick_members">ШЁШ±Ш§ЫЊ Ш§Щ†ШЄШ®Ш§ШЁ Ш№Ш¶Щ€ Ш§ЫЊЩ†Ш¬Ш§ ШЁШІЩ†ЫЊШЇ</string>
+    <string name="server_proxy_chain_member_unselected">ЫЊЪ© Ш№Ш¶Щ€ Ш±Ш§ Ш§Щ†ШЄШ®Ш§ШЁ Ъ©Щ†ЫЊШЇ</string>
+    <string name="server_proxy_chain_members_unselected">Щ„Ш·ЩЃШ§Щ‹ ШЁШ±Ш§ЫЊ Щ‡Ш± Ш±ШЇЫЊЩЃ ШІЩ†Ш¬ЫЊШ±Щ‡ ЫЊЪ© Ш№Ш¶Щ€ Ш§Щ†ШЄШ®Ш§ШЁ Ъ©Щ†ЫЊШЇ</string>
+    <string name="server_proxy_chain_members_insufficient">ШЄШ№ШЇШ§ШЇ Ш§Ш№Ш¶Ш§ Ъ©Ш§ЩЃЫЊ Щ†ЫЊШіШЄ</string>
+    <string name="server_proxy_chain_members_invalid">Ш§Ш№Ш¶Ш§ЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± ШІЩ†Ш¬ЫЊШ±Щ‡: %1$s</string>
 
     <!-- BackupActivity -->
-    <string name="title_configuration_backup_restore">پشتیبان‌گیری و بازیابی</string>
-    <string name="title_configuration_backup">پشتیبان گیری از پیکربندی</string>
-    <string name="title_configuration_restore">بازیابی پیکربندی</string>
-    <string name="title_profile_storage_cleanup">ترمیم فضای ذخیره‌سازی پروفایل‌ها</string>
-    <string name="summary_profile_storage_cleanup">حذف داده‌های پروفایل بلااستفاده</string>
-    <string name="message_profile_storage_cleanup">داده‌های پروفایلی که دیگر در هیچ گروهی استفاده نمی‌شوند حذف شوند؟ پروفایل انتخاب‌شده و داده‌هایی که نمی‌توان با اطمینان بلااستفاده بودنشان را تشخیص داد حفظ خواهند شد.</string>
-    <string name="toast_profile_storage_cleanup">پروفایل‌های بلااستفاده حذف شدند: %1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">امکان تشخیص مطمئن داده‌های پروفایل بلااستفاده وجود نداشت. هیچ موردی حذف نشد.</string>
-    <string name="title_configuration_share">اشتراک گذاری پیکربندی</string>
-    <string name="title_webdav_config_setting">تنظیمات WebDAV</string>
-    <string name="title_webdav_config_setting_unknown">لطفاً ابتدا WebDAV را پیکربندی کنید.</string>
-    <string name="title_webdav_url">URL سرور WebDAV</string>
-    <string name="title_webdav_user">نام کاربری</string>
-    <string name="title_webdav_pass">رمز عبور</string>
-    <string name="title_webdav_remote_path">دایرکتوری راه دور (اختیاری)</string>
+    <string name="title_configuration_backup_restore">ЩѕШґШЄЫЊШЁШ§Щ†вЂЊЪЇЫЊШ±ЫЊ Щ€ ШЁШ§ШІЫЊШ§ШЁЫЊ</string>
+    <string name="title_configuration_backup">ЩѕШґШЄЫЊШЁШ§Щ† ЪЇЫЊШ±ЫЊ Ш§ШІ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ</string>
+    <string name="title_configuration_restore">ШЁШ§ШІЫЊШ§ШЁЫЊ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ</string>
+    <string name="title_profile_storage_cleanup">ШЄШ±Щ…ЫЊЩ… ЩЃШ¶Ш§ЫЊ Ш°Ш®ЫЊШ±Щ‡вЂЊШіШ§ШІЫЊ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§</string>
+    <string name="summary_profile_storage_cleanup">Ш­Ш°ЩЃ ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ЫЊ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ ШЁЩ„Ш§Ш§ШіШЄЩЃШ§ШЇЩ‡</string>
+    <string name="message_profile_storage_cleanup">ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ЫЊ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ЫЊ Ъ©Щ‡ ШЇЫЊЪЇШ± ШЇШ± Щ‡ЫЊЪ† ЪЇШ±Щ€Щ‡ЫЊ Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ†Щ…ЫЊвЂЊШґЩ€Щ†ШЇ Ш­Ш°ЩЃ ШґЩ€Щ†ШЇШџ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ Ш§Щ†ШЄШ®Ш§ШЁвЂЊШґШЇЩ‡ Щ€ ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ЫЊЫЊ Ъ©Щ‡ Щ†Щ…ЫЊвЂЊШЄЩ€Ш§Щ† ШЁШ§ Ш§Ш·Щ…ЫЊЩ†Ш§Щ† ШЁЩ„Ш§Ш§ШіШЄЩЃШ§ШЇЩ‡ ШЁЩ€ШЇЩ†ШґШ§Щ† Ш±Ш§ ШЄШґШ®ЫЊШµ ШЇШ§ШЇ Ш­ЩЃШё Ш®Щ€Ш§Щ‡Щ†ШЇ ШґШЇ.</string>
+    <string name="toast_profile_storage_cleanup">ЩѕШ±Щ€ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ ШЁЩ„Ш§Ш§ШіШЄЩЃШ§ШЇЩ‡ Ш­Ш°ЩЃ ШґШЇЩ†ШЇ: %1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">Ш§Щ…Ъ©Ш§Щ† ШЄШґШ®ЫЊШµ Щ…Ш·Щ…Ш¦Щ† ШЇШ§ШЇЩ‡вЂЊЩ‡Ш§ЫЊ ЩѕШ±Щ€ЩЃШ§ЫЊЩ„ ШЁЩ„Ш§Ш§ШіШЄЩЃШ§ШЇЩ‡ Щ€Ш¬Щ€ШЇ Щ†ШЇШ§ШґШЄ. Щ‡ЫЊЪ† Щ…Щ€Ш±ШЇЫЊ Ш­Ш°ЩЃ Щ†ШґШЇ.</string>
+    <string name="title_configuration_share">Ш§ШґШЄШ±Ш§Ъ© ЪЇШ°Ш§Ш±ЫЊ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ</string>
+    <string name="title_webdav_config_setting">ШЄЩ†ШёЫЊЩ…Ш§ШЄ WebDAV</string>
+    <string name="title_webdav_config_setting_unknown">Щ„Ш·ЩЃШ§Щ‹ Ш§ШЁШЄШЇШ§ WebDAV Ш±Ш§ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ Ъ©Щ†ЫЊШЇ.</string>
+    <string name="title_webdav_url">URL ШіШ±Щ€Ш± WebDAV</string>
+    <string name="title_webdav_user">Щ†Ш§Щ… Ъ©Ш§Ш±ШЁШ±ЫЊ</string>
+    <string name="title_webdav_pass">Ш±Щ…ШІ Ш№ШЁЩ€Ш±</string>
+    <string name="title_webdav_remote_path">ШЇШ§ЫЊШ±Ъ©ШЄЩ€Ш±ЫЊ Ш±Ш§Щ‡ ШЇЩ€Ш± (Ш§Ш®ШЄЫЊШ§Ш±ЫЊ)</string>
 
-    <string name="share_method_qrcode">کد QR</string>
-    <string name="share_method_clipboard">کپی لینک کانفیگ</string>
-    <string name="share_method_full_content">کپی کانفیگ کامل</string>
-    <string name="action_edit">ویرایش</string>
-    <string name="action_delete">حذف</string>
-    <string name="action_close">بستن</string>
+    <string name="share_method_qrcode">Ъ©ШЇ QR</string>
+    <string name="share_method_clipboard">Ъ©ЩѕЫЊ Щ„ЫЊЩ†Ъ© Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="share_method_full_content">Ъ©ЩѕЫЊ Ъ©Ш§Щ†ЩЃЫЊЪЇ Ъ©Ш§Щ…Щ„</string>
+    <string name="action_edit">Щ€ЫЊШ±Ш§ЫЊШґ</string>
+    <string name="action_delete">Ш­Ш°ЩЃ</string>
+    <string name="action_close">ШЁШіШЄЩ†</string>
 
-    <string name="share_subscription_qrcode">کد QR</string>
-    <string name="share_subscription_clipboard">خروجی گرفتن در کلیپ‌ بورد</string>
+    <string name="share_subscription_qrcode">Ъ©ШЇ QR</string>
+    <string name="share_subscription_clipboard">Ш®Ш±Щ€Ш¬ЫЊ ЪЇШ±ЩЃШЄЩ† ШЇШ± Ъ©Щ„ЫЊЩѕвЂЊ ШЁЩ€Ш±ШЇ</string>
 
     <string-array name="mode_entries">
         <item>VPN</item>
-        <item>فقط پروکسی</item>
+        <item>ЩЃЩ‚Ш· ЩѕШ±Щ€Ъ©ШіЫЊ</item>
     </string-array>
 
     <string-array name="browser_dialer_mode">
-        <item>غیرفعال</item>
+        <item>ШєЫЊШ±ЩЃШ№Ш§Щ„</item>
         <item>OkHttp</item>
         <item>WebView</item>
     </string-array>
 
     <string-array name="ui_mode_night">
-        <item>پیش فرض سیستم</item>
-        <item>روشن</item>
-        <item>تاریک</item>
+        <item>ЩѕЫЊШґ ЩЃШ±Ш¶ ШіЫЊШіШЄЩ…</item>
+        <item>Ш±Щ€ШґЩ†</item>
+        <item>ШЄШ§Ш±ЫЊЪ©</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">لیست سفید چین ( دور زدن سرزمین اصلی )</string>
-    <string name="routing_preset_china_blacklist">لیست سیاه چین</string>
-    <string name="routing_preset_global">جهانی (Global)</string>
-    <string name="routing_preset_iran_whitelist">فهرست سفید ایران</string>
-    <string name="routing_preset_russia_whitelist">لیست سفید روسیه</string>
+    <string name="routing_preset_china_whitelist">Щ„ЫЊШіШЄ ШіЩЃЫЊШЇ Ъ†ЫЊЩ† ( ШЇЩ€Ш± ШІШЇЩ† ШіШ±ШІЩ…ЫЊЩ† Ш§ШµЩ„ЫЊ )</string>
+    <string name="routing_preset_china_blacklist">Щ„ЫЊШіШЄ ШіЫЊШ§Щ‡ Ъ†ЫЊЩ†</string>
+    <string name="routing_preset_global">Ш¬Щ‡Ш§Щ†ЫЊ (Global)</string>
+    <string name="routing_preset_iran_whitelist">ЩЃЩ‡Ш±ШіШЄ ШіЩЃЫЊШЇ Ш§ЫЊШ±Ш§Щ†</string>
+    <string name="routing_preset_russia_whitelist">Щ„ЫЊШіШЄ ШіЩЃЫЊШЇ Ш±Щ€ШіЫЊЩ‡</string>
 
     <string-array name="vpn_bypass_lan">
-        <item>پیش فرض کانفیگ</item>
-        <item>دور زده شود</item>
-        <item>دور زده نشود</item>
+        <item>ЩѕЫЊШґ ЩЃШ±Ш¶ Ъ©Ш§Щ†ЩЃЫЊЪЇ</item>
+        <item>ШЇЩ€Ш± ШІШЇЩ‡ ШґЩ€ШЇ</item>
+        <item>ШЇЩ€Ш± ШІШЇЩ‡ Щ†ШґЩ€ШЇ</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
-        <item>نام‌گشایی نشود</item>
-        <item>نام‌گشایی و به DNS Hosts افزوده شود</item>
-        <item>نام‌گشایی و جایگزین دامنه شود</item>
+        <item>Щ†Ш§Щ…вЂЊЪЇШґШ§ЫЊЫЊ Щ†ШґЩ€ШЇ</item>
+        <item>Щ†Ш§Щ…вЂЊЪЇШґШ§ЫЊЫЊ Щ€ ШЁЩ‡ DNS Hosts Ш§ЩЃШІЩ€ШЇЩ‡ ШґЩ€ШЇ</item>
+        <item>Щ†Ш§Щ…вЂЊЪЇШґШ§ЫЊЫЊ Щ€ Ш¬Ш§ЫЊЪЇШІЫЊЩ† ШЇШ§Щ…Щ†Щ‡ ШґЩ€ШЇ</item>
     </string-array>
 
     <string-array name="policy_group_type">
-        <item>کمترین پینگ (leastPing)</item>
-        <item>کمترین بار (leastLoad)</item>
-        <item>تصادفی (random)</item>
-        <item>چرخشی (roundRobin)</item>
+        <item>Ъ©Щ…ШЄШ±ЫЊЩ† ЩѕЫЊЩ†ЪЇ (leastPing)</item>
+        <item>Ъ©Щ…ШЄШ±ЫЊЩ† ШЁШ§Ш± (leastLoad)</item>
+        <item>ШЄШµШ§ШЇЩЃЫЊ (random)</item>
+        <item>Ъ†Ш±Ш®ШґЫЊ (roundRobin)</item>
     </string-array>
 
-    <string name="backup_location_local">محلی</string>
+    <string name="backup_location_local">Щ…Ш­Щ„ЫЊ</string>
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
-    <string name="acc_refresh">تازه‌سازی گزارش</string>
-    <string name="toast_permission_denied_for">مجوز %1$s داده نشد</string>
-    <string name="acc_add_subscription">افزودن اشتراک</string>
-    <string name="toast_malformed_json_detail">قالب پیکربندی نامعتبر است: %1$s</string>
-    <string name="acc_add_asset">افزودن منبع فایل‌های جغرافیایی</string>
-    <string name="acc_download_file">دانلود فایل‌های منبع</string>
-    <string name="acc_qr_code">کد QR</string>
-    <string name="acc_copy_log">کپی گزارش</string>
-    <string name="acc_clear_log">پاک کردن گزارش</string>
-    <string name="acc_add_rule">افزودن قانون مسیریابی</string>
-    <string name="acc_start">شروع سرویس</string>
-    <string name="acc_stop">توقف سرویس</string>
-    <string name="acc_back">بازگشت</string>
-    <string name="acc_search">جستجو</string>
-    <string name="acc_add">افزودن کانفیگ</string>
-    <string name="acc_more">گزینه‌های بیشتر</string>
-    <string name="acc_selected_server">انتخاب شده</string>
-    <string name="acc_share_subscription">اشتراک‌گذاری لینک اشتراک</string>
-    <string name="acc_share_log">اشتراک‌گذاری گزارش</string>
-    <string name="acc_remove">حذف عضو زنجیره پروکسی</string>
-    <string name="acc_add_member">افزودن عضو زنجیره پروکسی</string>
-    <string name="acc_start_scanner">شروع اسکنر QR</string>
-    <string name="acc_stop_scanner">توقف اسکنر QR</string>
-    <string name="acc_turn_torch_on">روشن کردن چراغ‌قوه</string>
-    <string name="acc_turn_torch_off">خاموش کردن چراغ‌قوه</string>
-    <string name="acc_select_image">انتخاب تصویر برای اسکن</string>
-    <string name="acc_locked">این قانون هنگام وارد کردن تنظیمات از پیش تعیین‌شده حفظ می‌شود</string>
-    <string name="acc_open_menu">باز کردن منوی پیمایش</string>
-    <string name="acc_edit">ویرایش</string>
-    <string name="acc_delete">حذف</string>
-    <string name="acc_save">ذخیره</string>
-    <string name="acc_update_subscriptions">به‌روزرسانی اشتراک‌ها</string>
-    <string name="acc_per_app_proxy_information">اطلاعات پروکسی به تفکیک برنامه</string>
-    <string name="permission_camera">دوربین</string>
-    <string name="permission_notification">اعلان</string>
-    <string name="permission_local_network">شبکه محلی</string>
-    <string name="subscription_update_updating">در حال به‌روزرسانی اشتراک: %1$s</string>
-    <string name="subscription_update_progress">در حال آزمایش %2$s: %1$s</string>
-    <string name="tasker_blurb_start">شروع %1$s</string>
-    <string name="tasker_blurb_stop">توقف %1$s</string>
-    <string name="connection_test_empty_message">جزئیاتی در دسترس نیست</string>
-    <string name="value_unknown">ناشناخته</string>
-    <string name="sub_info_open_support">باز کردن لینک پشتیبانی</string>
-    <string name="sub_info_open_page">باز کردن صفحه اطلاعات اشتراک</string>
-    <string name="sub_info_unlimited">نامحدود</string>
+    <string name="acc_refresh">ШЄШ§ШІЩ‡вЂЊШіШ§ШІЫЊ ЪЇШІШ§Ш±Шґ</string>
+    <string name="toast_permission_denied_for">Щ…Ш¬Щ€ШІ %1$s ШЇШ§ШЇЩ‡ Щ†ШґШЇ</string>
+    <string name="acc_add_subscription">Ш§ЩЃШІЩ€ШЇЩ† Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="toast_malformed_json_detail">Щ‚Ш§Щ„ШЁ ЩѕЫЊЪ©Ш±ШЁЩ†ШЇЫЊ Щ†Ш§Щ…Ш№ШЄШЁШ± Ш§ШіШЄ: %1$s</string>
+    <string name="acc_add_asset">Ш§ЩЃШІЩ€ШЇЩ† Щ…Щ†ШЁШ№ ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ Ш¬ШєШ±Ш§ЩЃЫЊШ§ЫЊЫЊ</string>
+    <string name="acc_download_file">ШЇШ§Щ†Щ„Щ€ШЇ ЩЃШ§ЫЊЩ„вЂЊЩ‡Ш§ЫЊ Щ…Щ†ШЁШ№</string>
+    <string name="acc_qr_code">Ъ©ШЇ QR</string>
+    <string name="acc_copy_log">Ъ©ЩѕЫЊ ЪЇШІШ§Ш±Шґ</string>
+    <string name="acc_clear_log">ЩѕШ§Ъ© Ъ©Ш±ШЇЩ† ЪЇШІШ§Ш±Шґ</string>
+    <string name="acc_add_rule">Ш§ЩЃШІЩ€ШЇЩ† Щ‚Ш§Щ†Щ€Щ† Щ…ШіЫЊШ±ЫЊШ§ШЁЫЊ</string>
+    <string name="acc_start">ШґШ±Щ€Ш№ ШіШ±Щ€ЫЊШі</string>
+    <string name="acc_stop">ШЄЩ€Щ‚ЩЃ ШіШ±Щ€ЫЊШі</string>
+    <string name="acc_back">ШЁШ§ШІЪЇШґШЄ</string>
+    <string name="acc_search">Ш¬ШіШЄШ¬Щ€</string>
+    <string name="acc_add">Ш§ЩЃШІЩ€ШЇЩ† Ъ©Ш§Щ†ЩЃЫЊЪЇ</string>
+    <string name="acc_more">ЪЇШІЫЊЩ†Щ‡вЂЊЩ‡Ш§ЫЊ ШЁЫЊШґШЄШ±</string>
+    <string name="acc_selected_server">Ш§Щ†ШЄШ®Ш§ШЁ ШґШЇЩ‡</string>
+    <string name="acc_share_subscription">Ш§ШґШЄШ±Ш§Ъ©вЂЊЪЇШ°Ш§Ш±ЫЊ Щ„ЫЊЩ†Ъ© Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="acc_share_log">Ш§ШґШЄШ±Ш§Ъ©вЂЊЪЇШ°Ш§Ш±ЫЊ ЪЇШІШ§Ш±Шґ</string>
+    <string name="acc_remove">Ш­Ш°ЩЃ Ш№Ш¶Щ€ ШІЩ†Ш¬ЫЊШ±Щ‡ ЩѕШ±Щ€Ъ©ШіЫЊ</string>
+    <string name="acc_add_member">Ш§ЩЃШІЩ€ШЇЩ† Ш№Ш¶Щ€ ШІЩ†Ш¬ЫЊШ±Щ‡ ЩѕШ±Щ€Ъ©ШіЫЊ</string>
+    <string name="acc_start_scanner">ШґШ±Щ€Ш№ Ш§ШіЪ©Щ†Ш± QR</string>
+    <string name="acc_stop_scanner">ШЄЩ€Щ‚ЩЃ Ш§ШіЪ©Щ†Ш± QR</string>
+    <string name="acc_turn_torch_on">Ш±Щ€ШґЩ† Ъ©Ш±ШЇЩ† Ъ†Ш±Ш§ШєвЂЊЩ‚Щ€Щ‡</string>
+    <string name="acc_turn_torch_off">Ш®Ш§Щ…Щ€Шґ Ъ©Ш±ШЇЩ† Ъ†Ш±Ш§ШєвЂЊЩ‚Щ€Щ‡</string>
+    <string name="acc_select_image">Ш§Щ†ШЄШ®Ш§ШЁ ШЄШµЩ€ЫЊШ± ШЁШ±Ш§ЫЊ Ш§ШіЪ©Щ†</string>
+    <string name="acc_locked">Ш§ЫЊЩ† Щ‚Ш§Щ†Щ€Щ† Щ‡Щ†ЪЇШ§Щ… Щ€Ш§Ш±ШЇ Ъ©Ш±ШЇЩ† ШЄЩ†ШёЫЊЩ…Ш§ШЄ Ш§ШІ ЩѕЫЊШґ ШЄШ№ЫЊЫЊЩ†вЂЊШґШЇЩ‡ Ш­ЩЃШё Щ…ЫЊвЂЊШґЩ€ШЇ</string>
+    <string name="acc_open_menu">ШЁШ§ШІ Ъ©Ш±ШЇЩ† Щ…Щ†Щ€ЫЊ ЩѕЫЊЩ…Ш§ЫЊШґ</string>
+    <string name="acc_edit">Щ€ЫЊШ±Ш§ЫЊШґ</string>
+    <string name="acc_delete">Ш­Ш°ЩЃ</string>
+    <string name="acc_save">Ш°Ш®ЫЊШ±Щ‡</string>
+    <string name="acc_update_subscriptions">ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш§ШґШЄШ±Ш§Ъ©вЂЊЩ‡Ш§</string>
+    <string name="acc_per_app_proxy_information">Ш§Ш·Щ„Ш§Ш№Ш§ШЄ ЩѕШ±Щ€Ъ©ШіЫЊ ШЁЩ‡ ШЄЩЃЪ©ЫЊЪ© ШЁШ±Щ†Ш§Щ…Щ‡</string>
+    <string name="permission_camera">ШЇЩ€Ш±ШЁЫЊЩ†</string>
+    <string name="permission_notification">Ш§Ш№Щ„Ш§Щ†</string>
+    <string name="permission_local_network">ШґШЁЪ©Щ‡ Щ…Ш­Щ„ЫЊ</string>
+    <string name="subscription_update_updating">ШЇШ± Ш­Ш§Щ„ ШЁЩ‡вЂЊШ±Щ€ШІШ±ШіШ§Щ†ЫЊ Ш§ШґШЄШ±Ш§Ъ©: %1$s</string>
+    <string name="subscription_update_progress">ШЇШ± Ш­Ш§Щ„ ШўШІЩ…Ш§ЫЊШґ %2$s: %1$s</string>
+    <string name="tasker_blurb_start">ШґШ±Щ€Ш№ %1$s</string>
+    <string name="tasker_blurb_stop">ШЄЩ€Щ‚ЩЃ %1$s</string>
+    <string name="connection_test_empty_message">Ш¬ШІШ¦ЫЊШ§ШЄЫЊ ШЇШ± ШЇШіШЄШ±Ші Щ†ЫЊШіШЄ</string>
+    <string name="value_unknown">Щ†Ш§ШґЩ†Ш§Ш®ШЄЩ‡</string>
+    <string name="sub_info_open_support">ШЁШ§ШІ Ъ©Ш±ШЇЩ† Щ„ЫЊЩ†Ъ© ЩѕШґШЄЫЊШЁШ§Щ†ЫЊ</string>
+    <string name="sub_info_open_page">ШЁШ§ШІ Ъ©Ш±ШЇЩ† ШµЩЃШ­Щ‡ Ш§Ш·Щ„Ш§Ш№Ш§ШЄ Ш§ШґШЄШ±Ш§Ъ©</string>
+    <string name="sub_info_unlimited">Щ†Ш§Щ…Ш­ШЇЩ€ШЇ</string>
 
 </resources>

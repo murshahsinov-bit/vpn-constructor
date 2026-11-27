@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import html
 import json
 import logging
@@ -53,7 +54,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 import requests
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 try:  # запуск как пакет: python -m netrun_worker.app
     from .geoip import country_code
@@ -85,6 +86,13 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
 # ---------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
+# Сайт и APK лежат рядом с воркером в архиве Netrun; локально — в корне репо.
+SITE_DIR = Path(os.getenv("SITE_DIR", "")).resolve() if os.getenv("SITE_DIR", "").strip() else (
+    BASE_DIR / "site" if (BASE_DIR / "site").is_dir() else BASE_DIR.parent / "site"
+)
+APK_SITE_FILE = Path(os.getenv("APK_FILE", str(BASE_DIR / "assets" / "TaskoVPN.apk")))
+if not APK_SITE_FILE.is_absolute():
+    APK_SITE_FILE = (BASE_DIR.parent / APK_SITE_FILE).resolve()
 
 PORT = int(os.getenv("PORT", "8080"))
 CACHE_TTL = max(0, int(os.getenv("CACHE_TTL", "60")))
@@ -114,7 +122,7 @@ ACCOUNT_EXPIRES_AT = "2099-12-31"
 HTTP_USER_AGENT = "vpn-constructor-netrun-worker/2.0"
 
 # Заголовки подписки. Значения можно переопределить в кабинете Netrun.
-PROFILE_TITLE_DEFAULT = "VPN Constructor"
+PROFILE_TITLE_DEFAULT = "TASKO VPN"
 PROFILE_TITLE_MAX_LENGTH = 25
 PROFILE_UPDATE_INTERVAL_DEFAULT = 1
 SUBSCRIPTION_TOTAL_DEFAULT = 107374182400  # 100 GiB
@@ -363,7 +371,7 @@ def is_valid_account(user: str) -> bool:
 
 def authorize_account(user: str) -> dict[str, Any] | None:
     """
-    Авторизация по аккаунту приложения ShieldVPN.
+    Авторизация по аккаунту приложения TASKO VPN.
 
     URL подписки в APK больше не содержит общего токена: после входа клиент
     присылает `?user=<uid>` (или e-mail в локальном режиме). Валидный
@@ -373,7 +381,7 @@ def authorize_account(user: str) -> dict[str, Any] | None:
     if not is_valid_account(user):
         return None
     return {
-        "name": "ShieldVPN account",
+        "name": "TASKO VPN account",
         "token": user,
         "expires_at": ACCOUNT_EXPIRES_AT,
     }
@@ -948,7 +956,7 @@ def _license_client(payload: dict[str, Any]) -> dict[str, Any]:
     plan = str(payload.get("plan") or "")
     is_trial = plan == PLAN_TRIAL
     return {
-        "name": "ShieldVPN license",
+        "name": "TASKO VPN license",
         "token": str(payload.get("sub") or ""),
         "expires_at": expires_at.isoformat(),
         "plan": plan,
@@ -1060,27 +1068,155 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
 
 @app.get("/")
 def index() -> Response:
-    return jsonify(
-        {
-            "service": "vpn-subscription-gateway",
-            "status": "ok",
-            "endpoints": [
-                "/sub/auto.json?token=<token>|<license>",
-                "/sub/whitelist.json?token=<token>|<license>",
-                "/sub/auto.txt?token=<token>|<license>",
-                "/sub/auto_happ.txt?token=<token>|<license>",
-                "/sub/whitelist.txt?token=<token>|<license>",
-                "/sub/whitelist_happ.txt?token=<token>|<license>",
-                "/sub/incy.txt?token=<token>|<license>",
-                "/sub/webrtc.txt?token=<token>|<license>",
-                "/api/plans",
-                "/api/license?token=<license>",
-                "/api/activate",
-                "/api/trial",
-                "/activate/<license>",
-            ],
-        }
+    """Публичный сайт TASKO VPN; без статики остаётся JSON-диагностика."""
+    page = SITE_DIR / "index.html"
+    if page.is_file():
+        return send_from_directory(SITE_DIR, "index.html")
+    return jsonify({"service": "taskovpn-gateway", "status": "ok"})
+
+
+@app.get("/styles.css")
+def site_styles() -> Response:
+    return send_from_directory(SITE_DIR, "styles.css")
+
+
+@app.get("/app.js")
+def site_script() -> Response:
+    return send_from_directory(SITE_DIR, "app.js")
+
+
+@app.get("/icon.png")
+def site_icon() -> Response:
+    return send_from_directory(SITE_DIR, "icon.png")
+
+
+@app.get("/download")
+def site_download() -> Response:
+    if not APK_SITE_FILE.is_file():
+        return jsonify({"error": "apk_not_available"}), 404
+    return send_file(
+        APK_SITE_FILE,
+        as_attachment=True,
+        download_name="TaskoVPN.apk",
+        mimetype="application/vnd.android.package-archive",
     )
+
+
+def _site_secret() -> str:
+    secret = (
+        os.getenv("LICENSE_SECRET", "").strip()
+        or os.getenv("BOT_TOKEN", "").strip()
+    )
+    if secret or telegram_bot is None:
+        return secret
+    # Локальный запуск без BOT_TOKEN в environ: используем токен самого бота.
+    bot = telegram_bot.get_bot()
+    return str(getattr(bot, "token", "") or "") if bot else ""
+
+
+def _verify_site_auth(auth: str) -> int:
+    """Проверяет подписанную ссылку кабинета из бота (TTL 30 дней)."""
+    secret = _site_secret()
+    if not secret or auth.count("|") != 2:
+        return 0
+    uid_raw, exp_raw, signature = auth.split("|", 2)
+    try:
+        uid, exp = int(uid_raw), int(exp_raw)
+    except (TypeError, ValueError):
+        return 0
+    if uid <= 0 or exp < int(time.time()):
+        return 0
+    # Ключ должен совпадать с billing_bot.handler.BillingBot._site_auth().
+    expected = hmac.new(
+        f"taskovpn-site|{secret}".encode("utf-8"),
+        f"{uid}|{exp}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return uid if secrets.compare_digest(signature, expected) else 0
+
+
+def _site_session(user_id: int) -> dict[str, Any]:
+    """Данные кабинета только для владельца подписанной ссылки."""
+    payload: dict[str, Any] = {
+        "user_id": user_id,
+        "license": None,
+        "history": [],
+        "payments_count": 0,
+        "promo": "",
+        "referrals": 0,
+        "bot_url": BOT_URL,
+    }
+    if telegram_bot is None:
+        return payload
+    bot = telegram_bot.get_bot()
+    if bot is None:
+        return payload
+
+    with telegram_bot._lock:
+        stored = dict(bot._licenses.get(str(user_id)) or {})
+        store = bot.store
+        rows = store.recent_for_user(user_id, 10)
+        payload["payments_count"] = store.paid_count_for_user(user_id)
+        payload["promo"] = store.get_user_promo(user_id)
+        payload["referrals"] = store.referrals_count(user_id)
+
+    payload["history"] = [
+        {
+            "plan_id": str(row["plan_id"] or ""),
+            "amount": row["amount"],
+            "currency": str(row["currency"] or ""),
+            "status": str(row["status"] or ""),
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+    token = str(stored.get("token") or "")
+    if token:
+        verified = _verify_license_or_none(token)
+        if verified is not None:
+            info = _activation_payload(token, verified)
+            payload["license"] = {
+                "token_masked": token[:9] + "…" + token[-4:],
+                "plan": info["plan"],
+                "device": info["device"],
+                "expires_on": info["expires_on"],
+                "days_left": info["days_left"],
+                "activation_url": f"{PUBLIC_BASE_URL}/activate/{quote(token, safe='')}",
+                "subscription_url": info["subscription_url"],
+            }
+    return payload
+
+
+@app.get("/api/site/session")
+def api_site_session() -> tuple[Response, int] | Response:
+    user_id = _verify_site_auth(request.args.get("auth", ""))
+    if not user_id:
+        return jsonify({"error": "invalid or expired session"}), 403
+    return jsonify(_site_session(user_id))
+
+
+@app.post("/api/site/promo")
+def api_site_promo() -> tuple[Response, int] | Response:
+    user_id = _verify_site_auth(str(_request_payload().get("auth") or ""))
+    if not user_id:
+        return jsonify({"error": "invalid or expired session"}), 403
+    if telegram_bot is None:
+        return jsonify({"error": "bot is not configured"}), 503
+    bot = telegram_bot.get_bot()
+    if bot is None:
+        return jsonify({"error": "bot is not configured"}), 503
+    from billing_bot.validators import promo_code
+
+    try:
+        code = promo_code(_request_payload().get("code"))
+    except ValueError:
+        return jsonify({"error": "invalid promo code"}), 400
+    with telegram_bot._lock:
+        if bot.store.get_promo(code, user_id) is None:
+            return jsonify({"error": "promo code not found"}), 404
+        bot.store.set_user_promo(user_id, code)
+    return jsonify({"ok": True, "promo": code})
 
 
 @app.get("/healthz")
@@ -1213,7 +1349,7 @@ def subscription_incy_txt() -> Response:
 
     response = Response(body, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    _apply_subscription_headers(response, client, title="ShieldVPN iOS")
+    _apply_subscription_headers(response, client, title="TASKO VPN iOS")
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
@@ -1229,7 +1365,7 @@ def subscription_incy_txt() -> Response:
 def _webrtc_text() -> str:
     socks = _header_value(os.getenv("WEBRTC_SOCKS5", ""))
     lines = [
-        "# VPN Constructor — WebRTC-туннель (экспериментально)",
+        "# TASKO VPN — WebRTC-туннель (экспериментально)",
         "#",
         "# Это не автоматическая подписка, а инструкция для ручной настройки.",
         "# Схема: телефон → WebRTC DataChannel (Телемост/VK Calls) → зарубежный бридж.",
@@ -1263,7 +1399,7 @@ def subscription_webrtc_txt() -> Response:
     _apply_subscription_headers(
         response,
         client,
-        title="VPN Constructor WebRTC",
+        title="TASKO VPN WebRTC",
     )
     logger.info("200: webrtc.txt выдан fp=%s", _token_fingerprint(token))
     return response
@@ -1277,37 +1413,40 @@ APP_ERROR_TEXT = {
 
 def _activate_html(token: str, info: dict[str, Any]) -> str:
     """Простая страница по короткой ссылке активации из бота."""
-    deep_link = f"shieldvpn://activate?token={quote(token, safe='')}"
+    deep_link = f"taskovpn://activate?token={quote(token, safe='')}"
     expires = html.escape(str(info["expires_on"]))
     days = int(info["days_left"])
     device = html.escape(str(info["device"]))
     subscription = html.escape(str(info["subscription_url"]))
     instructions = (
-        "Откройте приложение ShieldVPN, вставьте эту ссылку на экране активации "
+        "Откройте приложение TASKO VPN, вставьте эту ссылку на экране активации "
         "и нажмите «Активировать»."
         if device != DEVICE_IOS
         else "Откройте Happ или INCY и добавьте ссылку подписки, указанную ниже."
     )
+    legacy_link = f"shieldvpn://activate?token={quote(token, safe='')}"
     return f"""<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Активация ShieldVPN</title>
+<meta name="theme-color" content="#090D16">
+<title>Активация TASKO VPN</title>
 <style>
-body{{margin:0;background:#0b1220;color:#e8edf6;font:16px/1.5 system-ui,sans-serif}}
+body{{margin:0;background:#090D16;color:#e8edf6;font:16px/1.5 system-ui,sans-serif}}
 main{{max-width:560px;margin:0 auto;padding:32px 20px}}
 h1{{font-size:24px;margin:0 0 8px}}
-.card{{background:#141d2e;border:1px solid #243149;border-radius:16px;padding:18px;margin:18px 0}}
-code{{display:block;word-break:break-all;background:#0b1220;border-radius:10px;padding:10px;font-size:13px}}
-a.btn{{display:block;text-align:center;background:#2ecc71;color:#06140b;font-weight:700;
+.card{{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:18px;margin:18px 0}}
+code{{display:block;word-break:break-all;background:#090D16;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px;font-size:13px}}
+a.btn{{display:block;text-align:center;background:#10B981;color:#042F2E;font-weight:700;
 padding:14px;border-radius:14px;text-decoration:none;margin-top:16px}}
-small{{color:#8fa3c0}}
+small{{color:rgba(232,237,246,.6)}}
 </style></head><body><main>
-<h1>Подписка ShieldVPN</h1>
+<h1>Подписка TASKO VPN</h1>
 <p>Действует до <b>{expires}</b> (осталось {days} дн.).</p>
 <div class="card"><p>{instructions}</p>
-<p><a class="btn" href="{html.escape(deep_link)}">Открыть ShieldVPN</a></p>
+<p><a class="btn" href="{html.escape(deep_link)}">Открыть TASKO VPN</a></p>
 <p><small>Если приложение не открылось, скопируйте ссылку:</small></p>
-<code>{subscription}</code></div>
+<code>{subscription}</code>
+<p><small>Старые ссылки <code>{html.escape(legacy_link)}</code> тоже работают.</small></p></div>
 <p><small>Код лицензии: {html.escape(token)}</small></p>
 </main></body></html>"""
 
@@ -1315,8 +1454,9 @@ small{{color:#8fa3c0}}
 def _activate_error_html(message: str) -> str:
     return f"""<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Активация ShieldVPN</title></head>
-<body style="font:16px/1.5 system-ui,sans-serif;background:#0b1220;color:#e8edf6;padding:32px">
+<meta name="theme-color" content="#090D16">
+<title>Активация TASKO VPN</title></head>
+<body style="font:16px/1.5 system-ui,sans-serif;background:#090D16;color:#e8edf6;padding:32px">
 <h1>Ссылка не сработала</h1><p>{html.escape(message)}</p></body></html>"""
 
 

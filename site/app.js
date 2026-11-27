@@ -1,70 +1,149 @@
-// ShieldVPN landing page.
-// 1. Points the download buttons at the newest APK without a redeploy.
-// 2. Fills the price cards from the subscription worker, so the site, the bot
-//    and the app always quote the same numbers.
 (function () {
-  "use strict";
+  'use strict';
 
-  const REPO = "murshahsinov-bit/vpn-constructor";
-  const PANEL = "https://vpn-auth.de1.netrun.io";
+  var BOT_URL = 'https://t.me/taskovpnbot';
+  var params = new URLSearchParams(window.location.search);
+  var siteAuth = params.get('auth') || '';
 
-  const download = document.getElementById("download");
-  const downloadAndroid = document.getElementById("download-android");
-  const meta = document.getElementById("release-meta");
-  const year = document.getElementById("year");
-
-  if (year) year.textContent = String(new Date().getFullYear());
-
-  const fallback = `https://github.com/${REPO}/releases/latest`;
-
-  function applyApk(url) {
-    [download, downloadAndroid].forEach((button) => {
-      if (button) button.href = url;
-    });
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
   }
 
-  applyApk(fallback);
+  function setResult(node, text, ok) {
+    node.textContent = text;
+    node.classList.toggle('ok', !!ok);
+    node.classList.toggle('error', ok === false);
+  }
 
-  fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json" },
-  })
-    .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-    .then((release) => {
-      const apkAssets = (release.assets || []).filter((asset) => /\.apk$/i.test(asset.name));
-      // Prefer the 64-bit build: it fits every phone made in the last decade.
-      const apk = apkAssets.find((asset) => /arm64/i.test(asset.name)) || apkAssets[0];
-      if (!apk) return;
-      applyApk(apk.browser_download_url);
-      if (meta) {
-        const size = (apk.size / (1024 * 1024)).toFixed(1).replace(".", ",");
-        meta.textContent = `${release.tag_name} · ${apk.name} · ${size} МБ`;
-      }
-    })
-    .catch(() => {
-      // Offline, rate-limited or behind DPI: the static link still works.
+  async function api(path, options) {
+    var response = await fetch(path, options);
+    var body = await response.json().catch(function () { return {}; });
+    if (!response.ok) throw new Error(body.error || 'Не удалось выполнить запрос');
+    return body;
+  }
+
+  function renderPlans(data) {
+    var list = document.getElementById('plan-list');
+    var plans = Array.isArray(data.plans) ? data.plans : [];
+    list.textContent = '';
+    if (!plans.length) {
+      list.appendChild(el('p', 'skeleton', 'Тарифы временно недоступны — посмотрите их в боте.'));
+      return;
+    }
+    plans.forEach(function (plan) {
+      var days = Number(plan.days || 0);
+      var price = Number(plan.price_rub || 0);
+      var stars = Number(plan.price_stars || 0);
+      var card = el('article', 'card plan');
+      var top = el('div', 'plan-top');
+      top.appendChild(el('h3', '', plan.title || 'Подписка'));
+      if (days >= 90) top.appendChild(el('span', 'badge', 'выгодно'));
+      card.appendChild(top);
+      card.appendChild(el('div', 'price', price + ' ₽'));
+      var tail = stars ? ' · ' + stars + ' ⭐' : '';
+      card.appendChild(el('p', 'per-day', days ? Math.round(price / days) + ' ₽/день' + tail : tail));
+      var link = el('a', 'btn btn-primary btn-sm', 'Оформить');
+      link.href = BOT_URL + '?start=buy';
+      card.appendChild(link);
+      list.appendChild(card);
     });
+    var links = data.links || {};
+    if (links.ios_incy) document.getElementById('ios-link').href = links.ios_incy;
+  }
 
-  const format = (value) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  function renderCabinet(session) {
+    if (!session || !session.user_id) return;
+    document.getElementById('cabinet-guest').hidden = true;
+    document.getElementById('cabinet-user').hidden = false;
 
-  fetch(`${PANEL}/api/plans`)
-    .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-    .then((data) => {
-      (data.plans || []).forEach((plan) => {
-        const price = document.querySelector(`[data-price="${plan.id}"]`);
-        const stars = document.querySelector(`[data-stars="${plan.id}"]`);
-        const card = document.querySelector(`[data-plan="${plan.id}"]`);
-        if (price) price.textContent = format(plan.price_rub);
-        if (stars) stars.textContent = format(plan.price_stars);
-        if (card && plan.days >= 30) {
-          const perMonth = Math.round(Number(plan.price_rub) / (Number(plan.days) / 30));
-          const note = card.querySelector(".price-note");
-          if (note) note.textContent = `${format(perMonth)} ₽ в месяц`;
-        }
+    var license = session.license || {};
+    var status = document.getElementById('cab-status');
+    var active = Number(license.days_left || 0) > 0;
+    status.textContent = active ? 'Подписка активна' : 'Подписки нет';
+    status.classList.toggle('active', active);
+    document.getElementById('cab-id').textContent = 'ID ' + session.user_id;
+    document.getElementById('cab-days').textContent = active ? license.days_left : '—';
+    document.getElementById('cab-payments').textContent = session.payments_count || 0;
+    document.getElementById('cab-referrals').textContent = session.referrals || 0;
+
+    var box = document.getElementById('cab-license');
+    box.hidden = !active;
+    if (active) {
+      document.getElementById('cab-plan').textContent = license.plan || '—';
+      document.getElementById('cab-expires').textContent = license.expires_on || '—';
+      document.getElementById('cab-token').textContent = license.token_masked || '—';
+      document.getElementById('copy-license').dataset.copy = license.activation_url || license.subscription_url || '';
+    }
+
+    var history = document.getElementById('cab-history');
+    history.textContent = '';
+    (session.history || []).forEach(function (row) {
+      var item = el('div', 'history-row');
+      item.appendChild(el('span', '', row.plan_id || 'Платёж'));
+      item.appendChild(el('span', 'muted', row.amount + ' ' + row.currency + ' · ' + (row.status || '')));
+      history.appendChild(item);
+    });
+    if (session.promo) {
+      history.appendChild(el('p', 'result ok', 'Промокод: ' + session.promo));
+    }
+  }
+
+  document.getElementById('license-form').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var result = document.getElementById('license-result');
+    var value = document.getElementById('license-token').value.trim();
+    if (!value) return setResult(result, 'Вставьте ссылку или код лицензии.', false);
+    setResult(result, 'Проверяем…');
+    try {
+      var info = await api('/api/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: value })
       });
-      const trial = document.querySelector("[data-trial-days]");
-      if (trial && data.trial_days) trial.textContent = String(data.trial_days);
-    })
-    .catch(() => {
-      // Hard-coded prices in the HTML are the fallback.
-    });
+      var days = Number(info.days_left || 0);
+      setResult(result, days > 0
+        ? 'Лицензия активна до ' + (info.expires_on || '—') + ' (' + days + ' дн.). Откройте бот, чтобы получить ссылку.'
+        : 'Лицензия недействительна или истекла.', days > 0);
+    } catch (error) {
+      setResult(result, error.message, false);
+    }
+  });
+
+  document.getElementById('promo-form').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var result = document.getElementById('promo-result');
+    var code = document.getElementById('promo-code').value.trim();
+    if (!siteAuth) return setResult(result, 'Откройте кабинет из бота командой /site, чтобы применить промокод.', false);
+    setResult(result, 'Проверяем…');
+    try {
+      await api('/api/site/promo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auth: siteAuth, code: code })
+      });
+      setResult(result, 'Промокод сохранён — он применится к следующей покупке.', true);
+    } catch (error) {
+      setResult(result, error.message || 'Промокод не найден', false);
+    }
+  });
+
+  document.getElementById('copy-license').addEventListener('click', async function () {
+    var value = this.dataset.copy || '';
+    if (!value || !navigator.clipboard) return;
+    try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
+  });
+
+  api('/api/plans').then(renderPlans).catch(function () {
+    document.getElementById('plan-list').textContent = '';
+    document.getElementById('plan-list').appendChild(el('p', 'skeleton', 'Не удалось загрузить тарифы. Они есть в боте @taskovpnbot.'));
+  });
+
+  if (siteAuth) {
+    api('/api/site/session?auth=' + encodeURIComponent(siteAuth))
+      .then(renderCabinet)
+      .catch(function (error) { setResult(document.getElementById('license-result'), error.message, false); });
+  }
 })();

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Подписанные лицензии ShieldVPN.
+Подписанные лицензии TASKO VPN.
 
 Формат: ``SVS1.<base64url(payload)>.<base64url(hmac_sha256)>``.
 

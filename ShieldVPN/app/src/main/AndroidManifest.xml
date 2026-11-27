@@ -73,13 +73,18 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
-            <!-- Activation links from the sales bot: shieldvpn://activate?token=SVS1… -->
+            <!-- Activation links from the sales bot: taskovpn://activate?token=SVS1… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data
+                    android:host="activate"
+                    android:scheme="taskovpn" />
+
+                <!-- Old links issued before the rebrand keep working. -->
                 <data
                     android:host="activate"
                     android:scheme="shieldvpn" />

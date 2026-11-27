@@ -1,406 +1,406 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">ShieldVPN</string>
-    <string name="app_widget_name">সুইচ</string>
-    <string name="app_tile_name">সুইচ</string>
-    <string name="app_tile_first_use">এই ফিচারটি প্রথম ব্যবহার করা হচ্ছে, সার্ভার যোগ করতে অ্যাপটি ব্যবহার করুন</string>
-    <string name="navigation_drawer_open">নেভিগেশন ড্রয়ার খোলুন</string>
-    <string name="navigation_drawer_close">নেভিগেশন ড্রয়ার বন্ধ করুন</string>
-    <string name="migration_success">ডেটা স্থানান্তর সফল!</string>
-    <string name="action_stop_service">সেবা বন্ধ করুন</string>
-    <string name="action_ok">ঠিক আছে</string>
-    <string name="action_cancel">বাতিল</string>
-    <string name="migration_fail">ডেটা স্থানান্তর ব্যর্থ!</string>
-    <string name="pull_down_to_refresh">রিফ্রেশ করতে নিচে টানুন!</string>
+    <string name="app_name" translatable="false">TASKO VPN</string>
+    <string name="app_widget_name">а¦ёа§Ѓа¦‡а¦љ</string>
+    <string name="app_tile_name">а¦ёа§Ѓа¦‡а¦љ</string>
+    <string name="app_tile_first_use">а¦Џа¦‡ а¦«а¦їа¦ља¦ѕа¦°а¦џа¦ї а¦Єа§Ќа¦°а¦Ґа¦® а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦ѕ а¦№а¦ља§Ќа¦›а§‡, а¦ёа¦ѕа¦°а§Ќа¦­а¦ѕа¦° а¦Їа§‹а¦— а¦•а¦°а¦¤а§‡ а¦…а§Ќа¦Їа¦ѕа¦Єа¦џа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="navigation_drawer_open">а¦Ёа§‡а¦­а¦їа¦—а§‡а¦¶а¦Ё а¦Ўа§Ќа¦°а¦Їа¦ја¦ѕа¦° а¦–а§‹а¦Іа§Ѓа¦Ё</string>
+    <string name="navigation_drawer_close">а¦Ёа§‡а¦­а¦їа¦—а§‡а¦¶а¦Ё а¦Ўа§Ќа¦°а¦Їа¦ја¦ѕа¦° а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="migration_success">а¦Ўа§‡а¦џа¦ѕ а¦ёа§Ќа¦Ґа¦ѕа¦Ёа¦ѕа¦Ёа§Ќа¦¤а¦° а¦ёа¦«а¦І!</string>
+    <string name="action_stop_service">а¦ёа§‡а¦¬а¦ѕ а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="action_ok">а¦ а¦їа¦• а¦†а¦›а§‡</string>
+    <string name="action_cancel">а¦¬а¦ѕа¦¤а¦їа¦І</string>
+    <string name="migration_fail">а¦Ўа§‡а¦џа¦ѕ а¦ёа§Ќа¦Ґа¦ѕа¦Ёа¦ѕа¦Ёа§Ќа¦¤а¦° а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ!</string>
+    <string name="pull_down_to_refresh">а¦°а¦їа¦«а§Ќа¦°а§‡а¦¶ а¦•а¦°а¦¤а§‡ а¦Ёа¦їа¦ља§‡ а¦џа¦ѕа¦Ёа§Ѓа¦Ё!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">v2rayNG সার্ভিস</string>
-    <string name="notification_channel_subscription_updates">সাবস্ক্রিপশন আপডেট</string>
-    <string name="notification_channel_connection_checks">সংযোগ পরীক্ষা</string>
-    <string name="notification_action_stop_v2ray">বন্ধ করুন</string>
-    <string name="toast_permission_denied">অনুমতি পাওয়া যাচ্ছে না</string>
-    <string name="toast_permission_denied_notification">বিজ্ঞপ্তির অনুমতি পাওয়া যায়নি</string>
-    <string name="notification_action_more">আরও দেখতে ক্লিক করুন</string>
-    <string name="toast_services_start">সার্ভিস শুরু করুন</string>
-    <string name="toast_services_stop">সার্ভিস বন্ধ করুন</string>
-    <string name="toast_services_success">সার্ভিস সফলভাবে শুরু হয়েছে</string>
-    <string name="toast_services_failure">সার্ভিস শুরু হতে ব্যর্থ হয়েছে</string>
+    <string name="notification_channel_service">v2rayNG а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё</string>
+    <string name="notification_channel_subscription_updates">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ</string>
+    <string name="notification_channel_connection_checks">а¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ</string>
+    <string name="notification_action_stop_v2ray">а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_permission_denied">а¦…а¦Ёа§Ѓа¦®а¦¤а¦ї а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦ља§Ќа¦›а§‡ а¦Ёа¦ѕ</string>
+    <string name="toast_permission_denied_notification">а¦¬а¦їа¦ња§Ќа¦ћа¦Єа§Ќа¦¤а¦їа¦° а¦…а¦Ёа§Ѓа¦®а¦¤а¦ї а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї</string>
+    <string name="notification_action_more">а¦†а¦°а¦“ а¦¦а§‡а¦–а¦¤а§‡ а¦•а§Ќа¦Іа¦їа¦• а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_services_start">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¶а§Ѓа¦°а§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_services_stop">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_services_success">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦ёа¦«а¦Іа¦­а¦ѕа¦¬а§‡ а¦¶а§Ѓа¦°а§Ѓ а¦№а¦Їа¦ја§‡а¦›а§‡</string>
+    <string name="toast_services_failure">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¶а§Ѓа¦°а§Ѓ а¦№а¦¤а§‡ а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ а¦№а¦Їа¦ја§‡а¦›а§‡</string>
 
     <!--ServerActivity-->
-    <string name="title_server">কনফিগারেশন ফাইল</string>
-    <string name="menu_item_add_config">কনফিগারেশন যোগ করুন</string>
-    <string name="menu_item_save_config">কনফিগারেশন সংরক্ষণ করুন</string>
-    <string name="menu_item_edit_config">কনফিগারেশন সম্পাদনা করুন</string>
-    <string name="menu_item_del_config">কনফিগারেশন মুছুন</string>
-    <string name="menu_item_import_config_qrcode">QR কোড থেকে কনফিগারেশন আমদানি করুন</string>
-    <string name="menu_item_import_config_clipboard">ক্লিপবোর্ড থেকে কনফিগারেশন আমদানি করুন</string>
-    <string name="menu_item_import_config_local">ডিভাইস থেকে কনফিগ আমদানি করুন</string>
-    <string name="menu_item_import_config_policy_group">[নীতি গ্রুপ] যোগ করুন</string>
-    <string name="menu_item_import_config_proxy_chain">[প্রক্সি চেইন] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_vmess">[VMess] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_vless">[VLESS] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_ss">[Shadowsocks] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_socks">[SOCKS] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_http">[HTTP] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_trojan">[Trojan] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_wireguard">[WireGuard] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_hysteria2">[Hysteria2] যোগ করুন</string>
-    <string name="menu_item_import_config_manually_masque">[MASQUE] যোগ করুন</string>
-    <string name="confirm_delete_visible_profiles">আপনি কি বর্তমানে প্রদর্শিত সব প্রোফাইল মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_duplicate_profiles">আপনি কি বর্তমানে প্রদর্শিত সব সদৃশ প্রোফাইল মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_invalid_profiles">প্রথমে প্রোফাইলগুলো পরীক্ষা করুন। আপনি কি বর্তমানে প্রদর্শিত সব অবৈধ প্রোফাইল মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_profile">আপনি কি এই প্রোফাইলটি মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_policy_group">আপনি কি এই পলিসি গ্রুপটি মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_proxy_chain_member">আপনি কি এই প্রক্সি চেইন সদস্যটিকে মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_routing_rule">আপনি কি এই রাউটিং নিয়মটি মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_subscription_group">আপনি কি এই সাবস্ক্রিপশন গ্রুপটি মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_asset_file">আপনি কি এই অ্যাসেট ফাইলটি মুছে ফেলতে চান?</string>
-    <string name="confirm_delete_asset_source">আপনি কি এই অ্যাসেট উৎসটি মুছে ফেলতে চান?</string>
-    <string name="server_lab_remarks">মন্তব্য</string>
-    <string name="server_lab_address">ঠিকানা</string>
-    <string name="server_lab_port">পোর্ট</string>
-    <string name="server_lab_id">আইডি</string>
-    <string name="server_lab_alterid">অলটারআইডি</string>
-    <string name="server_lab_security">নিরাপত্তা</string>
-    <string name="server_lab_network">নেটওয়ার্ক</string>
-    <string name="server_lab_more_function">ট্রান্সপোর্ট</string>
-    <string name="server_lab_head_type">হেড টাইপ</string>
-    <string name="server_lab_mode_type">gRPC মোড</string>
-    <string name="server_lab_request_host">হোস্ট</string>
-    <string name="server_lab_request_host_http">http হোস্ট</string>
-    <string name="server_lab_request_host_ws">ws হোস্ট</string>
-    <string name="server_lab_request_host_httpupgrade">httpupgrade হোস্ট</string>
-    <string name="server_lab_request_host_xhttp">xhttp হোস্ট</string>
-    <string name="server_lab_request_host_h2">h2 হোস্ট</string>
-    <string name="server_lab_request_host_quic">QUIC নিরাপত্তা</string>
+    <string name="title_server">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦ѕа¦‡а¦І</string>
+    <string name="menu_item_add_config">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_save_config">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦ёа¦‚а¦°а¦•а§Ќа¦·а¦Ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_edit_config">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦ёа¦®а§Ќа¦Єа¦ѕа¦¦а¦Ёа¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_del_config">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_qrcode">QR а¦•а§‹а¦Ў а¦Ґа§‡а¦•а§‡ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_clipboard">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ў а¦Ґа§‡а¦•а§‡ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_local">а¦Ўа¦їа¦­а¦ѕа¦‡а¦ё а¦Ґа§‡а¦•а§‡ а¦•а¦Ёа¦«а¦їа¦— а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_policy_group">[а¦Ёа§Ђа¦¤а¦ї а¦—а§Ќа¦°а§Ѓа¦Є] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_proxy_chain">[а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ё] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_vmess">[VMess] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_vless">[VLESS] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_ss">[Shadowsocks] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_socks">[SOCKS] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_http">[HTTP] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_trojan">[Trojan] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_wireguard">[WireGuard] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_hysteria2">[Hysteria2] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_config_manually_masque">[MASQUE] а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="confirm_delete_visible_profiles">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ёа§‡ а¦Єа§Ќа¦°а¦¦а¦°а§Ќа¦¶а¦їа¦¤ а¦ёа¦¬ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_duplicate_profiles">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ёа§‡ а¦Єа§Ќа¦°а¦¦а¦°а§Ќа¦¶а¦їа¦¤ а¦ёа¦¬ а¦ёа¦¦а§ѓа¦¶ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_invalid_profiles">а¦Єа§Ќа¦°а¦Ґа¦®а§‡ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа¦—а§Ѓа¦Іа§‹ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦ЁаҐ¤ а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ёа§‡ а¦Єа§Ќа¦°а¦¦а¦°а§Ќа¦¶а¦їа¦¤ а¦ёа¦¬ а¦…а¦¬а§€а¦§ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_profile">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_policy_group">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦Єа¦Іа¦їа¦ёа¦ї а¦—а§Ќа¦°а§Ѓа¦Єа¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_proxy_chain_member">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ё а¦ёа¦¦а¦ёа§Ќа¦Їа¦џа¦їа¦•а§‡ а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_routing_rule">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦°а¦ѕа¦‰а¦џа¦їа¦‚ а¦Ёа¦їа¦Їа¦ја¦®а¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_subscription_group">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦—а§Ќа¦°а§Ѓа¦Єа¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_asset_file">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦«а¦ѕа¦‡а¦Іа¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="confirm_delete_asset_source">а¦†а¦Єа¦Ёа¦ї а¦•а¦ї а¦Џа¦‡ а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦‰а§Ћа¦ёа¦џа¦ї а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="server_lab_remarks">а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Ї</string>
+    <string name="server_lab_address">а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ</string>
+    <string name="server_lab_port">а¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="server_lab_id">а¦†а¦‡а¦Ўа¦ї</string>
+    <string name="server_lab_alterid">а¦…а¦Іа¦џа¦ѕа¦°а¦†а¦‡а¦Ўа¦ї</string>
+    <string name="server_lab_security">а¦Ёа¦їа¦°а¦ѕа¦Єа¦¤а§Ќа¦¤а¦ѕ</string>
+    <string name="server_lab_network">а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦•</string>
+    <string name="server_lab_more_function">а¦џа§Ќа¦°а¦ѕа¦Ёа§Ќа¦ёа¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="server_lab_head_type">а¦№а§‡а¦Ў а¦џа¦ѕа¦‡а¦Є</string>
+    <string name="server_lab_mode_type">gRPC а¦®а§‹а¦Ў</string>
+    <string name="server_lab_request_host">а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_http">http а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_ws">ws а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_httpupgrade">httpupgrade а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_xhttp">xhttp а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_h2">h2 а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_request_host_quic">QUIC а¦Ёа¦їа¦°а¦ѕа¦Єа¦¤а§Ќа¦¤а¦ѕ</string>
     <string name="server_lab_request_host_grpc">gRPC Authority</string>
-    <string name="server_lab_request_host_masque">MASQUE হোস্ট</string>
-    <string name="server_lab_path">পথ</string>
-    <string name="server_lab_path_ws">ws পথ</string>
-    <string name="server_lab_path_httpupgrade">httpupgrade পথ</string>
-    <string name="server_lab_path_xhttp">xhttp পথ</string>
-    <string name="server_lab_path_h2">h2 পথ</string>
-    <string name="server_lab_path_quic">QUIC কী</string>
-    <string name="server_lab_path_kcp">kcp বীজ</string>
-    <string name="server_lab_path_grpc">gRPC সেবার নাম</string>
-    <string name="server_lab_path_masque">MASQUE পথ</string>
+    <string name="server_lab_request_host_masque">MASQUE а¦№а§‹а¦ёа§Ќа¦џ</string>
+    <string name="server_lab_path">а¦Єа¦Ґ</string>
+    <string name="server_lab_path_ws">ws а¦Єа¦Ґ</string>
+    <string name="server_lab_path_httpupgrade">httpupgrade а¦Єа¦Ґ</string>
+    <string name="server_lab_path_xhttp">xhttp а¦Єа¦Ґ</string>
+    <string name="server_lab_path_h2">h2 а¦Єа¦Ґ</string>
+    <string name="server_lab_path_quic">QUIC а¦•а§Ђ</string>
+    <string name="server_lab_path_kcp">kcp а¦¬а§Ђа¦њ</string>
+    <string name="server_lab_path_grpc">gRPC а¦ёа§‡а¦¬а¦ѕа¦° а¦Ёа¦ѕа¦®</string>
+    <string name="server_lab_path_masque">MASQUE а¦Єа¦Ґ</string>
     <string name="server_lab_stream_security" translatable="false">TLS</string>
-    <string name="server_lab_stream_fingerprint">ফিঙ্গারপ্রিন্ট</string>
+    <string name="server_lab_stream_fingerprint">а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
-    <string name="server_lab_allow_insecure">সার্টিফিকেট যাচাই এড়িয়ে যান (allowInsecure)</string>
+    <string name="server_lab_allow_insecure">а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦Їа¦ѕа¦ља¦ѕа¦‡ а¦Џа¦Ўа¦ја¦їа¦Їа¦ја§‡ а¦Їа¦ѕа¦Ё (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
-    <string name="server_lab_address3">ঠিকানা</string>
-    <string name="server_lab_port3">পোর্ট</string>
-    <string name="server_lab_id3">পাসওয়ার্ড</string>
-    <string name="server_lab_security3">নিরাপত্তা</string>
-    <string name="server_lab_id4">পাসওয়ার্ড (ঐচ্ছিক)</string>
-    <string name="server_lab_security4">ব্যবহারকারী (ঐচ্ছিক)</string>
-    <string name="server_lab_encryption">এনক্রিপশন</string>
-    <string name="server_lab_flow">প্রবাহ (flow)</string>
-    <string name="server_lab_public_key">পাবলিক কী</string>
-    <string name="server_lab_preshared_key">PreSharedKey (ঐচ্ছিক)</string>
-    <string name="server_lab_short_id">শর্ট আইডি</string>
+    <string name="server_lab_address3">а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ</string>
+    <string name="server_lab_port3">а¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="server_lab_id3">а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў</string>
+    <string name="server_lab_security3">а¦Ёа¦їа¦°а¦ѕа¦Єа¦¤а§Ќа¦¤а¦ѕ</string>
+    <string name="server_lab_id4">а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="server_lab_security4">а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђ (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="server_lab_encryption">а¦Џа¦Ёа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё</string>
+    <string name="server_lab_flow">а¦Єа§Ќа¦°а¦¬а¦ѕа¦№ (flow)</string>
+    <string name="server_lab_public_key">а¦Єа¦ѕа¦¬а¦Іа¦їа¦• а¦•а§Ђ</string>
+    <string name="server_lab_preshared_key">PreSharedKey (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="server_lab_short_id">а¦¶а¦°а§Ќа¦џ а¦†а¦‡а¦Ўа¦ї</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
-    <string name="server_lab_secret_key">সিক্রেট কী</string>
-    <string name="server_lab_reserved">Reserved (ঐচ্ছিক, কমা দিয়ে পৃথক)</string>
-    <string name="server_lab_local_address">স্থানীয় ঠিকানা (ঐচ্ছিক IPv4/IPv6, কমা দ্বারা পৃথক করা)</string>
-    <string name="server_lab_local_address_hint">খালি থাকলে ডিফল্টভাবে %1$s ব্যবহৃত হয়। IPv6 চালু থাকলেই কেবল IPv6 ঠিকানা ব্যবহৃত হয়।</string>
+    <string name="server_lab_secret_key">а¦ёа¦їа¦•а§Ќа¦°а§‡а¦џ а¦•а§Ђ</string>
+    <string name="server_lab_reserved">Reserved (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦•а¦®а¦ѕ а¦¦а¦їа¦Їа¦ја§‡ а¦Єа§ѓа¦Ґа¦•)</string>
+    <string name="server_lab_local_address">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ (а¦ђа¦ља§Ќа¦›а¦їа¦• IPv4/IPv6, а¦•а¦®а¦ѕ а¦¦а§Ќа¦¬а¦ѕа¦°а¦ѕ а¦Єа§ѓа¦Ґа¦• а¦•а¦°а¦ѕ)</string>
+    <string name="server_lab_local_address_hint">а¦–а¦ѕа¦Іа¦ї а¦Ґа¦ѕа¦•а¦Іа§‡ а¦Ўа¦їа¦«а¦Іа§Ќа¦џа¦­а¦ѕа¦¬а§‡ %1$s а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦№а¦Їа¦јаҐ¤ IPv6 а¦ља¦ѕа¦Іа§Ѓ а¦Ґа¦ѕа¦•а¦Іа§‡а¦‡ а¦•а§‡а¦¬а¦І IPv6 а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦№а¦Їа¦јаҐ¤</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
-    <string name="server_lab_masque_warp_private_key">WARP প্রাইভেট কী</string>
-    <string name="server_lab_masque_warp_public_key">WARP পাবলিক কী</string>
-    <string name="server_lab_local_mtu">MTU (ঐচ্ছিক, ডিফল্ট 1420)</string>
-    <string name="server_lab_remote_dns">remoteDNS (ঐচ্ছিক, কমা দ্বারা পৃথক করা IPv4/IPv6 ঠিকানা)</string>
-    <string name="server_lab_remote_dns_hint">খালি থাকলে ডিফল্টভাবে %1$s ব্যবহৃত হয়। IPv6 চালু থাকলেই কেবল IPv6 ঠিকানা ব্যবহৃত হয়।</string>
-    <string name="server_lab_kcp_mtu">mKCP MTU (ঐচ্ছিক, ডিফল্ট 1350)</string>
-    <string name="server_lab_kcp_tti">mKCP TTI (ঐচ্ছিক, ডিফল্ট 50 মিলিসেকেন্ড)</string>
-    <string name="toast_success">সফল</string>
-    <string name="toast_failure">ব্যর্থ</string>
-    <string name="toast_none_data">কোনও তথ্য নেই</string>
-    <string name="toast_incorrect_protocol">ভুল প্রোটোকল</string>
-    <string name="toast_decoding_failed">ডিকোডিং ব্যর্থ</string>
-    <string name="title_file_chooser">একটি কনফিগারেশন ফাইল নির্বাচন করুন</string>
-    <string name="toast_require_file_manager">অনুগ্রহ করে একটি ফাইল ম্যানেজার ইনস্টল করুন।</string>
-    <string name="server_customize_config">কাস্টমাইজ কনফিগারেশন</string>
-    <string name="toast_config_file_invalid">অবৈধ কনফিগারেশন</string>
-    <string name="server_lab_content">কনটেন্ট</string>
-    <string name="toast_none_data_clipboard">ক্লিপবোর্ডে কোনও তথ্য নেই</string>
-    <string name="toast_invalid_url">অবৈধ URL</string>
-    <string name="toast_insecure_url_protocol">অনিরাপদ HTTP প্রোটোকলের সাবস্ক্রিপশন ঠিকানা ব্যবহার করবেন না</string>
-    <string name="server_lab_need_inbound">ইনবাউন্ড পোর্ট নিশ্চিত করুন সেটিংসের সাথে সামঞ্জস্যপূর্ণ</string>
-    <string name="toast_malformed_json">কনফিগারেশন ফরম্যাট সঠিক নয়।</string>
-    <string name="server_lab_request_host6">হোস্ট (SNI) (ঐচ্ছিক)</string>
-    <string name="toast_action_not_allowed">অ্যাকশন অনুমোদিত নয়</string>
-    <string name="server_obfs_password">Obfs পাসওয়ার্ড</string>
-    <string name="server_obfs_type">Obfs এর ধরন</string>
-    <string name="server_lab_min_packet_size">সর্বনিম্ন প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 512)</string>
-    <string name="server_lab_max_packet_size">সর্বোচ্চ প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 1200)</string>
-    <string name="server_lab_port_hop">পোর্ট হপিং (পোর্টের মান প্রতিস্থাপন করবে)</string>
-    <string name="server_lab_port_hop_interval">পোর্ট পরিবর্তনের বিরতি (সেকেন্ড)</string>
-    <string name="server_lab_bandwidth_down">ডাউনলোড ব্যান্ডউইডথ (সমর্থিত একক: k/m/g/t)</string>
-    <string name="server_lab_bandwidth_up">আপলোড ব্যান্ডউইডথ (সমর্থিত একক: k/m/g/t)</string>
-    <string name="server_lab_xhttp_mode">XHTTP মোড</string>
-    <string name="server_lab_xhttp_extra">XHTTP Extra-এর কাঁচা JSON, ফরম্যাট: { XHTTPObject }</string>
-    <string name="server_lab_final_mask">finalMask-এর কাঁচা JSON, ফরম্যাট: { FinalMaskObject }</string>
+    <string name="server_lab_masque_warp_private_key">WARP а¦Єа§Ќа¦°а¦ѕа¦‡а¦­а§‡а¦џ а¦•а§Ђ</string>
+    <string name="server_lab_masque_warp_public_key">WARP а¦Єа¦ѕа¦¬а¦Іа¦їа¦• а¦•а§Ђ</string>
+    <string name="server_lab_local_mtu">MTU (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 1420)</string>
+    <string name="server_lab_remote_dns">remoteDNS (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦•а¦®а¦ѕ а¦¦а§Ќа¦¬а¦ѕа¦°а¦ѕ а¦Єа§ѓа¦Ґа¦• а¦•а¦°а¦ѕ IPv4/IPv6 а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ)</string>
+    <string name="server_lab_remote_dns_hint">а¦–а¦ѕа¦Іа¦ї а¦Ґа¦ѕа¦•а¦Іа§‡ а¦Ўа¦їа¦«а¦Іа§Ќа¦џа¦­а¦ѕа¦¬а§‡ %1$s а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦№а¦Їа¦јаҐ¤ IPv6 а¦ља¦ѕа¦Іа§Ѓ а¦Ґа¦ѕа¦•а¦Іа§‡а¦‡ а¦•а§‡а¦¬а¦І IPv6 а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦№а¦Їа¦јаҐ¤</string>
+    <string name="server_lab_kcp_mtu">mKCP MTU (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 1350)</string>
+    <string name="server_lab_kcp_tti">mKCP TTI (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 50 а¦®а¦їа¦Іа¦їа¦ёа§‡а¦•а§‡а¦Ёа§Ќа¦Ў)</string>
+    <string name="toast_success">а¦ёа¦«а¦І</string>
+    <string name="toast_failure">а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ</string>
+    <string name="toast_none_data">а¦•а§‹а¦Ёа¦“ а¦¤а¦Ґа§Ќа¦Ї а¦Ёа§‡а¦‡</string>
+    <string name="toast_incorrect_protocol">а¦­а§Ѓа¦І а¦Єа§Ќа¦°а§‹а¦џа§‹а¦•а¦І</string>
+    <string name="toast_decoding_failed">а¦Ўа¦їа¦•а§‹а¦Ўа¦їа¦‚ а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ</string>
+    <string name="title_file_chooser">а¦Џа¦•а¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦ѕа¦‡а¦І а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_require_file_manager">а¦…а¦Ёа§Ѓа¦—а§Ќа¦°а¦№ а¦•а¦°а§‡ а¦Џа¦•а¦џа¦ї а¦«а¦ѕа¦‡а¦І а¦®а§Ќа¦Їа¦ѕа¦Ёа§‡а¦ња¦ѕа¦° а¦‡а¦Ёа¦ёа§Ќа¦џа¦І а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
+    <string name="server_customize_config">а¦•а¦ѕа¦ёа§Ќа¦џа¦®а¦ѕа¦‡а¦њ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё</string>
+    <string name="toast_config_file_invalid">а¦…а¦¬а§€а¦§ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё</string>
+    <string name="server_lab_content">а¦•а¦Ёа¦џа§‡а¦Ёа§Ќа¦џ</string>
+    <string name="toast_none_data_clipboard">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ўа§‡ а¦•а§‹а¦Ёа¦“ а¦¤а¦Ґа§Ќа¦Ї а¦Ёа§‡а¦‡</string>
+    <string name="toast_invalid_url">а¦…а¦¬а§€а¦§ URL</string>
+    <string name="toast_insecure_url_protocol">а¦…а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦ HTTP а¦Єа§Ќа¦°а§‹а¦џа§‹а¦•а¦Іа§‡а¦° а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡а¦Ё а¦Ёа¦ѕ</string>
+    <string name="server_lab_need_inbound">а¦‡а¦Ёа¦¬а¦ѕа¦‰а¦Ёа§Ќа¦Ў а¦Єа§‹а¦°а§Ќа¦џ а¦Ёа¦їа¦¶а§Ќа¦ља¦їа¦¤ а¦•а¦°а§Ѓа¦Ё а¦ёа§‡а¦џа¦їа¦‚а¦ёа§‡а¦° а¦ёа¦ѕа¦Ґа§‡ а¦ёа¦ѕа¦®а¦ћа§Ќа¦ња¦ёа§Ќа¦Їа¦Єа§‚а¦°а§Ќа¦Ј</string>
+    <string name="toast_malformed_json">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦°а¦®а§Ќа¦Їа¦ѕа¦џ а¦ёа¦ а¦їа¦• а¦Ёа¦Їа¦јаҐ¤</string>
+    <string name="server_lab_request_host6">а¦№а§‹а¦ёа§Ќа¦џ (SNI) (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="toast_action_not_allowed">а¦…а§Ќа¦Їа¦ѕа¦•а¦¶а¦Ё а¦…а¦Ёа§Ѓа¦®а§‹а¦¦а¦їа¦¤ а¦Ёа¦Їа¦ј</string>
+    <string name="server_obfs_password">Obfs а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў</string>
+    <string name="server_obfs_type">Obfs а¦Џа¦° а¦§а¦°а¦Ё</string>
+    <string name="server_lab_min_packet_size">а¦ёа¦°а§Ќа¦¬а¦Ёа¦їа¦®а§Ќа¦Ё а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦џ а¦†а¦•а¦ѕа¦° (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 512)</string>
+    <string name="server_lab_max_packet_size">а¦ёа¦°а§Ќа¦¬а§‹а¦ља§Ќа¦љ а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦џ а¦†а¦•а¦ѕа¦° (а¦ђа¦ља§Ќа¦›а¦їа¦•, а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 1200)</string>
+    <string name="server_lab_port_hop">а¦Єа§‹а¦°а§Ќа¦џ а¦№а¦Єа¦їа¦‚ (а¦Єа§‹а¦°а§Ќа¦џа§‡а¦° а¦®а¦ѕа¦Ё а¦Єа§Ќа¦°а¦¤а¦їа¦ёа§Ќа¦Ґа¦ѕа¦Єа¦Ё а¦•а¦°а¦¬а§‡)</string>
+    <string name="server_lab_port_hop_interval">а¦Єа§‹а¦°а§Ќа¦џ а¦Єа¦°а¦їа¦¬а¦°а§Ќа¦¤а¦Ёа§‡а¦° а¦¬а¦їа¦°а¦¤а¦ї (а¦ёа§‡а¦•а§‡а¦Ёа§Ќа¦Ў)</string>
+    <string name="server_lab_bandwidth_down">а¦Ўа¦ѕа¦‰а¦Ёа¦Іа§‹а¦Ў а¦¬а§Ќа¦Їа¦ѕа¦Ёа§Ќа¦Ўа¦‰а¦‡а¦Ўа¦Ґ (а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤ а¦Џа¦•а¦•: k/m/g/t)</string>
+    <string name="server_lab_bandwidth_up">а¦†а¦Єа¦Іа§‹а¦Ў а¦¬а§Ќа¦Їа¦ѕа¦Ёа§Ќа¦Ўа¦‰а¦‡а¦Ўа¦Ґ (а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤ а¦Џа¦•а¦•: k/m/g/t)</string>
+    <string name="server_lab_xhttp_mode">XHTTP а¦®а§‹а¦Ў</string>
+    <string name="server_lab_xhttp_extra">XHTTP Extra-а¦Џа¦° а¦•а¦ѕа¦Ѓа¦ља¦ѕ JSON, а¦«а¦°а¦®а§Ќа¦Їа¦ѕа¦џ: { XHTTPObject }</string>
+    <string name="server_lab_final_mask">finalMask-а¦Џа¦° а¦•а¦ѕа¦Ѓа¦ља¦ѕ JSON, а¦«а¦°а¦®а§Ќа¦Їа¦ѕа¦џ: { FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
-    <string name="server_lab_verify_peer_cert_by_name">নাম দিয়ে পিয়ার সার্টিফিকেট যাচাই করুন</string>
-    <string name="server_lab_pinned_ca256">সার্টিফিকেট ফিঙ্গারপ্রিন্ট (SHA-256)</string>
-    <string name="server_lab_browser_dialer">Browser Dialer চালু করুন</string>
-    <string name="server_lab_browser_dialer_tip">শুধু xhttp (packet-up) ও ws আউটবাউন্ড সমর্থিত; TLS-সংক্রান্ত সেটিং উপেক্ষিত হতে পারে বা পরস্পরের সঙ্গে বিরোধ করতে পারে</string>
-    <string name="toast_allow_insecure_deprecated">বর্তমান নোডটি এনক্রিপশনবিহীন সংযোগ ব্যবহার করে। কর্তৃত্ববাদী সরকারের নিয়ন্ত্রণাধীন মধ্যবর্তী নেটওয়ার্ক অবকাঠামো আপনার যোগাযোগ সরাসরি দেখতে পারে।\nনিরাপত্তার কারণে Xray কোরের 26.2.6 বা পরবর্তী সংস্করণ দিয়ে এ ধরনের নোডে সংযোগ করা যায় না।\nনোডটি নিজে তৈরি করে থাকলে TLS-এর মতো নিরাপদ এনক্রিপশন চালু করুন অথবা pinnedCA256 সার্টিফিকেট ফিঙ্গারপ্রিন্ট পিন করুন।\nনোডটি কোনো সেবা প্রদানকারীর হলে প্রযুক্তিগত আপগ্রেডের জন্য তাদের সঙ্গে যোগাযোগ করুন। তারা সহযোগিতা না করলে ব্যবহারকারীর নিরাপত্তাকে বেশি গুরুত্ব দেয় এমন প্রদানকারীর কাছে যাওয়ার পরামর্শ দেওয়া হয়।\nআরও তথ্যের জন্য দেখুন https://github.com/2dust/v2rayN/discussions/9460</string>
-    <string name="pinned_ca256_action_fetch">সার্টিফিকেট ফিঙ্গারপ্রিন্ট আনুন</string>
-    <string name="toast_fetch_cert_sha256_success">সার্টিফিকেট ফিঙ্গারপ্রিন্ট সফলভাবে আনা হয়েছে</string>
-    <string name="toast_fetch_cert_sha256_failed">সার্টিফিকেট ফিঙ্গারপ্রিন্ট আনা ব্যর্থ হয়েছে</string>
+    <string name="server_lab_verify_peer_cert_by_name">а¦Ёа¦ѕа¦® а¦¦а¦їа¦Їа¦ја§‡ а¦Єа¦їа¦Їа¦ја¦ѕа¦° а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦Їа¦ѕа¦ља¦ѕа¦‡ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="server_lab_pinned_ca256">а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ (SHA-256)</string>
+    <string name="server_lab_browser_dialer">Browser Dialer а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="server_lab_browser_dialer_tip">а¦¶а§Ѓа¦§а§Ѓ xhttp (packet-up) а¦“ ws а¦†а¦‰а¦џа¦¬а¦ѕа¦‰а¦Ёа§Ќа¦Ў а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤; TLS-а¦ёа¦‚а¦•а§Ќа¦°а¦ѕа¦Ёа§Ќа¦¤ а¦ёа§‡а¦џа¦їа¦‚ а¦‰а¦Єа§‡а¦•а§Ќа¦·а¦їа¦¤ а¦№а¦¤а§‡ а¦Єа¦ѕа¦°а§‡ а¦¬а¦ѕ а¦Єа¦°а¦ёа§Ќа¦Єа¦°а§‡а¦° а¦ёа¦™а§Ќа¦—а§‡ а¦¬а¦їа¦°а§‹а¦§ а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а§‡</string>
+    <string name="toast_allow_insecure_deprecated">а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ё а¦Ёа§‹а¦Ўа¦џа¦ї а¦Џа¦Ёа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ёа¦¬а¦їа¦№а§Ђа¦Ё а¦ёа¦‚а¦Їа§‹а¦— а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§‡аҐ¤ а¦•а¦°а§Ќа¦¤а§ѓа¦¤а§Ќа¦¬а¦¬а¦ѕа¦¦а§Ђ а¦ёа¦°а¦•а¦ѕа¦°а§‡а¦° а¦Ёа¦їа¦Їа¦ја¦Ёа§Ќа¦¤а§Ќа¦°а¦Ја¦ѕа¦§а§Ђа¦Ё а¦®а¦§а§Ќа¦Їа¦¬а¦°а§Ќа¦¤а§Ђ а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦• а¦…а¦¬а¦•а¦ѕа¦ а¦ѕа¦®а§‹ а¦†а¦Єа¦Ёа¦ѕа¦° а¦Їа§‹а¦—а¦ѕа¦Їа§‹а¦— а¦ёа¦°а¦ѕа¦ёа¦°а¦ї а¦¦а§‡а¦–а¦¤а§‡ а¦Єа¦ѕа¦°а§‡аҐ¤\nа¦Ёа¦їа¦°а¦ѕа¦Єа¦¤а§Ќа¦¤а¦ѕа¦° а¦•а¦ѕа¦°а¦Ја§‡ Xray а¦•а§‹а¦°а§‡а¦° 26.2.6 а¦¬а¦ѕ а¦Єа¦°а¦¬а¦°а§Ќа¦¤а§Ђ а¦ёа¦‚а¦ёа§Ќа¦•а¦°а¦Ј а¦¦а¦їа¦Їа¦ја§‡ а¦Џ а¦§а¦°а¦Ёа§‡а¦° а¦Ёа§‹а¦Ўа§‡ а¦ёа¦‚а¦Їа§‹а¦— а¦•а¦°а¦ѕ а¦Їа¦ѕа¦Їа¦ј а¦Ёа¦ѕаҐ¤\nа¦Ёа§‹а¦Ўа¦џа¦ї а¦Ёа¦їа¦ња§‡ а¦¤а§€а¦°а¦ї а¦•а¦°а§‡ а¦Ґа¦ѕа¦•а¦Іа§‡ TLS-а¦Џа¦° а¦®а¦¤а§‹ а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦ а¦Џа¦Ёа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё а¦…а¦Ґа¦¬а¦ѕ pinnedCA256 а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ а¦Єа¦їа¦Ё а¦•а¦°а§Ѓа¦ЁаҐ¤\nа¦Ёа§‹а¦Ўа¦џа¦ї а¦•а§‹а¦Ёа§‹ а¦ёа§‡а¦¬а¦ѕ а¦Єа§Ќа¦°а¦¦а¦ѕа¦Ёа¦•а¦ѕа¦°а§Ђа¦° а¦№а¦Іа§‡ а¦Єа§Ќа¦°а¦Їа§Ѓа¦•а§Ќа¦¤а¦їа¦—а¦¤ а¦†а¦Єа¦—а§Ќа¦°а§‡а¦Ўа§‡а¦° а¦ња¦Ёа§Ќа¦Ї а¦¤а¦ѕа¦¦а§‡а¦° а¦ёа¦™а§Ќа¦—а§‡ а¦Їа§‹а¦—а¦ѕа¦Їа§‹а¦— а¦•а¦°а§Ѓа¦ЁаҐ¤ а¦¤а¦ѕа¦°а¦ѕ а¦ёа¦№а¦Їа§‹а¦—а¦їа¦¤а¦ѕ а¦Ёа¦ѕ а¦•а¦°а¦Іа§‡ а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦° а¦Ёа¦їа¦°а¦ѕа¦Єа¦¤а§Ќа¦¤а¦ѕа¦•а§‡ а¦¬а§‡а¦¶а¦ї а¦—а§Ѓа¦°а§Ѓа¦¤а§Ќа¦¬ а¦¦а§‡а¦Їа¦ј а¦Џа¦®а¦Ё а¦Єа§Ќа¦°а¦¦а¦ѕа¦Ёа¦•а¦ѕа¦°а§Ђа¦° а¦•а¦ѕа¦›а§‡ а¦Їа¦ѕа¦“а¦Їа¦ја¦ѕа¦° а¦Єа¦°а¦ѕа¦®а¦°а§Ќа¦¶ а¦¦а§‡а¦“а¦Їа¦ја¦ѕ а¦№а¦Їа¦јаҐ¤\nа¦†а¦°а¦“ а¦¤а¦Ґа§Ќа¦Їа§‡а¦° а¦ња¦Ёа§Ќа¦Ї а¦¦а§‡а¦–а§Ѓа¦Ё https://github.com/2dust/v2rayN/discussions/9460</string>
+    <string name="pinned_ca256_action_fetch">а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ а¦†а¦Ёа§Ѓа¦Ё</string>
+    <string name="toast_fetch_cert_sha256_success">а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ а¦ёа¦«а¦Іа¦­а¦ѕа¦¬а§‡ а¦†а¦Ёа¦ѕ а¦№а¦Їа¦ја§‡а¦›а§‡</string>
+    <string name="toast_fetch_cert_sha256_failed">а¦ёа¦ѕа¦°а§Ќа¦џа¦їа¦«а¦їа¦•а§‡а¦џ а¦«а¦їа¦™а§Ќа¦—а¦ѕа¦°а¦Єа§Ќа¦°а¦їа¦Ёа§Ќа¦џ а¦†а¦Ёа¦ѕ а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ а¦№а¦Їа¦ја§‡а¦›а§‡</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">ফাইল কপি ব্যর্থ, অনুগ্রহ করে ফাইল ম্যানেজার ব্যবহার করুন</string>
-    <string name="menu_item_add_asset">অ্যাসেট যোগ করুন</string>
-    <string name="menu_item_add_file">ফাইল যোগ করুন</string>
-    <string name="menu_item_add_url">URL যোগ করুন</string>
-    <string name="menu_item_scan_qrcode">QR কোড স্ক্যান করুন</string>
+    <string name="toast_asset_copy_failed">а¦«а¦ѕа¦‡а¦І а¦•а¦Єа¦ї а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ, а¦…а¦Ёа§Ѓа¦—а§Ќа¦°а¦№ а¦•а¦°а§‡ а¦«а¦ѕа¦‡а¦І а¦®а§Ќа¦Їа¦ѕа¦Ёа§‡а¦ња¦ѕа¦° а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_add_asset">а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_add_file">а¦«а¦ѕа¦‡а¦І а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_add_url">URL а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_scan_qrcode">QR а¦•а§‹а¦Ў а¦ёа§Ќа¦•а§Ќа¦Їа¦ѕа¦Ё а¦•а¦°а§Ѓа¦Ё</string>
     <string name="title_url" translatable="false">URL</string>
-    <string name="menu_item_download_file">ফাইল ডাউনলোড করুন</string>
-    <string name="title_user_asset_add_url">অ্যাসেট URL যোগ করুন</string>
-    <string name="msg_file_not_found">ফাইল খুঁজে পাওয়া যায়নি</string>
-    <string name="msg_remark_is_duplicate">মন্তব্য ইতিমধ্যে বিদ্যমান</string>
-    <string name="asset_geo_files_sources">Geo ফাইলের উৎস (ঐচ্ছিক)</string>
+    <string name="menu_item_download_file">а¦«а¦ѕа¦‡а¦І а¦Ўа¦ѕа¦‰а¦Ёа¦Іа§‹а¦Ў а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_user_asset_add_url">а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ URL а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="msg_file_not_found">а¦«а¦ѕа¦‡а¦І а¦–а§Ѓа¦Ѓа¦ња§‡ а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї</string>
+    <string name="msg_remark_is_duplicate">а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Ї а¦‡а¦¤а¦їа¦®а¦§а§Ќа¦Їа§‡ а¦¬а¦їа¦¦а§Ќа¦Їа¦®а¦ѕа¦Ё</string>
+    <string name="asset_geo_files_sources">Geo а¦«а¦ѕа¦‡а¦Іа§‡а¦° а¦‰а§Ћа¦ё (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
 
     <!-- PerAppProxyActivity -->
-    <string name="msg_dialog_progress">লোড হচ্ছে</string>
-    <string name="menu_item_search">অনুসন্ধান করুন</string>
-    <string name="menu_item_select_all">সবকিছু নির্বাচন করুন</string>
-    <string name="menu_item_invert_selection">নির্বাচন উল্টে দিন</string>
-    <string name="msg_enter_keywords">কিওয়ার্ড লিখুন</string>
-    <string name="switch_bypass_apps_mode">বাইপাস মোড</string>
-    <string name="menu_item_select_proxy_app">প্রক্সি ব্যবহার করবে এমন অ্যাপ স্বয়ংক্রিয়ভাবে নির্বাচন করুন</string>
-    <string name="msg_downloading_content">বিষয়বস্তু ডাউনলোড হচ্ছে</string>
-    <string name="menu_item_export_proxy_app">ক্লিপবোর্ডে রপ্তানি করুন</string>
-    <string name="menu_item_import_proxy_app">ক্লিপবোর্ড থেকে আমদানি করুন</string>
-    <string name="per_app_proxy_settings">অ্যাপভিত্তিক সেটিংস</string>
-    <string name="per_app_proxy_settings_enable">অ্যাপভিত্তিক সেটিংস চালু করুন</string>
-    <string name="app_picker_unknown_app">অজানা অ্যাপ (UID শনাক্ত করা যায়নি)</string>
+    <string name="msg_dialog_progress">а¦Іа§‹а¦Ў а¦№а¦ља§Ќа¦›а§‡</string>
+    <string name="menu_item_search">а¦…а¦Ёа§Ѓа¦ёа¦Ёа§Ќа¦§а¦ѕа¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_select_all">а¦ёа¦¬а¦•а¦їа¦›а§Ѓ а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_invert_selection">а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦‰а¦Іа§Ќа¦џа§‡ а¦¦а¦їа¦Ё</string>
+    <string name="msg_enter_keywords">а¦•а¦їа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў а¦Іа¦їа¦–а§Ѓа¦Ё</string>
+    <string name="switch_bypass_apps_mode">а¦¬а¦ѕа¦‡а¦Єа¦ѕа¦ё а¦®а§‹а¦Ў</string>
+    <string name="menu_item_select_proxy_app">а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡ а¦Џа¦®а¦Ё а¦…а§Ќа¦Їа¦ѕа¦Є а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="msg_downloading_content">а¦¬а¦їа¦·а¦Їа¦ја¦¬а¦ёа§Ќа¦¤а§Ѓ а¦Ўа¦ѕа¦‰а¦Ёа¦Іа§‹а¦Ў а¦№а¦ља§Ќа¦›а§‡</string>
+    <string name="menu_item_export_proxy_app">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ўа§‡ а¦°а¦Єа§Ќа¦¤а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="menu_item_import_proxy_app">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ў а¦Ґа§‡а¦•а§‡ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="per_app_proxy_settings">а¦…а§Ќа¦Їа¦ѕа¦Єа¦­а¦їа¦¤а§Ќа¦¤а¦їа¦• а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="per_app_proxy_settings_enable">а¦…а§Ќа¦Їа¦ѕа¦Єа¦­а¦їа¦¤а§Ќа¦¤а¦їа¦• а¦ёа§‡а¦џа¦їа¦‚а¦ё а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="app_picker_unknown_app">а¦…а¦ња¦ѕа¦Ёа¦ѕ а¦…а§Ќа¦Їа¦ѕа¦Є (UID а¦¶а¦Ёа¦ѕа¦•а§Ќа¦¤ а¦•а¦°а¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї)</string>
 
     <!-- Preferences -->
-    <string name="title_settings">সেটিংস</string>
-    <string name="title_advanced">এডভান্সড সেটিংস</string>
-    <string name="title_core_settings">কোর সেটিংস</string>
-    <string name="title_vpn_settings">VPN সেটিংস</string>
-    <string name="title_pref_per_app_proxy">প্রতি-অ্যাপ প্রক্সি</string>
-    <string name="summary_pref_per_app_proxy">সাধারণ: নির্বাচিত অ্যাপ প্রক্সি ব্যবহার করে, অনির্বাচিত অ্যাপ সরাসরি সংযুক্ত হয়;\nবাইপাস মোড: নির্বাচিত অ্যাপ সরাসরি সংযুক্ত হয়, অনির্বাচিত অ্যাপ প্রক্সি ব্যবহার করে।\nযেসব অ্যাপ প্রক্সি ব্যবহার করবে, সেগুলি স্বয়ংক্রিয়ভাবে নির্বাচনের বিকল্পটি মেনুতে আছে।</string>
-    <string name="title_pref_is_booted">ডিভাইস চালু হওয়ার পর সংযোগ</string>
-    <string name="summary_pref_is_booted">ডিভাইস চালু হওয়ার পর নির্বাচিত সার্ভারে স্বয়ংক্রিয়ভাবে সংযোগ করুন। Android ব্যাকগ্রাউন্ডে চালু হওয়া সীমিত করতে পারে।</string>
-    <string name="title_system_vpn_settings">সিস্টেমের VPN সেটিংস</string>
-    <string name="summary_system_vpn_settings">ডিভাইসে সমর্থিত হলে সর্বদা চালু VPN কনফিগার করতে Android-এর VPN সেটিংস খুলুন।</string>
-    <string name="toast_system_vpn_settings_unavailable">সিস্টেমের VPN সেটিংস উপলভ্য নয়।</string>
+    <string name="title_settings">а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_advanced">а¦Џа¦Ўа¦­а¦ѕа¦Ёа§Ќа¦ёа¦Ў а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_core_settings">а¦•а§‹а¦° а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_vpn_settings">VPN а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_pref_per_app_proxy">а¦Єа§Ќа¦°а¦¤а¦ї-а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї</string>
+    <string name="summary_pref_per_app_proxy">а¦ёа¦ѕа¦§а¦ѕа¦°а¦Ј: а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§‡, а¦…а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦…а§Ќа¦Їа¦ѕа¦Є а¦ёа¦°а¦ѕа¦ёа¦°а¦ї а¦ёа¦‚а¦Їа§Ѓа¦•а§Ќа¦¤ а¦№а¦Їа¦ј;\nа¦¬а¦ѕа¦‡а¦Єа¦ѕа¦ё а¦®а§‹а¦Ў: а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦…а§Ќа¦Їа¦ѕа¦Є а¦ёа¦°а¦ѕа¦ёа¦°а¦ї а¦ёа¦‚а¦Їа§Ѓа¦•а§Ќа¦¤ а¦№а¦Їа¦ј, а¦…а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§‡аҐ¤\nа¦Їа§‡а¦ёа¦¬ а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡, а¦ёа§‡а¦—а§Ѓа¦Іа¦ї а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ёа§‡а¦° а¦¬а¦їа¦•а¦Іа§Ќа¦Єа¦џа¦ї а¦®а§‡а¦Ёа§Ѓа¦¤а§‡ а¦†а¦›а§‡аҐ¤</string>
+    <string name="title_pref_is_booted">а¦Ўа¦їа¦­а¦ѕа¦‡а¦ё а¦ља¦ѕа¦Іа§Ѓ а¦№а¦“а¦Їа¦ја¦ѕа¦° а¦Єа¦° а¦ёа¦‚а¦Їа§‹а¦—</string>
+    <string name="summary_pref_is_booted">а¦Ўа¦їа¦­а¦ѕа¦‡а¦ё а¦ља¦ѕа¦Іа§Ѓ а¦№а¦“а¦Їа¦ја¦ѕа¦° а¦Єа¦° а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦ёа¦ѕа¦°а§Ќа¦­а¦ѕа¦°а§‡ а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦ёа¦‚а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦ЁаҐ¤ Android а¦¬а§Ќа¦Їа¦ѕа¦•а¦—а§Ќа¦°а¦ѕа¦‰а¦Ёа§Ќа¦Ўа§‡ а¦ља¦ѕа¦Іа§Ѓ а¦№а¦“а¦Їа¦ја¦ѕ а¦ёа§Ђа¦®а¦їа¦¤ а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а§‡аҐ¤</string>
+    <string name="title_system_vpn_settings">а¦ёа¦їа¦ёа§Ќа¦џа§‡а¦®а§‡а¦° VPN а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="summary_system_vpn_settings">а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡ а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤ а¦№а¦Іа§‡ а¦ёа¦°а§Ќа¦¬а¦¦а¦ѕ а¦ља¦ѕа¦Іа§Ѓ VPN а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦° а¦•а¦°а¦¤а§‡ Android-а¦Џа¦° VPN а¦ёа§‡а¦џа¦їа¦‚а¦ё а¦–а§Ѓа¦Іа§Ѓа¦ЁаҐ¤</string>
+    <string name="toast_system_vpn_settings_unavailable">а¦ёа¦їа¦ёа§Ќа¦џа§‡а¦®а§‡а¦° VPN а¦ёа§‡а¦џа¦їа¦‚а¦ё а¦‰а¦Єа¦Іа¦­а§Ќа¦Ї а¦Ёа¦Їа¦јаҐ¤</string>
 
 
-    <string name="subscription_updater_job_tips">কাজটি ব্যাকগ্রাউন্ডে চলবে এবং অগ্রগতির তথ্য বিজ্ঞপ্তিতে দেখানো হবে।</string>
-    <string name="title_pref_auto_test_after_update_subscription">সাবস্ক্রিপশন আপডেটের পর স্বয়ংক্রিয় পরীক্ষা</string>
-    <string name="summary_pref_auto_test_after_update_subscription">স্বয়ংক্রিয় পরীক্ষায় অনেক সময় লাগে। চালু থাকলে কাজটি ব্যাকগ্রাউন্ডে চলবে; অন্যথায় বর্তমান পৃষ্ঠায় চলবে।</string>
-    <string name="title_pref_auto_remove_invalid_after_test">পরীক্ষার পর অবৈধ কনফিগ স্বয়ংক্রিয়ভাবে মুছুন</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">পরীক্ষার ফল সঠিক নাও হতে পারে; মুছে ফেলা কনফিগ ফেরত আনা যাবে না।</string>
-    <string name="title_pref_auto_sort_after_test">পরীক্ষার পর স্বয়ংক্রিয়ভাবে সাজান</string>
-    <string name="summary_pref_auto_sort_after_test">পরীক্ষার ফল সঠিক নাও হতে পারে;</string>
+    <string name="subscription_updater_job_tips">а¦•а¦ѕа¦ња¦џа¦ї а¦¬а§Ќа¦Їа¦ѕа¦•а¦—а§Ќа¦°а¦ѕа¦‰а¦Ёа§Ќа¦Ўа§‡ а¦ља¦Іа¦¬а§‡ а¦Џа¦¬а¦‚ а¦…а¦—а§Ќа¦°а¦—а¦¤а¦їа¦° а¦¤а¦Ґа§Ќа¦Ї а¦¬а¦їа¦ња§Ќа¦ћа¦Єа§Ќа¦¤а¦їа¦¤а§‡ а¦¦а§‡а¦–а¦ѕа¦Ёа§‹ а¦№а¦¬а§‡аҐ¤</string>
+    <string name="title_pref_auto_test_after_update_subscription">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џа§‡а¦° а¦Єа¦° а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ј а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ</string>
+    <string name="summary_pref_auto_test_after_update_subscription">а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ј а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦Їа¦ј а¦…а¦Ёа§‡а¦• а¦ёа¦®а¦Їа¦ј а¦Іа¦ѕа¦—а§‡аҐ¤ а¦ља¦ѕа¦Іа§Ѓ а¦Ґа¦ѕа¦•а¦Іа§‡ а¦•а¦ѕа¦ња¦џа¦ї а¦¬а§Ќа¦Їа¦ѕа¦•а¦—а§Ќа¦°а¦ѕа¦‰а¦Ёа§Ќа¦Ўа§‡ а¦ља¦Іа¦¬а§‡; а¦…а¦Ёа§Ќа¦Їа¦Ґа¦ѕа¦Їа¦ј а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ё а¦Єа§ѓа¦·а§Ќа¦ а¦ѕа¦Їа¦ј а¦ља¦Іа¦¬а§‡аҐ¤</string>
+    <string name="title_pref_auto_remove_invalid_after_test">а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° а¦Єа¦° а¦…а¦¬а§€а¦§ а¦•а¦Ёа¦«а¦їа¦— а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° а¦«а¦І а¦ёа¦ а¦їа¦• а¦Ёа¦ѕа¦“ а¦№а¦¤а§‡ а¦Єа¦ѕа¦°а§‡; а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦ѕ а¦•а¦Ёа¦«а¦їа¦— а¦«а§‡а¦°а¦¤ а¦†а¦Ёа¦ѕ а¦Їа¦ѕа¦¬а§‡ а¦Ёа¦ѕаҐ¤</string>
+    <string name="title_pref_auto_sort_after_test">а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° а¦Єа¦° а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦ёа¦ѕа¦ња¦ѕа¦Ё</string>
+    <string name="summary_pref_auto_sort_after_test">а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° а¦«а¦І а¦ёа¦ а¦їа¦• а¦Ёа¦ѕа¦“ а¦№а¦¤а§‡ а¦Єа¦ѕа¦°а§‡;</string>
 
-    <string name="title_mux_settings">Mux সেটিংস</string>
-    <string name="title_pref_mux_enabled">Mux সক্রিয় করুন</string>
-    <string name="summary_pref_mux_enabled">দ্রুত, তবে এটি অস্থিতিশীল সংযোগ সৃষ্টি করতে পারে\nTCP, UDP এবং QUIC পরিচালনা কাস্টমাইজ করুন</string>
-    <string name="title_pref_mux_concurrency">TCP সংযোগ (পরিসর -1 থেকে 1024)</string>
-    <string name="title_pref_mux_xudp_concurrency">XUDP সংযোগ (পরিসর -1 থেকে 1024)</string>
-    <string name="title_pref_mux_xudp_quic">Mux টানেলে QUIC পরিচালনা</string>
+    <string name="title_mux_settings">Mux а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_pref_mux_enabled">Mux а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_mux_enabled">а¦¦а§Ќа¦°а§Ѓа¦¤, а¦¤а¦¬а§‡ а¦Џа¦џа¦ї а¦…а¦ёа§Ќа¦Ґа¦їа¦¤а¦їа¦¶а§Ђа¦І а¦ёа¦‚а¦Їа§‹а¦— а¦ёа§ѓа¦·а§Ќа¦џа¦ї а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а§‡\nTCP, UDP а¦Џа¦¬а¦‚ QUIC а¦Єа¦°а¦їа¦ља¦ѕа¦Іа¦Ёа¦ѕ а¦•а¦ѕа¦ёа§Ќа¦џа¦®а¦ѕа¦‡а¦њ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_pref_mux_concurrency">TCP а¦ёа¦‚а¦Їа§‹а¦— (а¦Єа¦°а¦їа¦ёа¦° -1 а¦Ґа§‡а¦•а§‡ 1024)</string>
+    <string name="title_pref_mux_xudp_concurrency">XUDP а¦ёа¦‚а¦Їа§‹а¦— (а¦Єа¦°а¦їа¦ёа¦° -1 а¦Ґа§‡а¦•а§‡ 1024)</string>
+    <string name="title_pref_mux_xudp_quic">Mux а¦џа¦ѕа¦Ёа§‡а¦Іа§‡ QUIC а¦Єа¦°а¦їа¦ља¦ѕа¦Іа¦Ёа¦ѕ</string>
     <string-array name="mux_xudp_quic_entries">
-        <item>অস্বীকার করুন</item>
-        <item>অনুমতি দিন</item>
-        <item>এড়িয়ে যান</item>
+        <item>а¦…а¦ёа§Ќа¦¬а§Ђа¦•а¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</item>
+        <item>а¦…а¦Ёа§Ѓа¦®а¦¤а¦ї а¦¦а¦їа¦Ё</item>
+        <item>а¦Џа¦Ўа¦ја¦їа¦Їа¦ја§‡ а¦Їа¦ѕа¦Ё</item>
     </string-array>
 
-    <string name="title_pref_speed_enabled">গতি প্রদর্শন সক্রিয় করুন</string>
-    <string name="summary_pref_speed_enabled">বিজ্ঞপ্তিতে বর্তমান সংযোগের গতি দেখান।\nআইকনটি প্রক্সি বা সরাসরি ট্রাফিকের মধ্যে কোনটি বেশি তা দেখায়।</string>
+    <string name="title_pref_speed_enabled">а¦—а¦¤а¦ї а¦Єа§Ќа¦°а¦¦а¦°а§Ќа¦¶а¦Ё а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_speed_enabled">а¦¬а¦їа¦ња§Ќа¦ћа¦Єа§Ќа¦¤а¦їа¦¤а§‡ а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ё а¦ёа¦‚а¦Їа§‹а¦—а§‡а¦° а¦—а¦¤а¦ї а¦¦а§‡а¦–а¦ѕа¦ЁаҐ¤\nа¦†а¦‡а¦•а¦Ёа¦џа¦ї а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а¦ѕ а¦ёа¦°а¦ѕа¦ёа¦°а¦ї а¦џа§Ќа¦°а¦ѕа¦«а¦їа¦•а§‡а¦° а¦®а¦§а§Ќа¦Їа§‡ а¦•а§‹а¦Ёа¦џа¦ї а¦¬а§‡а¦¶а¦ї а¦¤а¦ѕ а¦¦а§‡а¦–а¦ѕа¦Їа¦јаҐ¤</string>
 
-    <string name="title_pref_sniffing_enabled">ট্রাফিকের গন্তব্য ডোমেইন শনাক্তকরণ চালু করুন (Sniffing)</string>
-    <string name="summary_pref_sniffing_enabled">ট্রাফিক থেকে গন্তব্য ডোমেইন শনাক্ত করুন (ডিফল্টভাবে চালু)।</string>
-    <string name="title_pref_route_only_enabled">routeOnly সক্রিয় করুন</string>
-    <string name="summary_pref_route_only_enabled">রুটিংয়ের জন্য শুধুমাত্র স্নিফড ডোমেইন নাম ব্যবহার করুন, এবং লক্ষ্য ঠিকানা হিসেবে আইপি ঠিকানা রাখুন।</string>
+    <string name="title_pref_sniffing_enabled">а¦џа§Ќа¦°а¦ѕа¦«а¦їа¦•а§‡а¦° а¦—а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Ї а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦¶а¦Ёа¦ѕа¦•а§Ќа¦¤а¦•а¦°а¦Ј а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё (Sniffing)</string>
+    <string name="summary_pref_sniffing_enabled">а¦џа§Ќа¦°а¦ѕа¦«а¦їа¦• а¦Ґа§‡а¦•а§‡ а¦—а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Ї а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦¶а¦Ёа¦ѕа¦•а§Ќа¦¤ а¦•а¦°а§Ѓа¦Ё (а¦Ўа¦їа¦«а¦Іа§Ќа¦џа¦­а¦ѕа¦¬а§‡ а¦ља¦ѕа¦Іа§Ѓ)аҐ¤</string>
+    <string name="title_pref_route_only_enabled">routeOnly а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_route_only_enabled">а¦°а§Ѓа¦џа¦їа¦‚а¦Їа¦ја§‡а¦° а¦ња¦Ёа§Ќа¦Ї а¦¶а§Ѓа¦§а§Ѓа¦®а¦ѕа¦¤а§Ќа¦° а¦ёа§Ќа¦Ёа¦їа¦«а¦Ў а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦Ёа¦ѕа¦® а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§Ѓа¦Ё, а¦Џа¦¬а¦‚ а¦Іа¦•а§Ќа¦·а§Ќа¦Ї а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦№а¦їа¦ёа§‡а¦¬а§‡ а¦†а¦‡а¦Єа¦ї а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦°а¦ѕа¦–а§Ѓа¦ЁаҐ¤</string>
 
-    <string name="title_pref_local_dns_enabled">স্থানীয় DNS সক্রিয় করুন</string>
-    <string name="summary_pref_local_dns_enabled">DNS মূল DNS মডিউল দ্বারা প্রক্রিয়া করা হয় (প্রস্তাবিত, যদি LAN এবং মূলভূমি ঠিকানার বাইপাসিং প্রয়োজন হয়)</string>
+    <string name="title_pref_local_dns_enabled">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј DNS а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_local_dns_enabled">DNS а¦®а§‚а¦І DNS а¦®а¦Ўа¦їа¦‰а¦І а¦¦а§Ќа¦¬а¦ѕа¦°а¦ѕ а¦Єа§Ќа¦°а¦•а§Ќа¦°а¦їа¦Їа¦ја¦ѕ а¦•а¦°а¦ѕ а¦№а¦Їа¦ј (а¦Єа§Ќа¦°а¦ёа§Ќа¦¤а¦ѕа¦¬а¦їа¦¤, а¦Їа¦¦а¦ї LAN а¦Џа¦¬а¦‚ а¦®а§‚а¦Іа¦­а§‚а¦®а¦ї а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕа¦° а¦¬а¦ѕа¦‡а¦Єа¦ѕа¦ёа¦їа¦‚ а¦Єа§Ќа¦°а¦Їа¦ја§‹а¦ња¦Ё а¦№а¦Їа¦ј)</string>
 
-    <string name="title_pref_fake_dns_enabled">কৃত্রিম DNS চালু করুন (FakeDNS)</string>
-    <string name="summary_pref_fake_dns_enabled">ডোমেইন রেজলভের সময় FakeDNS কৃত্রিম IP ঠিকানা ফেরত দেয় (দ্রুত, তবে কিছু অ্যাপে কাজ নাও করতে পারে)।</string>
+    <string name="title_pref_fake_dns_enabled">а¦•а§ѓа¦¤а§Ќа¦°а¦їа¦® DNS а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё (FakeDNS)</string>
+    <string name="summary_pref_fake_dns_enabled">а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦°а§‡а¦ња¦Іа¦­а§‡а¦° а¦ёа¦®а¦Їа¦ј FakeDNS а¦•а§ѓа¦¤а§Ќа¦°а¦їа¦® IP а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦«а§‡а¦°а¦¤ а¦¦а§‡а¦Їа¦ј (а¦¦а§Ќа¦°а§Ѓа¦¤, а¦¤а¦¬а§‡ а¦•а¦їа¦›а§Ѓ а¦…а§Ќа¦Їа¦ѕа¦Єа§‡ а¦•а¦ѕа¦њ а¦Ёа¦ѕа¦“ а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а§‡)аҐ¤</string>
 
-    <string name="title_pref_ipv6_enabled">IPv6 সক্রিয় করুন</string>
-    <string name="summary_pref_ipv6_enabled">VPN ইন্টারফেসে IPv6 ঠিকানা এবং রুট যোগ করুন</string>
+    <string name="title_pref_ipv6_enabled">IPv6 а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_ipv6_enabled">VPN а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦«а§‡а¦ёа§‡ IPv6 а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦Џа¦¬а¦‚ а¦°а§Ѓа¦џ а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
 
-    <string name="title_pref_prefer_ipv6">IPv6 অগ্রাধিকার দিন</string>
-    <string name="summary_pref_prefer_ipv6">ডোমেইন নাম রেজোলিউশনে IPv6 ঠিকানাকে অগ্রাধিকার দিন</string>
+    <string name="title_pref_prefer_ipv6">IPv6 а¦…а¦—а§Ќа¦°а¦ѕа¦§а¦їа¦•а¦ѕа¦° а¦¦а¦їа¦Ё</string>
+    <string name="summary_pref_prefer_ipv6">а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦Ёа¦ѕа¦® а¦°а§‡а¦ња§‹а¦Іа¦їа¦‰а¦¶а¦Ёа§‡ IPv6 а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕа¦•а§‡ а¦…а¦—а§Ќа¦°а¦ѕа¦§а¦їа¦•а¦ѕа¦° а¦¦а¦їа¦Ё</string>
 
-    <string name="title_pref_remote_dns">রিমোট DNS (UDP/TCP/HTTPS/QUIC, ঐচ্ছিক)</string>
+    <string name="title_pref_remote_dns">а¦°а¦їа¦®а§‹а¦џ DNS (UDP/TCP/HTTPS/QUIC, а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS (শুধুমাত্র IPv4/IPv6)</string>
-    <string name="title_pref_vpn_bypass_lan">VPN কি LAN এড়িয়ে যাবে?</string>
+    <string name="title_pref_vpn_dns">VPN DNS (а¦¶а§Ѓа¦§а§Ѓа¦®а¦ѕа¦¤а§Ќа¦° IPv4/IPv6)</string>
+    <string name="title_pref_vpn_bypass_lan">VPN а¦•а¦ї LAN а¦Џа¦Ўа¦ја¦їа¦Їа¦ја§‡ а¦Їа¦ѕа¦¬а§‡?</string>
 
-    <string name="title_pref_vpn_interface_address">VPN ইন্টারফেসের ঠিকানা</string>
+    <string name="title_pref_vpn_interface_address">VPN а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦«а§‡а¦ёа§‡а¦° а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (ডিফল্ট 1500)</string>
+    <string name="title_pref_vpn_mtu">VPN MTU (а¦Ўа¦їа¦«а¦Іа§Ќа¦џ 1500)</string>
 
 
-    <string name="title_pref_domestic_dns">সরাসরি DNS (ঐচ্ছিক)</string>
+    <string name="title_pref_domestic_dns">а¦ёа¦°а¦ѕа¦ёа¦°а¦ї DNS (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_hosts">DNS হোস্ট ম্যাপিং (বিন্যাস: domain:address,…)</string>
-    <string name="summary_pref_dns_hosts">domain:address,…</string>
+    <string name="title_pref_dns_hosts">DNS а¦№а§‹а¦ёа§Ќа¦џ а¦®а§Ќа¦Їа¦ѕа¦Єа¦їа¦‚ (а¦¬а¦їа¦Ёа§Ќа¦Їа¦ѕа¦ё: domain:address,вЂ¦)</string>
+    <string name="summary_pref_dns_hosts">domain:address,вЂ¦</string>
 
-    <string name="title_pref_delay_test_url">প্রকৃত বিলম্ব পরীক্ষার URL</string>
+    <string name="title_pref_delay_test_url">а¦Єа§Ќа¦°а¦•а§ѓа¦¤ а¦¬а¦їа¦Іа¦®а§Ќа¦¬ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° URL</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
-    <string name="title_pref_real_ping_concurrency">একযোগে প্রকৃত বিলম্ব পরীক্ষা</string>
+    <string name="title_pref_real_ping_concurrency">а¦Џа¦•а¦Їа§‹а¦—а§‡ а¦Єа§Ќа¦°а¦•а§ѓа¦¤ а¦¬а¦їа¦Іа¦®а§Ќа¦¬ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ</string>
 
-    <string name="title_pref_ip_api_url">বর্তমান সংযোগের তথ্য পরীক্ষার URL</string>
+    <string name="title_pref_ip_api_url">а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ё а¦ёа¦‚а¦Їа§‹а¦—а§‡а¦° а¦¤а¦Ґа§Ќа¦Ї а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕа¦° URL</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
 
-    <string name="title_pref_proxy_sharing_enabled">LAN থেকে সংযোগ অনুমোদন করুন</string>
-    <string name="summary_pref_proxy_sharing_enabled">অন্যান্য ডিভাইসগুলি আপনার আইপি ঠিকানা ব্যবহার করে প্রক্সিতে সংযুক্ত হতে পারে, শুধুমাত্র বিশ্বস্ত নেটওয়ার্কে সক্রিয় করুন যাতে অনুমোদিত সংযোগ এড়ানো যায়</string>
-    <string name="toast_warning_pref_proxysharing_short">LAN থেকে সংযোগ অনুমোদন করুন, নিশ্চিত করুন যে আপনি একটি বিশ্বস্ত নেটওয়ার্কে আছেন</string>
+    <string name="title_pref_proxy_sharing_enabled">LAN а¦Ґа§‡а¦•а§‡ а¦ёа¦‚а¦Їа§‹а¦— а¦…а¦Ёа§Ѓа¦®а§‹а¦¦а¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_proxy_sharing_enabled">а¦…а¦Ёа§Ќа¦Їа¦ѕа¦Ёа§Ќа¦Ї а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа¦—а§Ѓа¦Іа¦ї а¦†а¦Єа¦Ёа¦ѕа¦° а¦†а¦‡а¦Єа¦ї а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§‡ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦¤а§‡ а¦ёа¦‚а¦Їа§Ѓа¦•а§Ќа¦¤ а¦№а¦¤а§‡ а¦Єа¦ѕа¦°а§‡, а¦¶а§Ѓа¦§а§Ѓа¦®а¦ѕа¦¤а§Ќа¦° а¦¬а¦їа¦¶а§Ќа¦¬а¦ёа§Ќа¦¤ а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦•а§‡ а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё а¦Їа¦ѕа¦¤а§‡ а¦…а¦Ёа§Ѓа¦®а§‹а¦¦а¦їа¦¤ а¦ёа¦‚а¦Їа§‹а¦— а¦Џа¦Ўа¦ја¦ѕа¦Ёа§‹ а¦Їа¦ѕа¦Їа¦ј</string>
+    <string name="toast_warning_pref_proxysharing_short">LAN а¦Ґа§‡а¦•а§‡ а¦ёа¦‚а¦Їа§‹а¦— а¦…а¦Ёа§Ѓа¦®а§‹а¦¦а¦Ё а¦•а¦°а§Ѓа¦Ё, а¦Ёа¦їа¦¶а§Ќа¦ља¦їа¦¤ а¦•а¦°а§Ѓа¦Ё а¦Їа§‡ а¦†а¦Єа¦Ёа¦ї а¦Џа¦•а¦џа¦ї а¦¬а¦їа¦¶а§Ќа¦¬а¦ёа§Ќа¦¤ а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦•а§‡ а¦†а¦›а§‡а¦Ё</string>
 
-    <string name="title_pref_socks_port">স্থানীয় প্রক্সি পোর্ট</string>
-    <string name="title_pref_enable_local_proxy">লোকাল প্রক্সি সক্ষম করুন</string>
-    <string name="summary_pref_enable_local_proxy">বন্ধ থাকলে কোনো SOCKS প্রক্সি পাওয়া যাবে না, তাই সাবস্ক্রিপশন আপডেট ও অনুরূপ কাজ প্রক্সি ব্যবহার করতে পারবে না</string>
+    <string name="title_pref_socks_port">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="title_pref_enable_local_proxy">а¦Іа§‹а¦•а¦ѕа¦І а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ёа¦•а§Ќа¦·а¦® а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_enable_local_proxy">а¦¬а¦Ёа§Ќа¦§ а¦Ґа¦ѕа¦•а¦Іа§‡ а¦•а§‹а¦Ёа§‹ SOCKS а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦¬а§‡ а¦Ёа¦ѕ, а¦¤а¦ѕа¦‡ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ а¦“ а¦…а¦Ёа§Ѓа¦°а§‚а¦Є а¦•а¦ѕа¦њ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а¦¬а§‡ а¦Ёа¦ѕ</string>
     <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
-    <string name="summary_pref_socks_enable_udp">UDP ব্যবহার করার সময় SOCKS5 প্রমাণীকরণ সম্পূর্ণরূপে নিরাপদ নয়।</string>
-    <string name="summary_pref_socks_port">স্থানীয় প্রক্সি পোর্ট</string>
-    <string name="title_pref_dynamic_socks_port">গতিশীল স্থানীয় প্রক্সি পোর্ট চালু করুন</string>
-    <string name="summary_pref_dynamic_socks_port">প্রতিবার inbound তৈরি হলে একটি এলোমেলো স্থানীয় প্রক্সি পোর্ট তৈরি করুন</string>
-    <string name="title_pref_socks_username">স্থানীয় প্রক্সির ব্যবহারকারীর নাম (ঐচ্ছিক)</string>
-    <string name="summary_pref_socks_username">ব্যবহারকারীর নাম</string>
-    <string name="title_pref_socks_password">স্থানীয় প্রক্সির পাসওয়ার্ড (ঐচ্ছিক)</string>
-    <string name="summary_pref_socks_password">পাসওয়ার্ড</string>
+    <string name="summary_pref_socks_enable_udp">UDP а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦ѕа¦° а¦ёа¦®а¦Їа¦ј SOCKS5 а¦Єа§Ќа¦°а¦®а¦ѕа¦Ја§Ђа¦•а¦°а¦Ј а¦ёа¦®а§Ќа¦Єа§‚а¦°а§Ќа¦Ја¦°а§‚а¦Єа§‡ а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦ а¦Ёа¦Їа¦јаҐ¤</string>
+    <string name="summary_pref_socks_port">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="title_pref_dynamic_socks_port">а¦—а¦¤а¦їа¦¶а§Ђа¦І а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Єа§‹а¦°а§Ќа¦џ а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_dynamic_socks_port">а¦Єа§Ќа¦°а¦¤а¦їа¦¬а¦ѕа¦° inbound а¦¤а§€а¦°а¦ї а¦№а¦Іа§‡ а¦Џа¦•а¦џа¦ї а¦Џа¦Іа§‹а¦®а§‡а¦Іа§‹ а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Єа§‹а¦°а§Ќа¦џ а¦¤а§€а¦°а¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_pref_socks_username">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦° а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦° а¦Ёа¦ѕа¦® (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="summary_pref_socks_username">а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦° а¦Ёа¦ѕа¦®</string>
+    <string name="title_pref_socks_password">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦° а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
+    <string name="summary_pref_socks_password">а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў</string>
 
-    <string name="title_pref_local_dns_port">স্থানীয় DNS পোর্ট</string>
-    <string name="summary_pref_local_dns_port">স্থানীয় DNS পোর্ট</string>
+    <string name="title_pref_local_dns_port">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј DNS а¦Єа§‹а¦°а§Ќа¦џ</string>
+    <string name="summary_pref_local_dns_port">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј DNS а¦Єа§‹а¦°а§Ќа¦џ</string>
 
-    <string name="title_pref_confirm_remove">কনফিগারেশন ফাইল মুছে ফেলার নিশ্চিতকরণ</string>
-    <string name="summary_pref_confirm_remove">কনফিগারেশন ফাইল মুছে ফেলার জন্য ব্যবহারকারীর দ্বিতীয় নিশ্চিতকরণের প্রয়োজন</string>
+    <string name="title_pref_confirm_remove">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦ѕа¦° а¦Ёа¦їа¦¶а§Ќа¦ља¦їа¦¤а¦•а¦°а¦Ј</string>
+    <string name="summary_pref_confirm_remove">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦ѕа¦° а¦ња¦Ёа§Ќа¦Ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦° а¦¦а§Ќа¦¬а¦їа¦¤а§Ђа¦Їа¦ј а¦Ёа¦їа¦¶а§Ќа¦ља¦їа¦¤а¦•а¦°а¦Ја§‡а¦° а¦Єа§Ќа¦°а¦Їа¦ја§‹а¦ња¦Ё</string>
 
 
-    <string name="title_pref_append_http_proxy">VPN-এ HTTP প্রক্সি যুক্ত করুন</string>
-    <string name="summary_pref_append_http_proxy">ভার্চুয়াল NIC ডিভাইসের মধ্য দিয়ে না গিয়ে ব্রাউজার ও কিছু সমর্থিত অ্যাপ সরাসরি HTTP প্রক্সি ব্যবহার করবে (Android 10+)</string>
+    <string name="title_pref_append_http_proxy">VPN-а¦Џ HTTP а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦Їа§Ѓа¦•а§Ќа¦¤ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_append_http_proxy">а¦­а¦ѕа¦°а§Ќа¦ља§Ѓа¦Їа¦ја¦ѕа¦І NIC а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡а¦° а¦®а¦§а§Ќа¦Ї а¦¦а¦їа¦Їа¦ја§‡ а¦Ёа¦ѕ а¦—а¦їа¦Їа¦ја§‡ а¦¬а§Ќа¦°а¦ѕа¦‰а¦ња¦ѕа¦° а¦“ а¦•а¦їа¦›а§Ѓ а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤ а¦…а§Ќа¦Їа¦ѕа¦Є а¦ёа¦°а¦ѕа¦ёа¦°а¦ї HTTP а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡ (Android 10+)</string>
 
-    <string name="title_pref_double_column_display">দুই কলামে প্রদর্শন চালু করুন</string>
-    <string name="summary_pref_double_column_display">প্রোফাইল তালিকা দুই কলামে দেখায়, ফলে পর্দায় আরও বিষয়বস্তু দেখা যায়।</string>
+    <string name="title_pref_double_column_display">а¦¦а§Ѓа¦‡ а¦•а¦Іа¦ѕа¦®а§‡ а¦Єа§Ќа¦°а¦¦а¦°а§Ќа¦¶а¦Ё а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_double_column_display">а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦¤а¦ѕа¦Іа¦їа¦•а¦ѕ а¦¦а§Ѓа¦‡ а¦•а¦Іа¦ѕа¦®а§‡ а¦¦а§‡а¦–а¦ѕа¦Їа¦ј, а¦«а¦Іа§‡ а¦Єа¦°а§Ќа¦¦а¦ѕа¦Їа¦ј а¦†а¦°а¦“ а¦¬а¦їа¦·а¦Їа¦ја¦¬а¦ёа§Ќа¦¤а§Ѓ а¦¦а§‡а¦–а¦ѕ а¦Їа¦ѕа¦Їа¦јаҐ¤</string>
 
-    <string name="title_pref_group_all_display">“সব” গ্রুপ ট্যাব দেখান</string>
-    <string name="summary_pref_group_all_display">সব সাবস্ক্রিপশন গ্রুপের কনফিগ একটি ট্যাবে দেখান।</string>
+    <string name="title_pref_group_all_display">вЂња¦ёа¦¬вЂќ а¦—а§Ќа¦°а§Ѓа¦Є а¦џа§Ќа¦Їа¦ѕа¦¬ а¦¦а§‡а¦–а¦ѕа¦Ё</string>
+    <string name="summary_pref_group_all_display">а¦ёа¦¬ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦—а§Ќа¦°а§Ѓа¦Єа§‡а¦° а¦•а¦Ёа¦«а¦їа¦— а¦Џа¦•а¦џа¦ї а¦џа§Ќа¦Їа¦ѕа¦¬а§‡ а¦¦а§‡а¦–а¦ѕа¦ЁаҐ¤</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">মতামত</string>
-    <string name="summary_pref_feedback">মতামত উন্নয়ন বা বাগগুলি GitHub-এ পাঠান</string>
-    <string name="summary_pref_tg_group">টেলিগ্রাম গ্রুপে যোগদান করুন</string>
-    <string name="toast_tg_app_not_found">টেলিগ্রাম অ্যাপ পাওয়া যায়নি</string>
-    <string name="title_privacy_policy">গোপনীয়তা নীতি</string>
-    <string name="title_qr_code">QR কোড</string>
-    <string name="title_about">সম্পর্কিত</string>
-    <string name="title_source_code">সোর্স কোড</string>
-    <string name="title_oss_license">ওপেন সোর্স লাইসেন্স</string>
-    <string name="title_translators">অনুবাদকগণ</string>
-    <string name="title_tg_channel">টেলিগ্রাম চ্যানেল</string>
+    <string name="title_pref_feedback">а¦®а¦¤а¦ѕа¦®а¦¤</string>
+    <string name="summary_pref_feedback">а¦®а¦¤а¦ѕа¦®а¦¤ а¦‰а¦Ёа§Ќа¦Ёа§џа¦Ё а¦¬а¦ѕ а¦¬а¦ѕа¦—а¦—а§Ѓа¦Іа¦ї GitHub-а¦Џ а¦Єа¦ѕа¦ а¦ѕа¦Ё</string>
+    <string name="summary_pref_tg_group">а¦џа§‡а¦Іа¦їа¦—а§Ќа¦°а¦ѕа¦® а¦—а§Ќа¦°а§Ѓа¦Єа§‡ а¦Їа§‹а¦—а¦¦а¦ѕа¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_tg_app_not_found">а¦џа§‡а¦Іа¦їа¦—а§Ќа¦°а¦ѕа¦® а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї</string>
+    <string name="title_privacy_policy">а¦—а§‹а¦Єа¦Ёа§Ђа¦Їа¦ја¦¤а¦ѕ а¦Ёа§Ђа¦¤а¦ї</string>
+    <string name="title_qr_code">QR а¦•а§‹а¦Ў</string>
+    <string name="title_about">а¦ёа¦®а§Ќа¦Єа¦°а§Ќа¦•а¦їа¦¤</string>
+    <string name="title_source_code">а¦ёа§‹а¦°а§Ќа¦ё а¦•а§‹а¦Ў</string>
+    <string name="title_oss_license">а¦“а¦Єа§‡а¦Ё а¦ёа§‹а¦°а§Ќа¦ё а¦Іа¦ѕа¦‡а¦ёа§‡а¦Ёа§Ќа¦ё</string>
+    <string name="title_translators">а¦…а¦Ёа§Ѓа¦¬а¦ѕа¦¦а¦•а¦—а¦Ј</string>
+    <string name="title_tg_channel">а¦џа§‡а¦Іа¦їа¦—а§Ќа¦°а¦ѕа¦® а¦ља§Ќа¦Їа¦ѕа¦Ёа§‡а¦І</string>
 
-    <string name="title_pref_promotion">প্রচার</string>
+    <string name="title_pref_promotion">а¦Єа§Ќа¦°а¦ља¦ѕа¦°</string>
 
-    <string name="title_pref_auto_update_subscription">স্বয়ংক্রিয় আপডেট সাবস্ক্রিপশন</string>
-    <string name="summary_pref_auto_update_subscription">পটভূমিতে একটি নির্দিষ্ট সময় পর পর আপনার সাবস্ক্রিপশন স্বয়ংক্রিয়ভাবে আপডেট করুন। ডিভাইসের উপর নির্ভর করে, এই বৈশিষ্ট্যটি সবসময় কাজ নাও করতে পারে</string>
-    <string name="title_pref_auto_update_interval">স্বয়ংক্রিয় আপডেটের বিরতি (মিনিট; সর্বনিম্ন ১৫)</string>
+    <string name="title_pref_auto_update_subscription">а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ј а¦†а¦Єа¦Ўа§‡а¦џ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё</string>
+    <string name="summary_pref_auto_update_subscription">а¦Єа¦џа¦­а§‚а¦®а¦їа¦¤а§‡ а¦Џа¦•а¦џа¦ї а¦Ёа¦їа¦°а§Ќа¦¦а¦їа¦·а§Ќа¦џ а¦ёа¦®а§џ а¦Єа¦° а¦Єа¦° а¦†а¦Єа¦Ёа¦ѕа¦° а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ја¦­а¦ѕа¦¬а§‡ а¦†а¦Єа¦Ўа§‡а¦џ а¦•а¦°а§Ѓа¦ЁаҐ¤ а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡а¦° а¦‰а¦Єа¦° а¦Ёа¦їа¦°а§Ќа¦­а¦° а¦•а¦°а§‡, а¦Џа¦‡ а¦¬а§€а¦¶а¦їа¦·а§Ќа¦џа§Ќа¦Їа¦џа¦ї а¦ёа¦¬а¦ёа¦®а¦Їа¦ј а¦•а¦ѕа¦њ а¦Ёа¦ѕа¦“ а¦•а¦°а¦¤а§‡ а¦Єа¦ѕа¦°а§‡</string>
+    <string name="title_pref_auto_update_interval">а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ј а¦†а¦Єа¦Ўа§‡а¦џа§‡а¦° а¦¬а¦їа¦°а¦¤а¦ї (а¦®а¦їа¦Ёа¦їа¦џ; а¦ёа¦°а§Ќа¦¬а¦Ёа¦їа¦®а§Ќа¦Ё а§§а§«)</string>
 
-    <string name="title_core_loglevel">লগ স্তর</string>
-    <string name="title_outbound_domain_resolve_method">বহির্গামী সংযোগের ডোমেইন রেজলভ পদ্ধতি (outbound)</string>
-    <string name="title_mode">মোড</string>
-    <string name="title_mode_help">আরো সাহায্যের জন্য ক্লিক করুন</string>
-    <string name="title_language">ভাষা</string>
-    <string name="title_ui_settings">ইউআই সেটিংস</string>
-    <string name="title_pref_ui_mode_night">ইউআই মোড সেটিংস</string>
-    <string name="title_pref_dynamic_color">ডায়নামিক রঙ চালু করুন</string>
-    <string name="summary_pref_dynamic_color">শুধুমাত্র Android 12+ ডিভাইসে কাজ করে</string>
-    <string name="title_pref_use_hev_tunnel">Hev TUN সুবিধা চালু করুন</string>
-    <string name="summary_pref_use_hev_tunnel">চালু থাকলে TUN hev-socks5-tunnel ব্যবহার করবে; অন্যথায় xray-core ব্যবহার করবে।</string>
-    <string name="title_pref_hev_tunnel_loglevel">Hev TUN লগ স্তর</string>
-    <string name="title_pref_hev_tunnel_rw_timeout">Hev TUN পড়া/লেখার সময়সীমা (সেকেন্ড; TCP/UDP-এর ডিফল্ট: 300/60)</string>
-    <string name="title_mode_settings">মোড সেটিংস</string>
-    <string name="title_root_mode_enabled">Root মোড চালু (Root ব্যবহারকারীদের জন্য)</string>
-    <string name="summary_root_mode_enabled">Root সুবিধা ব্যবহার করে নিম্ন-স্তরের স্বচ্ছ প্রক্সি চালু করুন। এই মোডটি Android-এর মানক সিস্টেম VPN এড়িয়ে সরাসরি অন্তর্নিহিত সব নেটওয়ার্ক ট্রাফিক নিয়ন্ত্রণ করে। চালু করার পর আগের সাধারণ মোড, অ্যাপভিত্তিক রাউটিং এবং সংশ্লিষ্ট VPN সেটিংস আর কার্যকর থাকবে না।</string>
-    <string name="toast_root_required">এই সুবিধার জন্য Root অ্যাক্সেস প্রয়োজন</string>
-    <string name="title_root_lan_sharing">LAN / টেদার করা ডিভাইসে VPN শেয়ার করুন (Root ব্যবহারকারীদের জন্য)</string>
-    <string name="summary_root_lan_sharing">Wi-Fi হটস্পট ও USB-টেদার করা ডিভাইসের ট্রাফিক VPN-এর মাধ্যমে রাউট করুন।</string>
+    <string name="title_core_loglevel">а¦Іа¦— а¦ёа§Ќа¦¤а¦°</string>
+    <string name="title_outbound_domain_resolve_method">а¦¬а¦№а¦їа¦°а§Ќа¦—а¦ѕа¦®а§Ђ а¦ёа¦‚а¦Їа§‹а¦—а§‡а¦° а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦°а§‡а¦ња¦Іа¦­ а¦Єа¦¦а§Ќа¦§а¦¤а¦ї (outbound)</string>
+    <string name="title_mode">а¦®а§‹а¦Ў</string>
+    <string name="title_mode_help">а¦†а¦°а§‹ а¦ёа¦ѕа¦№а¦ѕа¦Їа§Ќа¦Їа§‡а¦° а¦ња¦Ёа§Ќа¦Ї а¦•а§Ќа¦Іа¦їа¦• а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_language">а¦­а¦ѕа¦·а¦ѕ</string>
+    <string name="title_ui_settings">а¦‡а¦‰а¦†а¦‡ а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_pref_ui_mode_night">а¦‡а¦‰а¦†а¦‡ а¦®а§‹а¦Ў а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_pref_dynamic_color">а¦Ўа¦ѕа¦Їа¦ја¦Ёа¦ѕа¦®а¦їа¦• а¦°а¦™ а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_dynamic_color">а¦¶а§Ѓа¦§а§Ѓа¦®а¦ѕа¦¤а§Ќа¦° Android 12+ а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡ а¦•а¦ѕа¦њ а¦•а¦°а§‡</string>
+    <string name="title_pref_use_hev_tunnel">Hev TUN а¦ёа§Ѓа¦¬а¦їа¦§а¦ѕ а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_pref_use_hev_tunnel">а¦ља¦ѕа¦Іа§Ѓ а¦Ґа¦ѕа¦•а¦Іа§‡ TUN hev-socks5-tunnel а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡; а¦…а¦Ёа§Ќа¦Їа¦Ґа¦ѕа¦Їа¦ј xray-core а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦¬а§‡аҐ¤</string>
+    <string name="title_pref_hev_tunnel_loglevel">Hev TUN а¦Іа¦— а¦ёа§Ќа¦¤а¦°</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Hev TUN а¦Єа¦Ўа¦ја¦ѕ/а¦Іа§‡а¦–а¦ѕа¦° а¦ёа¦®а¦Їа¦ја¦ёа§Ђа¦®а¦ѕ (а¦ёа§‡а¦•а§‡а¦Ёа§Ќа¦Ў; TCP/UDP-а¦Џа¦° а¦Ўа¦їа¦«а¦Іа§Ќа¦џ: 300/60)</string>
+    <string name="title_mode_settings">а¦®а§‹а¦Ў а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_root_mode_enabled">Root а¦®а§‹а¦Ў а¦ља¦ѕа¦Іа§Ѓ (Root а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦¦а§‡а¦° а¦ња¦Ёа§Ќа¦Ї)</string>
+    <string name="summary_root_mode_enabled">Root а¦ёа§Ѓа¦¬а¦їа¦§а¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§‡ а¦Ёа¦їа¦®а§Ќа¦Ё-а¦ёа§Ќа¦¤а¦°а§‡а¦° а¦ёа§Ќа¦¬а¦ља§Ќа¦› а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦ЁаҐ¤ а¦Џа¦‡ а¦®а§‹а¦Ўа¦џа¦ї Android-а¦Џа¦° а¦®а¦ѕа¦Ёа¦• а¦ёа¦їа¦ёа§Ќа¦џа§‡а¦® VPN а¦Џа¦Ўа¦ја¦їа¦Їа¦ја§‡ а¦ёа¦°а¦ѕа¦ёа¦°а¦ї а¦…а¦Ёа§Ќа¦¤а¦°а§Ќа¦Ёа¦їа¦№а¦їа¦¤ а¦ёа¦¬ а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦• а¦џа§Ќа¦°а¦ѕа¦«а¦їа¦• а¦Ёа¦їа¦Їа¦ја¦Ёа§Ќа¦¤а§Ќа¦°а¦Ј а¦•а¦°а§‡аҐ¤ а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а¦ѕа¦° а¦Єа¦° а¦†а¦—а§‡а¦° а¦ёа¦ѕа¦§а¦ѕа¦°а¦Ј а¦®а§‹а¦Ў, а¦…а§Ќа¦Їа¦ѕа¦Єа¦­а¦їа¦¤а§Ќа¦¤а¦їа¦• а¦°а¦ѕа¦‰а¦џа¦їа¦‚ а¦Џа¦¬а¦‚ а¦ёа¦‚а¦¶а§Ќа¦Іа¦їа¦·а§Ќа¦џ VPN а¦ёа§‡а¦џа¦їа¦‚а¦ё а¦†а¦° а¦•а¦ѕа¦°а§Ќа¦Їа¦•а¦° а¦Ґа¦ѕа¦•а¦¬а§‡ а¦Ёа¦ѕаҐ¤</string>
+    <string name="toast_root_required">а¦Џа¦‡ а¦ёа§Ѓа¦¬а¦їа¦§а¦ѕа¦° а¦ња¦Ёа§Ќа¦Ї Root а¦…а§Ќа¦Їа¦ѕа¦•а§Ќа¦ёа§‡а¦ё а¦Єа§Ќа¦°а¦Їа¦ја§‹а¦ња¦Ё</string>
+    <string name="title_root_lan_sharing">LAN / а¦џа§‡а¦¦а¦ѕа¦° а¦•а¦°а¦ѕ а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡ VPN а¦¶а§‡а¦Їа¦ја¦ѕа¦° а¦•а¦°а§Ѓа¦Ё (Root а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦¦а§‡а¦° а¦ња¦Ёа§Ќа¦Ї)</string>
+    <string name="summary_root_lan_sharing">Wi-Fi а¦№а¦џа¦ёа§Ќа¦Єа¦џ а¦“ USB-а¦џа§‡а¦¦а¦ѕа¦° а¦•а¦°а¦ѕ а¦Ўа¦їа¦­а¦ѕа¦‡а¦ёа§‡а¦° а¦џа§Ќа¦°а¦ѕа¦«а¦їа¦• VPN-а¦Џа¦° а¦®а¦ѕа¦§а§Ќа¦Їа¦®а§‡ а¦°а¦ѕа¦‰а¦џ а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
 
     <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_copy">কপি করুন</string>
-    <string name="logcat_clear">পরিষ্কার করুন</string>
-    <string name="logcat_share">লগ শেয়ার করুন</string>
-    <string name="title_service_restart">সার্ভিস পুনরায় চালু করুন</string>
-    <string name="title_del_all_config">সব কনফিগারেশন মুছে ফেলুন</string>
-    <string name="title_del_duplicate_config">ডুপ্লিকেট কনফিগারেশন মুছে ফেলুন</string>
-    <string name="title_del_invalid_config">অবৈধ কনফিগারেশন মুছে ফেলুন (প্রথমে পরীক্ষা করুন)</string>
-    <string name="title_export_all">কনফিগারেশন ক্লিপবোর্ডে রপ্তানি করুন</string>
-    <string name="title_sub_setting">সাবস্ক্রিপশন</string>
-    <string name="sub_setting_remarks">মন্তব্য</string>
-    <string name="sub_setting_url">ঐচ্ছিক URL</string>
+    <string name="logcat_copy">а¦•а¦Єа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="logcat_clear">а¦Єа¦°а¦їа¦·а§Ќа¦•а¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="logcat_share">а¦Іа¦— а¦¶а§‡а¦Їа¦ја¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_service_restart">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦Єа§Ѓа¦Ёа¦°а¦ѕа¦Їа¦ј а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_del_all_config">а¦ёа¦¬ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё</string>
+    <string name="title_del_duplicate_config">а¦Ўа§Ѓа¦Єа§Ќа¦Іа¦їа¦•а§‡а¦џ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё</string>
+    <string name="title_del_invalid_config">а¦…а¦¬а§€а¦§ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё (а¦Єа§Ќа¦°а¦Ґа¦®а§‡ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё)</string>
+    <string name="title_export_all">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ўа§‡ а¦°а¦Єа§Ќа¦¤а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_sub_setting">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё</string>
+    <string name="sub_setting_remarks">а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Ї</string>
+    <string name="sub_setting_url">а¦ђа¦ља§Ќа¦›а¦їа¦• URL</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">রিকোয়েস্ট হেডার (JSON ফরম্যাট)</string>
-    <string name="sub_setting_filter">মন্তব্যের রেগুলার এক্সপ্রেশন ফিল্টার</string>
-    <string name="sub_setting_enable">আপডেট সক্রিয় করুন</string>
-    <string name="sub_auto_update">স্বয়ংক্রিয় আপডেট সক্রিয় করুন</string>
-    <string name="sub_allow_insecure_url">অনিরাপদ HTTP ঠিকানা অনুমোদন করুন</string>
-    <string name="sub_setting_pre_profile">প্রবেশ প্রক্সি</string>
-    <string name="sub_setting_next_profile">প্রস্থান প্রক্সি</string>
-    <string name="sub_setting_pre_profile_tip">কনফিগারেশনের মন্তব্যটি বিদ্যমান ও অনন্য হতে হবে</string>
-    <string name="sub_setting_entry_proxy_tip">নির্বাচিত প্রক্সিটি এই সাবস্ক্রিপশনের প্রতিটি প্রোফাইলের আগে সেই প্রোফাইলের প্রক্সি চেইনের প্রবেশ লিঙ্ক হিসেবে যোগ করা হবে।</string>
-    <string name="sub_setting_exit_proxy_tip">নির্বাচিত প্রক্সিটি এই সাবস্ক্রিপশনের প্রতিটি প্রোফাইলের পরে সেই প্রোফাইলের প্রক্সি চেইনের প্রস্থান লিঙ্ক হিসেবে যোগ করা হবে।</string>
-    <string name="toast_invalid_update_interval">আপডেটের বিরতি সঠিক নয়। সর্বনিম্ন ১৫ মিনিট।</string>
-    <string name="title_sub_update">সাবস্ক্রিপশন আপডেট</string>
-    <string name="title_ping_all_server">TCP বিলম্ব পরীক্ষা করুন (TCPing)</string>
-    <string name="title_real_ping_all_server">প্রকৃত বিলম্ব পরীক্ষা করুন</string>
-    <string name="title_user_asset_setting">অ্যাসেট ফাইল</string>
-    <string name="title_sort_by_test_results">টেস্ট ফলাফল দ্বারা সাজানো</string>
-    <string name="title_filter_config">কনফিগারেশন ফাইল ফিল্টার করুন</string>
-    <string name="filter_config_all">সব</string>
-    <string name="summary_scan_qrcode">ক্যামেরা স্ক্যান খুলতে পর্দায় ট্যাপ করুন</string>
-    <string name="title_del_duplicate_config_count">%d ডুপ্লিকেট কনফিগারেশন মুছে ফেলুন</string>
-    <string name="title_del_config_count">%dটি কনফিগারেশন মুছুন</string>
-    <string name="title_import_config_count">%dটি কনফিগারেশন আমদানি করুন</string>
-    <string name="title_export_config_count">%dটি কনফিগারেশন রপ্তানি করুন</string>
+    <string name="sub_setting_request_headers">а¦°а¦їа¦•а§‹а¦Їа¦ја§‡а¦ёа§Ќа¦џ а¦№а§‡а¦Ўа¦ѕа¦° (JSON а¦«а¦°а¦®а§Ќа¦Їа¦ѕа¦џ)</string>
+    <string name="sub_setting_filter">а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Їа§‡а¦° а¦°а§‡а¦—а§Ѓа¦Іа¦ѕа¦° а¦Џа¦•а§Ќа¦ёа¦Єа§Ќа¦°а§‡а¦¶а¦Ё а¦«а¦їа¦Іа§Ќа¦џа¦ѕа¦°</string>
+    <string name="sub_setting_enable">а¦†а¦Єа¦Ўа§‡а¦џ а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="sub_auto_update">а¦ёа§Ќа¦¬а¦Їа¦ја¦‚а¦•а§Ќа¦°а¦їа¦Їа¦ј а¦†а¦Єа¦Ўа§‡а¦џ а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="sub_allow_insecure_url">а¦…а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦ HTTP а¦ а¦їа¦•а¦ѕа¦Ёа¦ѕ а¦…а¦Ёа§Ѓа¦®а§‹а¦¦а¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="sub_setting_pre_profile">а¦Єа§Ќа¦°а¦¬а§‡а¦¶ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї</string>
+    <string name="sub_setting_next_profile">а¦Єа§Ќа¦°а¦ёа§Ќа¦Ґа¦ѕа¦Ё а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї</string>
+    <string name="sub_setting_pre_profile_tip">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ёа§‡а¦° а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Їа¦џа¦ї а¦¬а¦їа¦¦а§Ќа¦Їа¦®а¦ѕа¦Ё а¦“ а¦…а¦Ёа¦Ёа§Ќа¦Ї а¦№а¦¤а§‡ а¦№а¦¬а§‡</string>
+    <string name="sub_setting_entry_proxy_tip">а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦џа¦ї а¦Џа¦‡ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ёа§‡а¦° а¦Єа§Ќа¦°а¦¤а¦їа¦џа¦ї а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа§‡а¦° а¦†а¦—а§‡ а¦ёа§‡а¦‡ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа§‡а¦° а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦Єа§Ќа¦°а¦¬а§‡а¦¶ а¦Іа¦їа¦™а§Ќа¦• а¦№а¦їа¦ёа§‡а¦¬а§‡ а¦Їа§‹а¦— а¦•а¦°а¦ѕ а¦№а¦¬а§‡аҐ¤</string>
+    <string name="sub_setting_exit_proxy_tip">а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦џа¦ї а¦Џа¦‡ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ёа§‡а¦° а¦Єа§Ќа¦°а¦¤а¦їа¦џа¦ї а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа§‡а¦° а¦Єа¦°а§‡ а¦ёа§‡а¦‡ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦Іа§‡а¦° а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦Єа§Ќа¦°а¦ёа§Ќа¦Ґа¦ѕа¦Ё а¦Іа¦їа¦™а§Ќа¦• а¦№а¦їа¦ёа§‡а¦¬а§‡ а¦Їа§‹а¦— а¦•а¦°а¦ѕ а¦№а¦¬а§‡аҐ¤</string>
+    <string name="toast_invalid_update_interval">а¦†а¦Єа¦Ўа§‡а¦џа§‡а¦° а¦¬а¦їа¦°а¦¤а¦ї а¦ёа¦ а¦їа¦• а¦Ёа¦Їа¦јаҐ¤ а¦ёа¦°а§Ќа¦¬а¦Ёа¦їа¦®а§Ќа¦Ё а§§а§« а¦®а¦їа¦Ёа¦їа¦џаҐ¤</string>
+    <string name="title_sub_update">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ</string>
+    <string name="title_ping_all_server">TCP а¦¬а¦їа¦Іа¦®а§Ќа¦¬ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё (TCPing)</string>
+    <string name="title_real_ping_all_server">а¦Єа§Ќа¦°а¦•а§ѓа¦¤ а¦¬а¦їа¦Іа¦®а§Ќа¦¬ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_user_asset_setting">а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦«а¦ѕа¦‡а¦І</string>
+    <string name="title_sort_by_test_results">а¦џа§‡а¦ёа§Ќа¦џ а¦«а¦Іа¦ѕа¦«а¦І а¦¦а§Ќа¦¬а¦ѕа¦°а¦ѕ а¦ёа¦ѕа¦ња¦ѕа¦Ёа§‹</string>
+    <string name="title_filter_config">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦ѕа¦‡а¦І а¦«а¦їа¦Іа§Ќа¦џа¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="filter_config_all">а¦ёа¦¬</string>
+    <string name="summary_scan_qrcode">а¦•а§Ќа¦Їа¦ѕа¦®а§‡а¦°а¦ѕ а¦ёа§Ќа¦•а§Ќа¦Їа¦ѕа¦Ё а¦–а§Ѓа¦Іа¦¤а§‡ а¦Єа¦°а§Ќа¦¦а¦ѕа¦Їа¦ј а¦џа§Ќа¦Їа¦ѕа¦Є а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_del_duplicate_config_count">%d а¦Ўа§Ѓа¦Єа§Ќа¦Іа¦їа¦•а§‡а¦џ а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё</string>
+    <string name="title_del_config_count">%dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="title_import_config_count">%dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_export_config_count">%dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦°а¦Єа§Ќа¦¤а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
     <plurals name="title_update_config_count">
-        <item quantity="one">%1$dটি কনফিগারেশন আপডেট হয়েছে</item>
-        <item quantity="other">%1$dটি কনফিগারেশন আপডেট হয়েছে</item>
+        <item quantity="one">%1$dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ а¦№а¦Їа¦ја§‡а¦›а§‡</item>
+        <item quantity="other">%1$dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ а¦№а¦Їа¦ја§‡а¦›а§‡</item>
     </plurals>
     <plurals name="title_update_asset_count">
-        <item quantity="one">%1$dটি অ্যাসেট ফাইল আপডেট হয়েছে</item>
-        <item quantity="other">%1$dটি অ্যাসেট ফাইল আপডেট হয়েছে</item>
+        <item quantity="one">%1$dа¦џа¦ї а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦«а¦ѕа¦‡а¦І а¦†а¦Єа¦Ўа§‡а¦џ а¦№а¦Їа¦ја§‡а¦›а§‡</item>
+        <item quantity="other">%1$dа¦џа¦ї а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦«а¦ѕа¦‡а¦І а¦†а¦Єа¦Ўа§‡а¦џ а¦№а¦Їа¦ја§‡а¦›а§‡</item>
     </plurals>
-    <string name="title_update_subscription_result">%1$dটি কনফিগ আপডেট হয়েছে (%2$d সফল, %3$d ব্যর্থ, %4$d এড়ানো)</string>
-    <string name="title_update_subscription_no_subscription">কোনো সাবস্ক্রিপশন নেই</string>
-    <string name="toast_server_not_found_in_group">বর্তমান গ্রুপে নির্বাচিত সার্ভারটি পাওয়া যায়নি</string>
-    <string name="title_locate_selected_config">নির্বাচিত কনফিগটি খুঁজুন</string>
+    <string name="title_update_subscription_result">%1$dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦— а¦†а¦Єа¦Ўа§‡а¦џ а¦№а¦Їа¦ја§‡а¦›а§‡ (%2$d а¦ёа¦«а¦І, %3$d а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ, %4$d а¦Џа¦Ўа¦ја¦ѕа¦Ёа§‹)</string>
+    <string name="title_update_subscription_no_subscription">а¦•а§‹а¦Ёа§‹ а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦Ёа§‡а¦‡</string>
+    <string name="toast_server_not_found_in_group">а¦¬а¦°а§Ќа¦¤а¦®а¦ѕа¦Ё а¦—а§Ќа¦°а§Ѓа¦Єа§‡ а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦ёа¦ѕа¦°а§Ќа¦­а¦ѕа¦°а¦џа¦ї а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї</string>
+    <string name="title_locate_selected_config">а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦•а¦Ёа¦«а¦їа¦—а¦џа¦ї а¦–а§Ѓа¦Ѓа¦ња§Ѓа¦Ё</string>
 
-    <string name="tasker_start_service">সার্ভিস শুরু করুন</string>
-    <string name="tasker_setting_confirm">নিশ্চিত করুন</string>
+    <string name="tasker_start_service">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¶а§Ѓа¦°а§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="tasker_setting_confirm">а¦Ёа¦їа¦¶а§Ќа¦ља¦їа¦¤ а¦•а¦°а§Ѓа¦Ё</string>
 
     <!-- RoutingSettingActivity -->
-    <string name="routing_settings_domain_strategy">ডোমেইন কৌশল</string>
-    <string name="routing_settings_title">রাউটিং সেটিংস</string>
-    <string name="routing_settings_tips">সব নির্ধারিত মিলের শর্ত একসঙ্গে পূরণ হলেই কেবল নিয়মটি প্রয়োগ হবে (AND)। নিয়মগুলি ওপর থেকে নিচে পরীক্ষা করা হয়; প্রথম মিলে যাওয়া নিয়মটি প্রয়োগ করা হয়।</string>
-    <string name="routing_settings_comma_tip">একাধিক এন্ট্রি কমা (,) দিয়ে আলাদা করুন।</string>
-    <string name="routing_settings_save">সেভ করুন</string>
-    <string name="routing_settings_delete">মুছে ফেলুন</string>
-    <string name="routing_settings_rule_title">রাউটিং নিয়মের সেটিংস</string>
-    <string name="routing_settings_add_rule">নিয়ম যোগ করুন</string>
-    <string name="routing_settings_import_predefined_rulesets">পূর্বনির্ধারিত নিয়মাবলী আমদানি করুন</string>
-    <string name="routing_settings_import_rulesets_tip">বিদ্যমান নিয়মসমূহ মুছে যাবে। চালিয়ে যেতে চান?</string>
-    <string name="routing_settings_import_rulesets_from_clipboard">ক্লিপবোর্ড থেকে নিয়মসমূহ আমদানি করুন</string>
-    <string name="routing_settings_import_rulesets_from_qrcode">QR কোড থেকে রুলসেট আমদানি করুন</string>
-    <string name="routing_settings_export_rulesets_to_clipboard">নিয়মসমূহ ক্লিপবোর্ডে রপ্তানি করুন</string>
-    <string name="routing_settings_locked">লক করা; প্রিসেট আমদানির সময় এই নিয়মটি রাখুন</string>
+    <string name="routing_settings_domain_strategy">а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦•а§Ња¦¶а¦І</string>
+    <string name="routing_settings_title">а¦°а¦ѕа¦‰а¦џа¦їа¦‚ а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="routing_settings_tips">а¦ёа¦¬ а¦Ёа¦їа¦°а§Ќа¦§а¦ѕа¦°а¦їа¦¤ а¦®а¦їа¦Іа§‡а¦° а¦¶а¦°а§Ќа¦¤ а¦Џа¦•а¦ёа¦™а§Ќа¦—а§‡ а¦Єа§‚а¦°а¦Ј а¦№а¦Іа§‡а¦‡ а¦•а§‡а¦¬а¦І а¦Ёа¦їа¦Їа¦ја¦®а¦џа¦ї а¦Єа§Ќа¦°а¦Їа¦ја§‹а¦— а¦№а¦¬а§‡ (AND)аҐ¤ а¦Ёа¦їа¦Їа¦ја¦®а¦—а§Ѓа¦Іа¦ї а¦“а¦Єа¦° а¦Ґа§‡а¦•а§‡ а¦Ёа¦їа¦ља§‡ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а¦ѕ а¦№а¦Їа¦ј; а¦Єа§Ќа¦°а¦Ґа¦® а¦®а¦їа¦Іа§‡ а¦Їа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Ёа¦їа¦Їа¦ја¦®а¦џа¦ї а¦Єа§Ќа¦°а¦Їа¦ја§‹а¦— а¦•а¦°а¦ѕ а¦№а¦Їа¦јаҐ¤</string>
+    <string name="routing_settings_comma_tip">а¦Џа¦•а¦ѕа¦§а¦їа¦• а¦Џа¦Ёа§Ќа¦џа§Ќа¦°а¦ї а¦•а¦®а¦ѕ (,) а¦¦а¦їа¦Їа¦ја§‡ а¦†а¦Іа¦ѕа¦¦а¦ѕ а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
+    <string name="routing_settings_save">а¦ёа§‡а¦­ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_delete">а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё</string>
+    <string name="routing_settings_rule_title">а¦°а¦ѕа¦‰а¦џа¦їа¦‚ а¦Ёа¦їа¦Їа¦ја¦®а§‡а¦° а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="routing_settings_add_rule">а¦Ёа¦їа¦Їа¦ја¦® а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_import_predefined_rulesets">а¦Єа§‚а¦°а§Ќа¦¬а¦Ёа¦їа¦°а§Ќа¦§а¦ѕа¦°а¦їа¦¤ а¦Ёа¦їа¦Їа¦ја¦®а¦ѕа¦¬а¦Іа§Ђ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_import_rulesets_tip">а¦¬а¦їа¦¦а§Ќа¦Їа¦®а¦ѕа¦Ё а¦Ёа¦їа¦Їа¦ја¦®а¦ёа¦®а§‚а¦№ а¦®а§Ѓа¦›а§‡ а¦Їа¦ѕа¦¬а§‡аҐ¤ а¦ља¦ѕа¦Іа¦їа¦Їа¦ја§‡ а¦Їа§‡а¦¤а§‡ а¦ља¦ѕа¦Ё?</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ў а¦Ґа§‡а¦•а§‡ а¦Ёа¦їа¦Їа¦ја¦®а¦ёа¦®а§‚а¦№ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">QR а¦•а§‹а¦Ў а¦Ґа§‡а¦•а§‡ а¦°а§Ѓа¦Іа¦ёа§‡а¦џ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">а¦Ёа¦їа¦Їа¦ја¦®а¦ёа¦®а§‚а¦№ а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ўа§‡ а¦°а¦Єа§Ќа¦¤а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="routing_settings_locked">а¦Іа¦• а¦•а¦°а¦ѕ; а¦Єа§Ќа¦°а¦їа¦ёа§‡а¦џ а¦†а¦®а¦¦а¦ѕа¦Ёа¦їа¦° а¦ёа¦®а¦Їа¦ј а¦Џа¦‡ а¦Ёа¦їа¦Їа¦ја¦®а¦џа¦ї а¦°а¦ѕа¦–а§Ѓа¦Ё</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (প্যাকেজের নাম — শুধু Xray TUN ব্যবহার, routeOnly চালু এবং Android 10+ হলে সমর্থিত)</string>
-    <string name="routing_settings_process_select">প্যাকেজের নাম নির্বাচন করুন</string>
+    <string name="routing_settings_process">process (а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦ња§‡а¦° а¦Ёа¦ѕа¦® вЂ” а¦¶а§Ѓа¦§а§Ѓ Xray TUN а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°, routeOnly а¦ља¦ѕа¦Іа§Ѓ а¦Џа¦¬а¦‚ Android 10+ а¦№а¦Іа§‡ а¦ёа¦®а¦°а§Ќа¦Ґа¦їа¦¤)</string>
+    <string name="routing_settings_process_select">а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦ња§‡а¦° а¦Ёа¦ѕа¦® а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
     <string name="routing_settings_port" translatable="false">port</string>
     <string name="routing_settings_protocol" translatable="false">protocol</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
@@ -408,171 +408,171 @@
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
     <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
 
-    <string name="connection_test_pending">সংযোগ পরীক্ষা করুন</string>
-    <string name="connection_test_testing">পরীক্ষা চলছে…</string>
-    <string name="connection_test_testing_count">%dটি কনফিগারেশন পরীক্ষা করা হচ্ছে…</string>
-    <string name="connection_test_available">সংযোগ সফল হয়েছে; সময় লেগেছে %1$s</string>
-    <string name="server_test_delay_value">%1$d মিলিসেকেন্ড</string>
-    <string name="connection_test_error">সংযোগ পরীক্ষা ব্যর্থ: %s</string>
-    <string name="connection_test_fail">ইন্টারনেট উপলব্ধ নয়</string>
-    <string name="connection_test_error_status_code">ত্রুটি কোড: #%d</string>
-    <string name="connection_connected">সংযুক্ত।\nসংযোগ পরীক্ষা করতে ট্যাপ করুন।</string>
-    <string name="connection_not_connected">সংযুক্ত নয়</string>
-    <string name="connection_running_task_left">চলমান পরীক্ষা: %s</string>
+    <string name="connection_test_pending">а¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="connection_test_testing">а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦ља¦Іа¦›а§‡вЂ¦</string>
+    <string name="connection_test_testing_count">%dа¦џа¦ї а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а¦ѕ а¦№а¦ља§Ќа¦›а§‡вЂ¦</string>
+    <string name="connection_test_available">а¦ёа¦‚а¦Їа§‹а¦— а¦ёа¦«а¦І а¦№а¦Їа¦ја§‡а¦›а§‡; а¦ёа¦®а¦Їа¦ј а¦Іа§‡а¦—а§‡а¦›а§‡ %1$s</string>
+    <string name="server_test_delay_value">%1$d а¦®а¦їа¦Іа¦їа¦ёа§‡а¦•а§‡а¦Ёа§Ќа¦Ў</string>
+    <string name="connection_test_error">а¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ: %s</string>
+    <string name="connection_test_fail">а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦Ёа§‡а¦џ а¦‰а¦Єа¦Іа¦¬а§Ќа¦§ а¦Ёа§џ</string>
+    <string name="connection_test_error_status_code">а¦¤а§Ќа¦°а§Ѓа¦џа¦ї а¦•а§‹а¦Ў: #%d</string>
+    <string name="connection_connected">а¦ёа¦‚а¦Їа§Ѓа¦•а§Ќа¦¤аҐ¤\nа¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а¦¤а§‡ а¦џа§Ќа¦Їа¦ѕа¦Є а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
+    <string name="connection_not_connected">а¦ёа¦‚а¦Їа§Ѓа¦•а§Ќа¦¤ а¦Ёа§џ</string>
+    <string name="connection_running_task_left">а¦ља¦Іа¦®а¦ѕа¦Ё а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ: %s</string>
 
-    <string name="import_subscription_success">সাবস্ক্রিপশন সফলভাবে আমদানি করা হয়েছে</string>
-    <string name="import_subscription_failure">সাবস্ক্রিপশন আমদানি ব্যর্থ</string>
-    <string name="title_fragment_settings">প্যাকেট বিভাজন সেটিংস (Fragment)</string>
-    <string name="title_pref_fragment_packets">ফ্র্যাগমেন্ট প্যাকেটস</string>
-    <string name="title_pref_fragment_length">ফ্র্যাগমেন্ট দৈর্ঘ্য (ন্যূনতম-সর্বাধিক)</string>
-    <string name="title_pref_fragment_interval">ফ্র্যাগমেন্ট ইন্টারভ্যাল (ন্যূনতম-সর্বাধিক)</string>
-    <string name="title_pref_fragment_enabled">ফ্র্যাগমেন্ট সক্রিয় করুন</string>
-    <string name="title_pref_fragment_maxsplit">ফ্র্যাগমেন্ট ম্যাক্স স্প্লিট</string>
-    <string name="title_observatory_settings">সংযোগ পর্যবেক্ষণ সেটিংস (Observatory)</string>
-    <string name="title_pref_observatory_least_ping_interval">leastPing ইন্টারভ্যাল</string>
-    <string name="title_pref_observatory_least_load_interval">leastLoad ইন্টারভ্যাল</string>
-    <string name="title_pref_observatory_least_load_method">leastLoad HTTP পদ্ধতি</string>
-    <string name="title_pref_observatory_least_load_sampling">leastLoad স্যাম্পলিং</string>
-    <string name="title_pref_observatory_least_load_timeout">leastLoad টাইমআউট</string>
-    <string name="toast_invalid_observatory_duration">অবৈধ সময়কাল। 3m বা 30s-এর মতো মান ব্যবহার করুন।</string>
-    <string name="toast_invalid_observatory_sampling">অবৈধ স্যাম্পলিং। একটি ধনাত্মক সংখ্যা ব্যবহার করুন।</string>
+    <string name="import_subscription_success">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦ёа¦«а¦Іа¦­а¦ѕа¦¬а§‡ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а¦ѕ а¦№а¦Їа¦ја§‡а¦›а§‡</string>
+    <string name="import_subscription_failure">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦¬а§Ќа¦Їа¦°а§Ќа¦Ґ</string>
+    <string name="title_fragment_settings">а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦џ а¦¬а¦їа¦­а¦ѕа¦ња¦Ё а¦ёа§‡а¦џа¦їа¦‚а¦ё (Fragment)</string>
+    <string name="title_pref_fragment_packets">а¦«а§Ќа¦°а§Ќа¦Їа¦ѕа¦—а¦®а§‡а¦Ёа§Ќа¦џ а¦Єа§Ќа¦Їа¦ѕа¦•а§‡а¦џа¦ё</string>
+    <string name="title_pref_fragment_length">а¦«а§Ќа¦°а§Ќа¦Їа¦ѕа¦—а¦®а§‡а¦Ёа§Ќа¦џ а¦¦а§€а¦°а§Ќа¦а§Ќа¦Ї (а¦Ёа§Ќа¦Їа§‚а¦Ёа¦¤а¦®-а¦ёа¦°а§Ќа¦¬а¦ѕа¦§а¦їа¦•)</string>
+    <string name="title_pref_fragment_interval">а¦«а§Ќа¦°а§Ќа¦Їа¦ѕа¦—а¦®а§‡а¦Ёа§Ќа¦џ а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦­а§Ќа¦Їа¦ѕа¦І (а¦Ёа§Ќа¦Їа§‚а¦Ёа¦¤а¦®-а¦ёа¦°а§Ќа¦¬а¦ѕа¦§а¦їа¦•)</string>
+    <string name="title_pref_fragment_enabled">а¦«а§Ќа¦°а§Ќа¦Їа¦ѕа¦—а¦®а§‡а¦Ёа§Ќа¦џ а¦ёа¦•а§Ќа¦°а¦їа¦Їа¦ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_pref_fragment_maxsplit">а¦«а§Ќа¦°а§Ќа¦Їа¦ѕа¦—а¦®а§‡а¦Ёа§Ќа¦џ а¦®а§Ќа¦Їа¦ѕа¦•а§Ќа¦ё а¦ёа§Ќа¦Єа§Ќа¦Іа¦їа¦џ</string>
+    <string name="title_observatory_settings">а¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ќа¦Їа¦¬а§‡а¦•а§Ќа¦·а¦Ј а¦ёа§‡а¦џа¦їа¦‚а¦ё (Observatory)</string>
+    <string name="title_pref_observatory_least_ping_interval">leastPing а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦­а§Ќа¦Їа¦ѕа¦І</string>
+    <string name="title_pref_observatory_least_load_interval">leastLoad а¦‡а¦Ёа§Ќа¦џа¦ѕа¦°а¦­а§Ќа¦Їа¦ѕа¦І</string>
+    <string name="title_pref_observatory_least_load_method">leastLoad HTTP а¦Єа¦¦а§Ќа¦§а¦¤а¦ї</string>
+    <string name="title_pref_observatory_least_load_sampling">leastLoad а¦ёа§Ќа¦Їа¦ѕа¦®а§Ќа¦Єа¦Іа¦їа¦‚</string>
+    <string name="title_pref_observatory_least_load_timeout">leastLoad а¦џа¦ѕа¦‡а¦®а¦†а¦‰а¦џ</string>
+    <string name="toast_invalid_observatory_duration">а¦…а¦¬а§€а¦§ а¦ёа¦®а¦Їа¦ја¦•а¦ѕа¦ІаҐ¤ 3m а¦¬а¦ѕ 30s-а¦Џа¦° а¦®а¦¤а§‹ а¦®а¦ѕа¦Ё а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
+    <string name="toast_invalid_observatory_sampling">а¦…а¦¬а§€а¦§ а¦ёа§Ќа¦Їа¦ѕа¦®а§Ќа¦Єа¦Іа¦їа¦‚аҐ¤ а¦Џа¦•а¦џа¦ї а¦§а¦Ёа¦ѕа¦¤а§Ќа¦®а¦• а¦ёа¦‚а¦–а§Ќа¦Їа¦ѕ а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
 
-    <string name="update_check_for_update">আপডেট পরীক্ষা করুন</string>
-    <string name="update_already_latest_version">ইতিমধ্যে সর্বশেষ সংস্করণ ব্যবহার করছেন</string>
-    <string name="update_new_version_found">নতুন সংস্করণ পাওয়া গেছে: %s</string>
-    <string name="update_now">এখনই আপডেট করুন</string>
-    <string name="update_check_pre_release">প্রাক্‌-রিলিজ পরীক্ষা করুন</string>
-    <string name="update_checking_for_update">আপডেট পরীক্ষা করা হচ্ছে…</string>
+    <string name="update_check_for_update">а¦†а¦Єа¦Ўа§‡а¦џ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="update_already_latest_version">а¦‡а¦¤а¦їа¦®а¦§а§Ќа¦Їа§‡ а¦ёа¦°а§Ќа¦¬а¦¶а§‡а¦· а¦ёа¦‚а¦ёа§Ќа¦•а¦°а¦Ј а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦° а¦•а¦°а¦›а§‡а¦Ё</string>
+    <string name="update_new_version_found">а¦Ёа¦¤а§Ѓа¦Ё а¦ёа¦‚а¦ёа§Ќа¦•а¦°а¦Ј а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦—а§‡а¦›а§‡: %s</string>
+    <string name="update_now">а¦Џа¦–а¦Ёа¦‡ а¦†а¦Єа¦Ўа§‡а¦џ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="update_check_pre_release">а¦Єа§Ќа¦°а¦ѕа¦•а§ЌвЂЊ-а¦°а¦їа¦Іа¦їа¦њ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="update_checking_for_update">а¦†а¦Єа¦Ўа§‡а¦џ а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а¦ѕ а¦№а¦ља§Ќа¦›а§‡вЂ¦</string>
 
-    <string name="title_policy_group_type">নীতি গ্রুপের ধরন</string>
-    <string name="title_policy_group_subscription_id">সাবস্ক্রিপশন গ্রুপ থেকে</string>
-    <string name="title_policy_group_subscription_filter">মন্তব্যের রেগুলার এক্সপ্রেশন ফিল্টার</string>
-    <string name="title_policy_group_test_outbounds">বহির্গামী সংযোগ পরীক্ষা করুন (outbounds)</string>
-    <string name="title_policy_group_fallback">বিকল্প বহির্গামী সংযোগ (outbound, ঐচ্ছিক)</string>
+    <string name="title_policy_group_type">а¦Ёа§Ђа¦¤а¦ї а¦—а§Ќа¦°а§Ѓа¦Єа§‡а¦° а¦§а¦°а¦Ё</string>
+    <string name="title_policy_group_subscription_id">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦—а§Ќа¦°а§Ѓа¦Є а¦Ґа§‡а¦•а§‡</string>
+    <string name="title_policy_group_subscription_filter">а¦®а¦Ёа§Ќа¦¤а¦¬а§Ќа¦Їа§‡а¦° а¦°а§‡а¦—а§Ѓа¦Іа¦ѕа¦° а¦Џа¦•а§Ќа¦ёа¦Єа§Ќа¦°а§‡а¦¶а¦Ё а¦«а¦їа¦Іа§Ќа¦џа¦ѕа¦°</string>
+    <string name="title_policy_group_test_outbounds">а¦¬а¦№а¦їа¦°а§Ќа¦—а¦ѕа¦®а§Ђ а¦ёа¦‚а¦Їа§‹а¦— а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а§Ѓа¦Ё (outbounds)</string>
+    <string name="title_policy_group_fallback">а¦¬а¦їа¦•а¦Іа§Ќа¦Є а¦¬а¦№а¦їа¦°а§Ќа¦—а¦ѕа¦®а§Ђ а¦ёа¦‚а¦Їа§‹а¦— (outbound, а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
 
-    <string name="server_proxy_chain_members">প্রক্সি চেইনের সদস্য</string>
-    <string name="server_proxy_chain_pick_members">সদস্য বাছতে এখানে ট্যাপ করুন</string>
-    <string name="server_proxy_chain_member_unselected">চেইনের সদস্য নির্বাচন করুন</string>
-    <string name="server_proxy_chain_members_unselected">চেইনের প্রতিটি সারির জন্য সদস্য নির্বাচন করুন</string>
-    <string name="server_proxy_chain_members_insufficient">পর্যাপ্ত সদস্য নেই</string>
-    <string name="server_proxy_chain_members_invalid">অবৈধ চেইন সদস্য: %1$s</string>
+    <string name="server_proxy_chain_members">а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦ёа¦¦а¦ёа§Ќа¦Ї</string>
+    <string name="server_proxy_chain_pick_members">а¦ёа¦¦а¦ёа§Ќа¦Ї а¦¬а¦ѕа¦›а¦¤а§‡ а¦Џа¦–а¦ѕа¦Ёа§‡ а¦џа§Ќа¦Їа¦ѕа¦Є а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="server_proxy_chain_member_unselected">а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦ёа¦¦а¦ёа§Ќа¦Ї а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="server_proxy_chain_members_unselected">а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦Єа§Ќа¦°а¦¤а¦їа¦џа¦ї а¦ёа¦ѕа¦°а¦їа¦° а¦ња¦Ёа§Ќа¦Ї а¦ёа¦¦а¦ёа§Ќа¦Ї а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="server_proxy_chain_members_insufficient">а¦Єа¦°а§Ќа¦Їа¦ѕа¦Єа§Ќа¦¤ а¦ёа¦¦а¦ёа§Ќа¦Ї а¦Ёа§‡а¦‡</string>
+    <string name="server_proxy_chain_members_invalid">а¦…а¦¬а§€а¦§ а¦ља§‡а¦‡а¦Ё а¦ёа¦¦а¦ёа§Ќа¦Ї: %1$s</string>
 
     <!-- BackupActivity -->
-    <string name="title_configuration_backup_restore">ব্যাকআপ ও পুনরুদ্ধার</string>
-    <string name="title_configuration_backup">কনফিগারেশন ব্যাকআপ</string>
-    <string name="title_configuration_restore">কনফিগারেশন পুনরুদ্ধার</string>
-    <string name="title_profile_storage_cleanup">প্রোফাইল স্টোরেজ মেরামত করুন</string>
-    <string name="summary_profile_storage_cleanup">অব্যবহৃত প্রোফাইল ডেটা মুছে ফেলুন</string>
-    <string name="message_profile_storage_cleanup">কোনো গ্রুপে আর ব্যবহৃত হয় না এমন প্রোফাইল ডেটা মুছে ফেলবেন? নির্বাচিত প্রোফাইল এবং নিরাপদে অব্যবহৃত বলে নির্ধারণ করা যায় না এমন ডেটা রাখা হবে।</string>
-    <string name="toast_profile_storage_cleanup">অব্যবহৃত প্রোফাইল মুছে ফেলা হয়েছে: %1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">কোন প্রোফাইল ডেটা অব্যবহৃত তা নিরাপদে নির্ধারণ করা যায়নি। কিছুই মুছে ফেলা হয়নি।</string>
-    <string name="title_configuration_share">কনফিগারেশন শেয়ার করুন</string>
-    <string name="title_webdav_config_setting">WebDAV সেটিংস</string>
-    <string name="title_webdav_config_setting_unknown">প্রথমে WebDAV কনফিগার করুন।</string>
-    <string name="title_webdav_url">WebDAV সার্ভারের URL</string>
-    <string name="title_webdav_user">ব্যবহারকারীর নাম</string>
-    <string name="title_webdav_pass">পাসওয়ার্ড</string>
-    <string name="title_webdav_remote_path">দূরবর্তী ডিরেক্টরি (ঐচ্ছিক)</string>
+    <string name="title_configuration_backup_restore">а¦¬а§Ќа¦Їа¦ѕа¦•а¦†а¦Є а¦“ а¦Єа§Ѓа¦Ёа¦°а§Ѓа¦¦а§Ќа¦§а¦ѕа¦°</string>
+    <string name="title_configuration_backup">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦¬а§Ќа¦Їа¦ѕа¦•а¦†а¦Є</string>
+    <string name="title_configuration_restore">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦Єа§Ѓа¦Ёа¦°а§Ѓа¦¦а§Ќа¦§а¦ѕа¦°</string>
+    <string name="title_profile_storage_cleanup">а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦ёа§Ќа¦џа§‹а¦°а§‡а¦њ а¦®а§‡а¦°а¦ѕа¦®а¦¤ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="summary_profile_storage_cleanup">а¦…а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦Ўа§‡а¦џа¦ѕ а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа§Ѓа¦Ё</string>
+    <string name="message_profile_storage_cleanup">а¦•а§‹а¦Ёа§‹ а¦—а§Ќа¦°а§Ѓа¦Єа§‡ а¦†а¦° а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦№а¦Їа¦ј а¦Ёа¦ѕ а¦Џа¦®а¦Ё а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦Ўа§‡а¦џа¦ѕ а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦¬а§‡а¦Ё? а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦їа¦¤ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦Џа¦¬а¦‚ а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦а§‡ а¦…а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦¬а¦Іа§‡ а¦Ёа¦їа¦°а§Ќа¦§а¦ѕа¦°а¦Ј а¦•а¦°а¦ѕ а¦Їа¦ѕа¦Їа¦ј а¦Ёа¦ѕ а¦Џа¦®а¦Ё а¦Ўа§‡а¦џа¦ѕ а¦°а¦ѕа¦–а¦ѕ а¦№а¦¬а§‡аҐ¤</string>
+    <string name="toast_profile_storage_cleanup">а¦…а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦ѕ а¦№а¦Їа¦ја§‡а¦›а§‡: %1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">а¦•а§‹а¦Ё а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦Ўа§‡а¦џа¦ѕ а¦…а¦¬а§Ќа¦Їа¦¬а¦№а§ѓа¦¤ а¦¤а¦ѕ а¦Ёа¦їа¦°а¦ѕа¦Єа¦¦а§‡ а¦Ёа¦їа¦°а§Ќа¦§а¦ѕа¦°а¦Ј а¦•а¦°а¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦їаҐ¤ а¦•а¦їа¦›а§Ѓа¦‡ а¦®а§Ѓа¦›а§‡ а¦«а§‡а¦Іа¦ѕ а¦№а¦Їа¦ја¦Ёа¦їаҐ¤</string>
+    <string name="title_configuration_share">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦¶а§‡а¦Їа¦ја¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="title_webdav_config_setting">WebDAV а¦ёа§‡а¦џа¦їа¦‚а¦ё</string>
+    <string name="title_webdav_config_setting_unknown">а¦Єа§Ќа¦°а¦Ґа¦®а§‡ WebDAV а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦° а¦•а¦°а§Ѓа¦ЁаҐ¤</string>
+    <string name="title_webdav_url">WebDAV а¦ёа¦ѕа¦°а§Ќа¦­а¦ѕа¦°а§‡а¦° URL</string>
+    <string name="title_webdav_user">а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а¦•а¦ѕа¦°а§Ђа¦° а¦Ёа¦ѕа¦®</string>
+    <string name="title_webdav_pass">а¦Єа¦ѕа¦ёа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦Ў</string>
+    <string name="title_webdav_remote_path">а¦¦а§‚а¦°а¦¬а¦°а§Ќа¦¤а§Ђ а¦Ўа¦їа¦°а§‡а¦•а§Ќа¦џа¦°а¦ї (а¦ђа¦ља§Ќа¦›а¦їа¦•)</string>
 
-    <string name="share_method_qrcode">QR কোড</string>
-    <string name="share_method_clipboard">প্রোফাইল লিংক কপি করুন</string>
-    <string name="share_method_full_content">পূর্ণ কনফিগারেশন কপি করুন</string>
-    <string name="action_edit">সম্পাদনা</string>
-    <string name="action_delete">মুছুন</string>
-    <string name="action_close">বন্ধ করুন</string>
+    <string name="share_method_qrcode">QR а¦•а§‹а¦Ў</string>
+    <string name="share_method_clipboard">а¦Єа§Ќа¦°а§‹а¦«а¦ѕа¦‡а¦І а¦Іа¦їа¦‚а¦• а¦•а¦Єа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="share_method_full_content">а¦Єа§‚а¦°а§Ќа¦Ј а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦•а¦Єа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="action_edit">а¦ёа¦®а§Ќа¦Єа¦ѕа¦¦а¦Ёа¦ѕ</string>
+    <string name="action_delete">а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="action_close">а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
 
-    <string name="share_subscription_qrcode">QR কোড</string>
-    <string name="share_subscription_clipboard">ক্লিপবোর্ডে রপ্তানি করুন</string>
+    <string name="share_subscription_qrcode">QR а¦•а§‹а¦Ў</string>
+    <string name="share_subscription_clipboard">а¦•а§Ќа¦Іа¦їа¦Єа¦¬а§‹а¦°а§Ќа¦Ўа§‡ а¦°а¦Єа§Ќа¦¤а¦ѕа¦Ёа¦ї а¦•а¦°а§Ѓа¦Ё</string>
 
     <string-array name="mode_entries">
         <item>VPN</item>
-        <item>শুধুমাত্র প্রোক্সি</item>
+        <item>а¦¶а§Ѓа¦§а§Ѓа¦®а¦ѕа¦¤а§Ќа¦° а¦Єа§Ќа¦°а§‹а¦•а§Ќа¦ёа¦ї</item>
     </string-array>
 
     <string-array name="browser_dialer_mode">
-        <item>নিষ্ক্রিয়</item>
+        <item>а¦Ёа¦їа¦·а§Ќа¦•а§Ќа¦°а¦їа¦Їа¦ј</item>
         <item>OkHttp</item>
         <item>WebView</item>
     </string-array>
 
     <string-array name="ui_mode_night">
-        <item>সিস্টেম অনুসরণ করুন</item>
-        <item>লাইট</item>
-        <item>ডার্ক</item>
+        <item>а¦ёа¦їа¦ёа§Ќа¦џа§‡а¦® а¦…а¦Ёа§Ѓа¦ёа¦°а¦Ј а¦•а¦°а§Ѓа¦Ё</item>
+        <item>а¦Іа¦ѕа¦‡а¦џ</item>
+        <item>а¦Ўа¦ѕа¦°а§Ќа¦•</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">চায়না হোয়াইটলিস্ট</string>
-    <string name="routing_preset_china_blacklist">চায়না ব্ল্যাকলিস্ট</string>
-    <string name="routing_preset_global">গ্লোবাল</string>
-    <string name="routing_preset_iran_whitelist">ইরান হোয়াইটলিস্ট</string>
-    <string name="routing_preset_russia_whitelist">রাশিয়া হোয়াইটলিস্ট</string>
+    <string name="routing_preset_china_whitelist">а¦ља¦ѕа¦Їа¦ја¦Ёа¦ѕ а¦№а§‹а¦Їа¦ја¦ѕа¦‡а¦џа¦Іа¦їа¦ёа§Ќа¦џ</string>
+    <string name="routing_preset_china_blacklist">а¦ља¦ѕа¦Їа¦ја¦Ёа¦ѕ а¦¬а§Ќа¦Іа§Ќа¦Їа¦ѕа¦•а¦Іа¦їа¦ёа§Ќа¦џ</string>
+    <string name="routing_preset_global">а¦—а§Ќа¦Іа§‹а¦¬а¦ѕа¦І</string>
+    <string name="routing_preset_iran_whitelist">а¦‡а¦°а¦ѕа¦Ё а¦№а§‹а¦Їа¦ја¦ѕа¦‡а¦џа¦Іа¦їа¦ёа§Ќа¦џ</string>
+    <string name="routing_preset_russia_whitelist">а¦°а¦ѕа¦¶а¦їа¦Їа¦ја¦ѕ а¦№а§‹а¦Їа¦ја¦ѕа¦‡а¦џа¦Іа¦їа¦ёа§Ќа¦џ</string>
 
     <string-array name="vpn_bypass_lan">
-        <item>কনফিগ অনুসরণ করুন</item>
-        <item>বাইপাস</item>
-        <item>বাইপাস নয়</item>
+        <item>а¦•а¦Ёа¦«а¦їа¦— а¦…а¦Ёа§Ѓа¦ёа¦°а¦Ј а¦•а¦°а§Ѓа¦Ё</item>
+        <item>а¦¬а¦ѕа¦‡а¦Єа¦ѕа¦ё</item>
+        <item>а¦¬а¦ѕа¦‡а¦Єа¦ѕа¦ё а¦Ёа¦Їа¦ј</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
-        <item>রেজলভ করবেন না</item>
-        <item>রেজলভ করে DNS Hosts-এ যোগ করুন</item>
-        <item>রেজলভ করে ডোমেইন প্রতিস্থাপন করুন</item>
+        <item>а¦°а§‡а¦ња¦Іа¦­ а¦•а¦°а¦¬а§‡а¦Ё а¦Ёа¦ѕ</item>
+        <item>а¦°а§‡а¦ња¦Іа¦­ а¦•а¦°а§‡ DNS Hosts-а¦Џ а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</item>
+        <item>а¦°а§‡а¦ња¦Іа¦­ а¦•а¦°а§‡ а¦Ўа§‹а¦®а§‡а¦‡а¦Ё а¦Єа§Ќа¦°а¦¤а¦їа¦ёа§Ќа¦Ґа¦ѕа¦Єа¦Ё а¦•а¦°а§Ѓа¦Ё</item>
     </string-array>
 
     <string-array name="policy_group_type">
-        <item>সর্বনিম্ন পিং (leastPing)</item>
-        <item>সর্বনিম্ন লোড (leastLoad)</item>
-        <item>এলোমেলো (random)</item>
-        <item>রাউন্ড রবিন (roundRobin)</item>
+        <item>а¦ёа¦°а§Ќа¦¬а¦Ёа¦їа¦®а§Ќа¦Ё а¦Єа¦їа¦‚ (leastPing)</item>
+        <item>а¦ёа¦°а§Ќа¦¬а¦Ёа¦їа¦®а§Ќа¦Ё а¦Іа§‹а¦Ў (leastLoad)</item>
+        <item>а¦Џа¦Іа§‹а¦®а§‡а¦Іа§‹ (random)</item>
+        <item>а¦°а¦ѕа¦‰а¦Ёа§Ќа¦Ў а¦°а¦¬а¦їа¦Ё (roundRobin)</item>
     </string-array>
 
-    <string name="backup_location_local">স্থানীয়</string>
+    <string name="backup_location_local">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј</string>
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
-    <string name="acc_refresh">লগ রিফ্রেশ করুন</string>
-    <string name="toast_permission_denied_for">%1$s ব্যবহারের অনুমতি দেওয়া হয়নি</string>
-    <string name="acc_add_subscription">সাবস্ক্রিপশন যোগ করুন</string>
-    <string name="toast_malformed_json_detail">কনফিগারেশন ফরম্যাট সঠিক নয়: %1$s</string>
-    <string name="acc_add_asset">অ্যাসেট উৎস যোগ করুন</string>
-    <string name="acc_download_file">অ্যাসেট ফাইল ডাউনলোড করুন</string>
-    <string name="acc_qr_code">QR কোড</string>
-    <string name="acc_copy_log">লগ কপি করুন</string>
-    <string name="acc_clear_log">লগ মুছুন</string>
-    <string name="acc_add_rule">রাউটিং নিয়ম যোগ করুন</string>
-    <string name="acc_start">সার্ভিস শুরু করুন</string>
-    <string name="acc_stop">সার্ভিস বন্ধ করুন</string>
-    <string name="acc_back">ফিরে যান</string>
-    <string name="acc_search">অনুসন্ধান করুন</string>
-    <string name="acc_add">কনফিগারেশন যোগ করুন</string>
-    <string name="acc_more">আরও বিকল্প</string>
+    <string name="acc_refresh">а¦Іа¦— а¦°а¦їа¦«а§Ќа¦°а§‡а¦¶ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_permission_denied_for">%1$s а¦¬а§Ќа¦Їа¦¬а¦№а¦ѕа¦°а§‡а¦° а¦…а¦Ёа§Ѓа¦®а¦¤а¦ї а¦¦а§‡а¦“а¦Їа¦ја¦ѕ а¦№а¦Їа¦ја¦Ёа¦ї</string>
+    <string name="acc_add_subscription">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="toast_malformed_json_detail">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦«а¦°а¦®а§Ќа¦Їа¦ѕа¦џ а¦ёа¦ а¦їа¦• а¦Ёа¦Їа¦ј: %1$s</string>
+    <string name="acc_add_asset">а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦‰а§Ћа¦ё а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_download_file">а¦…а§Ќа¦Їа¦ѕа¦ёа§‡а¦џ а¦«а¦ѕа¦‡а¦І а¦Ўа¦ѕа¦‰а¦Ёа¦Іа§‹а¦Ў а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_qr_code">QR а¦•а§‹а¦Ў</string>
+    <string name="acc_copy_log">а¦Іа¦— а¦•а¦Єа¦ї а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_clear_log">а¦Іа¦— а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="acc_add_rule">а¦°а¦ѕа¦‰а¦џа¦їа¦‚ а¦Ёа¦їа¦Їа¦ја¦® а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_start">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¶а§Ѓа¦°а§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_stop">а¦ёа¦ѕа¦°а§Ќа¦­а¦їа¦ё а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_back">а¦«а¦їа¦°а§‡ а¦Їа¦ѕа¦Ё</string>
+    <string name="acc_search">а¦…а¦Ёа§Ѓа¦ёа¦Ёа§Ќа¦§а¦ѕа¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_add">а¦•а¦Ёа¦«а¦їа¦—а¦ѕа¦°а§‡а¦¶а¦Ё а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_more">а¦†а¦°а¦“ а¦¬а¦їа¦•а¦Іа§Ќа¦Є</string>
     <string name="acc_selected_server">Selected</string>
-    <string name="acc_share_subscription">সাবস্ক্রিপশন লিংক শেয়ার করুন</string>
-    <string name="acc_share_log">লগ শেয়ার করুন</string>
-    <string name="acc_remove">প্রক্সি চেইনের সদস্য সরান</string>
-    <string name="acc_add_member">প্রক্সি চেইনে সদস্য যোগ করুন</string>
-    <string name="acc_start_scanner">QR স্ক্যানার চালু করুন</string>
-    <string name="acc_stop_scanner">QR স্ক্যানার বন্ধ করুন</string>
-    <string name="acc_turn_torch_on">ফ্ল্যাশলাইট চালু করুন</string>
-    <string name="acc_turn_torch_off">ফ্ল্যাশলাইট বন্ধ করুন</string>
-    <string name="acc_select_image">স্ক্যান করার জন্য ছবি নির্বাচন করুন</string>
-    <string name="acc_locked">প্রিসেট আমদানি করলে নিয়মটি রাখা হবে</string>
-    <string name="acc_open_menu">নেভিগেশন মেনু খুলুন</string>
-    <string name="acc_edit">সম্পাদনা করুন</string>
-    <string name="acc_delete">মুছুন</string>
-    <string name="acc_save">সংরক্ষণ করুন</string>
-    <string name="acc_update_subscriptions">সাবস্ক্রিপশন আপডেট করুন</string>
-    <string name="acc_per_app_proxy_information">প্রতি-অ্যাপ প্রক্সির তথ্য</string>
-    <string name="permission_camera">ক্যামেরা</string>
-    <string name="permission_notification">বিজ্ঞপ্তি</string>
-    <string name="permission_local_network">স্থানীয় নেটওয়ার্ক</string>
-    <string name="subscription_update_updating">সাবস্ক্রিপশন আপডেট করা হচ্ছে: %1$s</string>
-    <string name="subscription_update_progress">%2$s পরীক্ষা করা হচ্ছে: %1$s</string>
-    <string name="tasker_blurb_start">%1$s চালু করুন</string>
-    <string name="tasker_blurb_stop">%1$s বন্ধ করুন</string>
-    <string name="connection_test_empty_message">কোনো বিবরণ পাওয়া যায়নি</string>
-    <string name="value_unknown">অজানা</string>
-    <string name="sub_info_open_support">সাপোর্ট লিঙ্ক খুলুন</string>
-    <string name="sub_info_open_page">সাবস্ক্রিপশন তথ্যের পাতা খুলুন</string>
-    <string name="sub_info_unlimited">সীমাহীন</string>
+    <string name="acc_share_subscription">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦Іа¦їа¦‚а¦• а¦¶а§‡а¦Їа¦ја¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_share_log">а¦Іа¦— а¦¶а§‡а¦Їа¦ја¦ѕа¦° а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_remove">а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ёа§‡а¦° а¦ёа¦¦а¦ёа§Ќа¦Ї а¦ёа¦°а¦ѕа¦Ё</string>
+    <string name="acc_add_member">а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦ї а¦ља§‡а¦‡а¦Ёа§‡ а¦ёа¦¦а¦ёа§Ќа¦Ї а¦Їа§‹а¦— а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_start_scanner">QR а¦ёа§Ќа¦•а§Ќа¦Їа¦ѕа¦Ёа¦ѕа¦° а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_stop_scanner">QR а¦ёа§Ќа¦•а§Ќа¦Їа¦ѕа¦Ёа¦ѕа¦° а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_turn_torch_on">а¦«а§Ќа¦Іа§Ќа¦Їа¦ѕа¦¶а¦Іа¦ѕа¦‡а¦џ а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_turn_torch_off">а¦«а§Ќа¦Іа§Ќа¦Їа¦ѕа¦¶а¦Іа¦ѕа¦‡а¦џ а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_select_image">а¦ёа§Ќа¦•а§Ќа¦Їа¦ѕа¦Ё а¦•а¦°а¦ѕа¦° а¦ња¦Ёа§Ќа¦Ї а¦›а¦¬а¦ї а¦Ёа¦їа¦°а§Ќа¦¬а¦ѕа¦ља¦Ё а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_locked">а¦Єа§Ќа¦°а¦їа¦ёа§‡а¦џ а¦†а¦®а¦¦а¦ѕа¦Ёа¦ї а¦•а¦°а¦Іа§‡ а¦Ёа¦їа¦Їа¦ја¦®а¦џа¦ї а¦°а¦ѕа¦–а¦ѕ а¦№а¦¬а§‡</string>
+    <string name="acc_open_menu">а¦Ёа§‡а¦­а¦їа¦—а§‡а¦¶а¦Ё а¦®а§‡а¦Ёа§Ѓ а¦–а§Ѓа¦Іа§Ѓа¦Ё</string>
+    <string name="acc_edit">а¦ёа¦®а§Ќа¦Єа¦ѕа¦¦а¦Ёа¦ѕ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_delete">а¦®а§Ѓа¦›а§Ѓа¦Ё</string>
+    <string name="acc_save">а¦ёа¦‚а¦°а¦•а§Ќа¦·а¦Ј а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_update_subscriptions">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="acc_per_app_proxy_information">а¦Єа§Ќа¦°а¦¤а¦ї-а¦…а§Ќа¦Їа¦ѕа¦Є а¦Єа§Ќа¦°а¦•а§Ќа¦ёа¦їа¦° а¦¤а¦Ґа§Ќа¦Ї</string>
+    <string name="permission_camera">а¦•а§Ќа¦Їа¦ѕа¦®а§‡а¦°а¦ѕ</string>
+    <string name="permission_notification">а¦¬а¦їа¦ња§Ќа¦ћа¦Єа§Ќа¦¤а¦ї</string>
+    <string name="permission_local_network">а¦ёа§Ќа¦Ґа¦ѕа¦Ёа§Ђа¦Їа¦ј а¦Ёа§‡а¦џа¦“а¦Їа¦ја¦ѕа¦°а§Ќа¦•</string>
+    <string name="subscription_update_updating">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦†а¦Єа¦Ўа§‡а¦џ а¦•а¦°а¦ѕ а¦№а¦ља§Ќа¦›а§‡: %1$s</string>
+    <string name="subscription_update_progress">%2$s а¦Єа¦°а§Ђа¦•а§Ќа¦·а¦ѕ а¦•а¦°а¦ѕ а¦№а¦ља§Ќа¦›а§‡: %1$s</string>
+    <string name="tasker_blurb_start">%1$s а¦ља¦ѕа¦Іа§Ѓ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="tasker_blurb_stop">%1$s а¦¬а¦Ёа§Ќа¦§ а¦•а¦°а§Ѓа¦Ё</string>
+    <string name="connection_test_empty_message">а¦•а§‹а¦Ёа§‹ а¦¬а¦їа¦¬а¦°а¦Ј а¦Єа¦ѕа¦“а¦Їа¦ја¦ѕ а¦Їа¦ѕа¦Їа¦ја¦Ёа¦ї</string>
+    <string name="value_unknown">а¦…а¦ња¦ѕа¦Ёа¦ѕ</string>
+    <string name="sub_info_open_support">а¦ёа¦ѕа¦Єа§‹а¦°а§Ќа¦џ а¦Іа¦їа¦™а§Ќа¦• а¦–а§Ѓа¦Іа§Ѓа¦Ё</string>
+    <string name="sub_info_open_page">а¦ёа¦ѕа¦¬а¦ёа§Ќа¦•а§Ќа¦°а¦їа¦Єа¦¶а¦Ё а¦¤а¦Ґа§Ќа¦Їа§‡а¦° а¦Єа¦ѕа¦¤а¦ѕ а¦–а§Ѓа¦Іа§Ѓа¦Ё</string>
+    <string name="sub_info_unlimited">а¦ёа§Ђа¦®а¦ѕа¦№а§Ђа¦Ё</string>
 
 </resources>

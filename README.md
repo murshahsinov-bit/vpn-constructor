@@ -1,10 +1,13 @@
-# VPN-Конструктор
+# TASKO VPN
 
 Бесплатная сборка VPN-подписок: GitHub Actions раз в час собирает открытые VLESS-конфиги, проверяет реальную задержку через Xray-core и оставляет только **топ-30 живых серверов**. Каждый сервер может отдаваться двумя профилями: **XHTTP + Reality** (Android/desktop) и **TCP + Reality + Vision + fragment** (iOS). Для обхода белых списков есть отдельный `whitelist.json` с цепочкой **RU relay → зарубежный VPS**. Небольшой Python-сервис на **Netrun** проверяет персональный токен и только после этого отдаёт подписку.
 
 Рабочий Telegram-бот `@taskovpnbot` выдаёт лицензии, триал и сам APK (через
 `sendDocument`). Управление клиентами воркера — локальный `manager.py` на
 стандартной библиотеке Python.
+
+Поддержка: [@taskovpnbot](https://t.me/taskovpnbot) и
+[@SKPbITb](https://t.me/SKPbITb). **TASKO · Владелец и разработчик**.
 
 ## Архитектура
 
@@ -355,7 +358,7 @@ xray-knife http -f web/subscriptions/auto_all.txt -t 50 -o check.json \
 Все маршруты требуют `?token=<TOKEN>` (лицензия `SVS1…` или старый токен
 подписки) и отдают заголовки `profile-title`, `profile-update-interval`,
 `subscription-userinfo`, `hide-url` и другие Happ/INCY-параметры. Приложение
-ShieldVPN запрашивает `/sub/auto_happ.txt?token=<лицензия>`; аккаунтов,
+TASKO VPN запрашивает `/sub/auto_happ.txt?token=<лицензия>`; аккаунтов,
 e-mail/пароля и Firebase в нём нет. `?user=` оставлен только как миграционный
 режим воркера (`ALLOW_USER_AUTH=1`).
 
@@ -381,11 +384,12 @@ python app.py                     # http://127.0.0.1:8080
 
 ---
 
-# ShieldVPN (Android-клиент)
+# TASKO VPN (Android-клиент)
 
-`ShieldVPN/` — форк v2rayNG с одним экраном «Подключиться», умным автовыбором
-серверов, локальным обходом DPI для YouTube и активацией по ссылке из бота.
-Подробности архитектуры — в [ShieldVPN/README_SHIELD.md](ShieldVPN/README_SHIELD.md).
+Приложение TASKO VPN (исходники в каталоге `ShieldVPN/`) — форк v2rayNG с одним
+экраном «Подключиться», умным автовыбором серверов, YouTube через основной
+туннель и активацией по ссылке из бота. Подробности архитектуры — в
+[ShieldVPN/README_SHIELD.md](ShieldVPN/README_SHIELD.md).
 
 ## Скриншоты
 
@@ -397,7 +401,9 @@ python app.py                     # http://127.0.0.1:8080
 
 ## Сайт-визитка и GitHub Pages
 
-Статический лендинг лежит в [`site/`](site) (HTML + CSS + JS, без сборки):
+Сайт TASKO VPN раздаётся воркером Netrun (проект `5849`,
+<https://vpn-auth.de1.netrun.io>); отдельного домена нет. Исходники страницы
+лежат в [`site/`](site) (HTML + CSS + JS, без сборки):
 
 - `site/index.html` — заголовок, три преимущества, большая кнопка «Скачать APK», инструкция установки;
 - `site/styles.css` — тёмный минимализм, адаптивность до 320 px;
@@ -447,7 +453,8 @@ cd ShieldVPN
 
 В приложении нет аккаунтов, e-mail/пароля, Google-входа и Firebase. Первый
 экран — «Активация подписки»: вставьте ссылку из бота `@taskovpnbot` или
-откройте `shieldvpn://activate?token=SVS1…`. Токен лицензии используется и для
+откройте `taskovpn://activate?token=SVS1…`. Старые ссылки `shieldvpn://activate?…`
+продолжают работать для совместимости. Токен лицензии используется и для
 `/sub/auto_happ.txt?token=…`, и для `/api/license`. Пробный период привязан к
 `deviceId`, а не к аккаунту. Сборка APK не требует никаких ключей, кроме
 release-подписи.
@@ -456,12 +463,14 @@ release-подписи.
 
 - Лицензия — **GPL-3.0** ([`LICENSE`](LICENSE)), проект — форк v2rayNG (credit в описании и README).
 - Метаданные для магазинов — в [`metadata/`](metadata) (Fastlane-структура: `en-US`, `ru`, иконка, скриншоты, changelog с именем `versionCode`).
-- Пакет `io.netrun.shieldvpn` уникален, display name и иконка отличаются от v2rayNG.
+- Пакет `io.netrun.taskovpn` уникален, display name и иконка отличаются от v2rayNG.
+  Старый APK (`io.netrun.shieldvpn`) — отдельное приложение: удалите его и
+  установите TASKO VPN заново.
 - `android:usesCleartextTraffic` в манифесте не используется; вместо него — `res/xml/network_security_config.xml` с комментарием, зачем разрешён cleartext (локальный прокси и HTTP-подписки).
 - Сторонних SDK для входа нет: Firebase/Credentials/googleid удалены, сборка работает автономно.
 - APK должен быть подписан release-ключом (не debug): задайте секреты `KEYSTORE_*` в GitHub Actions.
 - Для IzzyOnDroid достаточно указать в заявке: репозиторий `murshahsinov-bit/vpn-constructor`,
-  путь к Fastlane-метаданным `metadata`, пакет `io.netrun.shieldvpn`.
+  путь к Fastlane-метаданным `metadata`, пакет `io.netrun.taskovpn`.
 
 Anti-features для карточки: `NonFreeDep` не нужен, `NonFreeNet` не применим —
 все узлы берутся из публичных подписок.
@@ -482,6 +491,6 @@ Anti-features для карточки: `NonFreeDep` не нужен, `NonFreeNet
   `LICENSE_SECRET`: лицензии выдаёт воркер.
 - **Приложение** — после активации показывает бейдж «Пробный период · N дн.»
   или «Подписка · N дн.»; активируется ссылкой из бота и deep link
-  `shieldvpn://activate?token=…`.
+  `taskovpn://activate?token=…` (старые `shieldvpn://…` работают).
 - **Лендинг** — `site/`: тарифы, выбор устройства, установка; цены подтягиваются
   с воркера (`GET /api/plans`) и деградируют к значениям в HTML.

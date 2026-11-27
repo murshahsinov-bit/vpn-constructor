@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Платёжные провайдеры ShieldVPN.
+"""Платёжные провайдеры TASKO VPN.
 
 Четыре provider-а за одним интерфейсом:
 
@@ -598,7 +598,7 @@ class StarsProvider(PaymentProvider):
         self.send_invoice(
             {
                 "chat_id": chat_id,
-                "title": f"ShieldVPN — {plan['title']}",
+                "title": f"TASKO VPN — {plan['title']}",
                 "description": (
                     f"Доступ на {plan['days']} дней для {device_title(device)}. "
                     "Обход DPI для YouTube и автовыбор серверов."
@@ -675,7 +675,7 @@ class SBPProvider(PaymentProvider):
                 "payment_method_data": {"type": "sbp"},
                 "capture": True,
                 "confirmation": {"type": "redirect", "return_url": self.return_url},
-                "description": f"ShieldVPN — {plan['title']}",
+                "description": f"TASKO VPN — {plan['title']}",
                 "metadata": {
                     "plan": str(plan["id"]),
                     "device": device,
@@ -843,7 +843,7 @@ class CryptoProvider(PaymentProvider):
             {
                 "asset": self.asset,
                 "amount": amount,
-                "description": f"ShieldVPN — {plan['title']}",
+                "description": f"TASKO VPN — {plan['title']}",
                 "payload": payload,
                 "expires_in": 3600,
                 "allow_comments": False,
@@ -1125,7 +1125,7 @@ class WataProvider(PaymentProvider):
             body={
                 "amount": float(f"{price:.2f}"),
                 "currency": self.currency,
-                "description": f"ShieldVPN — {plan['title']}",
+                "description": f"TASKO VPN — {plan['title']}",
                 "orderId": order_id,
                 "successRedirectUrl": self.return_url,
                 "failRedirectUrl": self.fail_url,

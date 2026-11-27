@@ -111,7 +111,7 @@ object ShieldRepository {
 
         val cache = MmkvManager.decodeSubscriptions()
             .firstOrNull { it.guid == ShieldConfig.SUBSCRIPTION_ID }
-            ?: error("Подписка ShieldVPN не создана")
+            ?: error("Подписка TASKO VPN не создана")
 
         val imported = MmkvManager.decodeServerList(ShieldConfig.SUBSCRIPTION_ID)
         val ageMs = System.currentTimeMillis() - cache.subscription.lastUpdated

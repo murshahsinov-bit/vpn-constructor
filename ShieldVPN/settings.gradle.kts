@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ShieldVPN"
+rootProject.name = "TaskoVPN"
 include(":app")
