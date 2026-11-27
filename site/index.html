@@ -30,6 +30,7 @@
   <nav class="nav" aria-label="Основная навигация">
     <a href="#plans">Тарифы</a>
     <a href="#download">Скачать</a>
+    <a href="#free">Узлы</a>
     <a href="#faq">Вопросы</a>
     <a href="#cabinet">Кабинет</a>
   </nav>
@@ -81,6 +82,22 @@
         <h3>iPhone / iPad</h3><p>Основной клиент — INCY. Бот пришлёт готовую подписку и ссылку на приложение.</p>
         <a class="btn btn-secondary btn-sm" id="ios-link" href="https://t.me/taskovpnbot">Подписка INCY</a>
       </article>
+    </div>
+  </section>
+
+  <section id="free" class="section">
+    <div class="section-head">
+      <div><div class="kicker">Эксперимент</div><h2>Публичные узлы</h2></div>
+      <p class="section-note">Отдельный список из открытых источников — только для проверки подключения.</p>
+    </div>
+    <div class="card">
+      <p id="free-status" class="muted">Загружаем список…</p>
+      <div id="free-meta" class="free-meta"></div>
+      <div class="free-actions">
+        <a id="free-import" class="btn btn-secondary btn-sm" href="/sub/free.txt">Импортировать подписку</a>
+        <button id="copy-free" class="btn btn-ghost btn-sm" type="button"><svg class="icon"><use href="#i-copy"/></svg> Скопировать ссылку</button>
+      </div>
+      <p class="muted free-note">Узлы поддерживаются третьими лицами: нет гарантии скорости, доступности или приватности. Для постоянного пользования оформите подписку в боте — она идёт через собственные серверы TASKO VPN.</p>
     </div>
   </section>
 

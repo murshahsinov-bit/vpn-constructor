@@ -1461,6 +1461,21 @@ B) Работа через мобильный интернет (4G/5G): тран
    конфликтов, push в origin/main. Локальные `opencode.json` и `.opencode/`
    намеренно не коммитятся. Остаток работ: нет.
 
+    Публичные узлы (2026-11-27, по просьбе пользователя): добавлены как
+    отдельный fallback-источник, собственные серверы остаются primary.
+    - `netrun_worker/free_nodes.py`: 3 https-источника (radarhub.top,
+      Pawdroid/Free-servers, mahdibland/V2RayAggregator), fetch/parse/dedupe,
+      TTL-кэш 15 мин (`FREE_NODES_TTL`), лимиты (`FREE_NODES_TIMEOUT`,
+      `FREE_NODES_PER_SOURCE`), stale-fallback, русский дисклеймер.
+    - Публичные ручки: `GET /api/free-nodes` (только метаданные) и
+      `GET /sub/free.txt` (base64-подписка v2rayN). Живой ответ: 924 узла,
+      ss 350 / vmess 313 / trojan 213 / hysteria2 34 / vless 12 / ssr 2.
+    - Сайт: раздел `#free` с кнопкой импорта, счётчиком, бейджами протоколов
+      и предупреждением, что узлы третьих лиц ненадёжны.
+    - Тесты: `194 passed` (было 186); `compileall` без ошибок.
+    - `netrun-worker.zip` (42 файла) задеплоен в Netrun 5849; `/healthz`,
+      `/api/free-nodes`, `/sub/free.txt`, `/` проверены вживую (200).
+
     Домены (2026-11-27, по просьбе пользователя):
     - DuckDNS: через браузер (browse, вкладка `duckdns`), OAuth через GitHub
       пользователя murshahsinov-bit; создан `taskovpn.duckdns.org`, IP обновлён
@@ -1507,3 +1522,7 @@ B) Работа через мобильный интернет (4G/5G): тран
     sslip.io на тот же IP. No-IP/Dynu/FreeDNS требуют ручной регистрации;
     Netrun Free не принимает кастомные домены (paid plan).
 2026-11-27  По просьбе пользователя в браузере выполнен поиск бесплатных VPN-узлов: Google/Bing/DuckDuckGo и страницы vpn-configs-for-russia, nodesradar-ru, v2cross, vpnbook. Найдены источники подписок/конфигов (github.com/igareck/vpn-configs-for-russia, radarhub.top, Pawdroid/Free-servers и др.). Публичные узлы в TASKO VPN не добавлялись: они ненадёжны и небезопасны для платного сервиса; требуется указать, импортировать ли подписку в приложение только для теста.
+2026-11-27  По просьбе пользователя публичные узлы встроены в проект: модуль
+    `netrun_worker/free_nodes.py`, эндпоинты `/api/free-nodes` и `/sub/free.txt`,
+    раздел `#free` на сайте, 8 новых тестов (итого 194 passed). ZIP пересобран
+    и задеплоен в Netrun 5849; живые эндпоинты и сайт проверены (200, 924 узла).

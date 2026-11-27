@@ -34,6 +34,7 @@ INCLUDE = [
     "naming.py",
     "countries.py",
     "geoip.py",
+    "free_nodes.py",
     "requirements.txt",
     "Dockerfile",
     ".dockerignore",

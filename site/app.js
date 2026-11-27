@@ -136,6 +136,33 @@
     try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
   });
 
+  function renderFree(data) {
+    var status = document.getElementById('free-status');
+    var meta = document.getElementById('free-meta');
+    var count = Number(data.count || 0);
+    status.textContent = count
+      ? 'Доступно ' + count + ' публичных узлов. Список обновляется раз в 15 минут.'
+      : 'Публичные узлы сейчас недоступны — попробуйте позже.';
+    meta.textContent = '';
+    Object.keys(data.protocols || {}).forEach(function (key) {
+      meta.appendChild(el('span', 'badge', key + ' · ' + data.protocols[key]));
+    });
+    if (data.stale) meta.appendChild(el('span', 'badge', 'кэш'));
+    var link = data.subscription_url || '/sub/free.txt';
+    document.getElementById('free-import').href = link;
+    document.getElementById('copy-free').dataset.copy = new URL(link, location.href).href;
+  }
+
+  document.getElementById('copy-free').addEventListener('click', async function () {
+    var value = this.dataset.copy || '';
+    if (!value || !navigator.clipboard) return;
+    try { await navigator.clipboard.writeText(value); this.textContent = 'Скопировано'; } catch (e) { /* no-op */ }
+  });
+
+  api('/api/free-nodes').then(renderFree).catch(function () {
+    document.getElementById('free-status').textContent = 'Не удалось загрузить список публичных узлов.';
+  });
+
   api('/api/plans').then(renderPlans).catch(function () {
     document.getElementById('plan-list').textContent = '';
     document.getElementById('plan-list').appendChild(el('p', 'skeleton', 'Не удалось загрузить тарифы. Они есть в боте @taskovpnbot.'));

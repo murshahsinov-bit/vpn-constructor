@@ -16,6 +16,8 @@ Netrun worker: выдаёт подписку только клиентам с д
     POST /api/activate                        — активация по ссылке/коду
     POST /api/trial                           — пробный период на устройство
     GET /activate/<license>                   — короткая ссылка активации
+    GET /api/free-nodes                       — метаданные публичных узлов (тест)
+    GET /sub/free.txt                         — base64-подписка публичных узлов
 
 Авторизация: подписанная лицензия `?token=SVS1…` (или персональный `token` из
 clients.json). Срок действия и тариф зашиты в токен; в приложении нет аккаунтов,
@@ -65,6 +67,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
         lookalike,
         verify_license,
     )
+    from . import free_nodes
     from .naming import prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
@@ -77,6 +80,7 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
         lookalike,
         verify_license,
     )
+    import free_nodes  # type: ignore[no-redef]
     from naming import prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
@@ -1222,6 +1226,25 @@ def api_site_promo() -> tuple[Response, int] | Response:
 @app.get("/healthz")
 def healthz() -> Response:
     return jsonify({"status": "ok"})
+
+
+@app.get("/api/free-nodes")
+def api_free_nodes() -> Response:
+    """Метаданные публичного тестового источника — без самих ключей."""
+    payload = free_nodes.metadata()
+    payload["subscription_url"] = f"{PUBLIC_BASE_URL}/sub/free.txt"
+    return jsonify(payload)
+
+
+@app.get("/sub/free.txt")
+def subscription_free_txt() -> Response:
+    """Отдельная base64-подписка из открытых источников, без лицензии."""
+    snap = free_nodes.snapshot()
+    response = Response(free_nodes.subscription(snap), mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    if snap.get("stale"):
+        response.headers["X-Config-Stale"] = "1"
+    return response
 
 
 # ---------------------------------------------------------------------------
