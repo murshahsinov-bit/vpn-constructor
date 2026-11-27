@@ -281,6 +281,10 @@ def test_public_site_serves_files(sales, monkeypatch, tmp_path):
     sitemap = sales.get("/sitemap.xml")
     assert sitemap.status_code == 200
     assert "application/xml" in sitemap.headers["Content-Type"]
+    verify = sales.get("/googleABC123_-xyz.html")
+    assert verify.status_code == 200
+    assert verify.get_data(as_text=True) == "google-site-verification: googleABC123_-xyz.html"
+    assert sales.get("/googlebad!.html").status_code == 404
     download = sales.get("/download")
     assert download.status_code == 200
     assert download.data == b"APK-DATA"

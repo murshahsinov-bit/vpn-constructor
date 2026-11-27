@@ -1673,3 +1673,38 @@ B) Работа через мобильный интернет (4G/5G): тран
       задеплоен в Netrun 5849, статус `running`. Живая проверка: сайт 200 без
       блока, старые ручки 405/404, Android-фид 200/460 строк, iOS Auto 200
       с одной ссылкой `#Auto`. Секреты в отчёт не попадали.
+
+    Новый запрос пользователя (2026-11-27): «на сайте сама все сделай гугл и
+    тд прямо щас начни и остановись на регистрации я зарегестрируюсь а дальше
+    ты продолжишь делать»; ранее: «а яндекс и рустор не надо».
+    - Scope: Google Search Console и 4PDA — пользователь регистрируется сам;
+      Яндекс.Вебмастер и RuStore исключены из планов полностью.
+    - `netrun_worker/app.py`: добавлен publicly доступный роут
+      `GET /google<string:token>.html`, отдающий ровно
+      `google-site-verification: google<token>.html` для любого корректного
+      токена (`[A-Za-z0-9_-]+`). Это позволяет подтвердить домен в Search
+      Console файлом без правки сайта и повторного деплоя. Комментарий в
+      `site/index.html` обновлён; тест расширен в `tests/test_worker_sales.py`.
+    - `docs/google_search_console.md`: пошаговая инструкция после регистрации
+      (URL-свойство → HTML-файл → запрос индексирования → sitemap.xml).
+    - `docs/4pda_post.md`: готовый BBCode-пост с заголовком, скриншотами из
+      `docs/screenshots/`, ссылками на Release/сайт/бота/канал и пометкой
+      про корректную формулировку про узлы. Отправку темы делает пользователь.
+    - Диагностика Telegram MCP (параллельно): в глобальном конфиге
+      `C:\Users\el\.config\opencode\opencode.json` сервер `mcp.servers.telegram`
+      запускает `uvx --from git+https://github.com/chigwell/telegram-mcp`
+      с MTProto-сессией. Причина ошибки «Request timed out»: с ПК TCP до
+      Telegram (149.154.166.110/167.51/175.100:443 и IPv6) не устанавливается
+      (github.com и api.netrun.io — OK), плюс зависимый процесс
+      `telegram-mcp.exe` (PID 13432) держал lock сессии. Процесс остановлен,
+      stale-lock'и `%TEMP%\telegram-mcp-locks\*.lock` удалены. MCP поддерживает
+      `TELEGRAM_PROXY_TYPE/HOST/PORT`, но рабочего прокси на ПК нет. Управление
+      Telegram planned через проверенный Bot API воркера Netrun (`_telegram_call`,
+      `/api/admin/channel-pin`) и mobile/adb.
+    - Статус на текущем шаге: подготовка завершена, `pytest tests -q` →
+      **213 passed**, compileall ok, ZIP (49 файлов) задеплоен в Netrun 5849.
+      Живая проверка: `/`, `/robots.txt`, `/sitemap.xml`, `/og.png` → 200;
+      `/googleTESTtoken123.html` → 200 с точным содержимым, `/googlebad!.html`
+      → 404, `/sub/free.txt` → 404. ОСТАНОВИЛСЯ на регистрации: ждём, пока
+      пользователь зарегистрируется в Google Search Console и на 4PDA, затем
+      продолжаем (проверка подтверждения, отправка темы).

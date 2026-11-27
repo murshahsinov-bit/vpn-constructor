@@ -1176,9 +1176,23 @@ def site_robots() -> Response:
 
 @app.get("/sitemap.xml")
 def site_sitemap() -> Response:
-    """Карта сайта для Яндекса и Google."""
+    """Карта сайта для поисковиков."""
     path = SITE_DIR / "sitemap.xml"
     return Response(path.read_text(encoding="utf-8"), mimetype="application/xml")
+
+
+@app.get("/google<string:token>.html")
+def site_google_verification(token: str) -> Response:
+    """Подтверждение домена в Search Console без правки файлов сайта.
+
+    Google выдаёт имя файла с уникальным токеном. Сайт отвечает нужным
+    содержимым для любого корректного имени, поэтому после регистрации
+    достаточно просто подтвердить файл в кабинете — повторный деплой не нужен.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        return Response("not found", status=404)
+    name = f"google{token}.html"
+    return Response(f"google-site-verification: {name}", mimetype="text/html")
 
 
 @app.get("/download")
