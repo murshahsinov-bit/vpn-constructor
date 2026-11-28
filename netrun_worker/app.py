@@ -11,6 +11,7 @@ Netrun worker: выдаёт подписку только клиентам с д
     GET /sub/whitelist_happ.txt?token=<token> — whitelist-ссылки для Happ
     GET /sub/incy.txt?token=<license>         — iOS INCY: один Auto-сервер
     GET /sub/happ_auto.txt?token=<license>    — iOS Happ: один Auto-сервер
+    GET /sub/mobile.txt?token=<license>       — один Auto для мобильного интернета
     GET /sub/webrtc.txt?token=<token>         — ручная инструкция WebRTC
     GET /api/plans                            — тарифы в рублях и Stars
     GET /api/license?token=<license>           — проверка лицензии
@@ -67,6 +68,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
         verify_license,
     )
     from . import free_nodes
+    from .ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto
     from .naming import prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
@@ -80,6 +82,7 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
         verify_license,
     )
     import free_nodes  # type: ignore[no-redef]
+    from ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto  # type: ignore[no-redef]
     from naming import prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
@@ -505,6 +508,9 @@ def build_auto_subscription(data: bytes, client: str = "incy") -> str:
             prepared = link
         if not prepared:
             continue
+        # Единый uTLS-отпечаток снижает риск блокировки по «дефолтному»
+        # ClientHello в сетях с фильтрацией; остальные параметры не трогаем.
+        prepared = harden_vless_link(prepared)
         parsed = urlsplit(prepared)
         return urlunsplit(
             (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "Auto")
@@ -1116,6 +1122,7 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
     mimetype = "application/json" if asset.kind == "json" else "text/plain"
     if asset.kind != "json":
         data = _with_reserve_nodes(data)
+        data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
         data = prettify_subscription(data, country_code).encode("utf-8")
     response = Response(data, mimetype=mimetype)
@@ -1496,6 +1503,48 @@ def subscription_happ_auto_txt() -> Response:
         _token_fingerprint(token),
         source,
         body.count("\n"),
+    )
+    return response
+
+
+@app.get("/sub/mobile.txt")
+def subscription_mobile_txt() -> Response:
+    """Один Auto-узел, оптимизированный для мобильного интернета и РФ.
+
+    Выбирает XHTTP+Reality, если он есть (меньше TLS-рукопожатий), иначе
+    TCP+Reality+Vision. Все выдаваемые ссылки получают `fp=firefox`.
+    """
+    token, client = _authorize_request()
+    if client is None:
+        return _forbidden(token)
+
+    try:
+        data, source, stale = get_asset("auto_all_happ.txt")
+    except RuntimeError as exc:
+        logger.error("503: mobile.txt недоступен: %s", exc)
+        return jsonify({"error": "subscription source unavailable"}), 503
+
+    links = data.decode("utf-8", errors="replace").splitlines()
+    links.extend(free_nodes.feed_links())
+    chosen = pick_mobile_auto(links)
+    if not chosen:
+        logger.error("503: нет совместимых профилей для mobile.txt")
+        return jsonify({"error": "no compatible profiles"}), 503
+
+    parsed = urlsplit(chosen)
+    body = urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "Auto")
+    ) + "\n"
+    response = Response(body, mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
+    if stale:
+        response.headers["X-Config-Stale"] = "1"
+
+    logger.info(
+        "200: mobile.txt выдан fp=%s source=%s",
+        _token_fingerprint(token),
+        source,
     )
     return response
 

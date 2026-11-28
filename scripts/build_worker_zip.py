@@ -37,6 +37,7 @@ INCLUDE = [
     "countries.py",
     "geoip.py",
     "free_nodes.py",
+    "ru_bypass.py",
     "free_sources.txt",
     "requirements.txt",
     "Dockerfile",

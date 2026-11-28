@@ -1793,3 +1793,30 @@ YouTube и соцсети.
   новый APK в Release v1.1.0 не загружен.
 - Секреты (`BOT_TOKEN`, `ADMIN_TOKEN`, `LICENSE_SECRET`, лицензии `SVS1...`)
   в логи/отчёты не выводились; `opencode.json` и `.opencode/` в коммит не идут.
+
+## Новый цикл (2026-11-28): обход для РФ/мобильного интернета, локальные тесты
+Пользователь запросил: исследовать и бесплатно реализовать обход белых списков
+и блокировок из РФ, отправить ещё один пост в канал, заново прогнать полный
+smoke-тест; на время ухода в магазин — только локальные тесты, без телефона.
+Исследование: актуальный разбор (gist 2026-10-25, Best VPN Protocol for Russia)
+показывает, что без платного прокси реализуемы только клиентские меры:
+uTLS `fp=firefox`, XHTTP+Reality вместо частых TLS-рукопожатий, блок QUIC
+UDP/443 и RU relay-цепочка (уже есть в `/sub/whitelist.json`). Полный обход
+default-deny мобильного оператора без whitelisted RU-адреса невозможен.
+Реализовано (файлы):
+- `netrun_worker/ru_bypass.py` (новый): `harden_vless_link`, `harden_feed`,
+  `transport_rank`, `pick_mobile_auto`; единый отпечаток `fp=firefox`.
+- `netrun_worker/app.py`: hardening всех TXT-фидов до prettify, hardening
+  одного Auto для Happ/INCY, новый маршрут `/sub/mobile.txt` (один Auto,
+  приоритет XHTTP+Reality, затем TCP+Reality+Vision).
+- `scripts/build_worker_zip.py`: `ru_bypass.py` добавлен в архив.
+- `tests/test_ru_bypass.py` (новый): 7 тестов на отпечаток, фид и новые маршруты.
+Проверки: `pytest tests -q` → 223 passed; `compileall -q netrun_worker scripts
+tests billing_bot` — чисто. ZIP пересобран (50 файлов), загружен в Netrun 5849
+с комментарием `RU bypass: fp=firefox, mobile Auto, XHTTP priority`; секреты
+и лицензии в логи не выводились.
+Осталось в работе: дождаться status=running в Netrun, проверить живые фиды
+и `/sub/mobile.txt`, отправить пост в `@taskovpn_official`, commit/push, затем
+после возвращения пользователя с телефоном — полный smoke-тест приложений
+(удаление/установка, подписки, ровно один Auto в Happ/INCY, YouTube, соцсети,
+logcat и скриншоты). Текущая сессия выполняет только локальные проверки.
