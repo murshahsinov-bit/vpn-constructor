@@ -6,7 +6,8 @@
 * StarsProvider   — Telegram Stars (XTR), без внешнего эквайринга;
 * SBPProvider     — СБП/карты через YooKassa;
 * CryptoProvider  — TON/USDT через Crypto Pay (@CryptoBot);
-* WataProvider    — карты/СБП через WATA (платёжная ссылка H2H).
+* WataProvider    — карты через WATA H2H (ссылка /links + вебхук RSA-SHA512);
+* WataSbpProvider — нативный СБП WATA (/payments/sbp), статус по /v2/transactions.
 
 Всё на стандартной библиотеке: бот работает одним процессом на тарифе Free
 хосте, без aiogram/FastAPI и без отдельной БД-службы. `sqlite3` даёт
@@ -951,6 +952,8 @@ class CryptoProvider(PaymentProvider):
 
 
 WATA_DEFAULT_API = "https://api.wata.pro/api/h2h"
+#: Актуальная документация H2H: GET транзакций не чаще одного раза в 45 секунд.
+WATA_STATUS_LIMIT_SECONDS = 46
 # DigestInfo для SHA-512 в EMSA-PKCS#1 v1.5 (RFC 8017).
 WATA_SHA512_PREFIX = bytes.fromhex("3051300d060960864801650304020305000440")
 
@@ -1157,13 +1160,13 @@ class WataProvider(PaymentProvider):
         return PaymentResult(result.row_id, external_id, url, amount, self.currency, result.duplicate)
 
     def check_status(self, external_id: str) -> str:
-        """Статус по orderId. WATA ограничивает GET транзакций: 1 запрос/30 с."""
+        """Статус по orderId. Документация WATA: не чаще 1 запроса/45 с."""
         now = time.time()
         cached = self._status_cache.get(external_id)
         previous = cached[1] if cached else "pending"
-        if cached and now - cached[0] < 31:
+        if cached and now - cached[0] < WATA_STATUS_LIMIT_SECONDS:
             return previous
-        if now - self._last_status_call < 31:
+        if now - self._last_status_call < WATA_STATUS_LIMIT_SECONDS:
             return previous
         self._last_status_call = now
         query = urllib.parse.urlencode({"OrderId": external_id, "maxResultCount": 10})
@@ -1239,9 +1242,73 @@ class WataProvider(PaymentProvider):
             status = api_status
         elif status == "paid":
             # Подпись уже подтверждает подлинность; API может быть недоступен
-            # из-за лимита 1 запрос/30 с — тогда вебхук остаётся источником.
+            # из-за лимита 1 запрос/45 с — тогда вебхук остаётся источником.
             logger.warning("WATA: API не подтвердил %s, принимаем подписанный вебхук", order_id)
         return WebhookEvent(order_id, status, str(row["amount"]), str(row["currency"]))
+
+
+class WataSbpProvider(WataProvider):
+    """Нативный СБП через `POST /api/h2h/payments/sbp`.
+
+    WATA отдаёт готовую `sbpLink` по СБП. Обязательные поля — `deviceData`,
+    `ip` и `returnUrl`: deviceData генерируется checkout.js на сайте и
+    передаётся переменной WATA_SBP_DEVICE_DATA, IP — WATA_SBP_IP.
+    Статус и подписанный вебхук обрабатываются так же, как у карт WATA.
+    """
+
+    name = "wata_sbp"
+
+    def __init__(self, store: PaymentStore, config: dict[str, Any]) -> None:
+        super().__init__(store, config)
+        self.device_data = str(config.get("wata_sbp_device_data") or "").strip()
+        self.client_ip = str(config.get("wata_sbp_ip") or "").strip()
+        self.webhook_path = str(
+            config.get("wata_sbp_webhook_path") or "/webhook/wata-sbp"
+        )
+
+    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
+        if not self.device_data or not self.client_ip:
+            raise RuntimeError(
+                "Для СБП WATA нужны WATA_SBP_DEVICE_DATA и WATA_SBP_IP "
+                "(deviceData от checkout.js, публичный IP клиента)"
+            )
+        price = int(plan.get("price_rub") or 0)
+        order_id = (
+            f"sv-sbp-{int(chat_id)}-{plan['id']}-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+        )
+        response = _json_request(
+            f"{self.api_url}/payments/sbp",
+            method="POST",
+            headers=self._headers(),
+            body={
+                "amount": float(f"{price:.2f}"),
+                "currency": "RUB",
+                "deviceData": self.device_data,
+                "ip": self.client_ip,
+                "returnUrl": self.return_url,
+                "orderId": order_id,
+                "userId": str(int(user_id)),
+            },
+        )
+        url = str(response.get("sbpLink") or response.get("url") or "")
+        if not url:
+            raise RuntimeError("WATA вернула ответ без sbpLink")
+        external_id = str(response.get("orderId") or order_id)
+        amount = f"{price}.00"
+        link_id = str(response.get("id") or "")
+        result = self.store.create(
+            self.name,
+            external_id,
+            str(plan["id"]),
+            device,
+            chat_id,
+            user_id,
+            amount,
+            "RUB",
+            payload=str(promo or "") or link_id,
+        )
+        self.store.log(result.row_id, "created", external_id)
+        return PaymentResult(result.row_id, external_id, url, amount, "RUB", result.duplicate)
 
 
 def hmac_equal(left: str, right: str) -> bool:

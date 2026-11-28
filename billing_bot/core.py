@@ -25,13 +25,16 @@ PAY_STARS = "stars"
 PAY_SBP = "sbp"
 PAY_CRYPTO = "crypto"
 PAY_WATA = "wata"
-PAY_METHODS = (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA)
+PAY_WATA_SBP = "wata_sbp"
+#: WATA — основной шлюз: карты и СБП, затем Stars и резервная крипта.
+PAY_METHODS = (PAY_WATA, PAY_WATA_SBP, PAY_STARS, PAY_CRYPTO, PAY_SBP)
 
 PAYMENT_TITLES = {
     PAY_STARS: "Звёзды Telegram",
-    PAY_SBP: "СБП",
+    PAY_SBP: "СБП (резерв)",
     PAY_CRYPTO: "Криптовалюта",
-    PAY_WATA: "Карта через WATA",
+    PAY_WATA: "Карта — WATA",
+    PAY_WATA_SBP: "СБП — WATA",
 }
 
 #: Промокод: только буквы/цифры и подчёркивание, 3–24 символа.
@@ -221,35 +224,35 @@ def plans_keyboard(
 
 
 def payment_method_keyboard(plan_id: str, device: str) -> dict[str, Any]:
-    return {
-        "inline_keyboard": [
-            [
-                {
-                    "text": "Оплатить СБП",
-                    "callback_data": f"pay:{PAY_SBP}:{plan_id}:{device}",
-                }
-            ],
-            [
-                {
-                    "text": "Оплатить криптовалютой",
-                    "callback_data": f"pay:{PAY_CRYPTO}:{plan_id}:{device}",
-                }
-            ],
-            [
-                {
-                    "text": "Оплатить картой (WATA)",
-                    "callback_data": f"pay:{PAY_WATA}:{plan_id}:{device}",
-                }
-            ],
-            [
-                {
-                    "text": "Оплатить звёздами ⭐",
-                    "callback_data": f"pay:{PAY_STARS}:{plan_id}:{device}",
-                }
-            ],
-            [{"text": "Другой тариф", "callback_data": "buy:pick"}],
-        ]
-    }
+    """WATAFirst: карта и СБП — основные способы, остальные — запасные."""
+    rows = [
+        [
+            {
+                "text": "Карта — WATA",
+                "callback_data": f"pay:{PAY_WATA}:{plan_id}:{device}",
+            }
+        ],
+        [
+            {
+                "text": "СБП — WATA",
+                "callback_data": f"pay:{PAY_WATA_SBP}:{plan_id}:{device}",
+            }
+        ],
+        [
+            {
+                "text": "Звёзды Telegram ⭐",
+                "callback_data": f"pay:{PAY_STARS}:{plan_id}:{device}",
+            }
+        ],
+        [
+            {
+                "text": "Криптовалюта (USDT / TON)",
+                "callback_data": f"pay:{PAY_CRYPTO}:{plan_id}:{device}",
+            }
+        ],
+        [{"text": "Другой тариф", "callback_data": "buy:pick"}],
+    ]
+    return {"inline_keyboard": rows}
 
 
 def payment_link_keyboard(url: str) -> dict[str, Any]:

@@ -1178,6 +1178,12 @@ def site_script() -> Response:
     return send_from_directory(SITE_DIR, "app.js")
 
 
+@app.get("/vendor/<path:filename>")
+def site_vendor(filename: str) -> Response:
+    """Локальные библиотеки сайта (QR-код без внешних CDN)."""
+    return send_from_directory(SITE_DIR / "vendor", filename)
+
+
 @app.get("/icon.png")
 def site_icon() -> Response:
     return send_from_directory(SITE_DIR, "icon.png")

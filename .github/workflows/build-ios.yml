@@ -1,0 +1,78 @@
+name: Build TASKO VPN iOS (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      export_method:
+        description: 'Export method for TestFlight / AltStore / Sideloadly'
+        required: true
+        default: 'ad-hoc'
+        type: choice
+        options:
+          - ad-hoc
+          - app-store
+          - development
+  push:
+    tags:
+      - 'ios-*'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/tasko-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Apple certificates
+        if: ${{ secrets.IOS_SIGNING_P12 != '' }}
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.IOS_SIGNING_P12 }}
+          p12-password: ${{ secrets.IOS_SIGNING_PASSWORD }}
+
+      - name: Install provisioning profile
+        if: ${{ secrets.IOS_MOBILEPROVISION_BASE64 != '' }}
+        env:
+          PROFILE_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
+        run: |
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/tasko-ios.mobileprovision"
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Decode configuration assets
+        if: ${{ secrets.TASKO_DART_ENV_BASE64 != '' }}
+        env:
+          TASKO_DART_ENV_BASE64: ${{ secrets.TASKO_DART_ENV_BASE64 }}
+        run: echo "$TASKO_DART_ENV_BASE64" | base64 --decode > lib/core/model/dart_env.g.dart
+
+      - name: Build unsigned/signed .ipa
+        env:
+          EXPORT_METHOD: ${{ github.event.inputs.export_method || 'ad-hoc' }}
+        run: flutter build ipa --release --export-method "$EXPORT_METHOD" --no-codesign=false
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tasko-vpn-ios
+          path: apps/tasko-app/build/ios/ipa/*.ipa
+          if-no-files-found: error

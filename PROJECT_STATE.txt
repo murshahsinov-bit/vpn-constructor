@@ -1990,3 +1990,45 @@ logcat и скриншоты). Текущая сессия выполняет т
 только на локальном эмуляторе `emulator-5554`, реальный телефон не трогать.
 `./github/` — READ-ONLY база доноров, рабочий код меняется только в корне проекта.
 Шаг 0: резервный коммит текущего состояния через MCP git.
+
+### ХОД ВЫПОЛНЕНИЯ (2026-11-28, автономный BUILD)
+- Резервный коммит `1073595` «Backup: checkpoint before autonomous BUILD cycle»
+  создан через MCP git до любых изменений. `./github/` не изменялся.
+- Бот (`billing_bot/core.py`, `handler.py`, `payments.py`, `tests/test_billing_bot.py`):
+  WATA стала главной платежкой — `PAY_WATA` (карты) и новый `PAY_WATA_SBP`
+  (`/payments/sbp`, RSA-SHA512 webhook `/webhook/wata-sbp`), затем Stars и
+  крипто; YooKassa-СБП остался внутренним резервом. Воркер WATA-статусов
+  ограничен 46 с (документация: 1 запрос/45 с). Env: WATA_TOKEN,
+  WATA_API_URL, WATA_PUBLIC_KEY, WATA_CURRENCY, WATA_SUCCESS_URL, WATA_FAIL_URL,
+  WATA_TERMINAL_ID, WATA_WEBHOOK_PATH, WATA_SBP_DEVICE_DATA, WATA_SBP_IP,
+  WATA_SBP_WEBHOOK_PATH. Добавлены тесты WATA-first и SBP-create/webhook.
+  `pytest tests -q` → 232 passed.
+- Сайт (`site/index.html`, `styles.css`, `app.js`, `netrun_worker/app.py`):
+  новая секция `#import` «Один ключ — все приложения» с deep links
+  taskovpn/hiddify/v2rayng/amnezia, инструкциями по 7 платформам и QR-кодом.
+  QR-энкодер `qrcode@1.5.4` упакован локально в `site/app.js` (без CDN и без
+  внешнего `/vendor/…`, который Netrun перехватывал 404). Платёжная секция
+  переведена на WATA как основной способ. `scripts/build_worker_zip.py`
+  включает `site/vendor/qrcode.min.js`. Живая проверка: /app.js 200,
+  HTML содержит #import и WATA, QR canvas рисует data:image/png, console errors 0.
+- Эмулятор: найден/создан AVD `tasko_qa`, запущен `emulator-5554` (mobile MCP
+  device id `mcp_api34`). Собрал `TaskoVPN_1.1.0_x86_64.apk`, установил через
+  adb, активировал trial через deep link (лицензия не выводилась). Tun0 UP
+  10.10.14.1/30, VPN VALIDATED, Xray 26.11.9 started, без ошибок конфигурации.
+  Скриншоты: `%TEMP%/opencode/qa-emulator-activate.png`, `qa-emulator-connected.png`.
+  Через туннель открыты YouTube и bbc.com/news / en.wikipedia.org; Instagram и
+  Brawl Stars на эмуляторе не установлены. Реальный телефон не трогался.
+- Приложения (`apps/tasko-app`, копия hiddify-app-main): брендинг TASKO VPN —
+  appName/ссылки/палитра #090D16/#111827/#10B981; Android applicationId
+  `io.netrun.taskovpn.app`, label TASKO VPN, scheme taskovpn, shortcuts; iOS
+  BASE_BUNDLE_IDENTIFIER `io.netrun.taskovpn.ios`; Windows packaging
+  identity `io.netrun.taskovpn.win`, alias taskovpn. Создан
+  `.github/workflows/build-ios.yml` (macos-latest, Flutter 3.38.5, подпись из
+  секретов, artifact .ipa). Локальная Flutter-сборка заблокирована: установка
+  Flutter 3.38.5 циклически падает на `pub upgrade flutter tool` (таймаут
+  600 с), `dart --version` тоже зависает. Исходники и workflow готовы; .exe/
+  .apk из `apps/tasko-app` локально не собраны из-за окружения. Рабочий
+  Android-клиент собран из основного проекта `ShieldVPN` (см. выше).
+- Деплой: `netrun-worker.zip` (51 файл) загружен в Netrun 5849, статус running.
+- Осталось: финальный коммит/пуш (без opencode.json, .opencode/, github/) и отчёт
+  с путями билдов и ключами .env.

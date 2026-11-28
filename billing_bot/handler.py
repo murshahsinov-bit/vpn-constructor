@@ -65,6 +65,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         PAY_SBP,
         PAY_STARS,
         PAY_WATA,
+        PAY_WATA_SBP,
         PAYMENT_TITLES,
         PROMO_MAX_DAYS,
         REFERRAL_BONUS_DAYS,
@@ -101,6 +102,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         SBPProvider,
         StarsProvider,
         WataProvider,
+        WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
         make_webhook_server,
@@ -140,6 +142,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         PAY_SBP,
         PAY_STARS,
         PAY_WATA,
+        PAY_WATA_SBP,
         PAYMENT_TITLES,
         PROMO_MAX_DAYS,
         REFERRAL_BONUS_DAYS,
@@ -176,6 +179,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         SBPProvider,
         StarsProvider,
         WataProvider,
+        WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
         make_webhook_server,
@@ -342,6 +346,7 @@ class BillingBot:
             PAY_SBP: SBPProvider(self.store, self._webhook_config),
             PAY_CRYPTO: CryptoProvider(self.store, self._webhook_config),
             PAY_WATA: WataProvider(self.store, self._webhook_config),
+            PAY_WATA_SBP: WataSbpProvider(self.store, self._webhook_config),
         }
 
     # ------------------------------------------------------------------ API
@@ -1133,7 +1138,7 @@ class BillingBot:
             f"В очереди выдачи: {len(self._pending)}",
             "Каналы оплаты:",
         ]
-        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA):
+        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA, PAY_WATA_SBP):
             count = int(providers.get(name, 0))
             if count:
                 lines.append(f"• {PAYMENT_TITLES[name]}: {count}")
@@ -2234,6 +2239,9 @@ def build_bot_from_env() -> BillingBot:
         "wata_fail_url": os.getenv("WATA_FAIL_URL", ""),
         "wata_terminal_id": os.getenv("WATA_TERMINAL_ID", ""),
         "wata_webhook_path": os.getenv("WATA_WEBHOOK_PATH", "/webhook/wata"),
+        "wata_sbp_device_data": os.getenv("WATA_SBP_DEVICE_DATA", ""),
+        "wata_sbp_ip": os.getenv("WATA_SBP_IP", ""),
+        "wata_sbp_webhook_path": os.getenv("WATA_SBP_WEBHOOK_PATH", "/webhook/wata-sbp"),
     }
     return BillingBot(
         token=token,

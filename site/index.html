@@ -44,6 +44,7 @@
     <a href="#plans">Тарифы</a>
     <a href="#download">Клиенты</a>
     <a href="#how">Как это работает</a>
+    <a href="#import">Подписка</a>
     <a href="#faq">Вопросы</a>
     <a href="#cabinet">Кабинет</a>
   </nav>
@@ -119,8 +120,68 @@
     </div>
   </section>
 
+  <section id="import" class="section">
+    <div class="section-head">
+      <div><div class="section-index">04 / Подписка</div><h2>Один ключ — все приложения</h2></div>
+      <p class="section-note">Вставьте лицензию или ссылку один раз. Дальше приложения откроются с готовым Auto-сервером.</p>
+    </div>
+    <div class="import-grid">
+      <article class="import-card" data-app="taskovpn">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-shield"/></svg></div>
+        <h3>TASKO VPN</h3><p>Основное приложение. Активирует лицензию по deep link и сразу включает Auto.</p>
+        <button class="btn btn-primary btn-sm" type="button" data-import-open="taskovpn">Открыть с ключом</button>
+      </article>
+      <article class="import-card" data-app="hiddify">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
+        <h3>Hiddify</h3><p>Импортирует готовую подписку в один клик.</p>
+        <a class="btn btn-secondary btn-sm" data-import-link="hiddify" href="#">Открыть Hiddify</a>
+      </article>
+      <article class="import-card" data-app="v2rayng">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
+        <h3>v2rayNG</h3><p>Классический Android-клиент с автообновлением подписки.</p>
+        <a class="btn btn-secondary btn-sm" data-import-link="v2rayng" href="#">Открыть v2rayNG</a>
+      </article>
+      <article class="import-card" data-app="amnezia">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-download"/></svg></div>
+        <h3>Amnezia</h3><p>Для Windows, macOS, Android и iOS. Импорт по ссылке.</p>
+        <a class="btn btn-secondary btn-sm" data-import-link="amnezia" href="#">Открыть Amnezia</a>
+      </article>
+    </div>
+    <div class="import-tool">
+      <div class="guide">
+        <h3>Инструкции</h3>
+        <div class="guide__tabs" role="tablist" aria-label="Инструкции по платформам">
+          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO</button>
+          <button class="guide__tab" type="button" data-guide="android">Android</button>
+          <button class="guide__tab" type="button" data-guide="ios">iPhone / iPad</button>
+          <button class="guide__tab" type="button" data-guide="windows">Windows</button>
+          <button class="guide__tab" type="button" data-guide="hiddify">Hiddify</button>
+          <button class="guide__tab" type="button" data-guide="v2rayng">v2rayNG</button>
+          <button class="guide__tab" type="button" data-guide="amnezia">Amnezia</button>
+        </div>
+        <pre id="guide-steps" class="guide__steps" aria-live="polite"></pre>
+      </div>
+      <div class="qr-panel" id="qr-panel" hidden>
+        <div class="qr-panel__head"><strong>QR-код подписки</strong><button class="btn btn-ghost btn-sm" type="button" id="qr-close">Закрыть</button></div>
+        <canvas id="qr-canvas" width="220" height="220" aria-label="QR-код со ссылкой на подписку"></canvas>
+        <p id="qr-note" class="muted">Наведите камеру второго устройства, чтобы импортировать подписку.</p>
+        <code id="qr-token" class="muted"></code>
+        <div class="qr-panel__actions">
+          <button class="btn btn-secondary btn-sm" type="button" id="qr-copy">Скопировать ссылку</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="qr-download">Скачать PNG</button>
+        </div>
+      </div>
+    </div>
+    <form id="import-form" class="inline-form import-form">
+      <label class="sr-only" for="import-token">Лицензия или ссылка на подписку</label>
+      <input id="import-token" name="token" type="text" placeholder="Ссылка активации или подписки" autocomplete="off">
+      <button class="btn btn-secondary btn-sm" type="submit">Показать QR</button>
+    </form>
+    <p id="import-result" class="result" aria-live="polite"></p>
+  </section>
+
   <section id="faq" class="section">
-    <div class="section-head"><div><div class="section-index">04 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
+    <div class="section-head"><div><div class="section-index">05 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
     <div class="faq">
       <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
       <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом — внешних ссылок нет. Установите файл и вставьте ссылку активации на экране приложения.</p></details>
@@ -135,7 +196,7 @@
 
   <section id="cabinet" class="section">
     <div class="section-head">
-      <div><div class="section-index">05 / Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
+      <div><div class="section-index">06 / Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
       <p class="section-note">Откройте сайт из бота командой <code>/site</code> — ссылка подписана и действует 30 дней.</p>
     </div>
     <div id="cabinet-panel" class="card cabinet">
@@ -168,14 +229,14 @@
 
   <section id="payment" class="section">
     <div class="section-head">
-      <div><div class="section-index">06 / Оплата</div><h2>Способы и промо</h2></div>
+      <div><div class="section-index">07 / Оплата</div><h2>Способы и промо</h2></div>
       <p class="section-note">Платежи проходят в боте — здесь можно проверить промокод и задать вопрос.</p>
     </div>
     <div class="payment-grid">
       <article class="card">
-        <h3>Четыре способа</h3>
-        <p>Лицензия приходит сразу после оплаты. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p>
-        <div class="pay-methods"><span>Звёзды Telegram</span><span>СБП</span><span>Криптовалюта</span><span>Карта через WATA</span></div>
+        <h3>WATA — основной способ</h3>
+        <p>Картой, через СБП или криптовалюту — через WATA. Резервно доступны Telegram Stars и отдельный крипто-шлюз. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p>
+        <div class="pay-methods"><span>Карта · WATA</span><span>СБП · WATA</span><span>Звёзды Telegram</span><span>Криптовалюта</span></div>
         <a class="text-link" href="https://t.me/taskovpnbot?start=buy">Выбрать тариф <svg class="icon"><use href="#i-arrow"/></svg></a>
       </article>
       <article class="card">
