@@ -40,6 +40,7 @@ e-mail и Firebase. `?user=` — выключенный по умолчанию 
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import html
@@ -50,11 +51,12 @@ import re
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, datetime, time as dt_time, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit, urlunsplit
 
 import requests
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
@@ -825,12 +827,32 @@ ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
 #: репозитории: он подтверждает себя этим же токеном (заголовок X-Bot-Token).
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-#: Откуда брать живой список MTProto-прокси для кнопки «Telegram».
-TELEGRAM_PROXY_SOURCE = os.getenv(
-    "TELEGRAM_PROXY_SOURCE",
+#: Открытые каталоги MTProto-прокси для карточки «Не работает Telegram?».
+#: Файлы не копируются в репозиторий: воркер читает публичные raw-источники и
+#: кэширует результат. Сначала идут источники с собственной проверкой живых
+#: узлов, затем дополнительные списки; дубли убираются по server/port/secret.
+TELEGRAM_PROXY_DEFAULT_SOURCES = (
     "https://tgmtproxy.github.io/mtproxy/proxies.json",
-).strip()
+    "https://raw.githubusercontent.com/0xRadikal/Free-Telegram-Proxy/main/top100.txt",
+    "https://raw.githubusercontent.com/0xRadikal/Free-Telegram-Proxy/main/resilient/proxies.json",
+    "https://raw.githubusercontent.com/ALIILAPRO/MTProtoProxy/main/proxies.json",
+    "https://raw.githubusercontent.com/SoliSpirit/mtproto/master/verified.txt",
+)
+_telegram_sources_env = os.getenv("TELEGRAM_PROXY_SOURCES", "").strip()
+TELEGRAM_PROXY_SOURCES = [
+    source.strip()
+    for source in (
+        _telegram_sources_env.split(",")
+        if _telegram_sources_env
+        else TELEGRAM_PROXY_DEFAULT_SOURCES
+    )
+    if source.strip()
+]
+_telegram_legacy_source = os.getenv("TELEGRAM_PROXY_SOURCE", "").strip()
+if _telegram_legacy_source and _telegram_legacy_source not in TELEGRAM_PROXY_SOURCES:
+    TELEGRAM_PROXY_SOURCES.insert(0, _telegram_legacy_source)
 TELEGRAM_PROXY_TTL = _env_int("TELEGRAM_PROXY_TTL", 1800)
+TELEGRAM_PROXY_LIMIT = 16
 
 #: Если каталог недоступен, приложение всё равно получает проверенные записи.
 TELEGRAM_PROXY_FALLBACK: list[dict[str, Any]] = [
@@ -2018,18 +2040,80 @@ def _telegram_proxy_url(server: Any, port: Any, secret: Any) -> str:
     )
 
 
+_TG_HEX_SECRET_RE = re.compile(r"^[0-9a-fA-F]{16,128}$")
+_TG_B64_SECRET_RE = re.compile(r"^[A-Za-z0-9+/_-]{16,92}={0,2}$")
+
+
+def _telegram_secret_valid(secret: str) -> bool:
+    """Telegram accepts long FakeTLS hex secrets and 16/32-byte base64 secrets."""
+    value = secret.strip()
+    if _TG_HEX_SECRET_RE.fullmatch(value):
+        return True
+    if not _TG_B64_SECRET_RE.fullmatch(value):
+        return False
+    for candidate in (value, value.replace("-", "+").replace("_", "/")):
+        padded = candidate + "=" * (-len(candidate) % 4)
+        try:
+            decoded = base64.b64decode(padded, validate=True)
+        except (binascii.Error, ValueError):
+            continue
+        if len(decoded) in (16, 32):
+            return True
+    return False
+
+
+def _parse_telegram_proxy_link(raw: Any) -> dict[str, Any] | None:
+    """Parse `tg://proxy?…` and `https://t.me/proxy?…` strings from public lists."""
+    text = str(raw or "").strip()
+    if not text or text.startswith("#"):
+        return None
+    parts = urlsplit(text)
+    if parts.scheme == "tg":
+        if parts.netloc.lower() != "proxy" and parts.path.strip("/").lower() != "proxy":
+            return None
+    elif parts.scheme in {"http", "https"}:
+        if parts.netloc.lower() not in {"t.me", "www.t.me", "telegram.me"}:
+            return None
+        if parts.path.strip("/").lower() != "proxy":
+            return None
+    else:
+        return None
+    query = parse_qs(parts.query, keep_blank_values=False)
+    return {
+        "server": (query.get("server") or query.get("host") or [""])[0].strip(),
+        "port": (query.get("port") or ["0"])[0].strip(),
+        "secret": (query.get("secret") or [""])[0].strip(),
+    }
+
+
 def _normalise_telegram_proxy(raw: Any) -> dict[str, Any] | None:
+    if isinstance(raw, str):
+        raw = _parse_telegram_proxy_link(raw)
     if not isinstance(raw, dict):
         return None
-    server = str(raw.get("server") or "").strip()
+    status = str(raw.get("status") or "up").strip().lower()
+    if status in {"down", "dead", "failed", "inactive", "invalid", "unknown"}:
+        return None
+    server = str(raw.get("server") or raw.get("host") or "").strip()
     secret = str(raw.get("secret") or "").strip()
+    if not secret:
+        linked = _parse_telegram_proxy_link(raw.get("connect_url"))
+        if linked is None:
+            return None
+        server = server or linked["server"]
+        secret = linked["secret"]
+        port_value: Any = linked["port"]
+    else:
+        port_value = raw.get("port") or 0
+    if not server or len(server) > 253:
+        return None
+    if any(ch.isspace() or ord(ch) < 33 for ch in server):
+        return None
     try:
-        port = int(raw.get("port") or 0)
+        port = int(port_value)
     except (TypeError, ValueError):
         return None
-    if not server or not (1 <= port <= 65535):
-        return None
-    if not re.fullmatch(r"[0-9a-fA-F]{16,64}", secret):
+    if not (1 <= port <= 65535) or not _telegram_secret_valid(secret):
         return None
     return {
         "server": server,
@@ -2040,32 +2124,76 @@ def _normalise_telegram_proxy(raw: Any) -> dict[str, Any] | None:
     }
 
 
-def _fetch_telegram_proxies() -> list[dict[str, Any]]:
+def _fetch_telegram_source(source: str) -> list[Any]:
+    """Read one public catalogue; only counts are ever logged."""
     response = requests.get(
-        TELEGRAM_PROXY_SOURCE,
-        timeout=6,
-        headers={"User-Agent": "shieldvpn-worker/1.0", "Accept": "application/json"},
+        source,
+        timeout=8,
+        headers={
+            "User-Agent": "shieldvpn-worker/1.0",
+            "Accept": "application/json, text/plain, */*",
+        },
     )
     response.raise_for_status()
-    payload = response.json()
-    raw_items = payload.get("proxies") if isinstance(payload, dict) else payload
+    text = response.text[:2_000_000]
+    stripped = text.lstrip()
+    if stripped.startswith(("{", "[")):
+        payload = json.loads(stripped)
+        if isinstance(payload, dict):
+            for key in ("proxies", "items", "data"):
+                if isinstance(payload.get(key), list):
+                    return payload[key]
+            return []
+        return payload if isinstance(payload, list) else []
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith(("#", "//"))
+    ]
+
+
+def _fetch_telegram_proxies() -> list[dict[str, Any]]:
+    raw_by_source: dict[str, list[Any]] = {}
+    workers = min(4, max(1, len(TELEGRAM_PROXY_SOURCES)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {
+            pool.submit(_fetch_telegram_source, source): source
+            for source in TELEGRAM_PROXY_SOURCES
+        }
+        for future in as_completed(futures):
+            source = futures[future]
+            try:
+                raw_by_source[source] = future.result() or []
+            except Exception as exc:  # один упавший каталог не роняет остальные
+                logger.warning(
+                    "telegram proxy source unavailable (%s): %s",
+                    urlsplit(source).netloc,
+                    type(exc).__name__,
+                )
     items: list[dict[str, Any]] = []
-    seen: set[tuple[str, int]] = set()
-    for entry in raw_items or []:
-        status = str(entry.get("status") or "up").lower() if isinstance(entry, dict) else ""
-        if status not in {"up", "ok", "alive"}:
-            continue
-        item = _normalise_telegram_proxy(entry)
-        if item is None:
-            continue
-        key = (str(item["server"]).lower(), int(item["port"]))
-        if key in seen:
-            continue
-        seen.add(key)
-        items.append(item)
-    # Свои домены — первыми: у них FakeTLS с чужим SNI и предсказуемая скорость.
-    items.sort(key=lambda item: (0 if item["ours"] else 1, 0 if item["port"] == 443 else 1))
-    return items[:16]
+    seen: set[tuple[str, int, str]] = set()
+    # Порядок источников стабилен: проверенные каталоги идут раньше остальных.
+    for source in TELEGRAM_PROXY_SOURCES:
+        for entry in raw_by_source.get(source, []):
+            item = _normalise_telegram_proxy(entry)
+            if item is None:
+                continue
+            key = (item["server"].lower(), item["port"], item["secret"])
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(item)
+    # Свои домены первыми, но оставляем место для внешних каталогов.
+    items.sort(
+        key=lambda item: (
+            0 if item["ours"] else 1,
+            0 if item["port"] in (443, 8443) else 1,
+            item["server"].lower(),
+        )
+    )
+    ours = [item for item in items if item["ours"]]
+    external = [item for item in items if not item["ours"]]
+    return (ours[:4] + external)[:TELEGRAM_PROXY_LIMIT]
 
 
 def _telegram_proxies() -> list[dict[str, Any]]:
@@ -2077,7 +2205,7 @@ def _telegram_proxies() -> list[dict[str, Any]]:
         try:
             items = _fetch_telegram_proxies()
         except Exception as exc:  # сеть каталога не должна ломать приложение
-            logger.warning("telegram proxies: каталог недоступен (%s)", exc)
+            logger.warning("telegram proxies unavailable: %s", type(exc).__name__)
             items = []
         if not items:
             items = [
@@ -2098,7 +2226,9 @@ def _telegram_proxies() -> list[dict[str, Any]]:
 @app.get("/api/telegram/proxies")
 def api_telegram_proxies() -> Response:
     items = _telegram_proxies()
-    return jsonify({"count": len(items), "proxies": items})
+    response = jsonify({"count": len(items), "proxies": items})
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return response
 
 
 

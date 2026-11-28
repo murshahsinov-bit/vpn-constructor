@@ -37,9 +37,30 @@ class ShieldTelegramTest {
     fun `secret validation follows mtproto lengths`() {
         assertTrue(TelegramProxy.isSecret("ee161a50ae8c2609a3df6daa30ca2dfb"))
         assertTrue(TelegramProxy.isSecret("DD161A50AE8C2609A3DF6DAA30CA2DFB"))
+        assertTrue(TelegramProxy.isSecret("ee" + "a".repeat(96)))
+        assertTrue(TelegramProxy.isSecret("2aV4c3JydXN0U2VjcmV0MQ=="))
         assertFalse(TelegramProxy.isSecret(""))
         assertFalse(TelegramProxy.isSecret("zzzzzzzzzzzzzzzz"))
         assertFalse(TelegramProxy.isSecret("ee16"))
+    }
+
+    @Test
+    fun `best reachable proxy is chosen by latency not thread order`() {
+        val slow = TelegramProxy("slow.example", 443, "ee161a50ae8c2609a3df6daa30ca2dfb")
+        val fast = TelegramProxy("fast.example", 8443, "ee161a50ae8c2609a3df6daa30ca2dfb")
+        val dead = TelegramProxy("dead.example", 443, "ee161a50ae8c2609a3df6daa30ca2dfb")
+
+        val chosen = ShieldTelegram.bestReachable(listOf(slow, fast, dead)) { proxy ->
+            when (proxy.server) {
+                "slow.example" -> 180L
+                "fast.example" -> 24L
+                else -> Long.MAX_VALUE
+            }
+        }
+
+        assertEquals(fast, chosen)
+        assertEquals(null, ShieldTelegram.bestReachable(listOf(dead)) { Long.MAX_VALUE })
+        assertEquals(null, ShieldTelegram.bestReachable(emptyList()) { 1L })
     }
 
     @Test

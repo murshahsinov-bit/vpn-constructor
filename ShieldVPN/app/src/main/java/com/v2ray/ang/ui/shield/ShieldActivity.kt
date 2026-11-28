@@ -102,6 +102,7 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
+import com.v2ray.ang.shield.isRussian
 import com.v2ray.ang.shield.ShieldFailure
 import com.v2ray.ang.shield.ShieldLicenseInfo
 import com.v2ray.ang.shield.ShieldPrefs
@@ -230,6 +231,14 @@ class ShieldActivity : HelperBaseComponentActivity() {
             },
             onRetry = { requestConnect(null) },
             onOpenBot = ::openBot,
+            onSelectAuto = {
+                viewModel.setAutoMode(true)
+                requestConnect(null)
+            },
+            onSelectCountry = { country ->
+                if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
+            },
+            onTelegram = viewModel::openTelegram,
             onDismissUpdate = viewModel::dismissUpdate,
             onDownloadUpdate = ::openUpdate,
         )
@@ -616,9 +625,13 @@ private fun ShieldScreen(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onOpenBot: () -> Unit,
+    onSelectAuto: () -> Unit,
+    onSelectCountry: (ShieldCountry) -> Unit,
+    onTelegram: () -> Unit,
     onDismissUpdate: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
 ) {
+    var showCountryPicker by rememberSaveable { mutableStateOf(false) }
 
     val accent = when (state.status) {
         ShieldStatus.Connected -> Accent
@@ -633,14 +646,32 @@ private fun ShieldScreen(
         ShieldStatus.Idle -> Color(0xFF14432F)
     }
 
-    // Пользователь не видит попытки подключения: кнопка имеет только два устойчивых состояния.
-    val buttonLabel = if (state.status == ShieldStatus.Connected) {
-        stringResource(R.string.shield_disconnect)
-    } else {
-        stringResource(R.string.shield_connect)
-    }
+    // Три чистых состояния: ожидание, соединение, защищённое подключение.
+    val buttonLabel = stringResource(
+        when (state.status) {
+            ShieldStatus.Connected -> R.string.shield_button_connected
+            ShieldStatus.Connecting, ShieldStatus.Disconnecting -> R.string.shield_status_connecting
+            else -> R.string.shield_connect
+        }
+    )
+
+    val countryPickerLabel = stringResource(R.string.shield_select_country)
+    val telegramTroubleTitle = stringResource(R.string.shield_telegram_trouble_title)
 
     // Выбор лучшего узла остаётся внутри контроллера; пользователю виден только Auto.
+    val selectedServer = state.servers.firstOrNull { it.guid == state.selectedGuid }
+    val connected = state.status == ShieldStatus.Connected
+    val countryTitle = selectedServer?.country.orEmpty()
+    val autoTitle = if (connected && countryTitle.isNotBlank()) {
+        "${selectedServer?.flag.orEmpty()} $countryTitle".trim()
+    } else {
+        stringResource(R.string.shield_auto_card_idle)
+    }
+    val activePing = state.pings[state.selectedGuid]
+        ?.takeIf { it != Long.MAX_VALUE }
+        ?: state.autoPingMs
+    val selectedCountryKey = selectedServer?.let { "${it.flag}|${it.country}" }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -741,11 +772,16 @@ private fun ShieldScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Одна карточка Auto: без стран, счётчиков, пингов и попыток подключения.
+            // Auto остаётся одной карточкой; внутри — только страны и пинг лучшего узла.
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = CardBg,
                 border = BorderStroke(1.dp, BorderQuiet),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = { showCountryPicker = true })
+                    .semantics { contentDescription = countryPickerLabel },
             ) {
                 Row(
                     modifier = Modifier
@@ -754,19 +790,66 @@ private fun ShieldScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "🌐",
+                        text = if (connected && countryTitle.isNotBlank()) selectedServer?.flag.orEmpty() else "🌐",
                         fontSize = 20.sp,
                         modifier = Modifier.padding(end = 12.dp),
                     )
+                    Text(
+                        text = autoTitle,
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (connected) {
+                        Spacer(Modifier.width(8.dp))
+                        PingLabel(pingMs = activePing, pinging = false)
+                    }
+                    Text(
+                        text = "›",
+                        color = TextMuted,
+                        fontSize = 20.sp,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            // Нижняя карточка: Telegram-прокси как запасной путь, без ручных настроек.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, BorderQuiet),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onTelegram)
+                    .semantics { contentDescription = telegramTroubleTitle },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(ShieldIcons.Send),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.shield_auto_only_title),
+                            text = stringResource(R.string.shield_telegram_trouble_title),
                             color = TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = stringResource(R.string.shield_auto_only_hint),
+                            text = stringResource(R.string.shield_telegram_trouble_subtitle),
                             color = TextMuted,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(top = 4.dp),
@@ -774,8 +857,24 @@ private fun ShieldScreen(
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.weight(1f))
+        if (showCountryPicker) {
+            CountryPickerSheet(
+                countries = state.countries.filterNot { it.isRussian() },
+                autoSelected = state.autoMode,
+                selectedCountryKey = selectedServer?.let { "${it.flag}|${it.country}" },
+                autoPingMs = state.autoPingMs,
+                onDismiss = { showCountryPicker = false },
+                onSelectAuto = {
+                    showCountryPicker = false
+                    onSelectAuto()
+                },
+                onSelectCountry = { country ->
+                    showCountryPicker = false
+                    onSelectCountry(country)
+                },
+            )
         }
     }
 
@@ -1356,6 +1455,103 @@ private fun ServerRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(12.dp))
+        PingLabel(pingMs = pingMs, pinging = false)
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Accent),
+            )
+        }
+    }
+}
+
+/**
+ * Country-only picker. Every row represents the fastest node of that country;
+ * individual servers and their counts stay inside the controller.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CountryPickerSheet(
+    countries: List<ShieldCountry>,
+    autoSelected: Boolean,
+    selectedCountryKey: String?,
+    autoPingMs: Long?,
+    onDismiss: () -> Unit,
+    onSelectAuto: () -> Unit,
+    onSelectCountry: (ShieldCountry) -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardBg,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                text = stringResource(R.string.shield_auto_picker_title),
+                color = TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        LazyColumn(
+            modifier = Modifier
+                .heightIn(max = 480.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            item(key = "auto") {
+                CountryRow(
+                    flag = "⚡",
+                    title = stringResource(R.string.shield_auto_picker_title),
+                    pingMs = autoPingMs,
+                    selected = autoSelected,
+                    onClick = onSelectAuto,
+                )
+            }
+            items(countries, key = { it.key }) { country ->
+                CountryRow(
+                    flag = country.flag,
+                    title = country.name,
+                    pingMs = country.bestPingMs.takeIf { it != Long.MAX_VALUE },
+                    selected = !autoSelected && country.key == selectedCountryKey,
+                    onClick = { onSelectCountry(country) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountryRow(
+    flag: String,
+    title: String,
+    pingMs: Long?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = flag, fontSize = 22.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(12.dp))
         PingLabel(pingMs = pingMs, pinging = false)
         if (selected) {

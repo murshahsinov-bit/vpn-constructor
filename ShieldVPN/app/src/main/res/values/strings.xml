@@ -690,4 +690,10 @@
     <string name="shield_update_message">Версия %1$s готова. Обновите приложение, чтобы получить последние улучшения.</string>
     <string name="shield_update_download">Обновить</string>
     <string name="shield_update_later">Позже</string>
+    <string name="shield_button_connected">Подключено</string>
+    <string name="shield_auto_card_idle">Auto · Лучший сервер</string>
+    <string name="shield_auto_picker_title">Auto — лучший сервер</string>
+    <string name="shield_select_country">Выбрать страну</string>
+    <string name="shield_telegram_trouble_title">Не работает Telegram?</string>
+    <string name="shield_telegram_trouble_subtitle">Попробуйте прокси — автоматически выберем лучший прокси, и Telegram будет работать</string>
 </resources>

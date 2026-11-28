@@ -48,10 +48,21 @@ data class TelegramProxy(
 
         private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
-        /** MTProto secrets are 16–32 bytes in hex, optionally prefixed by `dd`/`ee`. */
-        private val SECRET_RE = Regex("^[0-9a-fA-F]{16,64}$")
+        /**
+         * Public catalogues use two shapes: 16–128 hex characters (long FakeTLS
+         * secrets include a hex-encoded SNI) and base64 for 16 or 32 raw bytes.
+         * A 22/43-character unpadded base64 value is the only accepted form.
+         */
+        private val HEX_SECRET_RE = Regex("^[0-9a-fA-F]{16,128}$")
+        private val B64_SECRET_RE = Regex("^[A-Za-z0-9+/_-]{21,44}={0,2}$")
 
-        fun isSecret(value: String): Boolean = SECRET_RE.matches(value.trim())
+        fun isSecret(value: String): Boolean {
+            val clean = value.trim()
+            if (HEX_SECRET_RE.matches(clean)) return true
+            if (!B64_SECRET_RE.matches(clean)) return false
+            val unpadded = clean.trimEnd('=')
+            return unpadded.length in setOf(22, 43) && '=' !in unpadded
+        }
 
         fun fromJson(raw: JSONObject): TelegramProxy? {
             val server = raw.optString("server").trim()
@@ -189,35 +200,46 @@ object ShieldTelegram {
     }
 
     /**
-     * TCP-connect race: the first proxy that accepts a connection wins. A full
-     * MTProto handshake is not possible before Telegram itself connects, so a
-     * fast TCP check is the best non-invasive signal.
+     * Parallel TCP-connect race. The winner is the proxy with the lowest
+     * measured latency, not merely the first thread that happened to finish.
+     * A full MTProto handshake is not possible before Telegram itself connects,
+     * so a fast TCP check is the best non-invasive signal. The probe is
+     * injectable so JVM tests can rank without touching the network.
      */
-    fun firstReachable(proxies: List<TelegramProxy>): TelegramProxy? {
+    fun bestReachable(
+        proxies: List<TelegramProxy>,
+        probe: (TelegramProxy) -> Long = { probeLatency(it) },
+    ): TelegramProxy? {
         if (proxies.isEmpty()) return null
         val candidates = proxies.take(PROBE_COUNT)
         val pool = Executors.newFixedThreadPool(minOf(PROBE_PARALLELISM, candidates.size))
         return try {
             val tasks = candidates.map { proxy ->
-                pool.submit<TelegramProxy?> { proxy.takeIf { probe(proxy) } }
+                pool.submit<Pair<TelegramProxy, Long>> {
+                    proxy to runCatching { probe(proxy) }.getOrDefault(Long.MAX_VALUE)
+                }
             }
             tasks.asSequence()
                 .mapNotNull { task -> runCatching { task.get(6, TimeUnit.SECONDS) }.getOrNull() }
-                .firstOrNull()
+                .filter { it.second != Long.MAX_VALUE }
+                .minByOrNull { it.second }
+                ?.first
         } finally {
             pool.shutdownNow()
         }
     }
 
+    /** Kept for older callers; it now also picks the fastest, not the first. */
+    fun firstReachable(proxies: List<TelegramProxy>): TelegramProxy? = bestReachable(proxies)
+
     // ----------------------------------------------------------------- internal
 
-    private fun probe(proxy: TelegramProxy): Boolean = try {
+    private fun probeLatency(proxy: TelegramProxy): Long {
+        val start = System.nanoTime()
         Socket().use { socket ->
             socket.connect(InetSocketAddress(proxy.server, proxy.port), PROBE_TIMEOUT_MS)
         }
-        true
-    } catch (error: IOException) {
-        false
+        return maxOf(1L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
     }
 
     private fun store(proxies: List<TelegramProxy>) {
@@ -228,31 +250,38 @@ object ShieldTelegram {
     }
 
     private fun fetch(): List<TelegramProxy> {
-        val url = URL(ShieldConfig.PANEL_API_BASE_URL + "/api/telegram/proxies")
-        var attempt = 0
-        while (true) {
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "ShieldVPN-Android")
-            }
-            try {
-                val code = connection.responseCode
-                // Netrun free sleeps the worker: the first request warms it up.
-                if (code == 503 && attempt < 1) {
-                    attempt++
-                    Thread.sleep(1_500)
-                    continue
+        var lastError: IOException? = null
+        for (base in ShieldConfig.PANEL_API_BASE_URLS) {
+            val url = URL("$base/api/telegram/proxies")
+            var attempt = 0
+            while (true) {
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "ShieldVPN-Android")
                 }
-                if (code !in 200..299) throw IOException("HTTP $code")
-                val text = connection.inputStream.bufferedReader().use { it.readText() }
-                return parseArray(JSONObject(text).optJSONArray("proxies") ?: JSONArray())
-            } finally {
-                connection.disconnect()
+                try {
+                    val code = connection.responseCode
+                    // Netrun free sleeps the worker: the first request warms it up.
+                    if (code == 503 && attempt < 1) {
+                        attempt++
+                        Thread.sleep(1_500)
+                        continue
+                    }
+                    if (code !in 200..299) throw IOException("HTTP $code")
+                    val text = connection.inputStream.bufferedReader().use { it.readText() }
+                    return parseArray(JSONObject(text).optJSONArray("proxies") ?: JSONArray())
+                } catch (error: IOException) {
+                    lastError = error
+                    break
+                } finally {
+                    connection.disconnect()
+                }
             }
         }
+        throw lastError ?: IOException("telegram catalogue unavailable")
     }
 
     private fun parseArray(array: JSONArray): List<TelegramProxy> {

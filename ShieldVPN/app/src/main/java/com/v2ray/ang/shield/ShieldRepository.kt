@@ -49,6 +49,11 @@ data class ShieldCountry(
     val bestPingMs: Long,
 )
 
+/** The country picker never offers Russian nodes inside Auto. */
+fun ShieldCountry.isRussian(): Boolean =
+    flag == "🇷🇺" || name.equals("Россия", ignoreCase = true) ||
+        name.equals("РФ", ignoreCase = true) || name.equals("Russia", ignoreCase = true)
+
 
 /**
  * All storage / network work for the branded client.

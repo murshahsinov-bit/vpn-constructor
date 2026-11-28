@@ -317,7 +317,7 @@ class ShieldVpnController(private val context: Context) {
             val proxy = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(TELEGRAM_PROXY_DECISION_MS) {
                     runCatching {
-                        ShieldTelegram.firstReachable(ShieldTelegram.load())
+                        ShieldTelegram.bestReachable(ShieldTelegram.load())
                     }.getOrNull()
                 }
             }

@@ -143,4 +143,14 @@ class ShieldCountryTest {
 
         assertEquals(listOf("de-2", "de-1", "de-3"), nodes.map { it.guid })
     }
+
+    @Test
+    fun countryPickerExcludesRussia() {
+        val russia = ShieldCountry("🇷🇺|Россия", "🇷🇺", "Россия", 3, "ru-1", 40L)
+        val germany = ShieldCountry("🇩🇪|Германия", "🇩🇪", "Германия", 5, "de-1", 48L)
+
+        assertTrue(russia.isRussian())
+        assertFalse(germany.isRussian())
+        assertEquals(listOf(germany), listOf(russia, germany).filterNot { it.isRussian() })
+    }
 }
