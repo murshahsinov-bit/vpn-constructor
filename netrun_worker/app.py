@@ -770,14 +770,13 @@ APK_URL = os.getenv(
 #: Прямая ссылка на APK нужна приложению для обновления «по воздуху».
 APK_DIRECT_URL = os.getenv(
     "APK_DIRECT_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/download/"
-    "v1.1.0/TaskoVPN_1.1.0_arm64-v8a.apk",
+    "https://vpn-auth.de1.netrun.io/download",
 ).strip()
 APP_VERSION_NAME = os.getenv("APP_VERSION_NAME", "1.1.0").strip()
 try:
-    APP_VERSION_CODE = max(0, int(os.getenv("APP_VERSION_CODE", "2")))
+    APP_VERSION_CODE = max(0, int(os.getenv("APP_VERSION_CODE", "3")))
 except ValueError:
-    APP_VERSION_CODE = 2
+    APP_VERSION_CODE = 3
 APP_UPDATE_NOTES = os.getenv(
     "APP_UPDATE_NOTES",
     "Обновление оформления и улучшения подключения.",

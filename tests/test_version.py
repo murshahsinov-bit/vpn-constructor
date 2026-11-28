@@ -7,9 +7,9 @@ def test_version_endpoint_publishes_ota_metadata():
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["version_name"] == "1.1.0"
-    assert payload["version_code"] == 2
-    assert payload["apk_url"].startswith("https://github.com/")
-    assert payload["apk_url"].endswith(".apk")
+    assert payload["version_code"] == 3
+    assert payload["apk_url"] == "https://vpn-auth.de1.netrun.io/download"
+    assert payload["apk_url"].endswith("/download")
     assert payload["notes"]
 
 
