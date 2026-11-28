@@ -1,0 +1,55 @@
+package com.v2ray.ang.util
+
+import com.google.gson.JsonParser
+
+/** Данные ответа `/api/version`, которые нужны приложению для обновления. */
+data class AppUpdateInfo(
+    val versionName: String,
+    val versionCode: Int,
+    val apkUrl: String,
+    val notes: String,
+)
+
+/**
+ * Чистые правила проверки обновлений приложения.
+ *
+ * Сеть, диалоги и загрузка APK остаются в UI-слое; здесь только решения,
+ * которые можно покрыть JVM-тестами без Android-рантайма.
+ */
+object AppUpdateChecker {
+    /**
+     * Безопасный разбор ответа воркера. Некорректный JSON или недоверенная
+     * ссылка на APK превращаются в «обновления нет», а не в падение экрана.
+     */
+    fun parse(payload: String?): AppUpdateInfo? {
+        if (payload.isNullOrBlank()) return null
+        val root = runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull() ?: return null
+        val code = runCatching { root.getAsJsonPrimitive("version_code").asInt }.getOrDefault(0)
+        val url = runCatching { root.getAsJsonPrimitive("apk_url").asString }.getOrDefault("")
+        if (code <= 0 || !isTrustedApkUrl(url)) return null
+        val name = runCatching { root.getAsJsonPrimitive("version_name").asString }.getOrDefault("")
+        val notes = runCatching { root.getAsJsonPrimitive("notes").asString }.getOrDefault("")
+        return AppUpdateInfo(name, code, url, notes)
+    }
+
+    /**
+     * Показывать уведомление только когда сервер действительно новее.
+     * Нулевой или отрицательный versionCode на сервере означает «нет данных».
+     */
+    fun shouldUpdate(currentCode: Int, remoteCode: Int): Boolean =
+        remoteCode > 0 && remoteCode > currentCode
+
+    /**
+     * Ссылка на APK должна быть https и вести на доверенный хост.
+     * Это защищает от подмены APK через скомпрометированный ответ сервера.
+     */
+    fun isTrustedApkUrl(url: String?): Boolean {
+        val value = url?.trim().orEmpty()
+        if (!value.startsWith("https://", ignoreCase = true)) return false
+        val host = runCatching { java.net.URI(value).host }.getOrNull()?.lowercase().orEmpty()
+        return host == "github.com" ||
+            host.endsWith(".github.com") ||
+            host == "objects.githubusercontent.com" ||
+            host.endsWith(".netrun.io")
+    }
+}

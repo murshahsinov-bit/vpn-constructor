@@ -14,6 +14,7 @@ Netrun worker: выдаёт подписку только клиентам с д
     GET /sub/mobile.txt?token=<license>       — один Auto для мобильного интернета
     GET /sub/webrtc.txt?token=<token>         — ручная инструкция WebRTC
     GET /api/plans                            — тарифы в рублях и Stars
+    GET /api/version                          — версия APK для обновления по воздуху
     GET /api/license?token=<license>           — проверка лицензии
     POST /api/activate                        — активация по ссылке/коду
     POST /api/trial                           — пробный период на устройство
@@ -765,6 +766,21 @@ ALLOW_USER_AUTH = _env_bool("ALLOW_USER_AUTH", False)
 APK_URL = os.getenv(
     "APK_URL",
     "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest",
+).strip()
+#: Прямая ссылка на APK нужна приложению для обновления «по воздуху».
+APK_DIRECT_URL = os.getenv(
+    "APK_DIRECT_URL",
+    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/download/"
+    "v1.1.0/TaskoVPN_1.1.0_arm64-v8a.apk",
+).strip()
+APP_VERSION_NAME = os.getenv("APP_VERSION_NAME", "1.1.0").strip()
+try:
+    APP_VERSION_CODE = max(0, int(os.getenv("APP_VERSION_CODE", "2")))
+except ValueError:
+    APP_VERSION_CODE = 2
+APP_UPDATE_NOTES = os.getenv(
+    "APP_UPDATE_NOTES",
+    "Обновление оформления и улучшения подключения.",
 ).strip()
 HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
 HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
@@ -1664,6 +1680,24 @@ def api_plans() -> Response:
         }
     )
     return jsonify(payload)
+
+
+@app.get("/api/version")
+def api_version() -> Response:
+    """Метаданные актуальной сборки для проверки обновлений внутри приложения.
+
+    Ответ публичный и не содержит токенов, лицензий и локальных путей. Приложение
+    сравнивает `version_code` со своим и показывает уведомление только если
+    на сервере версия новее.
+    """
+    return jsonify(
+        {
+            "version_name": APP_VERSION_NAME,
+            "version_code": APP_VERSION_CODE,
+            "apk_url": APK_DIRECT_URL,
+            "notes": APP_UPDATE_NOTES,
+        }
+    )
 
 
 @app.get("/api/license")

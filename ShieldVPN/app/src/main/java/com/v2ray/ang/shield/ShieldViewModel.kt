@@ -2,6 +2,12 @@ package com.v2ray.ang.shield
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.util.AppUpdateChecker
+import com.v2ray.ang.util.AppUpdateInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Keeps the controller (and therefore an in-flight failover) alive across
@@ -14,6 +20,9 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
     val state = controller.state
 
     val telegramPlan = controller.telegramPlan
+
+    private val _update = MutableStateFlow<AppUpdateInfo?>(null)
+    val update: StateFlow<AppUpdateInfo?> = _update.asStateFlow()
 
     init {
         controller.attach()
@@ -46,6 +55,18 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
     fun setAutoMode(enabled: Boolean) = controller.setAutoMode(enabled)
 
     fun reportPermissionDenied() = controller.reportPermissionDenied()
+
+    /** Проверка обновления не блокирует запуск приложения и не трогает сервисы. */
+    suspend fun checkForUpdate() {
+        val info = ShieldUpdateManager.check() ?: return
+        if (AppUpdateChecker.shouldUpdate(BuildConfig.VERSION_CODE, info.versionCode)) {
+            _update.value = info
+        }
+    }
+
+    fun dismissUpdate() {
+        _update.value = null
+    }
 
     override fun onCleared() {
         controller.detach()

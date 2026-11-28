@@ -416,7 +416,7 @@ def test_public_site_copy_is_russian():
     html = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
 
     assert "TASKO VPN" in html
-    assert "<title>TASKO VPN — быстрый и стабильный VPN</title>" in html
+    assert "<title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>" in html
     assert 'property="og:image"' in html
     assert 'content="https://vpn-auth.de1.netrun.io/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)

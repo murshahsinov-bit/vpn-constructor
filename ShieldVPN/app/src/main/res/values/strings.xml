@@ -677,4 +677,10 @@
     <string name="shield_show_all_servers">Показать все серверы</string>
     <string name="shield_show_countries">Только страны</string>
     <string name="shield_back_to_countries">← Все страны</string>
+    <string name="shield_auto_only_title">Auto</string>
+    <string name="shield_auto_only_hint">Лучший сервер выбирается автоматически</string>
+    <string name="shield_update_title">Доступно обновление</string>
+    <string name="shield_update_message">Версия %1$s готова. Обновите приложение, чтобы получить последние улучшения.</string>
+    <string name="shield_update_download">Обновить</string>
+    <string name="shield_update_later">Позже</string>
 </resources>

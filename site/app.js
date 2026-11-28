@@ -18,6 +18,11 @@
     node.classList.toggle('error', ok === false);
   }
 
+  function setHref(id, value) {
+    var node = document.getElementById(id);
+    if (node && value) node.href = value;
+  }
+
   async function api(path, options) {
     var response = await fetch(path, options);
     var body = await response.json().catch(function () { return {}; });
@@ -43,15 +48,23 @@
       if (days >= 90) top.appendChild(el('span', 'badge', 'выгодно'));
       card.appendChild(top);
       card.appendChild(el('div', 'price', price + ' ₽'));
-      var tail = stars ? ' · ' + stars + ' ⭐' : '';
-      card.appendChild(el('p', 'per-day', days ? Math.round(price / days) + ' ₽/день' + tail : tail));
+      // Формат кнопки тарифа в боте: «... — N ₽ (M ⭐) · K ₽/день».
+      var tail = stars ? stars + ' ⭐' : '';
+      if (days && tail) tail += ' · ' + Math.round(price / days) + ' ₽/день';
+      else if (days) tail = Math.round(price / days) + ' ₽/день';
+      card.appendChild(el('p', 'per-day', tail || '—'));
       var link = el('a', 'btn btn-primary btn-sm', 'Оформить');
       link.href = BOT_URL + '?start=buy';
       card.appendChild(link);
       list.appendChild(card);
     });
+
     var links = data.links || {};
-    if (links.ios_incy) document.getElementById('ios-link').href = links.ios_incy;
+    setHref('apk-link', links.android_apk || '/download');
+    setHref('bot-link', links.bot || BOT_URL);
+    setHref('ios-incy-link', links.ios_incy || BOT_URL);
+    setHref('incy-android-link', links.ios_incy || BOT_URL);
+    setHref('ios-happ-link', links.ios_happ || links.android_happ || BOT_URL);
   }
 
   function renderCabinet(session) {
@@ -62,7 +75,7 @@
     var license = session.license || {};
     var status = document.getElementById('cab-status');
     var active = Number(license.days_left || 0) > 0;
-    status.textContent = active ? 'Подписка активна' : 'Подписки нет';
+    status.textContent = active ? 'Подписка активна' : 'Промокод: не применён';
     status.classList.toggle('active', active);
     document.getElementById('cab-id').textContent = 'ID ' + session.user_id;
     document.getElementById('cab-days').textContent = active ? license.days_left : '—';

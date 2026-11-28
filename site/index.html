@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090D16">
-  <title>TASKO VPN — быстрый и стабильный VPN</title>
-  <meta name="description" content="TASKO VPN — быстрый и стабильный VPN с автоподбором узла по минимальному пингу, YouTube без замедления, пробный период 3 дня.">
+  <title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>
+  <meta name="description" content="TASKO VPN — быстрые узлы с автоподбором по пингу, YouTube без замедления, подключение в одно касание. Пробный период 3 дня.">
   <link rel="canonical" href="https://vpn-auth.de1.netrun.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TASKO VPN">
-  <meta property="og:title" content="TASKO VPN — быстрый и стабильный VPN">
-  <meta property="og:description" content="Быстрые узлы с автоподбором по пингу и стабильная работа YouTube, Telegram и Instagram.">
+  <meta property="og:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
+  <meta property="og:description" content="Автовыбор узла по пингу, YouTube без замедления, подключение в одно касание.">
   <meta property="og:url" content="https://vpn-auth.de1.netrun.io/">
   <meta property="og:image" content="https://vpn-auth.de1.netrun.io/og.png">
   <meta property="og:image:width" content="1200">
@@ -41,21 +41,21 @@
   </a>
   <nav class="nav" aria-label="Основная навигация">
     <a href="#plans">Тарифы</a>
-    <a href="#download">Скачать</a>
+    <a href="#download">Как подключиться</a>
     <a href="#faq">Вопросы</a>
     <a href="#cabinet">Кабинет</a>
   </nav>
-  <a class="nav-cta" href="https://t.me/taskovpnbot">Открыть бот</a>
+  <a class="nav-cta" id="bot-link" href="https://t.me/taskovpnbot">Открыть бот</a>
 </header>
 
 <main id="top">
   <section class="hero">
-    <div class="eyebrow"><span class="dot"></span> Актуальные подписки · Европа и США</div>
+    <div class="eyebrow"><span class="dot"></span> TASKO VPN · быстрые узлы с автоподбором по пингу</div>
     <h1>Свой VPN.<br><span class="muted">Без лишнего.</span></h1>
-    <p class="lead">Сервер выбирается по пингу, YouTube идёт без замедления, подключение — в одно касание. Никаких ручных настроек.</p>
+    <p class="lead">Автовыбор узла по пингу, YouTube без замедления, подключение в одно касание. Пробный период: 3 дня, один раз на аккаунт.</p>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="https://t.me/taskovpnbot?start=trial">Пробный период — 3 дня <svg class="icon"><use href="#i-arrow"/></svg></a>
-      <a class="btn btn-secondary" href="#download">Скачать приложение</a>
+      <a class="btn btn-primary" href="https://t.me/taskovpnbot?start=trial">Пробный период <svg class="icon"><use href="#i-arrow"/></svg></a>
+      <a class="btn btn-secondary" href="#download">Как подключиться</a>
     </div>
     <div class="hero-meta">
       <span><svg class="icon"><use href="#i-check"/></svg> Один раз на аккаунт</span>
@@ -65,33 +65,43 @@
 
   <section class="facts" aria-label="Что вы получаете">
     <article class="fact"><svg class="icon accent"><use href="#i-shield"/></svg><h3>Быстрые узлы</h3><p>Актуальные подписки с автоподбором по пингу и стабильным соединением.</p></article>
-    <article class="fact"><svg class="icon accent"><use href="#i-chart"/></svg><h3>Автовыбор узла</h3><p>Приложение само выбирает сервер с минимальным пингом.</p></article>
+    <article class="fact"><svg class="icon accent"><use href="#i-chart"/></svg><h3>Автовыбор узла</h3><p>Приложение само выбирает лучший сервер — список стран не нужен.</p></article>
     <article class="fact"><svg class="icon accent"><use href="#i-phone"/></svg><h3>Одно касание</h3><p>Ссылка из бота активирует доступ — без ручного импорта конфигов.</p></article>
   </section>
 
   <section id="plans" class="section">
     <div class="section-head">
-      <div><div class="kicker">Доступ</div><h2>Тарифы</h2></div>
-      <p class="section-note">Цены берутся из одного источника — воркера. В боте и приложении они те же.</p>
+      <div><div class="kicker">Доступ</div><h2>Выберите, что нужно</h2></div>
+      <p class="section-note">Тарифы берутся из одного источника — воркера. В боте и приложении они те же.</p>
     </div>
     <div id="plan-list" class="plans" aria-live="polite"><div class="skeleton">Загружаем тарифы…</div></div>
   </section>
 
   <section id="download" class="section">
     <div class="section-head">
-      <div><div class="kicker">Клиенты</div><h2>Скачать</h2></div>
-      <p class="section-note">Файл приходит и в Telegram-бот — ссылка здесь для тех, кто скачивает с сайта.</p>
+      <div><div class="kicker">Клиенты</div><h2>Как подключиться</h2></div>
+      <p class="section-note">Поддерживаются INCY и Happ. Бот пришлёт готовую подписку и ссылку на приложение.</p>
     </div>
     <div class="download-grid">
       <article class="card download-card">
         <div class="card-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
-        <h3>Android</h3><p>Прямой APK от TASKO VPN. Установите файл и вставьте ссылку активации из бота.</p>
-        <a class="btn btn-primary btn-sm" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a>
+        <h3>Android</h3><p>Приложение TASKO VPN: установите APK и вставьте ссылку активации из бота. Для совместимых клиентов доступны INCY и Happ с одной кнопкой Auto.</p>
+        <a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a>
       </article>
       <article class="card download-card">
         <div class="card-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
-        <h3>iPhone / iPad</h3><p>INCY и Happ получают одну кнопку Auto: сервер выбирается по минимальному пингу. Подписку и ссылку на приложение пришлёт бот.</p>
-        <a class="btn btn-secondary btn-sm" id="ios-link" href="https://t.me/taskovpnbot">Подписка INCY</a>
+        <h3>iPhone / iPad</h3><p>Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на приложение. Happ можно использовать как альтернативу.</p>
+        <a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://t.me/taskovpnbot">Подписка INCY</a>
+      </article>
+      <article class="card download-card">
+        <div class="card-icon"><svg class="icon accent"><use href="#i-check"/></svg></div>
+        <h3>INCY на Android</h3><p>Тот же один Auto-сервер без списка стран: бот пришлёт подписку, приложение само выберет лучший узел.</p>
+        <a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a>
+      </article>
+      <article class="card download-card">
+        <div class="card-icon"><svg class="icon accent"><use href="#i-shield"/></svg></div>
+        <h3>Happ</h3><p>Альтернативный клиент для Android и iPhone/iPad. Подписка с одним Auto-сервером приходит из бота.</p>
+        <a class="btn btn-secondary btn-sm" id="ios-happ-link" href="https://t.me/taskovpnbot">Подписка Happ</a>
       </article>
     </div>
   </section>
@@ -99,18 +109,20 @@
   <section id="faq" class="section">
     <div class="section-head"><div><div class="kicker">Коротко</div><h2>Вопросы и ответы</h2></div></div>
     <div class="faq">
-      <details><summary>Как начать?</summary><p>Возьмите пробный период в боте, укажите устройство и сохраните ссылку активации. Дальше — одно касание в приложении.</p></details>
-      <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом, на сайте есть прямая ссылка. Для iPhone используйте INCY — подписка придёт из бота.</p></details>
-      <details><summary>Как проходит оплата?</summary><p>Доступны Telegram Stars, СБП, карта и криптовалюта. Данные карты видит только платёжный провайдер — бот их не сохраняет.</p></details>
-      <details><summary>Сколько устройств?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии.</p></details>
-      <details><summary>Как продлить?</summary><p>Нажмите «Продлить подписку» в кабинете или в боте. Напомним за 7 и за 3 дня до окончания доступа.</p></details>
-      <details><summary>Не подключается</summary><p>Проверьте, что ссылка вставлена целиком, и перезапустите приложение. Если проблема осталась — напишите в поддержку.</p></details>
+      <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
+      <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом — внешних ссылок нет. Установите файл и вставьте ссылку активации на экране приложения.</p></details>
+      <details><summary>Какой клиент для iPhone?</summary><p>Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на приложение. Happ можно использовать как альтернативу.</p></details>
+      <details><summary>Как проходит оплата?</summary><p>Доступны Telegram Stars, СБП, карта и криптовалюта. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет. После оплаты лицензия приходит сюда же.</p></details>
+      <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Скорость не ограничиваем.</p></details>
+      <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
+      <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>
+      <details><summary>Что делать, если не подключается?</summary><p>Проверьте, что ссылка активации вставлена целиком, и перезапустите приложение. Если проблема осталась — напишите в поддержку через кнопку ниже или команду /help.</p></details>
     </div>
   </section>
 
   <section id="cabinet" class="section">
     <div class="section-head">
-      <div><div class="kicker">Лицензия</div><h2>Кабинет</h2></div>
+      <div><div class="kicker">Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
       <p class="section-note">Откройте сайт из бота командой <code>/site</code> — ссылка подписана и действует 30 дней.</p>
     </div>
     <div id="cabinet-panel" class="card cabinet">
@@ -127,8 +139,8 @@
         <div class="status-row"><span class="status-pill" id="cab-status"></span><span id="cab-id" class="muted num"></span></div>
         <dl class="stats">
           <div><dt>Осталось дней</dt><dd id="cab-days" class="num">—</dd></div>
-          <div><dt>Оплат</dt><dd id="cab-payments" class="num">—</dd></div>
-          <div><dt>Приглашений</dt><dd id="cab-referrals" class="num">—</dd></div>
+          <div><dt>Оплаченных подписок</dt><dd id="cab-payments" class="num">—</dd></div>
+          <div><dt>Приглашено друзей</dt><dd id="cab-referrals" class="num">—</dd></div>
         </dl>
         <div id="cab-license" class="license-box" hidden>
           <div class="license-line"><span class="muted">Подписка</span><span id="cab-plan"></span></div>
@@ -149,7 +161,7 @@
     <div class="download-grid">
       <article class="card">
         <h3>Четыре способа</h3>
-        <p>Telegram Stars · СБП · карта через WATA · криптовалюта. Лицензия приходит сразу после оплаты.</p>
+        <p>Звёзды Telegram · СБП · Криптовалюта · Карта через WATA. Лицензия приходит сразу после оплаты.</p>
         <a class="text-link" href="https://t.me/taskovpnbot?start=buy">Выбрать тариф <svg class="icon"><use href="#i-arrow"/></svg></a>
       </article>
       <article class="card">

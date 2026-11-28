@@ -111,6 +111,7 @@ import com.v2ray.ang.shield.ShieldTelegramPlan
 import com.v2ray.ang.shield.ShieldUiState
 import com.v2ray.ang.shield.ShieldViewModel
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
+import com.v2ray.ang.util.AppUpdateInfo
 import com.v2ray.ang.ui.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -177,9 +178,15 @@ class ShieldActivity : HelperBaseComponentActivity() {
     @Composable
     override fun ScreenContent() {
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val update by viewModel.update.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) {
             viewModel.telegramPlan.collect { plan -> handleTelegramPlan(plan) }
+        }
+
+        // OTA: фоновая проверка не мешает запуску и не трогает VPN-сервисы.
+        LaunchedEffect(Unit) {
+            viewModel.checkForUpdate()
         }
 
         BackHandler { moveTaskToBack(false) }
@@ -210,22 +217,25 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
         ShieldScreen(
             state = state,
+            update = update,
             onToggle = {
                 when (state.status) {
                     ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
                     else -> requestConnect(null)
                 }
             },
-            onTelegram = viewModel::openTelegram,
-            onSelectAuto = {
-                viewModel.setAutoMode(true)
-                requestConnect(null)
-            },
-            onSelectServer = { guid -> requestConnect(guid) },
             onOpenSettings = {
                 startActivity(Intent(this, SettingsActivity::class.java))
             },
+            onDismissUpdate = viewModel::dismissUpdate,
+            onDownloadUpdate = ::openUpdate,
         )
+    }
+
+    private fun openUpdate(info: AppUpdateInfo) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+        }
     }
 
     // ------------------------------------------------------------------ VPN start
@@ -584,13 +594,12 @@ private fun ShieldActivationScreen(
 @Composable
 private fun ShieldScreen(
     state: ShieldUiState,
+    update: AppUpdateInfo?,
     onToggle: () -> Unit,
-    onTelegram: () -> Unit,
-    onSelectAuto: () -> Unit,
-    onSelectServer: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    onDownloadUpdate: (AppUpdateInfo) -> Unit,
 ) {
-    var showServerPicker by remember { mutableStateOf(false) }
 
     val accent = when (state.status) {
         ShieldStatus.Connected -> Accent
@@ -618,12 +627,7 @@ private fun ShieldScreen(
         ShieldStatus.Error -> stringResource(R.string.shield_status_error)
     }
 
-    val selected = state.servers.firstOrNull { it.guid == state.selectedGuid }
-    val best = state.servers.firstOrNull { it.guid == state.autoGuid }
-        ?: state.servers.minByOrNull { state.pings[it.guid] ?: Long.MAX_VALUE }
-    val active = if (state.autoMode) best else selected
-    val activePing = if (state.autoMode) state.autoPingMs else state.pings[active?.guid]
-
+    // Выбор лучшего узла остаётся внутри контроллера; пользователю виден только Auto.
     Box(
         Modifier
             .fillMaxSize()
@@ -694,72 +698,99 @@ private fun ShieldScreen(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            if (state.status == ShieldStatus.Connecting && state.totalAttempts > 0) {
-                Text(
-                    text = stringResource(R.string.shield_attempt, state.attempt, state.totalAttempts),
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            AnimatedVisibility(
-                visible = state.message != null,
-                enter = fadeIn() + slideInVertically { it / 3 },
-                exit = fadeOut() + slideOutVertically { it / 3 },
-            ) {
-                state.message?.let { message ->
-                    Text(
-                        text = message,
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
-
             Spacer(Modifier.height(24.dp))
 
-            ServerCard(
-                autoMode = state.autoMode,
-                flag = active?.flag ?: "🌐",
-                title = active?.title ?: stringResource(R.string.shield_auto_best),
-                tag = active?.subtitle.orEmpty(),
-                pingMs = activePing,
-                pinging = state.pinging,
-                onClick = { showServerPicker = true },
-            )
+            // Одна карточка Auto: без стран, счётчиков, пингов и попыток подключения.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, BorderQuiet),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "🌐",
+                        fontSize = 20.sp,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.shield_auto_only_title),
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.shield_auto_only_hint),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
 
             Spacer(Modifier.weight(1f))
         }
     }
 
-    if (showServerPicker) {
-        ServerPickerSheet(
-            servers = state.servers,
-            countries = state.countries,
-            countryServers = state.countryServers,
-            pings = state.pings,
-            autoPingMs = state.autoPingMs,
-            selectedGuid = state.selectedGuid,
-            autoMode = state.autoMode,
-            pinging = state.pinging,
-            onDismiss = { showServerPicker = false },
-            onSelectAuto = {
-                showServerPicker = false
-                onSelectAuto()
-            },
-            onSelect = { guid ->
-                showServerPicker = false
-                onSelectServer(guid)
-            },
-            onTelegram = {
-                showServerPicker = false
-                onTelegram()
-            },
+    update?.let { info ->
+        UpdateDialog(
+            info = info,
+            onDismiss = onDismissUpdate,
+            onDownload = { onDownloadUpdate(info) },
         )
     }
+}
+
+@Composable
+private fun UpdateDialog(
+    info: AppUpdateInfo,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardBg,
+        title = {
+            Text(
+                text = stringResource(R.string.shield_update_title),
+                color = TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.shield_update_message, info.versionName),
+                color = TextMuted,
+                fontSize = 13.sp,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onDownload,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = AccentDeep,
+                ),
+            ) {
+                Text(stringResource(R.string.shield_update_download))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.shield_update_later),
+                    color = TextMuted,
+                )
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------- widgets
