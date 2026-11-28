@@ -71,7 +71,7 @@ def test_license_text_differs_for_android_and_ios():
     )
 
     assert "/activate/" in android
-    assert "/sub/auto_happ.txt?token=" in android
+    assert "/sub/incy.txt?token=" in android
     assert "/sub/incy.txt?token=" in ios
     assert "только INCY" in ios
     assert "один сервер Auto" in ios

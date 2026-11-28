@@ -58,11 +58,11 @@ def activation_url(base_url: str, token: str) -> str:
 def subscription_url(base_url: str, token: str, device: str, client: str = "") -> str:
     """Ссылка подписки под конкретный клиент.
 
-    INCY/Happ на iOS понимают только TCP + Reality + Vision, поэтому там
-    односерверные Auto-фиды с минимальным пингом. Наш APK получает основной
+    INCY на iOS и Android должен получать только один Auto-профиль
+    (минимальный пинг, без ручного выбора стран). Наш APK получает основной
     поток с XHTTP и странами — `/sub/auto_happ.txt` не меняем.
     """
-    if device == DEVICE_IOS and client == "incy":
+    if client == "incy":
         path = "incy.txt"
     elif device == DEVICE_IOS and client == "happ":
         path = "happ_auto.txt"

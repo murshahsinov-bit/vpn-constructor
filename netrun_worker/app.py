@@ -1536,7 +1536,7 @@ def subscription_whitelist_happ_txt() -> Response:
 @app.get("/sub/incy.txt")
 def subscription_incy_txt() -> Response:
     """
-    Подписка для INCY на iPhone: ровно один Auto-сервер.
+    Подписка для INCY (iOS и Android): ровно один Auto-сервер.
 
     Узел выбирается автоматически по минимальной задержке TCP among
     TCP+Reality+Vision. Клиент видит одну кнопку вместо десятков узлов.
