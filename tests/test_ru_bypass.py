@@ -43,6 +43,15 @@ def test_harden_vless_link_does_not_touch_other_protocols():
     assert ru_bypass.harden_vless_link("") == ""
 
 
+def test_harden_vless_link_handles_html_escaped_query():
+    escaped = VISION.replace("&", "&amp;")
+    hardened = ru_bypass.harden_vless_link(escaped)
+
+    assert "&amp;" not in hardened
+    assert "fp=firefox" in hardened
+    assert "fp=chrome" not in hardened
+
+
 def test_harden_feed_keeps_comments_and_names():
     feed = ("# comment\n" + VISION + "\nss://abc@host:8388#SS\n").encode("utf-8")
     result = ru_bypass.harden_feed(feed).decode("utf-8")

@@ -16,6 +16,7 @@ VLESS-ссылки так, чтобы клиентские реализован�
 
 from __future__ import annotations
 
+from html import unescape
 from urllib.parse import urlsplit, urlunsplit
 
 # Единый uTLS-отпечаток для всех выдаваемых VLESS-профилей.
@@ -24,7 +25,9 @@ RU_TLS_FINGERPRINT = "firefox"
 
 def harden_vless_link(link: str) -> str:
     """Возвращает VLESS-ссылку с каноническим ``fp``; остальное не трогает."""
-    raw = (link or "").strip()
+    # Некоторые резервные источники отдают ссылки с `&amp;` вместо `&`:
+    # без нормализации ключ `fp` читается как `amp;fp` и не заменяется.
+    raw = unescape((link or "").strip())
     parsed = urlsplit(raw)
     if parsed.scheme.lower() != "vless" or not parsed.netloc:
         return raw
