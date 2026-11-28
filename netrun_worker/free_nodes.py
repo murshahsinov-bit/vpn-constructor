@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import requests
 
@@ -87,6 +87,85 @@ _LINK_RE = re.compile(
 )
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
+# Xray отклоняет весь конфиг, если у ss указан неизвестный метод шифрования.
+# В публичных списках встречаются мусорные "методы" вроде Join_Bedin — их
+# нужно отсекать на этапе импорта подписки, а не во время старта ядра.
+_SS_METHODS = {
+    "aes-256-gcm", "aes-128-gcm", "chacha20-poly1305", "chacha20-ietf-poly1305",
+    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
+    "aes-256-cfb", "aes-192-cfb", "aes-128-cfb", "aes-256-ctr", "aes-192-ctr", "aes-128-ctr",
+    "camellia-256-cfb", "camellia-192-cfb", "camellia-128-cfb",
+    "rc4-md5", "salsa20", "chacha20", "bf-cfb", "des-cfb", "none",
+}
+
+
+def _b64_text(value: str) -> str | None:
+    """Аккуратно декодирует base64 из userinfo/netloc; None при мусоре."""
+    if not value:
+        return None
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        return base64.b64decode(padded, validate=True).decode("utf-8", "ignore")
+    except (binascii.Error, ValueError):
+        return None
+
+
+def _valid_ss_method(method: str) -> bool:
+    return method.strip().lower() in _SS_METHODS
+
+
+def _has_ss_credentials(split: Any) -> bool:
+    """Xray отказывает в запуске всего ядра, если у ss нет пароля/метода."""
+    user = split.username or ""
+    if user:
+        decoded = _b64_text(user)
+        if decoded and ":" in decoded:
+            method, password = decoded.split(":", 1)
+            if _valid_ss_method(method) and password:
+                return True
+        plain = unquote(user)
+        if ":" in plain:
+            method, password = plain.split(":", 1)
+            if _valid_ss_method(method) and password:
+                return True
+        query = dict(parse_qsl(split.query, keep_blank_values=True))
+        return bool(query.get("password")) and _valid_ss_method(
+            query.get("method") or query.get("cipher") or ""
+        )
+    # Legacy: ss://base64(method:password@host:port)#name
+    decoded = _b64_text(split.netloc) or ""
+    if decoded.count("@") != 1 or decoded.count(":") < 2:
+        return False
+    method, _, rest = decoded.partition(":")
+    return _valid_ss_method(method) and bool(rest)
+
+
+def _is_importable_link(link: str) -> bool:
+    """Отсекает ссылки, которые ядро Xray не сможет превратить в outbound."""
+    try:
+        split = urlsplit(link)
+    except ValueError:
+        return False
+    scheme = (split.scheme or "").lower()
+    if scheme == "ss":
+        return _has_ss_credentials(split)
+    if scheme in ("trojan", "vless", "hysteria2", "hy2", "tuic"):
+        if unquote(split.username or ""):
+            return True
+        query = dict(parse_qsl(split.query, keep_blank_values=True))
+        return bool(query.get("password") or query.get("auth") or query.get("auth-str"))
+    if scheme == "vmess":
+        try:
+            payload = json.loads(_b64_text(unquote(split.username or "")) or "")
+        except (TypeError, ValueError):
+            return False
+        return bool(isinstance(payload, dict) and payload.get("id") and payload.get("add"))
+    if scheme == "ssr":
+        decoded = _b64_text(split.netloc) or ""
+        parts = decoded.split(":")
+        return len(parts) >= 6 and bool(parts[-1])
+    return False
+
 _lock = threading.Lock()
 _cache: dict[str, Any] = {"ts": 0.0, "snapshot": None}
 _refresh_lock = threading.Lock()
@@ -143,6 +222,8 @@ def parse_links(text: str) -> list[str]:
             continue
         scheme = split.scheme.lower()
         if scheme not in _SUPPORTED or not split.netloc:
+            continue
+        if not _is_importable_link(link):
             continue
         # vmess:// несёт base64 JSON прямо в netloc, это нормально.
         key = (scheme, split.netloc.lower())
@@ -298,7 +379,7 @@ def feed_links(limit: int | None = None) -> list[str]:
         return []
     result: list[str] = []
     for link in cached_snapshot().get("nodes") or []:
-        if not _has_usable_host(link):
+        if not _has_usable_host(link) or not _is_importable_link(link):
             continue
         result.append(link)
         if len(result) >= amount:

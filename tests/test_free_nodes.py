@@ -30,11 +30,36 @@ def test_parse_links_decodes_base64_subscription():
 
 
 def test_parse_links_cleans_control_characters():
-    raw = "vless://,\nvmess://payload@example.test:443#Good\x00bad"
+    payload = base64.b64encode(
+        b'{"v":"2","ps":"Good","add":"host.example","port":"443","id":"uuid"}'
+    ).decode("ascii")
+    raw = f"vless://,\nvmess://{payload}@example.test:443#Good\x00bad"
     links = free_nodes.parse_links(raw)
     assert len(links) == 1
     assert "\x00" not in links[0]
     assert links[0].startswith("vmess://")
+
+
+def test_parse_links_drops_shadowsocks_without_password():
+    raw = "\n".join(
+        [
+            GOOD_LINKS[1],
+            "ss://8908d1a1-f01e-4192-b4da-d7b411560c09@bad.example:2087?path=%2F#Broken",
+            "ss://aes-256-gcm:@empty.example:8388#Empty",
+        ]
+    )
+    assert free_nodes.parse_links(raw) == [GOOD_LINKS[1]]
+
+
+def test_parse_links_drops_shadowsocks_with_unknown_cipher():
+    raw = "\n".join(
+        [
+            GOOD_LINKS[1],
+            "ss://Join_Bedin:secret@bad.example:8388#Unknown",
+            "ss://not-a-cipher:secret@bad.example:8388#Unknown2",
+        ]
+    )
+    assert free_nodes.parse_links(raw) == [GOOD_LINKS[1]]
 
 
 def test_snapshot_uses_ttl_cache(monkeypatch):
@@ -125,6 +150,16 @@ def test_feed_links_are_limited(monkeypatch):
 
 def test_feed_links_skip_nodes_with_invalid_host(monkeypatch):
     broken = "vless://id@" + "a" * 100 + ".example:443#Broken"
+    monkeypatch.setattr(
+        free_nodes,
+        "cached_snapshot",
+        lambda: {"nodes": [broken] + GOOD_LINKS},
+    )
+    assert free_nodes.feed_links() == GOOD_LINKS
+
+
+def test_feed_links_skip_broken_shadowsocks_from_prebuilt_snapshot(monkeypatch):
+    broken = "ss://uuid-like-key@bad.example:2087?path=%2F#Broken"
     monkeypatch.setattr(
         free_nodes,
         "cached_snapshot",

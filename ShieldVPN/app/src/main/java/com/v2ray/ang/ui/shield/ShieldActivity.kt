@@ -614,17 +614,11 @@ private fun ShieldScreen(
         ShieldStatus.Idle -> Color(0xFF14432F)
     }
 
-    val buttonLabel = when (state.status) {
-        ShieldStatus.Connected -> stringResource(R.string.shield_disconnect)
-        ShieldStatus.Connecting, ShieldStatus.Disconnecting -> stringResource(R.string.shield_status_connecting)
-        else -> stringResource(R.string.shield_connect)
-    }
-    val statusText = when (state.status) {
-        ShieldStatus.Idle -> stringResource(R.string.shield_status_idle)
-        ShieldStatus.Connecting -> stringResource(R.string.shield_status_connecting)
-        ShieldStatus.Connected -> stringResource(R.string.shield_status_connected)
-        ShieldStatus.Disconnecting -> stringResource(R.string.shield_status_disconnecting)
-        ShieldStatus.Error -> stringResource(R.string.shield_status_error)
+    // Пользователь не видит попытки подключения: кнопка имеет только два устойчивых состояния.
+    val buttonLabel = if (state.status == ShieldStatus.Connected) {
+        stringResource(R.string.shield_disconnect)
+    } else {
+        stringResource(R.string.shield_connect)
     }
 
     // Выбор лучшего узла остаётся внутри контроллера; пользователю виден только Auto.
@@ -691,12 +685,7 @@ private fun ShieldScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = statusText,
-                color = if (state.status == ShieldStatus.Error) Danger else TextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            // Статусные сообщения и попытки подключения намеренно не показываются.
 
             Spacer(Modifier.height(24.dp))
 

@@ -1936,3 +1936,48 @@ logcat и скриншоты). Текущая сессия выполняет т
 5. Полный QA на Redmi A5 через adb: удалить TASKO/Happ/INCY, установить свежий APK, получить лицензии и ссылки, активировать, проверить Auto, сеть (YouTube/Instagram/Brawl Stars/заблокированные сайты) через TASKO и INCY, снять скриншоты, прочитать logcat.
 6. Отправить один пост в `@taskovpn_official` через `/api/admin/telegram` (без секретов и лицензий).
 7. Итоги записать сюда, запушить коммит.
+
+### ХОД ВЫПОЛНЕНИЯ (2026-11-28, текущий цикл)
+- Чекпоинт `221dab8` «Checkpoint before site redesign and full device QA».
+- Сайт переписан: `site/index.html`, `site/styles.css` (Inter/SF Pro, h1
+  clamp(56px,7.4vw,96px) tracking -.055em, hairline-карточки, моно-лейблы,
+  hero-panel mock, 4 метрики, 4 тарифа, 4 клиентские строки, 3 шага, 8 FAQ).
+  `site/app.js` не менялся. Палитра #090D16/#111827/#10B981 сохранена, только
+  TASKO VPN / INCY / Happ и один Auto. Живая проверка: bg rgb(9,13,22), h1 74px,
+  8 секций, 4 тарифа (199/549/699/1190 ₽), 8 FAQ, console errors нет.
+- `netrun_worker/app.py`: APK_URL по умолчанию `{PUBLIC_BASE_URL}/download`;
+  на сайте и в боте ссылка APK всегда ведёт к свежей сборке Netrun.
+- `ShieldVPN/.../ui/shield/ShieldActivity.kt`: главный экран больше не показывает
+  попытки подключения — кнопка имеет только «Подключиться»/«Отключить», статусный
+  Text удалён; внутренний state.status остался для цвета и логики.
+  Пересобран release APK versionCode=3, скопирован в `assets/TaskoVPN.apk`.
+- `netrun_worker/free_nodes.py`: нового фильтра резервных узлов. Раньше
+  `_with_reserve_nodes()` добавлял до 400 узлов из `free_nodes.feed_links()`,
+  среди которых были ss-ссылки без пароля и с неизвестным cipher (`Join_Bedin`).
+  Это ломало импорт конфигурации Xray («Shadowsocks password is not specified»,
+  «unknown cipher method»). Добавлены `_b64_text`, `_has_ss_credentials`,
+  `_valid_ss_method`, `_is_importable_link`; фильтрация в `parse_links()` и
+  `feed_links()`. `tests/test_free_nodes.py`: 3 новых теста. `pytest tests -q`
+  → 229 passed, `compileall` чисто. ZIP пересобран (10560 узлов из 282 источников,
+  50 файлов) и задеплоен в Netrun 5849; живой `/sub/auto_happ.txt`: 452 строки,
+  ss без пароля 0, неизвестных cipher 0. `/api/plans.links.android_apk` =
+  `https://vpn-auth.de1.netrun.io/download`.
+- Полный QA на Redmi A5 (9b010059305331323800b48455645c, Android 15):
+  с устройства выкачаны APK INCY (4 файла) и Happ (base.apk) в
+  `%TEMP%/opencode/qa-apks/`; TASKO/Happ/INCY удалены и установлены заново
+  (TASKO versionCode=3, INCY 4.0.3/403, Happ 4.11.2/1751). Системные VPN-диалоги
+  приняты. Trial-лицензии на 3 дня получены через `/api/trial`, вставлены в TASKO
+  (deep link), INCY («Добавить» → ссылка `/sub/incy.txt`) и Happ («Из буфера» →
+  `/sub/happ_auto.txt`). Реальные лицензии и токены в логи/отчёт не выводились.
+- Проверено последовательно через все три клиента: YouTube (родное приложение,
+  реальная лента и реклама), Instagram (Reels с контентом и счётчиками),
+  Brawl Stars (Unity-игра запускается, сетевых ошибок в logcat нет),
+  заблокированные зарубежные сайты в Chrome (bbc.com/news, en.wikipedia.org —
+  навигация успешна). Tun0 поднимался у всех трёх: TASKO 10.10.14.1/30,
+  INCY 198.18.0.1/24, Happ 26.26.26.1/30. Скриншоты сохранены в `%TEMP%/opencode/`.
+  Предупреждение UiAutomationService already registered от `adb shell uiautomator dump` — не баг приложения.
+- Пост в `@taskovpn_official` (id -1005773518154) опубликован через telegram MCP:
+  message_id=13, с обложкой `/og.png`, без закрепления. Нейтральный текст:
+  обновление сайта, стабильнее подписка, тише приложение, свежий APK и полный
+  QA на TASKO/INCY/Happ. Секретов и лицензий в посте нет.
+- Осталось: финальный коммит и пуш (без `opencode.json`, `.opencode/`, `github/`).

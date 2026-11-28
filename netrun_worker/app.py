@@ -765,7 +765,7 @@ ALLOW_USER_AUTH = _env_bool("ALLOW_USER_AUTH", False)
 #: Ссылки для лендинга и сообщений бота.
 APK_URL = os.getenv(
     "APK_URL",
-    "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest",
+    f"{PUBLIC_BASE_URL}/download",
 ).strip()
 #: Прямая ссылка на APK нужна приложению для обновления «по воздуху».
 APK_DIRECT_URL = os.getenv(
