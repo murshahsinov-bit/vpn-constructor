@@ -1910,3 +1910,29 @@ logcat и скриншоты). Текущая сессия выполняет т
 - Не делалось (пользователь в магазине): удаление/установка приложений,
   получение подписок через бота, вставка ссылок, YouTube/соцсети, logcat,
   скриншоты и проверка OTA-диалога на устройстве. Полный smoke-test — позже.
+
+### Финальная правка OTA (2026-11-28)
+- `netrun_worker/app.py`: `APP_VERSION_CODE` default/fallback = 3 (совпадает с
+  `versionCode = 3` в `ShieldVPN/app/build.gradle.kts`), `APK_DIRECT_URL` =
+  `https://vpn-auth.de1.netrun.io/download` (свежий APK с versionCode 3;
+  GitHub Release содержит старый APK versionCode 2 и для OTA не подходит).
+- `tests/test_version.py`: ожидает version_code 3 и apk_url `/download`.
+  `pytest tests -q` → 226 passed, `compileall` чистый.
+- ZIP пересобран, задеплоен в Netrun 5849, проект `running`. Живой
+  `/api/version`: version_code 3, version_name 1.1.0, apk_url на `/download`.
+- Git: коммит `082f459`, `git pull origin main --rebase`, `git stash pop`,
+  `git push origin main` → `988e1ce..082f459 main -> main`.
+  `opencode.json` и `.opencode/` в коммит не попали.
+- Телефон не трогался по просьбе пользователя: полный smoke-тест после его
+  возвращения из магазина (удаление/установка, подписки, один Auto в
+  Happ/INCY, YouTube, соцсети, logcat, скриншоты, системный VPN-диалог).
+
+### Новый цикл (2026-11-28): сайт в духе Linear/Resend/Raycast/Tailscale + полный QA + пост в канал
+Пользователь: «вот примеры сайтов как у них сделай», телефон подключён, провести полную проверку: удалить все приложения, вставить ссылки, проверить YouTube / Instagram / Brawl Stars / заблокированные зарубежные сайты через наше приложение и INCY, и закинуть ещё один пост в канал об обновлениях.
+1. Чекпоинт: зафиксировать текущее состояние коммитом (без opencode.json и .opencode/).
+2. Переделать `site/index.html`, `site/styles.css`, `site/app.js`: тёмная SaaS-эстетика референсов (огромный Inter-заголовок с плотным трекингом, разреженные секции, тонкие hairline-карточки, моносписки, сдержанные CTA), но строго в палитре #090D16/#111827/#10B981 и без нейрослопа. Сохранить 8 FAQ, тарифы из /api/plans, только TASKO/INCY/Happ.
+3. Локальные проверки: pytest, compileall; сборка APK не требуется, если Android-код не меняется.
+4. Деплой Netrun 5849 и живая проверка сайта/фидов.
+5. Полный QA на Redmi A5 через adb: удалить TASKO/Happ/INCY, установить свежий APK, получить лицензии и ссылки, активировать, проверить Auto, сеть (YouTube/Instagram/Brawl Stars/заблокированные сайты) через TASKO и INCY, снять скриншоты, прочитать logcat.
+6. Отправить один пост в `@taskovpn_official` через `/api/admin/telegram` (без секретов и лицензий).
+7. Итоги записать сюда, запушить коммит.
