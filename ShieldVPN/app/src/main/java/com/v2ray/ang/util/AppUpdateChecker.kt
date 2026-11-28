@@ -50,6 +50,10 @@ object AppUpdateChecker {
         return host == "github.com" ||
             host.endsWith(".github.com") ||
             host == "objects.githubusercontent.com" ||
-            host.endsWith(".netrun.io")
+            host.endsWith(".netrun.io") ||
+            host == "taskovpn.duckdns.org" ||
+            host == "taskovpn.212-193-3-178.nip.io" ||
+            host == "tasko.212-193-3-178.nip.io" ||
+            host == "taskovpn.212.193.3.178.sslip.io"
     }
 }

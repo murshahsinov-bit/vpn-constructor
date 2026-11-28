@@ -187,6 +187,7 @@ def main_keyboard(support_url: str = "") -> dict[str, Any]:
             {"text": "Кабинет", "callback_data": "cabinet"},
             {"text": "Промокод", "callback_data": "promo:input"},
         ],
+        [{"text": "Скачать клиенты", "callback_data": "downloads"}],
     ]
     faq_button = {"text": "Вопросы и ответы", "callback_data": "faq:list"}
     if support_url:
@@ -368,6 +369,43 @@ def client_keyboard() -> dict[str, Any]:
             [{"text": "В меню", "callback_data": "menu"}],
         ]
     }
+
+
+def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
+    """Ссылки на все фирменные сборки и совместимые клиенты."""
+
+    rows: list[list[dict[str, Any]]] = []
+    pairs = (
+        ("Android · APK", "android_apk"),
+        ("Android · INCY", "ios_incy"),
+        ("Windows", "windows"),
+        ("Linux", "linux"),
+        ("macOS", "macos"),
+        ("iPhone · INCY", "ios_incy"),
+        ("iPhone · IPA", "ios_ipa"),
+    )
+    for label, key in pairs:
+        url = str(links.get(key, "") or "").strip()
+        if not url:
+            continue
+        row = [{"text": label, "url": url}]
+        rows.append(row)
+    rows.append([{"text": "В меню", "callback_data": "menu"}])
+    return {"inline_keyboard": rows}
+
+
+def downloads_text(links: Mapping[str, str], support_url: str = "") -> str:
+    lines = [
+        "<b>Клиенты TASKO VPN</b>",
+        "",
+        "Android: TASKO VPN или INCY.",
+        "iPhone и iPad: INCY или фирменная IPA-сборка.",
+        "Windows, Linux и macOS: фирменные сборки из публичных релизов.",
+        "Личный кабинет и автооббор узла — в каждом клиенте.",
+    ]
+    if support_url:
+        lines.append(f"\nПоддержка: {html.escape(support_url)}")
+    return "\n".join(lines)
 
 
 def cabinet_keyboard(site_url: str = "") -> dict[str, Any]:
@@ -728,13 +766,14 @@ FAQ_ITEMS: dict[str, tuple[str, str]] = {
     ),
     "android": (
         "Где скачать приложение?",
-        "Для Android бот присылает APK файлом — внешних ссылок нет. "
-        "Установите файл и вставьте ссылку активации на экране приложения.",
+        "Для Android бот присылает APK файлом. Windows, Linux и macOS — "
+        "фирменные сборки TASKO VPN из публичных релизов; все клиенты работают "
+        "с одной лицензией и режимом Auto.",
     ),
     "ios": (
         "Какой клиент для iPhone?",
-        "Для iPhone и iPad используется только INCY: бот пришлёт готовую "
-        "подписку и ссылку на приложение.",
+        "Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на "
+        "приложение. Также доступна фирменная IPA-сборка из публичных релизов.",
     ),
     "payment": (
         "Как проходит оплата?",

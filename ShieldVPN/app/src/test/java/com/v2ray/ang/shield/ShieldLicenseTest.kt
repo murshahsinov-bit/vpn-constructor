@@ -24,6 +24,17 @@ class ShieldLicenseTest {
     }
 
     @Test
+    fun panelHasPublicFallbackHosts() {
+        assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.size == 4)
+        assertTrue(ShieldConfig.PANEL_API_BASE_URLS.first() == ShieldConfig.PANEL_API_BASE_URL)
+        assertTrue(
+            ShieldConfig.PANEL_API_BASE_URLS.containsAll(
+                ShieldConfig.PANEL_FALLBACK_HOSTS.map { "https://$it" },
+            ),
+        )
+    }
+
+    @Test
     fun rejectsInputWithoutToken() {
         assertTrue(ShieldLicense.extractToken("").isEmpty())
         assertTrue(ShieldLicense.extractToken("https://example.test/activate/nope").isEmpty())

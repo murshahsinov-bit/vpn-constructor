@@ -43,6 +43,16 @@ class AppUpdateCheckerTest {
             ),
         )
         assertTrue(AppUpdateChecker.isTrustedApkUrl("https://vpn-auth.de1.netrun.io/app.apk"))
+        assertTrue(
+            AppUpdateChecker.isTrustedApkUrl(
+                "https://taskovpn.duckdns.org/app.apk",
+            ),
+        )
+        assertTrue(
+            AppUpdateChecker.isTrustedApkUrl(
+                "https://taskovpn.212.193.3.178.sslip.io/app.apk",
+            ),
+        )
         assertFalse(AppUpdateChecker.isTrustedApkUrl("http://github.com/a.apk"))
         assertFalse(AppUpdateChecker.isTrustedApkUrl("https://evil.example/a.apk"))
         assertFalse(AppUpdateChecker.isTrustedApkUrl(null))

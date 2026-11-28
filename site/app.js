@@ -72,8 +72,12 @@ Minimum version required to store current data is: `+i+`.
     var links = data.links || {};
     setHref('apk-link', links.android_apk || '/download');
     setHref('bot-link', links.bot || BOT_URL);
-    setHref('ios-incy-link', links.ios_incy || BOT_URL);
-    setHref('incy-android-link', links.ios_incy || BOT_URL);
+    setHref('ios-incy-link', links.ios_incy || 'https://incy.app');
+    setHref('incy-android-link', links.ios_incy || 'https://incy.app');
+    setHref('ios-ipa-link', links.ios_ipa || 'https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest');
+    setHref('windows-link', links.windows || 'https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest');
+    setHref('linux-link', links.linux || 'https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest');
+    setHref('macos-link', links.macos || 'https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest');
     var incyHome = links.ios_incy || 'https://incy.app';
     document.querySelectorAll('[data-incy-link]').forEach(function (link) { link.href = incyHome; });
   }

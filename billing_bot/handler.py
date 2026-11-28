@@ -48,6 +48,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         DEVICE_IOS,
         device_keyboard,
         device_title,
+        download_keyboard,
+        downloads_text,
         help_text,
         license_text,
         main_keyboard,
@@ -125,6 +127,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         DEVICE_IOS,
         device_keyboard,
         device_title,
+        download_keyboard,
+        downloads_text,
         help_text,
         license_text,
         main_keyboard,
@@ -197,6 +201,15 @@ logger = logging.getLogger("shieldvpn.billing_bot")
 
 TELEGRAM_API = "https://api.telegram.org"
 LICENSE_RE = re.compile(r"SVS1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+#: Резервные адреса того же воркера на случай сетевого сбоя основного домена.
+WORKER_FALLBACK_URLS = (
+    "https://taskovpn.duckdns.org",
+    "https://taskovpn.212-193-3-178.nip.io",
+    "https://tasko.212-193-3-178.nip.io",
+    "https://taskovpn.212.193.3.178.sslip.io",
+)
+RELEASES_URL = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -287,6 +300,7 @@ class BillingBot:
         happ_url: str,
         incy_url: str,
         support_url: str = "",
+        download_links: dict[str, str] | None = None,
         processed_path: Path | None = None,
         admin_telegram_id: int = 0,
         licenses_path: Path | None = None,
@@ -305,6 +319,7 @@ class BillingBot:
         self.happ_url = happ_url
         self.incy_url = incy_url
         self.support_url = support_url
+        self.download_links = dict(download_links or {})
         self.required_channel_id = str(required_channel_id or "").strip()
         self.processed_path = processed_path
         self.admin_telegram_id = admin_telegram_id
@@ -485,6 +500,11 @@ class BillingBot:
         if isinstance(plans, list) and plans:
             self.plans = [plan for plan in plans if isinstance(plan, dict)]
             self.trial_days = int(payload.get("trial_days") or 3)
+            links = payload.get("links")
+            if isinstance(links, dict):
+                merged = dict(self.download_links)
+                merged.update({str(k): str(v) for k, v in links.items() if v})
+                self.download_links = merged
             self._plans_fetched_at = time.time()
 
     def plan(self, plan_id: str) -> dict[str, Any] | None:
@@ -1856,6 +1876,14 @@ class BillingBot:
                 "welcome",
             )
             return
+        if data == "downloads":
+            self._send_visual(
+                chat_id,
+                downloads_text(self.download_links, self.support_url),
+                download_keyboard(self.download_links),
+                "welcome",
+            )
+            return
         if data == "mine":
             self.on_my_subscription(chat_id, user_id)
             return
@@ -2243,9 +2271,23 @@ def build_bot_from_env() -> BillingBot:
         "wata_sbp_ip": os.getenv("WATA_SBP_IP", ""),
         "wata_sbp_webhook_path": os.getenv("WATA_SBP_WEBHOOK_PATH", "/webhook/wata-sbp"),
     }
+    download_links = {
+        "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),
+        "ios_incy": os.getenv("INCY_URL", "https://incy.app").strip(),
+        "ios_ipa": os.getenv("IOS_IPA_URL", RELEASES_URL).strip(),
+        "windows": os.getenv("WINDOWS_URL", RELEASES_URL).strip(),
+        "linux": os.getenv("LINUX_URL", RELEASES_URL).strip(),
+        "macos": os.getenv("MACOS_URL", RELEASES_URL).strip(),
+    }
     return BillingBot(
         token=token,
-        worker=WorkerClient(base_url, admin_token=admin_token, bot_token=token),
+        worker=WorkerClient(
+            base_url,
+            admin_token=admin_token,
+            bot_token=token,
+            fallback_base_urls=WORKER_FALLBACK_URLS,
+        ),
+        download_links=download_links,
         public_base_url=base_url,
         apk_path=_apk_path_from_env(),
         happ_url=os.getenv("HAPP_ANDROID_URL", "https://happ.su"),

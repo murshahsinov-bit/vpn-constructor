@@ -1,0 +1,38 @@
+{
+  "scheme": "taskovpn",
+  "activation": "taskovpn://activate?token={token}",
+  "platforms": {
+    "android": {
+      "source": "ShieldVPN",
+      "id": "io.netrun.taskovpn",
+      "artifact": "TaskoVPN.apk"
+    },
+    "android_flutter": {
+      "source": "apps/tasko-app",
+      "id": "io.netrun.taskovpn.app",
+      "artifact": "tasko-app-release.apk"
+    },
+    "ios": {
+      "source": "apps/tasko-app",
+      "id": "io.netrun.taskovpn.ios",
+      "artifact": "TaskoVPN-iOS.ipa"
+    },
+    "windows": {
+      "source": "apps/tasko-app",
+      "id": "io.netrun.taskovpn.win",
+      "artifact": "TaskoVPN-Windows-x64.exe"
+    },
+    "linux": {
+      "source": "apps/tasko-app",
+      "id": "io.netrun.taskovpn.linux",
+      "artifacts": ["TaskoVPN-Linux-x64.AppImage", "TaskoVPN-Linux-x64.deb"]
+    },
+    "macos": {
+      "source": "apps/tasko-app",
+      "id": "io.netrun.taskovpn.macos",
+      "artifact": "TaskoVPN-macOS.dmg"
+    }
+  },
+  "api": "https://vpn-auth.de1.netrun.io",
+  "releases": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest"
+}

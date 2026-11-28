@@ -34,8 +34,14 @@ class WorkerClient:
         admin_token: str = "",
         bot_token: str = "",
         timeout: float = 12.0,
+        fallback_base_urls: tuple[str, ...] = (),
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.fallback_base_urls = tuple(
+            str(url).strip().rstrip("/")
+            for url in fallback_base_urls
+            if str(url).strip()
+        )
         self.admin_token = admin_token
         self.bot_token = bot_token
         self.timeout = timeout
@@ -50,33 +56,43 @@ class WorkerClient:
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(
-            f"{self.base_url}{path}",
-            data=data,
-            method=method,
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "shieldvpn-billing-bot/1.0",
-                **({"Content-Type": "application/json"} if data else {}),
-                **(headers or {}),
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8") or "{}")
-        except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8", "replace")
+        endpoints: list[str] = []
+        for endpoint in (self.base_url, *self.fallback_base_urls):
+            if endpoint and endpoint not in endpoints:
+                endpoints.append(endpoint)
+        last_exc: Exception | None = None
+        for endpoint in endpoints:
+            request = urllib.request.Request(
+                f"{endpoint}{path}",
+                data=data,
+                method=method,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "shieldvpn-billing-bot/1.0",
+                    **({"Content-Type": "application/json"} if data else {}),
+                    **(headers or {}),
+                },
+            )
             try:
-                payload = json.loads(raw or "{}")
-            except ValueError:
-                payload = {"error": raw.strip()[:200]}
-            raise WorkerError(
-                str(payload.get("error") or payload.get("message") or f"HTTP {exc.code}"),
-                status=exc.code,
-                payload=payload,
-            ) from exc
-        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            raise WorkerError(f"worker is unreachable: {safe_text(exc)}") from exc
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    return json.loads(response.read().decode("utf-8") or "{}")
+            except urllib.error.HTTPError as exc:
+                raw = exc.read().decode("utf-8", "replace")
+                try:
+                    payload = json.loads(raw or "{}")
+                except ValueError:
+                    payload = {"error": raw.strip()[:200]}
+                raise WorkerError(
+                    str(payload.get("error") or payload.get("message") or f"HTTP {exc.code}"),
+                    status=exc.code,
+                    payload=payload,
+                ) from exc
+            except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+                last_exc = exc
+                continue
+        raise WorkerError(
+            f"worker is unreachable on {len(endpoints)} endpoints: {safe_text(last_exc)}"
+        ) from last_exc
 
     def plans(self) -> dict[str, Any]:
         return self._request("GET", "/api/plans")

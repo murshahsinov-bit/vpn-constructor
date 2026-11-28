@@ -39,8 +39,37 @@ def test_plans_are_served_in_rubles(sales):
     assert body["license_enabled"] is True
     assert "android_apk" in body["links"]
     assert "ios_incy" in body["links"]
+    assert "ios_ipa" in body["links"]
+    assert "windows" in body["links"]
+    assert "linux" in body["links"]
+    assert "macos" in body["links"]
     assert "android_happ" not in body["links"]
     assert "ios_happ" not in body["links"]
+
+
+def test_public_site_advertises_indexnow_key_and_allowed_origins(sales):
+    key_response = sales.get(f"/{worker.INDEXNOW_KEY}.txt")
+    assert key_response.status_code == 200
+    assert key_response.get_data(as_text=True).strip() == worker.INDEXNOW_KEY
+
+    response = sales.get(
+        "/api/plans", headers={"Origin": "https://taskovpn.duckdns.org"}
+    )
+    assert response.status_code == 200
+    assert (
+        response.headers.get("Access-Control-Allow-Origin")
+        == "https://taskovpn.duckdns.org"
+    )
+
+    blocked = sales.get("/api/plans", headers={"Origin": "https://evil.test"})
+    assert blocked.headers.get("Access-Control-Allow-Origin") == "*"
+
+
+def test_yandex_verification_file_is_served(sales):
+    response = sales.get("/yandex_fac2c65680972699.html")
+
+    assert response.status_code == 200
+    assert "Verification: fac2c65680972699" in response.get_data(as_text=True)
 
 
 def test_license_endpoint_accepts_valid_token(sales):

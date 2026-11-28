@@ -6,6 +6,14 @@ abstract class Constants {
   static const appName = "TASKO VPN";
   static const githubUrl = "https://github.com/murshahsinov-bit/vpn-constructor";
   static const licenseUrl = "https://vpn-auth.de1.netrun.io";
+  static const List<String> licenseFallbackUrls = [
+    "https://taskovpn.duckdns.org",
+    "https://taskovpn.212-193-3-178.nip.io",
+    "https://tasko.212-193-3-178.nip.io",
+    "https://taskovpn.212.193.3.178.sslip.io",
+  ];
+  static const incyUrl = "https://incy.app";
+  static const releasesUrl = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest";
   static const githubReleasesApiUrl = "https://api.github.com/repos/murshahsinov-bit/vpn-constructor/releases";
   static const githubLatestReleaseUrl = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest";
   static const telegramChannelUrl = "https://t.me/taskovpn_official";

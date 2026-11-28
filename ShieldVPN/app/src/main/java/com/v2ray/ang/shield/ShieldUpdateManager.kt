@@ -10,10 +10,14 @@ import kotlinx.coroutines.withContext
 /** Загрузка метаданных обновления с панели. Сеть только здесь и только в IO. */
 object ShieldUpdateManager {
     suspend fun check(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        val url = "${ShieldConfig.PANEL_API_BASE_URL.trimEnd('/')}/api/version"
-        val body = HttpUtil.getUrlContent(
-            UrlContentRequest(url = url, timeout = 5000),
-        )
-        AppUpdateChecker.parse(body)
+        for (base in ShieldConfig.PANEL_API_BASE_URLS) {
+            val url = "${base.trimEnd('/')}/api/version"
+            val body = runCatching {
+                HttpUtil.getUrlContent(UrlContentRequest(url = url, timeout = 5000))
+            }.getOrNull()
+            val info = AppUpdateChecker.parse(body)
+            if (info != null) return@withContext info
+        }
+        null
     }
 }

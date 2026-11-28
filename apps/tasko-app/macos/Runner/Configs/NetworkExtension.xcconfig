@@ -10,8 +10,8 @@ HIDDIFY_EXTENSION_CODE_SIGN_ALLOWED[config=Debug] = NO
 HIDDIFY_TUNNEL_KIND = system-extension
 HIDDIFY_APPEX_CODE_SIGN_ALLOWED = NO
 // The same identifiers as the iOS app, in the same Apple team
-HIDDIFY_TUNNEL_BUNDLE_IDENTIFIER = apple.hiddify.com.HiddifyPacketTunnel
-HIDDIFY_APP_BUNDLE_IDENTIFIER = apple.hiddify.com
+HIDDIFY_TUNNEL_BUNDLE_IDENTIFIER = io.netrun.taskovpn.macos.tunnel
+HIDDIFY_APP_BUNDLE_IDENTIFIER = io.netrun.taskovpn.macos
 HIDDIFY_VPN_APP_GROUP = $(TeamIdentifierPrefix)apple.hiddify.com.vpn
 // Apple Development profiles use the standard value; Developer ID uses the suffix.
 HIDDIFY_NETWORK_EXTENSION_ENTITLEMENT = packet-tunnel-provider-systemextension

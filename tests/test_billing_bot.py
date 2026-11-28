@@ -777,6 +777,61 @@ def test_worker_client_falls_back_to_bot_token(monkeypatch):
     assert calls == [("POST", "/api/bot/issue", {"X-Bot-Token": "BOT"})]
 
 
+def test_worker_client_retries_fallback_hosts_on_network_error(monkeypatch):
+    import urllib.error
+
+    from billing_bot import worker_client
+    from billing_bot.worker_client import WorkerClient
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def read(self):
+            return b'{"ok": true}'
+
+    urls = []
+
+    def fake_urlopen(request, timeout):
+        urls.append(request.full_url)
+        if len(urls) == 1:
+            raise urllib.error.URLError("primary down")
+        return FakeResponse()
+
+    monkeypatch.setattr(worker_client.urllib.request, "urlopen", fake_urlopen)
+    client = WorkerClient(
+        "https://primary.test",
+        fallback_base_urls=("https://fallback.test/", "https://fallback.test"),
+    )
+
+    assert client.plans() == {"ok": True}
+    assert urls == [
+        "https://primary.test/api/plans",
+        "https://fallback.test/api/plans",
+    ]
+
+
+def test_download_keyboard_and_text_cover_all_platforms():
+    links = {
+        "android_apk": "https://apk.test",
+        "ios_incy": "https://incy.test",
+        "ios_ipa": "https://ipa.test",
+        "windows": "https://win.test",
+        "linux": "https://linux.test",
+        "macos": "https://mac.test",
+    }
+    keyboard = core.download_keyboard(links)["inline_keyboard"]
+    text = core.downloads_text(links, "https://support.test")
+
+    assert sum(len(row) for row in keyboard) == 8
+    assert "iPhone и iPad: INCY" in text
+    assert "Windows, Linux и macOS" in text
+    assert "https://support.test" in text
+
+
 # ------------------------------------------------- payments / admin / platform
 
 

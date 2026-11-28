@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       export_method:
-        description: 'Export method for TestFlight / AltStore / Sideloadly'
+        description: 'Export method: ad-hoc, app-store or development'
         required: true
         default: 'ad-hoc'
         type: choice
@@ -19,14 +19,16 @@ on:
 jobs:
   build-ios:
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: apps/tasko-app
+    env:
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+      FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+      EXPORT_METHOD: ${{ github.event.inputs.export_method || 'ad-hoc' }}
+      IOS_SIGNING_P12: ${{ secrets.IOS_SIGNING_P12 }}
+      IOS_SIGNING_PASSWORD: ${{ secrets.IOS_SIGNING_PASSWORD }}
+      IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -42,37 +44,53 @@ jobs:
           java-version: '17'
 
       - name: Install Apple certificates
-        if: ${{ secrets.IOS_SIGNING_P12 != '' }}
+        env:
+          IOS_SIGNING_P12: ${{ secrets.IOS_SIGNING_P12 }}
+          IOS_SIGNING_PASSWORD: ${{ secrets.IOS_SIGNING_PASSWORD }}
+        if: env.IOS_SIGNING_P12 != ''
         uses: apple-actions/import-codesign-certs@v3
         with:
           p12-file-base64: ${{ secrets.IOS_SIGNING_P12 }}
           p12-password: ${{ secrets.IOS_SIGNING_PASSWORD }}
 
       - name: Install provisioning profile
-        if: ${{ secrets.IOS_MOBILEPROVISION_BASE64 != '' }}
         env:
-          PROFILE_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
+          IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
+        if: env.IOS_MOBILEPROVISION_BASE64 != ''
         run: |
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          echo "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/tasko-ios.mobileprovision"
+          printf '%s' "$IOS_MOBILEPROVISION_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/tasko-ios.mobileprovision"
 
       - name: Flutter pub get
+        working-directory: apps/tasko-app
         run: flutter pub get
 
-      - name: Decode configuration assets
-        if: ${{ secrets.TASKO_DART_ENV_BASE64 != '' }}
+      - name: Build signed .ipa
         env:
-          TASKO_DART_ENV_BASE64: ${{ secrets.TASKO_DART_ENV_BASE64 }}
-        run: echo "$TASKO_DART_ENV_BASE64" | base64 --decode > lib/core/model/dart_env.g.dart
+          IOS_SIGNING_P12: ${{ secrets.IOS_SIGNING_P12 }}
+        if: env.IOS_SIGNING_P12 != ''
+        working-directory: apps/tasko-app
+        run: flutter build ipa --release --export-method "$EXPORT_METHOD"
 
-      - name: Build unsigned/signed .ipa
+      - name: Build unsigned iOS app for diagnostics
         env:
-          EXPORT_METHOD: ${{ github.event.inputs.export_method || 'ad-hoc' }}
-        run: flutter build ipa --release --export-method "$EXPORT_METHOD" --no-codesign=false
+          IOS_SIGNING_P12: ${{ secrets.IOS_SIGNING_P12 }}
+        if: env.IOS_SIGNING_P12 == ''
+        working-directory: apps/tasko-app
+        run: flutter build ios --release --no-codesign
 
-      - name: Upload .ipa artifact
+      - name: Upload signed .ipa
         uses: actions/upload-artifact@v4
+        if: env.IOS_SIGNING_P12 != ''
         with:
-          name: tasko-vpn-ios
+          name: TaskoVPN-iOS.ipa
           path: apps/tasko-app/build/ios/ipa/*.ipa
+          if-no-files-found: error
+
+      - name: Upload unsigned diagnostics bundle
+        uses: actions/upload-artifact@v4
+        if: env.IOS_SIGNING_P12 == ''
+        with:
+          name: TaskoVPN-iOS-unsigned
+          path: apps/tasko-app/build/ios/iphoneos/Runner.app
           if-no-files-found: error

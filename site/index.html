@@ -16,6 +16,36 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@taskovpn_official">
+  <meta name="twitter:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
+  <meta name="twitter:description" content="Автовыбор узла по пингу, YouTube без замедления, подключение в одно касание.">
+  <meta name="twitter:image" content="https://vpn-auth.de1.netrun.io/og.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "TASKO VPN",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Android, iOS, Windows, macOS, Linux",
+        "description": "Коммерческий VPN-сервис с автоматическим выбором узла по задержке и единым личным кабинетом.",
+        "url": "https://vpn-auth.de1.netrun.io/",
+        "image": "https://vpn-auth.de1.netrun.io/og.png"
+      },
+      {
+        "@type": "WebSite",
+        "name": "TASKO VPN",
+        "url": "https://vpn-auth.de1.netrun.io/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://vpn-auth.de1.netrun.io/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    ]
+  }
+  </script>
   <!-- Google Search Console: подтверждение файлом (/google<token>.html) и метатегом. -->
   <meta name="google-site-verification" content="z1-YzKB--hCc8s8n_aeBt_JHWZNqzz68xGKnO1shEc0" />
   <link rel="icon" href="/icon.png" type="image/png">
@@ -98,12 +128,16 @@
   <section id="download" class="section">
     <div class="section-head">
       <div><div class="section-index">02 / Клиенты</div><h2>Одно касание.</h2></div>
-      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY.</p>
+      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: INCY или фирменный IPA. Настольные сборки — TASKO VPN.</p>
     </div>
     <div class="client-list">
       <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
       <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент с одним Auto-сервером. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
-      <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
+      <article class="client-row"><div class="num">03</div><div><h3>Windows · TASKO VPN</h3><p>Фирменный клиент с той же лицензией и Auto-подбором узла.</p></div><a class="btn btn-secondary btn-sm" id="windows-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">04</div><div><h3>Linux · TASKO VPN</h3><p>Сборки AppImage и deb для настольных систем.</p></div><a class="btn btn-secondary btn-sm" id="linux-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">05</div><div><h3>macOS · TASKO VPN</h3><p>Фирменный клиент в формате DMG, та же подписка и единый кабинет.</p></div><a class="btn btn-secondary btn-sm" id="macos-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">06</div><div><h3>iPhone / iPad · INCY</h3><p>Основной клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
+      <article class="client-row"><div class="num">07</div><div><h3>iPhone / iPad · TASKO IPA</h3><p>Фирменная сборка для iOS из публичных релизов. Для App Store используйте INCY.</p></div><a class="btn btn-secondary btn-sm" id="ios-ipa-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Открыть релизы</a></article>
     </div>
   </section>
 
@@ -177,8 +211,8 @@
     <div class="section-head"><div><div class="section-index">05 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
     <div class="faq">
       <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
-      <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом — внешних ссылок нет. Установите файл и вставьте ссылку активации на экране приложения.</p></details>
-      <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
+      <details><summary>Где скачать приложение?</summary><p>Android — APK в разделе «Клиенты» или файлом из бота. Windows, Linux и macOS — фирменные сборки TASKO VPN из публичных релизов.</p></details>
+      <details><summary>Какой клиент для iPhone?</summary><p>Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на приложение. Также доступна фирменная IPA-сборка из публичных релизов; другие клиенты для iOS не поддерживаются.</p></details>
       <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через WATA. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
       <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Скорость не ограничиваем.</p></details>
       <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>

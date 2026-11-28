@@ -784,8 +784,38 @@ APP_UPDATE_NOTES = os.getenv(
 HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
 HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
 INCY_URL = os.getenv("INCY_URL", "https://incy.app").strip()
+#: Публичные страницы релизов. Для iOS основным клиентом остаётся INCY,
+#: IPA — отдельный фирменный вариант; конкретные имена ассетов пока не фиксируем.
+WINDOWS_URL = os.getenv(
+    "WINDOWS_URL",
+    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+).strip()
+LINUX_URL = os.getenv(
+    "LINUX_URL",
+    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+).strip()
+MACOS_URL = os.getenv(
+    "MACOS_URL",
+    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+).strip()
+IOS_IPA_URL = os.getenv(
+    "IOS_IPA_URL",
+    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+).strip()
 BOT_URL = os.getenv("BOT_URL", "").strip()
 SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
+
+#: IndexNow-ключ публичный: файл /<key>.txt подтверждает права на сайт.
+INDEXNOW_KEY = os.getenv(
+    "INDEXNOW_KEY", "672f1e9d75b1491491a2f662ae2cfe49"
+).strip()
+ALLOWED_ORIGINS = {
+    "https://vpn-auth.de1.netrun.io",
+    "https://taskovpn.duckdns.org",
+    "https://taskovpn.212-193-3-178.nip.io",
+    "https://tasko.212-193-3-178.nip.io",
+    "https://taskovpn.212.193.3.178.sslip.io",
+}
 
 #: Ручная выдача лицензий для тестов и поддержки (заголовок X-Admin-Token).
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
@@ -1009,7 +1039,9 @@ def add_security_headers(response: Response) -> Response:
     # The landing page reads /api/plans and posts /api/activate from another
     # origin. These endpoints are public; subscription URLs never are.
     if request.path.startswith("/api/"):
-        response.headers.setdefault("Access-Control-Allow-Origin", "*")
+        origin = request.headers.get("Origin", "").strip()
+        allow_origin = origin if origin in ALLOWED_ORIGINS else "*"
+        response.headers.setdefault("Access-Control-Allow-Origin", allow_origin)
         response.headers.setdefault("Access-Control-Allow-Headers", "Content-Type")
         response.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
     return response
@@ -1208,6 +1240,12 @@ def site_sitemap() -> Response:
     return Response(path.read_text(encoding="utf-8"), mimetype="application/xml")
 
 
+@app.get(f"/{INDEXNOW_KEY}.txt")
+def site_indexnow_key() -> Response:
+    """Публичный ключ IndexNow для Bing, Яндекса и Seznam."""
+    return Response(INDEXNOW_KEY, mimetype="text/plain")
+
+
 @app.get("/google<string:token>.html")
 def site_google_verification(token: str) -> Response:
     """Подтверждение домена в Search Console без правки файлов сайта.
@@ -1220,6 +1258,23 @@ def site_google_verification(token: str) -> Response:
         return Response("not found", status=404)
     name = f"google{token}.html"
     return Response(f"google-site-verification: {name}", mimetype="text/html")
+
+
+@app.get("/yandex<string:token>.html")
+def site_yandex_verification(token: str) -> Response:
+    """Подтверждение домена в Яндекс.Вебмастере через HTML-файл."""
+    if not re.fullmatch(r"_?[A-Za-z0-9_-]+", token):
+        return Response("not found", status=404)
+    verification = token[1:] if token.startswith("_") else token
+    body = (
+        "<html>\n"
+        "    <head>\n"
+        '        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n'
+        "    </head>\n"
+        f"    <body>Verification: {verification}</body>\n"
+        "</html>\n"
+    )
+    return Response(body, mimetype="text/html")
 
 
 @app.get("/download")
@@ -1677,6 +1732,10 @@ def api_plans() -> Response:
             "links": {
                 "android_apk": APK_URL,
                 "ios_incy": INCY_URL,
+                "ios_ipa": IOS_IPA_URL,
+                "windows": WINDOWS_URL,
+                "linux": LINUX_URL,
+                "macos": MACOS_URL,
                 "bot": BOT_URL,
                 "support": SUPPORT_URL_DEFAULT,
             },

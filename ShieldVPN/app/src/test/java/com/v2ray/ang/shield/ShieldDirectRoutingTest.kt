@@ -10,6 +10,10 @@ import org.junit.jupiter.api.Test
 class ShieldDirectRoutingTest {
 
     private val panelDomain = "domain:${ShieldConfig.SUBSCRIPTION_HOST}"
+    private val panelDomains =
+        (listOf(ShieldConfig.SUBSCRIPTION_HOST) + ShieldConfig.PANEL_FALLBACK_HOSTS)
+            .distinct()
+            .map { "domain:$it" }
 
     @Test
     fun `adds a direct rule before existing rules`() {
@@ -22,7 +26,7 @@ class ShieldDirectRoutingTest {
 
         assertEquals(2, config.routing.rules.size)
         val rule = config.routing.rules.first()
-        assertEquals(listOf(panelDomain), rule.domain)
+        assertEquals(panelDomains, rule.domain)
         assertEquals(AppConfig.TAG_DIRECT, rule.outboundTag)
         assertEquals("tcp,udp", rule.network)
         // The previously configured catch-all is still there, after the new rule.

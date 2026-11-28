@@ -18,12 +18,16 @@ import com.v2ray.ang.dto.V2rayConfig
  */
 object ShieldDirectRouting {
 
-    /** Xray domain matcher for the panel host (`domain:` also covers subdomains). */
-    private val PANEL_DOMAIN = "domain:${ShieldConfig.SUBSCRIPTION_HOST}"
+    /** Xray domain matchers for the panel and all public aliases. */
+    private val PANEL_DOMAINS =
+        (listOf(ShieldConfig.SUBSCRIPTION_HOST) + ShieldConfig.PANEL_FALLBACK_HOSTS)
+            .distinct()
+            .map { "domain:$it" }
 
     fun apply(config: V2rayConfig): Boolean {
         val alreadyRouted = config.routing.rules.any { rule ->
-            rule.outboundTag == AppConfig.TAG_DIRECT && rule.domain?.contains(PANEL_DOMAIN) == true
+            rule.outboundTag == AppConfig.TAG_DIRECT &&
+                PANEL_DOMAINS.any { domain -> rule.domain?.contains(domain) == true }
         }
         if (alreadyRouted) return false
 
@@ -42,7 +46,7 @@ object ShieldDirectRouting {
         config.routing.rules.add(
             0,
             V2rayConfig.RoutingBean.RulesBean(
-                domain = arrayListOf(PANEL_DOMAIN),
+                domain = ArrayList(PANEL_DOMAINS),
                 outboundTag = AppConfig.TAG_DIRECT,
                 network = "tcp,udp",
             ),

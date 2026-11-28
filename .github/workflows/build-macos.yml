@@ -1,0 +1,47 @@
+name: Build TASKO VPN macOS (.dmg)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'macos-*'
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    env:
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+      FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+
+      - name: Build Flutter macOS
+        working-directory: apps/tasko-app
+        run: |
+          flutter config --enable-macos-desktop
+          flutter pub get
+          flutter build macos --release
+
+      - name: Package .dmg
+        run: |
+          set -euo pipefail
+          APP="apps/tasko-app/build/macos/Build/Products/Release/TASKO VPN.app"
+          if [ ! -d "$APP" ]; then
+            APP=$(find apps/tasko-app/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -n 1)
+          fi
+          hdiutil create -volname "TASKO VPN" -srcfolder "$APP" -ov -format UDZO TaskoVPN-macOS.dmg
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaskoVPN-macOS.dmg
+          path: TaskoVPN-macOS.dmg
+          if-no-files-found: error

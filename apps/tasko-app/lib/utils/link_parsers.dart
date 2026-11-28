@@ -14,7 +14,16 @@ abstract class LinkParser {
   }
 
   // protocols schemas
-  static const protocols = ['hiddify', 'v2ray', 'v2rayn', 'v2rayng', 'clash', 'clashmeta', 'sing-box'];
+  static const protocols = [
+    'taskovpn',
+    'hiddify',
+    'v2ray',
+    'v2rayn',
+    'v2rayng',
+    'clash',
+    'clashmeta',
+    'sing-box',
+  ];
 
   static ProfileLink? parse(String link) {
     return simple(link) ?? deep(link);
@@ -31,6 +40,12 @@ abstract class LinkParser {
     if (uri == null || !uri.hasScheme || !uri.hasAuthority) return null;
     final queryParams = uri.queryParameters;
     switch (uri.scheme) {
+      case 'taskovpn':
+        // taskovpn://activate?token=<license> — the token is the license/subscription key.
+        final token = queryParams['token'] ?? queryParams['url'];
+        return token == null || token.isEmpty
+            ? null
+            : (url: token, name: queryParams['name'] ?? 'TASKO VPN');
       case 'hiddify':
         if (queryParams.containsKey('url')) {
           // Doc form: hiddify://install-config?url=<uri>#<name> — the name lives

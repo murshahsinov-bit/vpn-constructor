@@ -16,6 +16,17 @@ object ShieldConfig {
     const val SUBSCRIPTION_HOST = "vpn-auth.de1.netrun.io"
 
     /**
+     * Public aliases of the same panel. They are used as network fallbacks and
+     * are always routed outside the tunnel, just like the canonical host.
+     */
+    val PANEL_FALLBACK_HOSTS = listOf(
+        "taskovpn.duckdns.org",
+        "taskovpn.212-193-3-178.nip.io",
+        "tasko.212-193-3-178.nip.io",
+        "taskovpn.212.193.3.178.sslip.io",
+    )
+
+    /**
      * Panel root. A build made with `-PSHIELD_PANEL_URL=http://127.0.0.1:8098`
      * talks to a local worker instead (adb reverse + emulator/device tests).
      */
@@ -24,6 +35,10 @@ object ShieldConfig {
 
     /** Panel API root: licences, trial and pricing. */
     val PANEL_API_BASE_URL: String get() = panelBase
+
+    /** Canonical panel first, then public aliases for network recovery. */
+    val PANEL_API_BASE_URLS: List<String> =
+        (listOf(panelBase) + PANEL_FALLBACK_HOSTS.map { "https://$it" }).distinct()
 
     /** Happ/INCY share-link list root. */
     private val subscriptionBase: String get() = "$panelBase/sub"

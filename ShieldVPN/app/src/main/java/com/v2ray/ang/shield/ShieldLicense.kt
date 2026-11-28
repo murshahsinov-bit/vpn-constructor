@@ -184,22 +184,30 @@ object ShieldLicense {
     private fun get(path: String): JSONObject = request("GET", path, null)
 
     private fun request(method: String, path: String, body: String?): JSONObject {
-        val url = URL(ShieldConfig.PANEL_API_BASE_URL + path)
-        var attempt = 0
-        while (true) {
-            try {
-                return performRequest(method, url, body)
-            } catch (error: LicenseServerException) {
-                // Netrun Free усыпляет воркер без трафика: первый запрос получает
-                // 503 и будит контейнер, повтор через пару секунд уже успешен.
-                if (error.code == 503 && attempt < RETRY_COUNT) {
-                    attempt++
-                    Thread.sleep(RETRY_DELAY_MS * attempt)
-                    continue
+        var lastError: IOException? = null
+        for (base in ShieldConfig.PANEL_API_BASE_URLS) {
+            val url = URL(base + path)
+            var attempt = 0
+            while (true) {
+                try {
+                    return performRequest(method, url, body)
+                } catch (error: LicenseServerException) {
+                    // Netrun Free усыпляет воркер без трафика: первый запрос
+                    // получает 503 и будит контейнер, повтор уже успешен.
+                    if (error.code == 503 && attempt < RETRY_COUNT) {
+                        attempt++
+                        Thread.sleep(RETRY_DELAY_MS * attempt)
+                        continue
+                    }
+                    // Ответ сервера получен: это не сетевой сбой, fallback не нужен.
+                    throw error
+                } catch (error: IOException) {
+                    lastError = error
+                    break
                 }
-                throw error
             }
         }
+        throw lastError ?: IOException("panel is unreachable")
     }
 
     private fun performRequest(method: String, url: URL, body: String?): JSONObject {
