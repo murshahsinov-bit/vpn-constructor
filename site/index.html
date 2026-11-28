@@ -84,7 +84,7 @@
     <div class="metric"><div class="metric-label">Пробный период</div><div class="metric-value">3 дня</div></div>
     <div class="metric"><div class="metric-label">Тарифов</div><div class="metric-value">4</div></div>
     <div class="metric"><div class="metric-label">Кнопок подключения</div><div class="metric-value">1</div></div>
-    <div class="metric"><div class="metric-label">Клиенты</div><div class="metric-value">INCY / Happ</div></div>
+    <div class="metric"><div class="metric-label">Клиенты</div><div class="metric-value">TASKO / INCY</div></div>
   </section>
 
   <section id="plans" class="section">
@@ -98,13 +98,12 @@
   <section id="download" class="section">
     <div class="section-head">
       <div><div class="section-index">02 / Клиенты</div><h2>Одно касание.</h2></div>
-      <p class="section-note">Поддерживаются INCY и Happ. Бот пришлёт готовую подписку и ссылку на приложение.</p>
+      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY.</p>
     </div>
     <div class="client-list">
       <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
-      <article class="client-row"><div class="num">02</div><div><h3>iPhone / iPad · INCY</h3><p>Основной клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
-      <article class="client-row"><div class="num">03</div><div><h3>INCY на Android</h3><p>Тот же один Auto-сервер без списка стран: бот пришлёт подписку, приложение само выберет лучший узел.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
-      <article class="client-row"><div class="num">04</div><div><h3>Happ · Android и iOS</h3><p>Альтернативный клиент с одним Auto-сервером. Подписка приходит из бота.</p></div><a class="btn btn-secondary btn-sm" id="ios-happ-link" href="https://t.me/taskovpnbot">Подписка Happ</a></article>
+      <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент с одним Auto-сервером. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
+      <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
     </div>
   </section>
 
@@ -122,49 +121,42 @@
 
   <section id="import" class="section">
     <div class="section-head">
-      <div><div class="section-index">04 / Подписка</div><h2>Один ключ — все приложения</h2></div>
-      <p class="section-note">Вставьте лицензию или ссылку один раз. Дальше приложения откроются с готовым Auto-сервером.</p>
+      <div><div class="section-index">04 / Подписка</div><h2>Один ключ — ваш клиент</h2></div>
+      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY. Другие клиенты не поддерживаются.</p>
     </div>
     <div class="import-grid">
       <article class="import-card" data-app="taskovpn">
         <div class="import-icon"><svg class="icon accent"><use href="#i-shield"/></svg></div>
-        <h3>TASKO VPN</h3><p>Основное приложение. Активирует лицензию по deep link и сразу включает Auto.</p>
+        <h3>TASKO VPN · Android</h3><p>Основное приложение. Активирует лицензию по deep link и сразу включает Auto.</p>
         <button class="btn btn-primary btn-sm" type="button" data-import-open="taskovpn">Открыть с ключом</button>
       </article>
-      <article class="import-card" data-app="hiddify">
-        <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
-        <h3>Hiddify</h3><p>Импортирует готовую подписку в один клик.</p>
-        <a class="btn btn-secondary btn-sm" data-import-link="hiddify" href="#">Открыть Hiddify</a>
-      </article>
-      <article class="import-card" data-app="v2rayng">
+      <article class="import-card" data-app="incy-android">
         <div class="import-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
-        <h3>v2rayNG</h3><p>Классический Android-клиент с автообновлением подписки.</p>
-        <a class="btn btn-secondary btn-sm" data-import-link="v2rayng" href="#">Открыть v2rayNG</a>
+        <h3>INCY · Android</h3><p>Скопируйте готовую подписку и вставьте её в приложение INCY.</p>
+        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-android">Скопировать подписку</button>
+        <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
       </article>
-      <article class="import-card" data-app="amnezia">
-        <div class="import-icon"><svg class="icon accent"><use href="#i-download"/></svg></div>
-        <h3>Amnezia</h3><p>Для Windows, macOS, Android и iOS. Импорт по ссылке.</p>
-        <a class="btn btn-secondary btn-sm" data-import-link="amnezia" href="#">Открыть Amnezia</a>
+      <article class="import-card" data-app="incy-ios">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
+        <h3>INCY · iPhone / iPad</h3><p>Единственный клиент для iOS. Подписка уже настроена на один Auto-сервер.</p>
+        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-ios">Скопировать подписку</button>
+        <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
       </article>
     </div>
     <div class="import-tool">
       <div class="guide">
         <h3>Инструкции</h3>
-        <div class="guide__tabs" role="tablist" aria-label="Инструкции по платформам">
-          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO</button>
-          <button class="guide__tab" type="button" data-guide="android">Android</button>
-          <button class="guide__tab" type="button" data-guide="ios">iPhone / iPad</button>
-          <button class="guide__tab" type="button" data-guide="windows">Windows</button>
-          <button class="guide__tab" type="button" data-guide="hiddify">Hiddify</button>
-          <button class="guide__tab" type="button" data-guide="v2rayng">v2rayNG</button>
-          <button class="guide__tab" type="button" data-guide="amnezia">Amnezia</button>
+        <div class="guide__tabs" role="tablist" aria-label="Инструкции по клиентам">
+          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO APK</button>
+          <button class="guide__tab" type="button" data-guide="incy-android">INCY Android</button>
+          <button class="guide__tab" type="button" data-guide="incy-ios">INCY iPhone</button>
         </div>
         <pre id="guide-steps" class="guide__steps" aria-live="polite"></pre>
       </div>
       <div class="qr-panel" id="qr-panel" hidden>
-        <div class="qr-panel__head"><strong>QR-код подписки</strong><button class="btn btn-ghost btn-sm" type="button" id="qr-close">Закрыть</button></div>
-        <canvas id="qr-canvas" width="220" height="220" aria-label="QR-код со ссылкой на подписку"></canvas>
-        <p id="qr-note" class="muted">Наведите камеру второго устройства, чтобы импортировать подписку.</p>
+        <div class="qr-panel__head"><strong id="qr-title">QR-код для TASKO</strong><button class="btn btn-ghost btn-sm" type="button" id="qr-close">Закрыть</button></div>
+        <canvas id="qr-canvas" width="220" height="220" aria-label="QR-код с ссылкой для выбранного клиента"></canvas>
+        <p id="qr-note" class="muted">Наведите камеру нужного устройства, чтобы открыть ссылку.</p>
         <code id="qr-token" class="muted"></code>
         <div class="qr-panel__actions">
           <button class="btn btn-secondary btn-sm" type="button" id="qr-copy">Скопировать ссылку</button>
@@ -177,6 +169,7 @@
       <input id="import-token" name="token" type="text" placeholder="Ссылка активации или подписки" autocomplete="off">
       <button class="btn btn-secondary btn-sm" type="submit">Показать QR</button>
     </form>
+    <p class="muted import-hint">QR и кнопка «Скопировать» используют выбранную вкладку инструкций.</p>
     <p id="import-result" class="result" aria-live="polite"></p>
   </section>
 
@@ -185,8 +178,8 @@
     <div class="faq">
       <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
       <details><summary>Где скачать приложение?</summary><p>Для Android бот присылает APK файлом — внешних ссылок нет. Установите файл и вставьте ссылку активации на экране приложения.</p></details>
-      <details><summary>Какой клиент для iPhone?</summary><p>Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на приложение. Happ можно использовать как альтернативу.</p></details>
-      <details><summary>Как проходит оплата?</summary><p>Доступны Telegram Stars, СБП, карта и криптовалюта. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет. После оплаты лицензия приходит сюда же.</p></details>
+      <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
+      <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через WATA. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
       <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Скорость не ограничиваем.</p></details>
       <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
       <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>

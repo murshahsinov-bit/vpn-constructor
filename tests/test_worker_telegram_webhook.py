@@ -104,7 +104,13 @@ def test_setup_webhook_uses_worker_for_telegram_api(client):
 
 @pytest.mark.parametrize(
     "path",
-    ("/webhook/wata", "/webhook/yookassa", "/webhook/sbp", "/webhook/cryptobot/abc"),
+    (
+        "/webhook/wata",
+        "/webhook/wata-sbp",
+        "/webhook/yookassa",
+        "/webhook/sbp",
+        "/webhook/cryptobot/abc",
+    ),
 )
 def test_provider_webhooks_are_forwarded(client, path):
     http, fake = client

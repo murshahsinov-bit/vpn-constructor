@@ -201,13 +201,15 @@ main { max-width: 1280px; margin: 0 auto; padding: 0 var(--gutter) 120px; }
 .step h3 { margin-top: 16px; font-size: 18px; font-weight: 550; }
 .step p { margin-top: 10px; font-size: 15px; color: var(--muted); max-width: 320px; }
 
-.import-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.import-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .import-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 244px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; transition: border-color .15s ease, transform .15s ease; }
 .import-card:hover { border-color: rgba(16,185,129,.35); transform: translateY(-2px); }
 .import-icon { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid rgba(16,185,129,.28); border-radius: 10px; background: var(--accent-soft); }
 .import-card h3 { margin-top: 20px; font-size: 17px; font-weight: 550; }
 .import-card p { margin-top: 8px; font-size: 14px; color: var(--muted); }
 .import-card .btn { margin-top: auto; }
+.card-link { margin-top: 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+.card-link:hover { color: var(--accent); border-color: var(--accent); }
 .import-tool { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; margin-top: 14px; }
 .guide, .qr-panel { padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .guide h3 { font-size: 17px; font-weight: 550; }
@@ -223,6 +225,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 0 var(--gutter) 120px; }
 .qr-panel code { display: block; max-height: 52px; margin-top: 8px; overflow: auto; font-size: 11px; }
 .qr-panel__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
 .import-form { max-width: 680px; }
+.import-hint { margin-top: 10px; font-size: 13px; }
 
 .faq { border-top: 1px solid var(--line); }
 .faq details { border-bottom: 1px solid var(--line); }

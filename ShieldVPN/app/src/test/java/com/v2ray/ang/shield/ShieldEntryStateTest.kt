@@ -1,5 +1,6 @@
 package com.v2ray.ang.shield
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -15,6 +16,18 @@ class ShieldEntryStateTest {
         assertNull(initial.license)
         assertNull(initial.licenseMessage)
         assertFalse(initial.licenseBusy)
+        assertNull(initial.failure)
+    }
+
+    @Test
+    fun aFailedConnectionKeepsOneTypedReason() {
+        val failed = ShieldUiState(
+            status = ShieldStatus.Error,
+            failure = ShieldFailure.Permission,
+        )
+        assertEquals(ShieldStatus.Error, failed.status)
+        assertEquals(ShieldFailure.Permission, failed.failure)
+        assertEquals(5, ShieldFailure.entries.size)
     }
 
     @Test

@@ -40,6 +40,18 @@ enum class ShieldStatus {
     Error,
 }
 
+/**
+ * One actionable reason for a failed connection. Raw provider errors stay in
+ * logs only: the UI shows a localized reason and a single recovery action.
+ */
+enum class ShieldFailure {
+    NoLicense,
+    Subscription,
+    NoServers,
+    Permission,
+    AllNodesFailed,
+}
+
 data class ShieldUiState(
     val status: ShieldStatus = ShieldStatus.Idle,
     val servers: List<ShieldServer> = emptyList(),
@@ -76,6 +88,8 @@ data class ShieldUiState(
     val autoPingMs: Long? = null,
     /** Fastest reachable non-Russian server; what "Авто" will dial. */
     val autoGuid: String? = null,
+    /** Typed, localized reason for the last failed attempt. */
+    val failure: ShieldFailure? = null,
 )
 
 
@@ -449,16 +463,32 @@ class ShieldVpnController(private val context: Context) {
                             count,
                             count,
                         ),
+                        failure = null,
                     )
                 }
             }.onFailure { error ->
-                _state.update { it.copy(message = error.message ?: "Ошибка обновления подписки") }
+                _state.update {
+                    it.copy(
+                        message = error.message ?: "Ошибка обновления подписки",
+                        failure = ShieldFailure.Subscription,
+                    )
+                }
             }
         }
     }
 
     fun connect(preferredGuid: String? = null) {
         if (connectJob?.isActive == true) return
+        if (_state.value.license?.isActive != true) {
+            _state.update {
+                it.copy(
+                    status = ShieldStatus.Error,
+                    failure = ShieldFailure.NoLicense,
+                    message = context.getString(R.string.shield_error_no_license),
+                )
+            }
+            return
+        }
         if (preferredGuid != null) {
             _state.update {
                 it.copy(
@@ -490,6 +520,7 @@ class ShieldVpnController(private val context: Context) {
                     attempt = 0,
                     totalAttempts = 0,
                     message = null,
+                    failure = null,
                 )
             }
         }
@@ -500,6 +531,7 @@ class ShieldVpnController(private val context: Context) {
             it.copy(
                 status = ShieldStatus.Error,
                 message = context.getString(R.string.shield_permission_denied),
+                failure = ShieldFailure.Permission,
             )
         }
     }
@@ -514,12 +546,14 @@ class ShieldVpnController(private val context: Context) {
                 attempt = 0,
                 totalAttempts = 0,
                 message = context.getString(R.string.shield_loading_subscription),
+                failure = null,
             )
         }
 
         val auto = preferredGuid.isNullOrBlank()
         var preferred = if (auto) null else preferredGuid ?: ShieldRepository.selectedGuid()
         var lastError: String? = null
+        var lastFailure: ShieldFailure? = null
 
         for (round in 0 until ShieldConfig.CONNECT_ROUNDS) {
             val forceRefresh = round > 0
@@ -530,18 +564,21 @@ class ShieldVpnController(private val context: Context) {
                 val reason = import.exceptionOrNull()?.message ?: "Ошибка загрузки подписки"
                 LogUtil.e("ShieldVPN", "subscription import failed (round $round): $reason")
                 lastError = reason
+                lastFailure = ShieldFailure.Subscription
                 if (round > 0) break
             }
 
             val servers = withContext(Dispatchers.IO) { ShieldRepository.servers() }
             if (servers.isEmpty()) {
                 LogUtil.w("ShieldVPN", "subscription has no servers (round $round)")
+                lastFailure = ShieldFailure.NoServers
                 if (round > 0) break
                 _state.update {
                     it.copy(
                         status = ShieldStatus.Error,
                         servers = servers,
                         message = context.getString(R.string.shield_no_servers),
+                        failure = ShieldFailure.NoServers,
                     )
                 }
                 return
@@ -621,6 +658,7 @@ class ShieldVpnController(private val context: Context) {
                                 selectedGuid = server.guid,
                                 selectedTitle = server.title,
                                 message = null,
+                                failure = null,
                             )
                         }
                     } else {
@@ -651,6 +689,7 @@ class ShieldVpnController(private val context: Context) {
             it.copy(
                 status = ShieldStatus.Error,
                 message = lastError ?: "Не удалось подключиться ни к одному серверу",
+                failure = lastFailure ?: ShieldFailure.AllNodesFailed,
             )
         }
     }

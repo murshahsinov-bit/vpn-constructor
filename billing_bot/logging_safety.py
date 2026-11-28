@@ -13,11 +13,12 @@ from collections.abc import Mapping
 from typing import Any
 
 _SECRET_KEY = re.compile(
-    r"(authorization|api[_-]?key|token|password|secret|x-bot-token|x-admin-token)",
+    r"(authorization|api[_-]?key|token|password|secret|signature|x-bot-token|x-admin-token)",
     re.I,
 )
 _LICENSE = re.compile(r"SVS1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _TOKEN_QUERY = re.compile(r"([?&](?:token|access_token|secret)=)[^&\s]+", re.I)
+_SECRET_WEBHOOK_PATH = re.compile(r"(/webhook/cryptobot/)[^/?#]+", re.I)
 
 
 def safe_text(value: Any) -> str:
@@ -25,6 +26,11 @@ def safe_text(value: Any) -> str:
     text = _LICENSE.sub("SVS1.<redacted>", text)
     text = _TOKEN_QUERY.sub(r"\1<redacted>", text)
     return text
+
+
+def safe_webhook_path(value: Any) -> str:
+    """Путь вебхука без секретного хвоста CryptoBot."""
+    return _SECRET_WEBHOOK_PATH.sub(r"\1<redacted>", safe_text(value))
 
 
 def safe_value(value: Any, depth: int = 0) -> Any:

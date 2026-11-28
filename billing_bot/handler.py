@@ -187,10 +187,10 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
     from worker_client import WorkerClient, WorkerError  # type: ignore[no-redef]
 
 try:
-    from .logging_safety import safe_exception, safe_text
+    from .logging_safety import safe_exception, safe_text, safe_webhook_path
     from .validators import bounded_int, promo_code, safe_html
 except ImportError:  # запуск как скрипт
-    from logging_safety import safe_exception, safe_text  # type: ignore[no-redef]
+    from logging_safety import safe_exception, safe_text, safe_webhook_path  # type: ignore[no-redef]
     from validators import bounded_int, promo_code, safe_html  # type: ignore[no-redef]
 
 logger = logging.getLogger("shieldvpn.billing_bot")
@@ -882,7 +882,7 @@ class BillingBot:
             try:
                 event = provider.handle_webhook(path, headers, body)
             except WebhookRejected as exc:
-                logger.warning("вебхук %s отклонён: %s", path, exc)
+                logger.warning("вебхук %s отклонён: %s", safe_webhook_path(path), exc)
                 return 401, '{"error":"unauthorized"}'
             if event is None:
                 return 200, '{"status":"ignored"}'

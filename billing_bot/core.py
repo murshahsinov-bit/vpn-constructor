@@ -457,16 +457,13 @@ def license_text(
         )
     else:
         incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy")
-        happ_sub = subscription_url(base_url, token, DEVICE_IOS, "happ")
         app_link = (
-            "<b>iPhone / iPad</b> — подписка для INCY "
+            "<b>iPhone / iPad</b> — только INCY "
             "(один сервер Auto по минимальному пингу):\n\n"
             f"<code>{incy_sub}</code>\n"
             "Нажмите на строку выше, чтобы скопировать.\n\n"
             f"Скачать INCY: {incy_url}\n\n"
-            "Happ (альтернатива):\n"
-            f"<code>{happ_sub}</code>\n"
-            f"Скачать Happ: {happ_url}"
+            "Другие клиенты для iOS не поддерживаются."
         )
         extra = (
             "\n\nСтраница активации (если нужно скопировать ссылку ещё раз):\n"
@@ -708,13 +705,14 @@ def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") 
             f"Incy: {incy_url}{tail}"
         )
     return (
-        "<b>iPhone / iPad</b>\n\n"
+        "<b>iPhone / iPad — только INCY</b>\n\n"
         "1. Установите INCY:\n"
         f"{incy_url}\n"
         "2. Скопируйте ссылку подписки из бота (она уже для INCY).\n"
         "3. В приложении выберите «Добавить подписку» и вставьте ссылку.\n"
         "4. Подключитесь к ближайшему серверу.\n\n"
-        f"Happ (альтернатива): {happ_url}{tail}"
+        "Другие клиенты для iOS не поддерживаются."
+        f"{tail}"
     )
 
 
@@ -735,8 +733,8 @@ FAQ_ITEMS: dict[str, tuple[str, str]] = {
     ),
     "ios": (
         "Какой клиент для iPhone?",
-        "Основной клиент — INCY: бот пришлёт готовую подписку и ссылку "
-        "на приложение. Happ можно использовать как альтернативу.",
+        "Для iPhone и iPad используется только INCY: бот пришлёт готовую "
+        "подписку и ссылку на приложение.",
     ),
     "payment": (
         "Как проходит оплата?",

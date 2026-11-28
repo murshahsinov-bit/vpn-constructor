@@ -2061,3 +2061,94 @@ INCY; на iPhone — только в INCY. Приложения, сайты, б
    READ-ONLY `github/`.
 5. Обновить `PROJECT_STATE.txt`, пересобрать/задеплоить Netrun 5849, повторить
    локальный QA только на эмуляторе `emulator-5554`, закоммитить и запушить.
+
+Ход цикла:
+- Чекпоинт: коммит `35abd00` «Checkpoint before constructor import and donor
+  integration cycle». В коммит вошёл только `PROJECT_STATE.txt`; локальные
+  `opencode.json`, `.opencode/` и READ-ONLY `github/` не коммитировались.
+- Матрица импорта исправлена в `site/index.html`, `site/styles.css`,
+  `site/app.js`: публично остались только TASKO APK, INCY на Android и INCY на
+  iPhone/iPad. Удалены карточки и инструкции Hiddify, v2rayNG, Amnezia, Happ,
+  Streisand, V2Box, Windows и прочих клиентов. TASKO открывается deep link
+  `taskovpn://activate?token=...`, INCY получает копируемую подписку и QR;
+  для iOS используется `/sub/incy.txt`, для Android — `/sub/auto_happ.txt`.
+  `extractLicense()` понимает голую лицензию, `/activate/<token>`, `?token=`
+  и `taskovpn://activate?token=`. Выбранная вкладка инструкций управляет
+  заголовком и содержимым QR. Палитра и стиль Linear/Resend-подобного сайта
+  сохранены (#090D16/#111827/#10B981).
+- Бот приведён к той же матрице: `billing_bot/core.py` выдаёт iOS-подписку
+  только для INCY, убрал Happ/happ_auto.txt из iOS license_text/help_text/FAQ;
+  сигнатуры сохранены для совместимости. `billing_bot/README.md` обновлён.
+- Тесты матрицы: `tests/test_worker_sales.py` добавил
+  `test_public_site_import_matrix_only_supports_tasko_and_incy`;
+  `tests/test_billing_bot.py` обновлён под iOS-only INCY и получил
+  `test_ios_delivery_mentions_only_incy`. `node --check site/app.js` чистый.
+- Платёжный слой: `netrun_worker/app.py` теперь принимает
+  `POST /webhook/wata-sbp` (тест в `tests/test_worker_telegram_webhook.py`).
+  `billing_bot/payments.py::WataProvider.handle_webhook()` больше не
+  перезаписывает подписанный и проверенный статус ответом `check_status()`;
+  статус из webhook финален и кешируется. Тест WATA проверяет приоритет
+  подписанного `Paid` над ранее закэшированным `canceled`.
+- Безопасное логирование: `billing_bot/logging_safety.py` научился прятать
+  `signature` в секретных полях и секретный хвост CryptoBot в пути вебхука
+  (`safe_webhook_path`). Функция подключена в `billing_bot/handler.py` и
+  `billing_bot/payments.py::Handler.log_message`. Тест caplog подтверждает,
+  что `secretpath` не попадает в логи.
+- Проверки: `python -m pytest tests -q` → 235 passed;
+  `node --check site/app.js` и `python -m compileall -q billing_bot netrun_worker
+  scripts tests` — чисто. Сетевые предупреждения резервных списков в тестах
+  не являются падениями.
+- Три READ-ONLY карты доноров получены (apps, sites/bots, payments). В текущий
+  цикл отбираются только низкорисковые паттерны и фичи; код и ассеты с
+  restrictivecopy-лицензиями не переносятся дословно.
+- Первый деплой цикла: `netrun-worker.zip` собран (51 файл, 34218 КБ), архив
+  распакован в `%TEMP%/opencode/netrun-worker-deploy` и загружен в Netrun 5849
+  комментом `fix: TASKO/INCY-only import matrix, WATA webhook hardening, safe logs`.
+  Проект running, 50 файлов, 37.1 MB; `site/vendor/` пропущен. Живые проверки
+  показали MATRIX на сайте, но `/api/plans` ещё отдавал `android_happ`/`ios_happ`.
+- Публичный API очищен: `netrun_worker/app.py::api_plans()` больше не отдаёт
+  `android_happ` и `ios_happ`; в `/api/license` убран `ios_happ_auto_url`.
+  Остались `android_apk`, `ios_incy`, `bot`, `support`, `subscription_url`
+  (`/sub/auto_happ.txt`) и `ios_url` (`/sub/incy.txt`). Физический маршрут
+  `/sub/happ_auto.txt` оставлен только для обратной совместимости.
+  `tests/test_worker_sales.py` проверяет отсутствие Happ-ключей в API.
+- В основной Android-конструктор ShieldVPN встроена одна низкорисковая фича из
+  донорской карты: typed connection failures. Добавлены `ShieldFailure` и
+  `ShieldUiState.failure`; контроллер различает NoLicense, Subscription,
+  NoServers, Permission и AllNodesFailed, а главный экран показывает одну
+  локальную причину и одну кнопку восстановления («Повторить» или «Открыть бот»).
+  Сырые ошибки остаются только в логах/внутреннем сообщении. Изменены
+  `ShieldVpnController.kt`, `ShieldActivity.kt`, `values/strings.xml`,
+  `ShieldEntryStateTest.kt`. Код доноров с restrictivecopy не копировался.
+- Gradle-проверки ShieldVPN: JVM-тесты `testPlaystoreDebugUnitTest --tests
+  "com.v2ray.ang.shield.*"` — BUILD SUCCESSFUL; release-сборки с
+  `-PABI_FILTERS=x86_64` и `-PABI_FILTERS=arm64-v8a` — BUILD SUCCESSFUL. arm64
+  APK скопирован в `assets/TaskoVPN.apk` (31 950 571 байт). APK для эмулятора:
+  `ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.1.0_x86_64.apk`.
+- Финальные проверки перед деплоем: `python -m pytest tests -q` → 235 passed;
+  `python -m compileall -q billing_bot netrun_worker scripts tests` и
+  `node --check site/app.js` — чисто. Сетевые предупреждения резервных списков
+  не являются падениями.
+- Финальный rebuild/deploy: `netrun-worker.zip` (51 файл, 34219 КБ, 10548 узлов
+  из 282 источников), staging `%TEMP%/opencode/netrun-worker-deploy-final`,
+  Netrun 5849 running, updated_at `2026-11-28T12:36:13.303151Z`, коммент
+  `final: TASKO/INCY-only API, typed VPN failures, safe WATA logs`. Живые
+  проверки: `/healthz` = `{"status":"ok"}`, `/api/plans` 200 с links только
+  android_apk/ios_incy/bot/support, `/` 200 с «только INCY» и тремя клиентскими
+  карточками, `/app.js` 200 с inline QR. Hiddify/v2rayNG/Amnezia/Happ/Streisand/
+  V2Box в HTML и JS отсутствуют; единственное `happ` в JS — имя файла
+  `auto_happ.txt` для Android-потока.
+- QA только на эмуляторе `emulator-5554` (реальный телефон не трогался): свежий
+  x86_64 APK установлен через `adb install -r`, приложение запущено как
+  `io.netrun.taskovpn/com.v2ray.ang.ui.shield.ShieldActivity`. После системного
+  диалога уведомлений главный экран показал «Пробный период · 3 дн.», Auto и
+  рабочую кнопку; disconnect/connect выполнил цикл, tun0 снова UP
+  `10.10.14.1/30`, Chrome открыл YouTube, BBC News и Wikipedia. Скриншот
+  `%TEMP%/opencode/qa-shield-typed-error.png` сохранён; визуальную проверку
+  выполнить eyes-on нельзя было из-за отсутствия image input у модели, поэтому
+  состояние проверено через accessibility-иерархию и adb. Typed-failure banner
+  не был искусственно вызван на эмуляторе, его поведение покрыто JVM-тестом и
+  разбором кода.
+- Осталось до конца цикла: зафиксировать эти записи коммитом, запушить в
+  `origin/main` и вывести финальный отчёт. Коммит не должен включать
+  `opencode.json`, `.opencode/` и `github/`.

@@ -102,6 +102,7 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
+import com.v2ray.ang.shield.ShieldFailure
 import com.v2ray.ang.shield.ShieldLicenseInfo
 import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.shield.ShieldServer
@@ -227,6 +228,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
             onOpenSettings = {
                 startActivity(Intent(this, SettingsActivity::class.java))
             },
+            onRetry = { requestConnect(null) },
+            onOpenBot = ::openBot,
             onDismissUpdate = viewModel::dismissUpdate,
             onDownloadUpdate = ::openUpdate,
         )
@@ -350,6 +353,20 @@ private val TextPrimary = Color(0xFFF8FAFC)
 private val TextMuted = Color.White.copy(alpha = 0.6f)
 private val Danger = Color(0xFFF87171)
 private val Warning = Color(0xFFF59E0B)
+
+/** Visible reason and the single recovery action for each typed connection error. */
+private fun ShieldFailure.messageRes(): Int = when (this) {
+    ShieldFailure.NoLicense -> R.string.shield_error_no_license
+    ShieldFailure.Subscription -> R.string.shield_error_subscription
+    ShieldFailure.NoServers -> R.string.shield_error_no_servers
+    ShieldFailure.Permission -> R.string.shield_error_permission
+    ShieldFailure.AllNodesFailed -> R.string.shield_error_all_nodes
+}
+
+private fun ShieldFailure.actionRes(): Int = when (this) {
+    ShieldFailure.NoLicense -> R.string.shield_error_open_bot
+    else -> R.string.shield_error_retry
+}
 
 /** How long the Telegram action waits for the tunnel before opening the app anyway. */
 private const val TELEGRAM_CONNECT_WAIT_MS = 18_000L
@@ -597,6 +614,8 @@ private fun ShieldScreen(
     update: AppUpdateInfo?,
     onToggle: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenBot: () -> Unit,
     onDismissUpdate: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
 ) {
@@ -683,9 +702,42 @@ private fun ShieldScreen(
                 onClick = onToggle,
             )
 
-            Spacer(Modifier.height(16.dp))
+            val failure = state.failure.takeIf { state.status == ShieldStatus.Error }
+            if (failure != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardBg,
+                    border = BorderStroke(1.dp, Danger.copy(alpha = 0.3f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(failure.messageRes()),
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = if (failure == ShieldFailure.NoLicense) onOpenBot else onRetry,
+                        ) {
+                            Text(
+                                text = stringResource(failure.actionRes()),
+                                color = Danger,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Spacer(Modifier.height(16.dp))
+            }
 
-            // Статусные сообщения и попытки подключения намеренно не показываются.
+            // Обычные попытки подключения остаются невидимыми: только ошибка даёт действие.
 
             Spacer(Modifier.height(24.dp))
 

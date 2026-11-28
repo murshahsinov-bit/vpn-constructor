@@ -38,6 +38,9 @@ def test_plans_are_served_in_rubles(sales):
     assert body["plans"][0]["price_stars"] >= 1
     assert body["license_enabled"] is True
     assert "android_apk" in body["links"]
+    assert "ios_incy" in body["links"]
+    assert "android_happ" not in body["links"]
+    assert "ios_happ" not in body["links"]
 
 
 def test_license_endpoint_accepts_valid_token(sales):
@@ -52,9 +55,7 @@ def test_license_endpoint_accepts_valid_token(sales):
     assert body["days_left"] in (29, 30)
     assert body["subscription_url"].startswith("https://example.test/sub/auto_happ.txt?token=SVS1.")
     assert body["ios_url"].startswith("https://example.test/sub/incy.txt?token=SVS1.")
-    assert body["ios_happ_auto_url"].startswith(
-        "https://example.test/sub/happ_auto.txt?token=SVS1."
-    )
+    assert "ios_happ_auto_url" not in body
 
 
 def test_license_endpoint_rejects_expired(sales, monkeypatch):
@@ -420,3 +421,30 @@ def test_public_site_copy_is_russian():
     assert 'property="og:image"' in html
     assert 'content="https://vpn-auth.de1.netrun.io/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)
+
+
+def test_public_site_import_matrix_only_supports_tasko_and_incy():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "site"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    js = (root / "app.js").read_text(encoding="utf-8")
+
+    assert 'data-app="taskovpn"' in html
+    assert 'data-app="incy-android"' in html
+    assert 'data-app="incy-ios"' in html
+    assert 'data-guide="incy-android"' in html
+    assert 'data-guide="incy-ios"' in html
+    assert "iPhone и iPad: только INCY" in html
+
+    forbidden = ("Hiddify", "v2rayNG", "Amnezia", "Streisand", "V2Box")
+    for name in forbidden:
+        assert not re.search(re.escape(name), html, re.I)
+        assert name.lower() not in js.lower()
+    assert "Happ" not in html
+    assert "hiddify://" not in js
+    assert "v2rayng://" not in js
+    assert "amnezia://" not in js
+    assert "'incy.txt'" in js
+    assert "'auto_happ.txt'" in js

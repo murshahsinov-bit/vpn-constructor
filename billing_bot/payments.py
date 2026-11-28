@@ -41,6 +41,11 @@ from typing import Any, Callable
 
 logger = logging.getLogger("shieldvpn.payments")
 
+try:
+    from .logging_safety import safe_webhook_path
+except ImportError:  # запуск как скрипт
+    from logging_safety import safe_webhook_path  # type: ignore[no-redef]
+
 
 class WebhookRejected(Exception):
     """Подпись/секрет вебхука не сошлись — ответ 401, скрываем причину."""
@@ -1237,13 +1242,10 @@ class WataProvider(PaymentProvider):
             logger.warning("WATA: сумма/валюта в вебхуке %s не совпала", order_id)
             return None
         status = "paid" if status_raw == "Paid" else "canceled"
-        api_status = self.check_status(order_id)
-        if api_status in ("paid", "canceled"):
-            status = api_status
-        elif status == "paid":
-            # Подпись уже подтверждает подлинность; API может быть недоступен
-            # из-за лимита 1 запрос/45 с — тогда вебхук остаётся источником.
-            logger.warning("WATA: API не подтвердил %s, принимаем подписанный вебхук", order_id)
+        # Подписанный вебхук — источник финального статуса. Опрос API может
+        # вернуть устаревший pending/canceled из-за лимита 1 запрос/45 с и
+        # не должен откатывать уже подтверждённую оплату.
+        self._status_cache[order_id] = (time.time(), status)
         return WebhookEvent(order_id, status, str(row["amount"]), str(row["currency"]))
 
 
@@ -1325,7 +1327,12 @@ def make_webhook_server(bot: Any, host: str, port: int) -> ThreadingHTTPServer:
         server_version = "ShieldVPN/1.0"
 
         def log_message(self, fmt: str, *args: Any) -> None:
-            logger.debug("webhook %s: " + fmt, self.address_string(), *args)
+            safe_args = tuple(
+                safe_webhook_path(arg) if isinstance(arg, str) else arg for arg in args
+            )
+            logger.debug(
+                "webhook %s: " + fmt, safe_webhook_path(self.address_string()), *safe_args
+            )
 
         def _reply(self, status: int, text: str) -> None:
             body = text.encode("utf-8")

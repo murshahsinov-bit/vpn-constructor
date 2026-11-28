@@ -73,9 +73,9 @@ def test_license_text_differs_for_android_and_ios():
     assert "/activate/" in android
     assert "/sub/auto_happ.txt?token=" in android
     assert "/sub/incy.txt?token=" in ios
-    assert "/sub/happ_auto.txt?token=" in ios
+    assert "только INCY" in ios
     assert "один сервер Auto" in ios
-    assert "Happ" in ios
+    assert "Happ" not in ios
 
 
 # --------------------------------------------------------------------- handler
@@ -405,7 +405,8 @@ def test_help_and_unknown_commands(tmp_path):
     bot = RecordingBot(FakeWorker(), tmp_path)
 
     bot.handle_update(callback_update("help:ios"))
-    assert "Happ" in bot.texts()
+    assert "INCY" in bot.texts()
+    assert "Happ" not in bot.texts()
 
     bot.handle_update(message_update("привет"))
     assert "/buy" in bot.texts()
@@ -779,7 +780,7 @@ def test_worker_client_falls_back_to_bot_token(monkeypatch):
 # ------------------------------------------------- payments / admin / platform
 
 
-def test_crypto_invoice_and_secret_webhook_are_idempotent(tmp_path, monkeypatch):
+def test_crypto_invoice_and_secret_webhook_are_idempotent(tmp_path, monkeypatch, caplog):
     from billing_bot import payments
 
     calls: list[tuple[str, str]] = []
@@ -846,6 +847,8 @@ def test_crypto_invoice_and_secret_webhook_are_idempotent(tmp_path, monkeypatch)
     bot.sent.clear()
     assert bot.handle_webhook(path, headers, payload)[0] == 200
     assert "/activate/" not in bot.texts()
+    assert "secretpath" not in caplog.text
+    assert "/webhook/cryptobot/<redacted>" in caplog.text
 
 
 def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
@@ -920,6 +923,18 @@ def test_marketing_text_never_mentions_free_servers():
     assert "бесплатные серверы" not in joined
     assert "бесплатный vpn" not in joined
     assert "быстрые узлы с автоподбором по пингу" in texts[0]
+
+
+def test_ios_delivery_mentions_only_incy():
+    license_ios = core.license_text("ios", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy")
+    help_ios = core.help_text("ios", "happ", "incy")
+
+    assert "INCY" in license_ios
+    assert "/sub/incy.txt?token=" in license_ios
+    assert "Happ" not in license_ios
+    assert "Happ" not in help_ios
+    assert "только INCY" in help_ios
+    assert "Happ" not in core.FAQ_ITEMS["ios"][1]
 
 
 # --------------------------------------------------------------- WATA (карты)
@@ -1006,6 +1021,10 @@ def test_wata_card_payment_webhook_signature_and_idempotency(tmp_path, monkeypat
     )
     assert bot.store.find_by_external("wata", order_id)["status"] == "pending"
 
+    # Устаревший ответ API не должен откатывать подписанный Paid-вебхук.
+    state["status"] = "Declined"
+    assert provider.check_status(order_id) == "canceled"
+    state["status"] = "Paid"
     headers = {"X-Signature": sign(payload)}
     assert bot.handle_webhook("/webhook/wata", headers, payload)[0] == 200
     assert bot.store.find_by_external("wata", order_id)["status"] == "paid"
@@ -1167,13 +1186,21 @@ def test_admin_issue_wizard_uses_buttons_and_id(tmp_path):
 
 
 def test_logging_safety_redacts_tokens_and_secrets():
-    from billing_bot.logging_safety import safe_exception, safe_text, safe_value
+    from billing_bot.logging_safety import (
+        safe_exception,
+        safe_text,
+        safe_value,
+        safe_webhook_path,
+    )
 
     assert "SVS1." not in safe_text(f"activate?token={TOKEN}&x=1")
     redacted = safe_value({"X-Bot-Token": "secret", "data": [{"password": "p"}]})
     assert redacted["X-Bot-Token"] == "<redacted>"
     assert redacted["data"][0]["password"] == "<redacted>"
     assert TOKEN not in safe_exception(ValueError(f"bad {TOKEN}"))
+    assert safe_webhook_path("/webhook/cryptobot/secretpath") == (
+        "/webhook/cryptobot/<redacted>"
+    )
 
 
 def test_all_seven_visuals_are_present_and_wired(tmp_path):

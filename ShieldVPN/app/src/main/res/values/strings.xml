@@ -20,6 +20,13 @@
     <string name="shield_attempt">Попытка %1$d из %2$d</string>
     <string name="shield_no_servers">Серверы не найдены. Проверьте интернет и обновите подписку.</string>
     <string name="shield_permission_denied">Разрешение VPN не выдано</string>
+    <string name="shield_error_no_license">Нет активной подписки. Откройте бот и получите ссылку активации.</string>
+    <string name="shield_error_subscription">Не удалось обновить подписку. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="shield_error_no_servers">Серверы не найдены. Обновите подписку и попробуйте ещё раз.</string>
+    <string name="shield_error_permission">Разрешите TASKO VPN создавать подключение в настройках Android.</string>
+    <string name="shield_error_all_nodes">Не удалось подключиться. Попробуйте ещё раз — выберём другой узел.</string>
+    <string name="shield_error_retry">Повторить</string>
+    <string name="shield_error_open_bot">Открыть бот</string>
     <string name="shield_advanced">Дополнительные настройки</string>
     <string name="shield_loading_subscription">Загрузка подписки…</string>
     <plurals name="shield_subscription_refreshed">

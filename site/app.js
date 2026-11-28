@@ -74,7 +74,8 @@ Minimum version required to store current data is: `+i+`.
     setHref('bot-link', links.bot || BOT_URL);
     setHref('ios-incy-link', links.ios_incy || BOT_URL);
     setHref('incy-android-link', links.ios_incy || BOT_URL);
-    setHref('ios-happ-link', links.ios_happ || links.android_happ || BOT_URL);
+    var incyHome = links.ios_incy || 'https://incy.app';
+    document.querySelectorAll('[data-incy-link]').forEach(function (link) { link.href = incyHome; });
   }
 
   function renderCabinet(session) {
@@ -117,28 +118,44 @@ Minimum version required to store current data is: `+i+`.
   var SUB_BASE = window.location.origin;
   var importValue = params.get('token') || params.get('sub') || '';
   var currentImportUrl = '';
-  var importApps = {
-    taskovpn: function (value) { return 'taskovpn://activate?token=' + encodeURIComponent(value); },
-    hiddify: function (value) { return 'hiddify://import/' + encodeURIComponent(value); },
-    v2rayng: function (value) { return 'v2rayng://install-sub?url=' + encodeURIComponent(value); },
-    amnezia: function (value) { return 'amnezia://import?url=' + encodeURIComponent(value); }
+  var currentImportMode = 'taskovpn';
+  var qrTitles = {
+    taskovpn: 'QR-код для TASKO',
+    'incy-android': 'QR для INCY · Android',
+    'incy-ios': 'QR для INCY · iPhone'
+  };
+  var qrNotes = {
+    taskovpn: 'Отсканируйте ссылку активации в приложении TASKO VPN.',
+    'incy-android': 'Отсканируйте подписку камерой Android-устройства с INCY.',
+    'incy-ios': 'Отсканируйте подписку камерой iPhone или iPad с INCY.'
   };
   var guides = {
     taskovpn: '1. Откройте бот и получите ссылку активации.\n2. Нажмите «Открыть с ключом» выше.\n3. Приложение сохранит лицензию и откроет экран Auto.\n4. Нажмите «Подключиться» — лучший узел выберется сам.',
-    android: '1. Установите TASKO VPN или INCY из раздела «Клиенты».\n2. Вставьте ссылку активации из бота целиком.\n3. Нажмите «Подключиться» и разрешите VPN в Android.\n4. Готово: Auto сам выберет узел по пингу.',
-    ios: '1. Установите INCY или Happ из App Store.\n2. Скопируйте iOS-подписку из бота.\n3. В приложении выберите «Добавить» → вставьте ссылку.\n4. Подключитесь — сервер Auto уже настроен.',
-    windows: '1. Скачайте настольный клиент в разделе «Клиенты».\n2. Вставьте ту же ссылку подписки, что и на Android.\n3. Нажмите «Импортировать» — приложение подтянет Auto.\n4. Подключение запускается одной кнопкой.',
-    hiddify: '1. Установите Hiddify.\n2. Нажмите карточку Hiddify выше — подписка откроется в приложении.\n3. Либо отсканируйте QR-код камерой телефона.\n4. Выберите профиль Auto и подключитесь.',
-    v2rayng: '1. Установите v2rayNG на Android.\n2. Нажмите карточку v2rayNG выше — подписка добавится автоматически.\n3. Обновите подписку в приложении.\n4. Выберите Auto и подключитесь.',
-    amnezia: '1. Установите Amnezia на нужную платформу.\n2. Нажмите карточку Amnezia или отсканируйте QR.\n3. Подтвердите импорт ссылки.\n4. Подключитесь к добавленному Auto-профилю.'
+    'incy-android': '1. Установите INCY на Android.\n2. Вставьте лицензию выше и нажмите «Скопировать подписку».\n3. В INCY выберите «Добавить подписку» и вставьте ссылку.\n4. Подключитесь — Auto выберет узел сам.',
+    'incy-ios': '1. Установите INCY из App Store.\n2. Вставьте лицензию выше и нажмите «Скопировать подписку».\n3. В INCY выберите «Добавить подписку» и вставьте ссылку.\n4. Подключитесь — сервер Auto уже настроен.'
   };
 
   function normalizeImport(value) {
     return String(value || '').trim();
   }
 
+  function extractLicense(value) {
+    value = normalizeImport(value);
+    if (!value) return '';
+    if (/^SVS1\.[A-Za-z0-9._-]+$/i.test(value)) return value;
+    try {
+      var url = new URL(value);
+      var queryToken = url.searchParams.get('token') || '';
+      if (/^SVS1\./i.test(queryToken)) return queryToken;
+      var parts = url.pathname.split('/').filter(Boolean);
+      var last = decodeURIComponent(parts[parts.length - 1] || '');
+      if (/^SVS1\./i.test(last)) return last;
+    } catch (e) { /* не URL — оставляем как есть */ }
+    return '';
+  }
+
   function isLicense(value) {
-    return /^SVS1\./i.test(value);
+    return /^SVS1\./i.test(normalizeImport(value));
   }
 
   function subscriptionFor(value, platform) {
@@ -150,20 +167,65 @@ Minimum version required to store current data is: `+i+`.
   }
 
   function activationFor(value) {
-    value = normalizeImport(value);
-    if (!value) return '';
-    return isLicense(value) ? value : (params.get('token') || '');
+    return extractLicense(value);
   }
 
-  function openDeepLink(app, value) {
-    var action = importApps[app];
-    if (!action) return;
-    var prepared = app === 'taskovpn' ? activationFor(value) : subscriptionFor(value, app === 'ios' ? 'ios' : 'android');
-    if (!prepared) {
-      setResult(document.getElementById('import-result'), 'Сначала вставьте лицензию или ссылку подписки.', false);
+  function activationUrlFor(value) {
+    var license = activationFor(value);
+    return license ? SUB_BASE + '/activate/' + encodeURIComponent(license) : '';
+  }
+
+  function importUrlFor(value, mode) {
+    return mode === 'taskovpn' ? activationUrlFor(value) : subscriptionFor(value, mode === 'incy-ios' ? 'ios' : 'android');
+  }
+
+  async function copyText(text) {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      var input = document.createElement('textarea');
+      input.value = text;
+      input.setAttribute('readonly', '');
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      input.select();
+      var copied = document.execCommand('copy');
+      document.body.removeChild(input);
+      return copied;
+    } catch (e) { return false; }
+  }
+
+  function setImportMode(mode) {
+    currentImportMode = guides[mode] ? mode : 'taskovpn';
+    renderGuide(currentImportMode);
+  }
+
+  async function openDeepLink(app, value) {
+    var result = document.getElementById('import-result');
+    setImportMode(app);
+    if (app === 'taskovpn') {
+      var license = activationFor(value);
+      if (!license) {
+        setResult(result, 'Вставьте лицензию или ссылку активации из бота.', false);
+        return;
+      }
+      window.location.href = 'taskovpn://activate?token=' + encodeURIComponent(license);
       return;
     }
-    window.location.href = action(prepared);
+    var prepared = subscriptionFor(value, app === 'incy-ios' ? 'ios' : 'android');
+    if (!prepared) {
+      setResult(result, 'Сначала вставьте лицензию или ссылку подписки.', false);
+      return;
+    }
+    var copied = await copyText(prepared);
+    setResult(result, copied
+      ? 'Подписка INCY скопирована — вставьте её в приложение.'
+      : 'Подписка готова: скопируйте ссылку ниже или используйте QR.', copied);
+    renderQr(value);
   }
 
   function renderGuide(name) {
@@ -178,15 +240,17 @@ Minimum version required to store current data is: `+i+`.
     var panel = document.getElementById('qr-panel');
     var canvas = document.getElementById('qr-canvas');
     var note = document.getElementById('qr-note');
+    var title = document.getElementById('qr-title');
     var tokenNode = document.getElementById('qr-token');
     var result = document.getElementById('import-result');
-    currentImportUrl = subscriptionFor(value, 'android');
+    currentImportUrl = importUrlFor(value, currentImportMode);
+    if (title) title.textContent = qrTitles[currentImportMode] || qrTitles.taskovpn;
     if (!currentImportUrl) return setResult(result, 'Вставьте лицензию или ссылку подписки.', false);
     panel.hidden = false;
     tokenNode.textContent = currentImportUrl;
+    note.textContent = qrNotes[currentImportMode] || qrNotes.taskovpn;
     if (!window.QRCode || !window.QRCode.toCanvas) {
-      note.textContent = 'QR-библиотека недоступна — используйте кнопку deep link или скопируйте ссылку.';
-      return setResult(result, 'Ссылка готова: можно открыть приложение или скопировать URL.', true);
+      return setResult(result, 'Ссылка готова: скопируйте её ниже или откройте приложение в один клик.', true);
     }
     window.QRCode.toCanvas(canvas, currentImportUrl, {
       width: 220,
@@ -197,32 +261,21 @@ Minimum version required to store current data is: `+i+`.
         note.textContent = 'Не удалось нарисовать QR — скопируйте ссылку ниже.';
         return setResult(result, error.message || 'QR недоступен', false);
       }
-      note.textContent = 'Наведите камеру второго устройства, чтобы импортировать подписку.';
-      setResult(result, 'QR готов. Также можно открыть приложение в один клик.', true);
+      setResult(result, 'QR готов. Также можно открыть приложение или скопировать ссылку.', true);
     });
   }
 
-  function syncImportLinks(value) {
-    var prepared = subscriptionFor(value, 'android');
-    document.querySelectorAll('[data-import-link]').forEach(function (link) {
-      var action = importApps[link.dataset.importLink];
-      link.href = action ? action(prepared || '#') : '#';
-    });
-  }
-
+  setImportMode('taskovpn');
   if (importValue) {
     var importInput = document.getElementById('import-token');
     if (importInput) importInput.value = importValue;
     renderQr(importValue);
   }
-  renderGuide('taskovpn');
-  syncImportLinks(importValue);
 
   document.getElementById('import-form').addEventListener('submit', function (event) {
     event.preventDefault();
     var value = normalizeImport(document.getElementById('import-token').value);
     importValue = value;
-    syncImportLinks(value);
     renderQr(value);
   });
 
@@ -233,7 +286,10 @@ Minimum version required to store current data is: `+i+`.
   });
 
   document.querySelectorAll('.guide__tab').forEach(function (tab) {
-    tab.addEventListener('click', function () { renderGuide(tab.dataset.guide); });
+    tab.addEventListener('click', function () {
+      setImportMode(tab.dataset.guide);
+      if (importValue) renderQr(importValue);
+    });
   });
 
   document.getElementById('qr-close').addEventListener('click', function () {
@@ -241,11 +297,8 @@ Minimum version required to store current data is: `+i+`.
   });
 
   document.getElementById('qr-copy').addEventListener('click', async function () {
-    if (!currentImportUrl || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(currentImportUrl);
-      this.textContent = 'Скопировано';
-    } catch (e) { /* no-op */ }
+    if (!currentImportUrl) return;
+    if (await copyText(currentImportUrl)) this.textContent = 'Скопировано';
   });
 
   document.getElementById('qr-download').addEventListener('click', function () {

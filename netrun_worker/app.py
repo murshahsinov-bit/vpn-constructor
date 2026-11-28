@@ -1067,7 +1067,6 @@ def _activation_payload(token: str, payload: dict[str, Any]) -> dict[str, Any]:
         "trial": str(payload.get("plan") or "") == PLAN_TRIAL,
         "subscription_url": f"{PUBLIC_BASE_URL}/sub/auto_happ.txt?token={quoted}",
         "ios_url": f"{PUBLIC_BASE_URL}/sub/incy.txt?token={quoted}",
-        "ios_happ_auto_url": f"{PUBLIC_BASE_URL}/sub/happ_auto.txt?token={quoted}",
     }
 
 
@@ -1393,6 +1392,7 @@ def telegram_setup(setup_key: str) -> tuple[Response, int] | Response:
 
 
 @app.post("/webhook/wata")
+@app.post("/webhook/wata-sbp")
 @app.post("/webhook/yookassa")
 @app.post("/webhook/sbp")
 @app.post("/webhook/cryptobot/<path:_suffix>")
@@ -1676,8 +1676,6 @@ def api_plans() -> Response:
             "license_enabled": bool(LICENSE_SECRET),
             "links": {
                 "android_apk": APK_URL,
-                "android_happ": HAPP_ANDROID_URL,
-                "ios_happ": HAPP_IOS_URL,
                 "ios_incy": INCY_URL,
                 "bot": BOT_URL,
                 "support": SUPPORT_URL_DEFAULT,
