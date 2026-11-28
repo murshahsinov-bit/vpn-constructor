@@ -2030,5 +2030,8 @@ logcat и скриншоты). Текущая сессия выполняет т
   .apk из `apps/tasko-app` локально не собраны из-за окружения. Рабочий
   Android-клиент собран из основного проекта `ShieldVPN` (см. выше).
 - Деплой: `netrun-worker.zip` (51 файл) загружен в Netrun 5849, статус running.
-- Осталось: финальный коммит/пуш (без opencode.json, .opencode/, github/) и отчёт
-  с путями билдов и ключами .env.
+- Финальный коммит `3305bed` «Build unified TASKO ecosystem: WATA payments,
+  subscription import, branded apps, emulator QA» запушен в `origin/main`
+  (`704e417..3305bed`). Локальные `opencode.json`, `.opencode/`, `github/` в
+  коммит не попали. Итоговый отчёт с путями билдов и ключами `.env` выведен
+  пользователю в ответе.
