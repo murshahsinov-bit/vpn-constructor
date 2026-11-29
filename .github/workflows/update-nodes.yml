@@ -29,6 +29,20 @@ jobs:
       - name: Build snapshot (stdlib only)
         run: python scripts/build_free_snapshot.py
 
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+
+      - name: Install xray-knife
+        run: |
+          go install github.com/lilendian0x00/xray-knife/v11@v11.5.0
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+
+      - name: Validate nodes over real HTTP
+        continue-on-error: true
+        run: python scripts/xray_http_validate.py generated/free_snapshot.json
+
       - name: Commit generated files
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

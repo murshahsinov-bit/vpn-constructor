@@ -7,7 +7,7 @@ import netrun_worker.app as worker
 from netrun_worker.licensing import issue_license
 from netrun_worker.trials import TrialLedger
 from netrun_worker.revocations import RevocationLedger
-from netrun_worker.hwid_ledger import HwidLedger
+from netrun_worker.hwid_ledger import DailyClientLedger, HwidLedger
 
 SECRET = "sales-test-secret"
 DEVICE_ID = "android-abcdef0123456789"
@@ -19,6 +19,10 @@ def sales(monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "TRIAL_LEDGER", TrialLedger(tmp_path / "trials.json"))
     monkeypatch.setattr(worker, "REVOCATIONS", RevocationLedger(tmp_path / "revocations.json"))
     monkeypatch.setattr(worker, "HWIDS", HwidLedger(tmp_path / "hwid.json"))
+    monkeypatch.setattr(
+        worker, "DAILY_CLIENTS", DailyClientLedger(tmp_path / "daily_clients.json")
+    )
+    monkeypatch.setattr(worker, "HWID_ENFORCE_SUBS", False)
     monkeypatch.setattr(worker, "PUBLIC_BASE_URL", "https://example.test")
     monkeypatch.setattr(worker, "ALLOW_USER_AUTH", False)
     monkeypatch.setattr(worker, "TRIAL_TOTAL_BYTES", 10 * 1024**3)
@@ -563,3 +567,35 @@ def test_public_site_import_matrix_only_supports_tasko_and_incy():
     assert "amnezia://" not in js
     assert "'incy.txt'" in js
     assert "'auto_happ.txt'" in js
+
+
+
+def test_daily_client_soft_limit(sales, monkeypatch):
+    monkeypatch.setattr(worker, "HWID_ENFORCE_SUBS", True)
+    token = issue_license(
+        SECRET, sub="daily-limit", plan="m1", device="android", days=30, hwid=DEVICE_ID
+    )
+    url = f"/sub/auto_happ.txt?token={token}&device_id={DEVICE_ID}"
+
+    for index in range(3):
+        response = sales.get(url, headers={"User-Agent": f"tasko-test-{index}"})
+        assert response.status_code == 200
+
+    blocked = sales.get(url, headers={"User-Agent": "tasko-test-3"})
+    assert blocked.status_code == 403
+
+    known = sales.get(url, headers={"User-Agent": "tasko-test-0"})
+    assert known.status_code == 200
+
+
+def test_activation_urls_carry_device_id(sales):
+    token = issue_license(
+        SECRET, sub="device-url", plan="m1", device="android", days=30, hwid=DEVICE_ID
+    )
+    response = sales.get(f"/api/license?token={token}&device_id={DEVICE_ID}")
+    assert response.status_code == 200
+
+    body = response.get_json()
+    assert body["device_id"] == DEVICE_ID
+    assert "device_id=" in body["subscription_url"]
+    assert "device_id=" in body["ios_url"]

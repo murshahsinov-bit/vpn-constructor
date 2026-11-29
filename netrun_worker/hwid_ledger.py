@@ -12,10 +12,12 @@ import json
 import os
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 MAX_ENTRIES = 20_000
+DAILY_CLIENT_LIMIT = 3
 
 
 def fingerprint(token: str) -> str:
@@ -91,6 +93,72 @@ class HwidLedger:
         return self.bound_to(device_id) == fingerprint(token)
 
 
+class DailyClientLedger:
+    """Мягкий дневной лимит уникальных клиентов на лицензию.
+
+    В файле хранятся только хэши: день -> fingerprint(token) -> список
+    хэшей `(IP, User-Agent)`. При смене UTC-дня история очищается.
+    """
+
+    def __init__(self, path: str | Path, limit: int = DAILY_CLIENT_LIMIT) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.limit = max(2, min(3, int(limit or DAILY_CLIENT_LIMIT)))
+
+    def _read(self) -> dict[str, Any]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("tokens"), dict):
+                return data
+        except (OSError, ValueError, TypeError):
+            pass
+        return {"day": "", "tokens": {}}
+
+    def _write(self, data: dict[str, Any]) -> None:
+        fd, tmp = tempfile.mkstemp(prefix=".clients-", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, separators=(",", ":"), sort_keys=True)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, self.path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    def allow(self, token: str, address: str, user_agent: str) -> bool:
+        """True, если клиент уже известен или лимит ещё не исчерпан."""
+        if not token:
+            return True
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        token_key = fingerprint(token)
+        client_key = hashlib.sha256(
+            f"{address or ''}|{user_agent or ''}".encode("utf-8")
+        ).hexdigest()
+        data = self._read()
+        if data.get("day") != day:
+            data = {"day": day, "tokens": {}}
+        tokens: dict[str, list[str]] = data["tokens"]
+        seen = tokens.setdefault(token_key, [])
+        if client_key in seen:
+            return True
+        if len(seen) >= self.limit:
+            return False
+        seen.append(client_key)
+        if len(tokens) > MAX_ENTRIES:
+            tokens.clear()
+            tokens[token_key] = seen
+        data["checked_at"] = int(time.time())
+        self._write(data)
+        return True
+
+
 def ledger_from_env() -> HwidLedger:
     default = Path(__file__).resolve().parent / "data" / "hwid.json"
     return HwidLedger(os.environ.get("HWID_STORE", str(default)))
+
+
+def daily_client_ledger_from_env() -> DailyClientLedger:
+    default = Path(__file__).resolve().parent / "data" / "daily_clients.json"
+    limit = int(os.environ.get("HWID_DAILY_CLIENT_LIMIT", str(DAILY_CLIENT_LIMIT)))
+    return DailyClientLedger(os.environ.get("DAILY_CLIENT_STORE", str(default)), limit=limit)

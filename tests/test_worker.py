@@ -20,6 +20,7 @@ def test_core_subscription_headers(monkeypatch):
     monkeypatch.delenv("PROFILE_TITLE", raising=False)
     monkeypatch.delenv("SUPPORT_URL", raising=False)
     monkeypatch.delenv("PROFILE_WEB_PAGE_URL", raising=False)
+    monkeypatch.setattr(worker, "HWID_ENFORCE_SUBS", True)
     client = make_client(days=30)
 
     headers = worker.build_subscription_headers(client)
@@ -44,6 +45,12 @@ def test_core_subscription_headers(monkeypatch):
     # HTTP-заголовки обязаны быть latin-1: кириллица допускается только в base64.
     for value in headers.values():
         value.encode("latin-1")
+
+
+def test_hwid_header_hidden_when_enforcement_off(monkeypatch):
+    monkeypatch.setattr(worker, "HWID_ENFORCE_SUBS", False)
+    headers = worker.build_subscription_headers(make_client())
+    assert "subscription-always-hwid-enable" not in headers
 
 
 def test_expire_banner_and_button(monkeypatch):

@@ -93,7 +93,10 @@ try:  # запуск как пакет: python -m netrun_worker.app
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
     from .revocations import ledger_from_env
-    from .hwid_ledger import ledger_from_env as hwid_ledger_from_env
+    from .hwid_ledger import (
+        daily_client_ledger_from_env,
+        ledger_from_env as hwid_ledger_from_env,
+    )
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
     from geoip import country_code  # type: ignore[no-redef]
     from licensing import (  # type: ignore[no-redef]
@@ -116,7 +119,10 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
     from revocations import ledger_from_env  # type: ignore[no-redef]
-    from hwid_ledger import ledger_from_env as hwid_ledger_from_env  # type: ignore[no-redef]
+    from hwid_ledger import (  # type: ignore[no-redef]
+        daily_client_ledger_from_env,
+        ledger_from_env as hwid_ledger_from_env,
+    )
 
 # ---------------------------------------------------------------------------
 # Настройки
@@ -1152,6 +1158,7 @@ REVOCATIONS = ledger_from_env()
 
 #: Необязательная привязка лицензии к устройству (только хэши).
 HWIDS = hwid_ledger_from_env()
+DAILY_CLIENTS = daily_client_ledger_from_env()
 HWID_ENFORCE_SUBS = os.getenv("HWID_ENFORCE_SUBS", "false").lower() in {"1", "true", "yes", "on"}
 
 #: Ограничение трафика по тарифам (байты). Пробный период — 10 ГиБ.
@@ -1265,7 +1272,7 @@ def build_subscription_headers(client: dict[str, Any]) -> dict[str, str]:
     # Happ-специфичные переключатели. По умолчанию включены.
     if _env_bool("HIDE_URL", True):
         headers["hide-url"] = "1"
-    if _env_bool("SUBSCRIPTION_ALWAYS_HWID_ENABLE", True):
+    if HWID_ENFORCE_SUBS and _env_bool("SUBSCRIPTION_ALWAYS_HWID_ENABLE", True):
         headers["subscription-always-hwid-enable"] = "1"
     if _env_bool("NO_LIMIT_XHTTP_ENABLED", True):
         headers["no-limit-xhttp-enabled"] = "1"
@@ -1411,21 +1418,32 @@ def _days_left_unix(expires: int) -> int:
     return max(0, (seconds + 86_399) // 86_400)
 
 
-def _activation_payload(token: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _activation_payload(
+    token: str, payload: dict[str, Any], device_id: str = ""
+) -> dict[str, Any]:
     expires = int(payload["exp"])
     quoted = quote(token, safe="")
+    device_id = device_id.strip()
+    suffix = ""
+    if device_id and DEVICE_ID_RE.fullmatch(device_id):
+        suffix = f"&device_id={quote(device_id, safe='')}"
+    else:
+        device_id = str(payload.get("hwid") or "")
     return {
         "valid": True,
         "token": token,
         "plan": str(payload.get("plan") or ""),
         "device": str(payload.get("dev") or DEVICE_ANY),
+        "device_id": device_id,
         "issued_at": int(payload.get("iat") or 0),
         "expires_at": expires,
         "expires_on": datetime.fromtimestamp(expires, tz=timezone.utc).date().isoformat(),
         "days_left": _days_left_unix(expires),
         "trial": str(payload.get("plan") or "") == PLAN_TRIAL,
-        "subscription_url": f"{PUBLIC_BASE_URL}/sub/auto_happ.txt?token={quoted}",
-        "ios_url": f"{PUBLIC_BASE_URL}/sub/incy.txt?token={quoted}",
+        "subscription_url": (
+            f"{PUBLIC_BASE_URL}/sub/auto_happ.txt?token={quoted}{suffix}"
+        ),
+        "ios_url": f"{PUBLIC_BASE_URL}/sub/incy.txt?token={quoted}{suffix}",
     }
 
 
@@ -1467,8 +1485,8 @@ def _payment_webhook_headers() -> dict[str, str]:
     return headers
 
 
-def _remote_ip_key() -> str:
-    """Короткий хэш IP: нужен только для анти-абьюза триала, не для логов."""
+def _remote_client_address() -> str:
+    """IP клиента с учётом доверенного прокси (только для проверок, не для логов)."""
     remote = (request.remote_addr or "").strip()
     forwarded = request.headers.get("X-Forwarded-For", "")
     address = remote
@@ -1480,9 +1498,28 @@ def _remote_ip_key() -> str:
             pass
         else:
             address = first
+    return address
+
+
+def _remote_ip_key() -> str:
+    """Короткий хэш IP: нужен только для анти-абьюза триала, не для логов."""
+    address = _remote_client_address()
     if not address:
         return ""
     return hashlib.sha256(address.encode("utf-8")).hexdigest()[:16]
+
+
+def _request_device_id() -> str:
+    """Устройство из query/заголовка подписки; старые клиенты его не шлют."""
+    for key in ("device_id", "deviceId", "did", "hwid"):
+        value = (request.args.get(key) or "").strip()
+        if value:
+            return value
+    for header in ("X-Device-Id", "X-Shield-Device-Id", "X-HWID"):
+        value = (request.headers.get(header) or "").strip()
+        if value:
+            return value
+    return ""
 
 
 def _request_payload() -> dict[str, Any]:
@@ -1497,7 +1534,19 @@ def _authorize_request() -> tuple[str, dict[str, Any] | None]:
     token = (request.args.get("token") or "").strip()
     if token:
         if lookalike(token):
-            payload = _verify_license_or_none(token)
+            payload = _verify_license_or_none(token, _request_device_id())
+            if payload and HWID_ENFORCE_SUBS:
+                allowed = DAILY_CLIENTS.allow(
+                    token,
+                    _remote_client_address(),
+                    request.headers.get("User-Agent", ""),
+                )
+                if not allowed:
+                    logger.info(
+                        "дневной лимит клиентов исчерпан fp=%s",
+                        _token_fingerprint(token),
+                    )
+                    return token, None
             return token, _license_client(payload) if payload else None
         return token, authorize_token(token)
     if ALLOW_USER_AUTH:
@@ -1721,7 +1770,9 @@ def _site_session(user_id: int) -> dict[str, Any]:
     if token:
         verified = _verify_license_or_none(token)
         if verified is not None:
-            info = _activation_payload(token, verified)
+            info = _activation_payload(
+                token, verified, str(stored.get("device_id") or "")
+            )
             payload["license"] = {
                 "token_masked": token[:9] + "…" + token[-4:],
                 "plan": info["plan"],
@@ -2189,7 +2240,7 @@ def api_license() -> tuple[Response, int] | Response:
     payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
-    return jsonify(_activation_payload(token, payload))
+    return jsonify(_activation_payload(token, payload, device_id))
 
 
 @app.post("/api/activate")
@@ -2205,7 +2256,7 @@ def api_activate() -> tuple[Response, int] | Response:
     payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
-    return jsonify(_activation_payload(token, payload))
+    return jsonify(_activation_payload(token, payload, device_id))
 
 
 @app.post("/api/trial")
@@ -2242,7 +2293,7 @@ def api_trial() -> tuple[Response, int] | Response:
     )
     HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
-    body = _activation_payload(token, payload)
+    body = _activation_payload(token, payload, device_id)
     body["trial_days"] = ttl
     logger.info("trial: выдан на %d дн., device=%s", ttl, device)
     return jsonify(body)
@@ -2463,7 +2514,7 @@ def _issue_license_response() -> tuple[Response, int] | Response:
     if device_id:
         HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
-    return jsonify(_activation_payload(token, payload))
+    return jsonify(_activation_payload(token, payload, device_id))
 
 
 # ------------------------------------------------------------------ Telegram
@@ -2686,7 +2737,9 @@ def activate_page(token: str) -> Response:
             mimetype="text/html",
         )
     return Response(
-        _activate_html(token, _activation_payload(token, payload)),
+        _activate_html(
+            token, _activation_payload(token, payload, _request_device_id())
+        ),
         mimetype="text/html",
     )
 

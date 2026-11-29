@@ -2480,3 +2480,8 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 - Keep-alive workflow каждые 10 минут check /healthz и /api/plans (vars.KEEPALIVE_BASE_URL). Cloudflare Worker подготовлен как код/доки без деплоя.
 - Проверки: pytest tests -q 304 passed; compileall ok; git diff --check ok; JVM ShieldBackupNodesTest BUILD SUCCESSFUL.
 - Не коммитятся opencode.json, .playwright-mcp/ и файл с секретами вне репозитория.
+
+## 2026-11-29 20:08:25: HWID/IP мягкий лимит и Xray HTTP-проверка в CI
+- HWID/IP: добавлен `DailyClientLedger` в `netrun_worker/hwid_ledger.py` (только хэши, UTC-день, лимит 3 уникальных `(IP, User-Agent)` при `HWID_ENFORCE_SUBS=true`); `_authorize_request()` принимает `device_id`, `_activation_payload()` добавляет его в URLs, заголовок `subscription-always-hwid-enable` теперь честный.
+- Xray CI: новый `scripts/xray_http_validate.py` запускает `xray-knife http --check-preset google` после сборки снимка и перезаписывает tylko при наличии живых узлов; fallback на TLS-only список при отсутствии бинарника/сбое. Добавлены тесты, шаги Go/xray-knife в `.github/workflows/update-nodes.yml` и `continue-on-error` для проверки.
+- Проверки: `pytest tests -q` → 312 passed; compileall и `git diff --check` без ошибок.

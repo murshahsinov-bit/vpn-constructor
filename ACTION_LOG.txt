@@ -84,3 +84,6 @@
 2026-11-29 19:59:21 generated nodes_backup_1..5 + Android shard selection by deviceId
 2026-11-29 19:59:21 keep-alive workflow and Cloudflare worker code added, no deploy
 2026-11-29 19:59:21 pytest 304 passed; compileall ok; git diff --check ok
+
+2026-11-29 20:08:25 HWID/IP soft limit added; Xray HTTP validator added to snapshot workflow; tests 312 passed.
+2026-11-29 20:08:25 compileall netrun_worker/scripts/tests and git diff --check passed.
