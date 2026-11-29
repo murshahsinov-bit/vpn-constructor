@@ -100,11 +100,13 @@ import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.helper.PermissionHelper
 import com.v2ray.ang.shield.ShieldConfig
 import com.v2ray.ang.shield.ShieldCountry
 import com.v2ray.ang.shield.isRussian
 import com.v2ray.ang.shield.ShieldFailure
 import com.v2ray.ang.shield.ShieldLicenseInfo
+import com.v2ray.ang.shield.ShieldOperatorDetector
 import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.shield.ShieldServer
 import com.v2ray.ang.shield.ShieldStatus
@@ -133,6 +135,10 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
     private val viewModel: ShieldViewModel by viewModels()
 
+    // Separate requester: the one in HelperBaseComponentActivity is already bound
+    // to the POST_NOTIFICATIONS callback and cannot be reused here.
+    private val phonePermissionRequester by lazy { PermissionHelper(this) }
+
     private var pendingGuid: String? = null
     private var autoConnectHandled = false
     private var autoConnectAllowed = true
@@ -151,6 +157,13 @@ class ShieldActivity : HelperBaseComponentActivity() {
         // Only auto-connect on a cold start, not after a rotation.
         autoConnectAllowed = savedInstanceState == null
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        phonePermissionRequester.request(PermissionType.READ_PHONE_STATE) {
+            val plmn = ShieldOperatorDetector.detect(this)
+            if (plmn.isNotBlank()) {
+                ShieldPrefs.setOperatorPlmn(plmn)
+                viewModel.refreshSubscription()
+            }
+        }
         handleActivationIntent(intent)
     }
 

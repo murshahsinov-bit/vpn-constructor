@@ -567,6 +567,7 @@
     <string name="acc_update_subscriptions">РћР±РЅРѕРІРёС‚СЊ РїРѕРґРїРёСЃРєРё</string>
     <string name="acc_per_app_proxy_information">РЎРІРµРґРµРЅРёСЏ Рѕ РїСЂРѕРєСЃРё РґР»СЏ РїСЂРёР»РѕР¶РµРЅРёР№</string>
     <string name="permission_camera">РљР°РјРµСЂР°</string>
+    <string name="permission_phone_state">SIM-РєР°СЂС‚Р°</string>
     <string name="permission_notification">РЈРІРµРґРѕРјР»РµРЅРёСЏ</string>
     <string name="permission_local_network">Р›РѕРєР°Р»СЊРЅР°СЏ СЃРµС‚СЊ</string>
     <string name="subscription_update_updating">РћР±РЅРѕРІР»РµРЅРёРµ РїРѕРґРїРёСЃРєРё: %1$s</string>

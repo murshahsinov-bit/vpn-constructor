@@ -1,0 +1,13 @@
+{
+  "measured_at": "2026-11-29",
+  "method": "xray-knife v11.5.1 Cloudflare speedtest of the 52 VLESS links in auto_all.txt (5 MB / 30 s / 5 threads, prescan, 1 retry)",
+  "servers_tested": 52,
+  "servers_passed": 24,
+  "valid_download_samples": 19,
+  "valid_upload_samples": 20,
+  "download_mbps": 20.3972269158421,
+  "upload_mbps": 20.674745205,
+  "download_bps": 2549653,
+  "upload_bps": 2584343,
+  "note": "Ограничение brutal в Xray работает только для QUIC/Hysteria2. Для VLESS TCP/XHTTP ядро не имеет встроенного лимитера, поэтому значение служит единым политическим лимитом в конфиге."
+}

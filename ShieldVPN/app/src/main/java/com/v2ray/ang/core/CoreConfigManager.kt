@@ -19,6 +19,8 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.shield.ShieldDirectRouting
 import com.v2ray.ang.shield.ShieldMediaRouting
+import com.v2ray.ang.shield.ShieldOperatorRouting
+import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -213,6 +215,9 @@ object CoreConfigManager {
         // while the tunnel is up is rejected by the panel.
         runCatching { ShieldDirectRouting.apply(v2rayConfig) }
             .onFailure { LogUtil.w(AppConfig.TAG, "direct routing injection failed: ${it.message}") }
+        // ShieldVPN: domain hints from the operator whitelist ride the Auto-selected node.
+        runCatching { ShieldOperatorRouting.apply(v2rayConfig, ShieldPrefs.operatorPlmn()) }
+            .onFailure { LogUtil.w(AppConfig.TAG, "operator routing injection failed: ${it.message}") }
         configureFakeDns(v2rayConfig)
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)

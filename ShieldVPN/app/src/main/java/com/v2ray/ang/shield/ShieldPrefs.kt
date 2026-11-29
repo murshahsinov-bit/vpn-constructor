@@ -94,4 +94,20 @@ object ShieldPrefs {
             MmkvManager.encodeSettings(ShieldConfig.PREF_MEDIA_PROXY_DOMAINS_CUSTOM, clean)
         }
     }
+
+    // ---------------------------------------------------------------- operator whitelist
+
+    /** PLMN SIM-карты для выбора операторского белого списка. */
+    fun operatorPlmn(): String = runCatching {
+        ShieldOperatorDetector.normalizePlmn(
+            MmkvManager.decodeSettingsString(ShieldConfig.PREF_OPERATOR_PLMN)
+        )
+    }.getOrDefault("")
+
+    fun setOperatorPlmn(value: String?) {
+        val clean = ShieldOperatorDetector.normalizePlmn(value)
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_OPERATOR_PLMN, clean)
+        }
+    }
 }

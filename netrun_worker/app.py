@@ -74,6 +74,13 @@ try:  # запуск как пакет: python -m netrun_worker.app
     )
     from . import free_nodes
     from .ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto
+    from .operator_whitelist import (
+        normalize_plmn,
+        operator_for_plmn,
+        operator_feed,
+        pick_operator_links,
+    )
+    from .speed_limit import apply_speed_limit_to_bytes, policy_headers
     from .naming import country_name, flag_code, flag_emoji, prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
@@ -88,6 +95,13 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
     )
     import free_nodes  # type: ignore[no-redef]
     from ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto  # type: ignore[no-redef]
+    from operator_whitelist import (  # type: ignore[no-redef]
+        normalize_plmn,
+        operator_for_plmn,
+        operator_feed,
+        pick_operator_links,
+    )
+    from speed_limit import apply_speed_limit_to_bytes, policy_headers  # type: ignore[no-redef]
     from naming import country_name, flag_code, flag_emoji, prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
@@ -455,6 +469,12 @@ def _query_value(pairs: list[str], key: str) -> str:
     return ""
 
 
+def _requested_plmn() -> str:
+    """PLMN из query-параметра ``operator`` или ``plmn`` (для авто-White List)."""
+    raw = request.args.get("operator") or request.args.get("plmn") or ""
+    return normalize_plmn(raw)
+
+
 def _is_tcp_reality_vision(pairs: list[str]) -> bool:
     """TCP (raw тоже считается), Reality и Vision — всё остальное iOS не берёт."""
     network = (
@@ -612,7 +632,7 @@ def _is_server_reachable(host: str, port: int, timeout: float = 4.0) -> bool:
         return False
 
 
-def build_grouped_incy_subscription(data: bytes) -> str:
+def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = None) -> str:
     """
     Строит фид INCY: первая строка ``Auto`` (лучший рабочий сервер из всех
     стран), затем по одной лучшей рабочей ссылке на страну.
@@ -666,8 +686,15 @@ def build_grouped_incy_subscription(data: bytes) -> str:
     # В продакшене с реальными серверами только рабочие пройдут проверку.
     active = reachable if reachable else candidates
 
-    # Первая доступная в общем рейтинге — лучшая для Auto.
+    # Первая доступная в общем рейтинге — лучшая для Auto. Если клиент
+    # передал операторский PLMN, предпочитаем профиль из его белого списка.
     best_global = active[0][0]
+    if preferred_link:
+        preferred = harden_vless_link(preferred_link.strip())
+        active_links = {entry[0] for entry in active}
+        candidate_links = {entry[0] for entry in candidates}
+        if preferred in active_links or preferred in candidate_links:
+            best_global = preferred
     best_by_country: dict[str, str] = {}
     for prepared, host, port, code in active:
         if code and code not in best_by_country:
@@ -1356,7 +1383,10 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
         return jsonify({"error": "subscription source unavailable"}), 503
 
     mimetype = "application/json" if asset.kind == "json" else "text/plain"
-    if asset.kind != "json":
+    if asset.kind == "json":
+        # Все JSON-подписки получают единый измеренный лимит скорости.
+        data = apply_speed_limit_to_bytes(data)
+    else:
         data = _with_reserve_nodes(data)
         data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
@@ -1368,6 +1398,8 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
 
     _apply_subscription_headers(response, client)
+    for name, value in policy_headers().items():
+        response.headers[name] = value
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
@@ -1675,13 +1707,55 @@ def subscription_auto_txt() -> Response:
     return _serve_asset("auto_all.txt", client, token)
 
 
+def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
+    """Общий авто-фид под оператора: Auto первым + запасные из его WL."""
+    try:
+        data, _source, stale = _ios_grouped_data()
+    except RuntimeError as exc:
+        logger.error("503: operator feed недоступен: %s", exc)
+        return jsonify({"error": "subscription source unavailable"}), 503
+
+    body, name = operator_feed(data, plmn, limit=8)
+    if not body:
+        logger.error("503: нет ссылок для операторского фида plmn=%s", plmn or "-")
+        return jsonify({"error": "no compatible profiles"}), 503
+
+    response = Response(body, mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    _apply_subscription_headers(response, client, title=f"TASKO VPN Auto · {name}")
+    if plmn:
+        response.headers["X-Operator-PLMN"] = plmn
+    response.headers["X-Operator-Name"] = name
+    if stale:
+        response.headers["X-Config-Stale"] = "1"
+    logger.info(
+        "200: operator feed выдан fp=%s plmn=%s profiles=%d",
+        _token_fingerprint(token),
+        plmn or "-",
+        body.count("\n"),
+    )
+    return response
+
+
 @app.get("/sub/auto_happ.txt")
 @app.get("/sub/auto-happ.txt")
 def subscription_auto_happ_txt() -> Response:
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
+    plmn = _requested_plmn()
+    if plmn:
+        return _serve_operator_feed(client, token, plmn)
     return _serve_asset("auto_all_happ.txt", client, token)
+
+
+@app.get("/sub/operator.txt")
+@app.get("/sub/operator_happ.txt")
+def subscription_operator_txt() -> Response:
+    token, client = _authorize_request()
+    if client is None:
+        return _forbidden(token)
+    return _serve_operator_feed(client, token, _requested_plmn())
 
 
 @app.get("/sub/whitelist.txt")
@@ -1720,22 +1794,37 @@ def subscription_incy_txt() -> Response:
         logger.error("503: incy.txt недоступен: %s", exc)
         return jsonify({"error": "subscription source unavailable"}), 503
 
-    body = build_grouped_incy_subscription(data)
+    plmn = _requested_plmn()
+    preferred_links = pick_operator_links(
+        [line.strip() for line in data.decode("utf-8", errors="replace").splitlines() if line.strip()],
+        plmn,
+        limit=1,
+    ) if plmn else []
+    body = build_grouped_incy_subscription(data, preferred_link=preferred_links[0] if preferred_links else None)
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
         return jsonify({"error": "no compatible profiles"}), 503
 
     response = Response(body, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
+    operator = operator_for_plmn(plmn)
+    _apply_subscription_headers(
+        response,
+        client,
+        title=f"TASKO VPN Auto · {operator['name']}" if plmn else "TASKO VPN Auto",
+    )
+    if plmn:
+        response.headers["X-Operator-PLMN"] = plmn
+        response.headers["X-Operator-Name"] = operator["name"]
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
     logger.info(
-        "200: incy.txt выдан fp=%s source=%s profiles=%d",
+        "200: incy.txt выдан fp=%s source=%s profiles=%d operator=%s",
         _token_fingerprint(token),
         source,
         body.count("\n"),
+        plmn or "-",
     )
     return response
 

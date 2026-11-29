@@ -53,10 +53,12 @@ object ShieldConfig {
     const val SUBSCRIPTION_ID = "shield_default_subscription"
 
     /** Happ/INCY subscription URL for a paid or trial license. The only credential is the token. */
-    fun licenseSubscriptionUrl(token: String): String {
+    fun licenseSubscriptionUrl(token: String, plmn: String? = null): String {
         val clean = token.trim()
         if (clean.isEmpty()) return ""
-        return "$subscriptionBase/$SUBSCRIPTION_PATH?token=${URLEncoder.encode(clean, "UTF-8")}"
+        val operator = ShieldOperatorDetector.normalizePlmn(plmn)
+        val suffix = if (operator.isEmpty()) "" else "&operator=${URLEncoder.encode(operator, "UTF-8")}"
+        return "$subscriptionBase/$SUBSCRIPTION_PATH?token=${URLEncoder.encode(clean, "UTF-8")}$suffix"
     }
 
     /** Deep link the bot and the activation page hand back to the app. */
@@ -86,6 +88,9 @@ object ShieldConfig {
 
     /** Пользовательские домены, которые нужно маршрутизировать через VPN (в дополнение к встроенным). */
     const val PREF_MEDIA_PROXY_DOMAINS_CUSTOM = "shield_media_proxy_custom_domains"
+
+    /** PLMN SIM-карты, определённый для операторского белого списка. */
+    const val PREF_OPERATOR_PLMN = "shield_operator_plmn"
 
     // ----------------------------------------------------------------- YouTube
 

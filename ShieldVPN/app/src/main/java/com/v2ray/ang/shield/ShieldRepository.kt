@@ -93,7 +93,13 @@ object ShieldRepository {
         if (license != null && !license.isActive) {
             error("Срок подписки истёк. Продлите её в боте и активируйте новую ссылку.")
         }
-        val subscriptionUrl = license?.let { ShieldConfig.licenseSubscriptionUrl(it.token) }
+        // Operator-aware Auto: PLMN SIM-карты уходит в подписку, чтобы бэкенд
+        // поставил подходящий узел первой строкой Auto. Разрешение запрашивает
+        // Activity; без него просто остаётся ранее сохранённый оператор.
+        val detectedPlmn = ShieldOperatorDetector.detect(AngApplication.application)
+        if (detectedPlmn.isNotBlank()) ShieldPrefs.setOperatorPlmn(detectedPlmn)
+        val operatorPlmn = ShieldPrefs.operatorPlmn().ifBlank { detectedPlmn }
+        val subscriptionUrl = license?.let { ShieldConfig.licenseSubscriptionUrl(it.token, operatorPlmn) }
             ?.takeIf { it.isNotBlank() }
             ?: error("Вставьте ссылку активации из бота, чтобы загрузить подписку")
         if (subscriptionUrl.isBlank()) error("Не удалось построить адрес подписки")
@@ -138,6 +144,12 @@ object ShieldRepository {
         // Keep the periodic updater in sync with the subscription we just (re)created.
         runCatching { SubscriptionUpdater.syncOne(subId = ShieldConfig.SUBSCRIPTION_ID) }
             .onFailure { LogUtil.e(TAG, "failed to schedule subscription update", it) }
+
+        // Единый лимит скорости, измеренный по всем серверам подписки.
+        val speedLimited = ShieldSpeedPolicy.applyToSubscription()
+        if (speedLimited > 0) {
+            LogUtil.i(TAG, "speed policy applied to $speedLimited server profiles")
+        }
 
         ShieldPrefs.setBootstrapped(true)
         return MmkvManager.decodeServerList(ShieldConfig.SUBSCRIPTION_ID).size

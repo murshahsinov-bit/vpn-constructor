@@ -18,3 +18,8 @@
 2026-11-29 13:00:43 | change | Сайт: мобильное меню nav-toggle и переписанные media queries 860/640px; проверено Playwright на 360/390/800/1280px без overflow.
 2026-11-29 13:00:43 | test | pytest 251 passed; compileall и node --check чисто; arm64 release APK собран и повторно установлен на Redmi A5.
 2026-11-29 13:00:43 | note | Device QA: пункт настроек виден, сохранение/переоткрытие и нормализация подтверждены, тестовые домены удалены; секреты не выводились.
+2026-11-29 13:45:54 | test | Замер 52 локальных VLESS через xray-knife v11.5.1 (5MB/30s/5 threads): 24 working; средняя скорость dl=20.3972269158421 Mbps, ul=20.674745205 Mbps (сумма/количество по валидным замерам).
+2026-11-29 13:45:54 | add | netrun_worker/speed_policy.json и speed_limit.py: brutal-лимит в streamSettings.finalmask.quicParams JSON-подписок; заголовки X-Speed-Limit-*; ShieldSpeedPolicy.kt применяет средний лимит к импортированным профилям.
+2026-11-29 13:45:54 | add | Операторский WL-гибрид: operator_data.json + operator_whitelist.py (PLMN→оператор, домены/CIDR/SNI, firefox, выбор узлов), интеграция в app.py: /sub/incy.txt?operator=, /sub/auto_happ.txt?operator=, /sub/operator.txt, /sub/operator_happ.txt; Auto под оператора.
+2026-11-29 13:45:54 | add | Android: READ_PHONE_STATE, ShieldOperatorDetector, ShieldOperatorRouting, сохранение PLMN и передача &operator= в URL подписки; отдельный PermissionHelper для SIM-разрешения.
+2026-11-29 13:45:54 | test | pytest 265 passed (14 новых); compileall, node --check чисто; JVM shield.* и полный JVM suite BUILD SUCCESSFUL; arm64 release APK собран. Не коммитить/пушить/деплоить без разрешения.
