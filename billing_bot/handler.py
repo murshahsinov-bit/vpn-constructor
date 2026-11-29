@@ -65,6 +65,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         client_keyboard,
         incy_caveat,
         license_keyboard,
+        normalize_plmn,
+        operator_keyboard,
         parse_callback,
         parse_pay_callback,
         payment_link_keyboard,
@@ -145,6 +147,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         client_keyboard,
         incy_caveat,
         license_keyboard,
+        normalize_plmn,
+        operator_keyboard,
         parse_callback,
         parse_pay_callback,
         payment_link_keyboard,
@@ -617,6 +621,7 @@ class BillingBot:
             "reminded_for": str(previous.get("reminded_for") or "")
             if previous.get("token") == token
             else "",
+            "operator": str(previous.get("operator") or ""),
         }
         self._save_licenses()
 
@@ -1364,10 +1369,11 @@ class BillingBot:
                 "iphone",
             )
             return
+        plmn = str(stored.get("operator") or "")
         self._send_visual(
             chat_id,
-            platform_text(client, token, self.public_base_url, self.incy_url),
-            client_keyboard(),
+            platform_text(client, token, self.public_base_url, self.incy_url, plmn),
+            operator_keyboard(plmn),
             "iphone",
         )
 
@@ -1914,6 +1920,21 @@ class BillingBot:
                 "welcome",
             )
             return
+        if data.startswith("wl:"):
+            stored = self._licenses.get(str(user_id)) or {}
+            if not str(stored.get("token") or ""):
+                self._send(
+                    chat_id,
+                    "Сначала оформите подписку — тогда ссылка INCY обновится под оператора.",
+                    main_keyboard(self.support_url),
+                )
+                return
+            stored["operator"] = normalize_plmn(data.split(":", 1)[1])
+            self._licenses[str(user_id)] = stored
+            self._save_licenses()
+            self.on_my_subscription(chat_id, user_id)
+            return
+
         if data == "mine":
             self.on_my_subscription(chat_id, user_id)
             return
@@ -2265,6 +2286,7 @@ class BillingBot:
             )
         except (TypeError, ValueError, OSError):
             issued_on = ""
+        plmn = str((self._licenses.get(str(user_id)) or {}).get("operator") or "")
         text = license_text(
             device=device,
             token=token,
@@ -2275,8 +2297,9 @@ class BillingBot:
             incy_url=self.incy_url,
             plan=str(info.get("plan") or ""),
             issued_on=issued_on,
+            operator_plmn=plmn,
         )
-        keyboard = license_keyboard(device, int(info.get("days_left") or 0))
+        keyboard = license_keyboard(device, int(info.get("days_left") or 0), plmn)
         # Полный текст со ссылкой активации доставляется даже если фото не ушло.
         self._send_visual(
             chat_id, text, keyboard, "android" if device == DEVICE_ANDROID else "iphone"

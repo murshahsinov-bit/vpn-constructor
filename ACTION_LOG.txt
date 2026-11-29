@@ -34,3 +34,7 @@
 2026-11-29 14:40:08 Проверено: pytest 274 passed, JVM unit tests BUILD SUCCESSFUL, release APK BUILD SUCCESSFUL.
 2026-11-29 14:40:08 ADB: APK установлен на Redmi A5, запущен, tun0/VPN активны, UI показывает «Подключено».
 2026-11-29 14:40:08 Not run: визуальный screenshots-аудит, TalkBack/IME/D-pad, handover Wi-Fi↔LTE на живом устройстве.
+2026-11-29 14:51:02 | fix | INCY: ссылка подписки теперь несёт operator=PLMN
+2026-11-29 14:51:02 | add | бот: выбор оператора кнопками wl:<plmn> и wl:off
+2026-11-29 14:51:02 | change | license_text/platform_text показывают выбранного оператора
+2026-11-29 14:51:02 | test | pytest tests -q: 277 passed

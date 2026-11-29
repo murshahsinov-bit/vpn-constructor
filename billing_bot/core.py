@@ -37,6 +37,19 @@ PAYMENT_TITLES = {
     PAY_WATA_SBP: "СБП — WATA",
 }
 
+#: PLMN оператора: MCC 250 + MNC. Нормализуем "25001", "250 01", "250-01".
+PLMN_RE = re.compile(r"^250[\s-]?(\d{2})$")
+OPERATOR_LABELS = {
+    "250-01": "МТС",
+    "250-02": "МегаФон",
+    "250-99": "Билайн",
+    "250-20": "t2 / Tele2",
+    "250-19": "Альфа-Связь",
+    "250-50": "SberMobile",
+    "250-45": "Газпромбанк Мобайл",
+    "250-35": "МОТИВ",
+}
+
 #: Промокод: только буквы/цифры и подчёркивание, 3–24 символа.
 PROMO_RE = re.compile(r"^[A-Za-z0-9_]{3,24}$")
 PROMO_MAX_PERCENT = 90
@@ -55,12 +68,31 @@ def activation_url(base_url: str, token: str) -> str:
     return f"{base_url.rstrip('/')}/activate/{quote(token, safe='')}"
 
 
-def subscription_url(base_url: str, token: str, device: str, client: str = "") -> str:
+def normalize_plmn(value: str) -> str:
+    """Вернуть PLMN в виде `250-XX`, если это российский оператор."""
+    match = PLMN_RE.fullmatch(str(value or "").strip())
+    return f"250-{match.group(1)}" if match else ""
+
+
+def operator_title(plmn: str) -> str:
+    return OPERATOR_LABELS.get(normalize_plmn(plmn), "Другой оператор")
+
+
+def subscription_url(
+    base_url: str,
+    token: str,
+    device: str,
+    client: str = "",
+    operator_plmn: str = "",
+) -> str:
     """Ссылка подписки под конкретный клиент.
 
     INCY на iOS и Android должен получать только один Auto-профиль
     (минимальный пинг, без ручного выбора стран). Наш APK получает основной
     поток с XHTTP и странами — `/sub/auto_happ.txt` не меняем.
+
+    `operator_plmn` добавляет `&operator=250-XX`: первым в Auto станет узел
+    под выбранного оператора (бесплатный обход белых списков).
     """
     if client == "incy":
         path = "incy.txt"
@@ -68,7 +100,9 @@ def subscription_url(base_url: str, token: str, device: str, client: str = "") -
         path = "happ_auto.txt"
     else:
         path = "auto_happ.txt"
-    return f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
+    url = f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
+    plmn = normalize_plmn(operator_plmn)
+    return f"{url}&operator={plmn}" if plmn else url
 
 
 def format_price(price_rub: int) -> str:
@@ -485,8 +519,17 @@ def license_text(
     incy_url: str,
     plan: str = "",
     issued_on: str = "",
+    operator_plmn: str = "",
 ) -> str:
     activate = activation_url(base_url, token)
+    plmn = normalize_plmn(operator_plmn)
+    wl_note = (
+        f"\n\nБелый список: <b>{html.escape(operator_title(plmn))}</b> — "
+        "первая строка Auto в INCY уже под этого оператора."
+        if plmn
+        else "\n\nХотите обход белых списков? Выберите оператора кнопкой ниже — "
+        "ссылка INCY обновится автоматически."
+    )
     details = ""
     if plan or issued_on:
         parts = []
@@ -506,13 +549,13 @@ def license_text(
         )
         extra = (
             "\n\nЕсли хотите подключиться через Incy, используйте подписку:\n"
-            f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+            f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy', plmn)}</code>\n"
             "Нажмите на строку выше, чтобы скопировать.\n"
             f"Клиент: {incy_url}\n"
-            f"{incy_caveat()}"
+            f"{incy_caveat()}{wl_note}"
         )
     else:
-        incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy")
+        incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy", plmn)
         app_link = (
             "<b>iPhone / iPad</b> — только INCY "
             "(Auto + список стран, лучший сервер по пингу):\n\n"
@@ -523,7 +566,7 @@ def license_text(
         )
         extra = (
             "\n\nСтраница активации (если нужно скопировать ссылку ещё раз):\n"
-            f"{activate}"
+            f"{activate}{wl_note}"
         )
 
     return (
@@ -533,8 +576,15 @@ def license_text(
     )
 
 
-def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
+def platform_text(
+    client: str,
+    token: str,
+    base_url: str,
+    incy_url: str,
+    operator_plmn: str = "",
+) -> str:
     activate = activation_url(base_url, token)
+    plmn = normalize_plmn(operator_plmn)
     if client == "apk":
         return (
             "<b>TASKO VPN для Android</b>\n\n"
@@ -549,13 +599,33 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
         "<b>INCY</b>\n\n"
         f"Скачайте: {incy_url}\n\n"
         "Добавьте подписку:\n"
-        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy', plmn)}</code>\n"
         "Нажмите на строку выше, чтобы скопировать.\n\n"
         f"{incy_caveat()}"
     )
 
 
-def license_keyboard(device: str, days_left: int = 0) -> dict[str, Any]:
+def operator_keyboard(selected: str = "") -> dict[str, Any]:
+    """Бесплатный выбор оператора: ссылка INCY пересобирается с `operator=`."""
+    current = normalize_plmn(selected)
+    rows: list[list[dict[str, Any]]] = []
+    items = list(OPERATOR_LABELS.items())
+    for index in range(0, len(items), 2):
+        row: list[dict[str, Any]] = []
+        for plmn, title in items[index:index + 2]:
+            marker = "✓ " if plmn == current else ""
+            row.append(
+                {"text": f"{marker}{title}", "callback_data": f"wl:{plmn}"}
+            )
+        rows.append(row)
+    off = "✓ " if not current else ""
+    rows.append([{"text": f"{off}Без оператора", "callback_data": "wl:off"}])
+    return {"inline_keyboard": rows}
+
+
+def license_keyboard(
+    device: str, days_left: int = 0, operator_plmn: str = ""
+) -> dict[str, Any]:
     keyboard = (
         client_keyboard() if device == DEVICE_ANDROID else main_keyboard()
     )
@@ -563,6 +633,8 @@ def license_keyboard(device: str, days_left: int = 0) -> dict[str, Any]:
     keyboard["inline_keyboard"].insert(
         0, [{"text": label, "callback_data": "buy:pick"}]
     )
+    wl_rows = operator_keyboard(operator_plmn)["inline_keyboard"]
+    keyboard["inline_keyboard"][1:1] = wl_rows
     return keyboard
 
 

@@ -78,6 +78,35 @@ def test_license_text_differs_for_android_and_ios():
     assert "Happ" not in ios
 
 
+def test_incy_subscription_carries_operator_plmn():
+    url = core.subscription_url("https://example.test", TOKEN, "ios", "incy", "250 01")
+
+    assert url.endswith("&operator=250-01")
+    assert "&operator=" not in core.subscription_url(
+        "https://example.test", TOKEN, "ios", "incy", "мусор"
+    )
+    text = core.license_text(
+        "ios", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy",
+        operator_plmn="250-99",
+    )
+    assert "&operator=250-99" in text
+    assert "Билайн" in text
+
+
+def test_operator_keyboard_exposes_callbacks():
+    keyboard = core.operator_keyboard("250-01")
+    callbacks = [
+        button["callback_data"]
+        for row in keyboard["inline_keyboard"]
+        for button in row
+    ]
+
+    assert "wl:250-01" in callbacks
+    assert "wl:250-02" in callbacks
+    assert "wl:off" in callbacks
+    assert "✓ МТС" in keyboard["inline_keyboard"][0][0]["text"]
+
+
 # --------------------------------------------------------------------- handler
 
 
@@ -214,6 +243,24 @@ def test_start_shows_menu_without_network(tmp_path):
 
     assert "тарифы" in bot.texts().lower() or "Тарифы" in bot.texts()
     assert bot.sent[0][2] is not None
+
+
+def test_operator_callback_rewrites_license_link(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    bot._licenses["42"] = {
+        "token": TOKEN,
+        "device": "ios",
+        "expires_on": "2026-12-19",
+        "days_left": 30,
+        "plan": "m1",
+        "issued_at": 0,
+    }
+
+    bot.handle_update(callback_update("wl:250-01"))
+
+    assert bot._licenses["42"]["operator"] == "250-01"
+    assert "&operator=250-01" in bot.texts()
+    assert "МТС" in bot.texts()
 
 
 def gated_bot(tmp_path, status: str = "member") -> RecordingBot:
