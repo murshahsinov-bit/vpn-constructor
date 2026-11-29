@@ -303,6 +303,20 @@ object CoreServiceManager {
     }
 
     /**
+     * Switches the active outbound to [guid] without recreating the VPN interface.
+     * The core is restarted in place and reuses the existing tun fd, so the tunnel
+     * stays up while the new server config is applied.
+     */
+    fun reloadCoreWithServer(guid: String): Boolean {
+        val previous = MmkvManager.getSelectServer()
+        if (previous == guid) return reloadCore()
+        MmkvManager.setSelectServer(guid)
+        if (reloadCore()) return true
+        previous?.let { MmkvManager.setSelectServer(it) }
+        return false
+    }
+
+    /**
      * Queries and resets all outbound traffic counters in one core call.
      * Go side format: tag,direction,value;tag,direction,value;
      */

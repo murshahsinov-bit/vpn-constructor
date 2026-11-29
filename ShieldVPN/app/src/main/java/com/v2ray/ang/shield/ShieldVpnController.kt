@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
@@ -569,18 +570,28 @@ class ShieldVpnController(private val context: Context) {
             ?: candidates.firstOrNull()
             ?: return
 
-        LogUtil.w("ShieldVPN", "watchdog failover: switching to ${next.title}")
+        LogUtil.w("ShieldVPN", "watchdog failover: hot-swapping to ${next.title}")
         watchdog.stop()
         watchdogFailoverJob = scope.launch {
-            _state.update {
-                it.copy(
-                    status = ShieldStatus.Connecting,
-                    message = context.getString(R.string.shield_failover_searching),
-                    failure = null,
-                )
+            val swapped = withContext(Dispatchers.IO) {
+                CoreServiceManager.reloadCoreWithServer(next.guid)
             }
-            // No safe public hot-swap API is exposed in shield/core layers; reconnect via existing flow.
-            connect(next.guid, keepAuto = current.autoMode)
+            if (swapped) {
+                ShieldRepository.selectServer(next.guid)
+                _state.update {
+                    it.copy(
+                        selectedGuid = next.guid,
+                        selectedTitle = next.title,
+                        message = null,
+                        failure = null,
+                    )
+                }
+                delay(1_000)
+                watchdog.start()
+            } else {
+                LogUtil.w("ShieldVPN", "watchdog hot-swap failed, falling back to reconnect")
+                connect(next.guid, keepAuto = current.autoMode)
+            }
         }
     }
 

@@ -97,14 +97,16 @@ object ShieldRepository {
         if (license != null && !license.isActive) {
             error("Срок подписки истёк. Продлите её в боте и активируйте новую ссылку.")
         }
-        // Operator-aware Auto: PLMN SIM-карты уходит в подписку, чтобы бэкенд
-        // поставил подходящий узел первой строкой Auto. SIM читаем только после
-        // явного opt-in в настройках; без него остаётся заданный вручную оператор.
-        val detectedPlmn = if (ShieldPrefs.isOperatorOptIn()) {
-            ShieldOperatorDetector.detect(AngApplication.application)
-        } else {
-            ""
-        }
+        // Operator-aware Auto: сначала подсказка по IP/ASN от панели (без
+        // разрешения на SIM), затем PLMN SIM после явного opt-in как fallback.
+        val detectedPlmn = ShieldOperatorDetector.detectByNetwork(AngApplication.application)
+            .ifBlank {
+                if (ShieldPrefs.isOperatorOptIn()) {
+                    ShieldOperatorDetector.detect(AngApplication.application)
+                } else {
+                    ""
+                }
+            }
         if (detectedPlmn.isNotBlank()) ShieldPrefs.setOperatorPlmn(detectedPlmn)
         val operatorPlmn = ShieldPrefs.operatorPlmn().ifBlank { detectedPlmn }
         val subscriptionUrl = license?.let { ShieldConfig.licenseSubscriptionUrl(it.token, operatorPlmn) }

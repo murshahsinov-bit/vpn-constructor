@@ -2485,3 +2485,12 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 - HWID/IP: добавлен `DailyClientLedger` в `netrun_worker/hwid_ledger.py` (только хэши, UTC-день, лимит 3 уникальных `(IP, User-Agent)` при `HWID_ENFORCE_SUBS=true`); `_authorize_request()` принимает `device_id`, `_activation_payload()` добавляет его в URLs, заголовок `subscription-always-hwid-enable` теперь честный.
 - Xray CI: новый `scripts/xray_http_validate.py` запускает `xray-knife http --check-preset google` после сборки снимка и перезаписывает tylko при наличии живых узлов; fallback на TLS-only список при отсутствии бинарника/сбое. Добавлены тесты, шаги Go/xray-knife в `.github/workflows/update-nodes.yml` и `continue-on-error` для проверки.
 - Проверки: `pytest tests -q` → 312 passed; compileall и `git diff --check` без ошибок.
+
+
+## 2026-11-29 20:21:06: финал фаз A–D и deploy
+- Реализованы и проверены: шифрование бэкапов, мягкий дневной лимит, keep-alive, шарды, перестановка топ-30, Xray HTTP-чек, brutal-семантика, admin revoke, refund/reconcile, INCY top-5.
+- Android: watchdog hot-swap через `CoreServiceManager.reloadCoreWithServer()` без пересоздания `tun0`; `ShieldOperatorDetector.detectByNetwork()` получает PLMN через `/api/operator` без READ_PHONE_STATE, SIM-путь остался opt-in fallback.
+- Netrun 5849: code-only deploy с обновлённым `app.py` и `operator_asn.py`, без параметра `secrets`; 19 секретов сохранены. `/healthz` 200, `/api/operator` 200, логи gunicorn без ошибок.
+- Проверки: `pytest tests -q` → 317 passed; JVM suite `testPlaystoreDebugUnitTest` → BUILD SUCCESSFUL; `compileall` и `git diff --check` чистые.
+- Осталось заблокированным: боевой WATA (нужны JWT и тестовый платёж), реальные UI/instrumentation-тесты на устройстве (устройство не подключено, пользователь пропустил Android QA), кастомный домен/Cloudflare deploy (нужен доступ и одобрение).
+- Локальные пользовательские файлы `opencode.json`, `.playwright-mcp/`, `TASKO_Netrun_secrets_RECOVERED.txt` в коммит не добавлялись.

@@ -7,6 +7,9 @@ import android.os.Build
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Определяет оператора SIM-карты по PLMN (MCC+MNC) для авто-режима.
@@ -68,6 +71,28 @@ object ShieldOperatorDetector {
         val code = normalizePlmn(plmn)
         return (OPERATOR_SNI[code].orEmpty() + SHARED_DOMAINS).distinct()
     }
+
+    /**
+     * Operator hint from the worker by the client's public IP/ASN. No phone
+     * permission is needed: the panel already sees this IP when serving a
+     * subscription. Returns "" on any network error so callers can fall back.
+     */
+    fun detectByNetwork(context: Context): String = runCatching {
+        val base = ShieldConfig.PANEL_API_BASE_URL.trimEnd('/')
+        if (base.isBlank()) return@runCatching ""
+        val connection = (URL("$base/api/operator").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 1_500
+            readTimeout = 1_500
+            requestMethod = "GET"
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching ""
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            normalizePlmn(JSONObject(body).optString("plmn"))
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault("")
 
     /** PLMN активной SIM. Возвращает "" если разрешения нет или телефона нет. */
     fun detect(context: Context): String = runCatching {

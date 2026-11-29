@@ -144,3 +144,24 @@ cd ShieldVPN; $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.21.1000
 
 - НЕ выполнялись push/deploy в Netrun и GitHub (требуется явное согласие на real-world эффект).
 - Локальные `opencode.json`, `.opencode/`, `vendor/`, `.secrets/`, `.env` в коммит не добавлялись.
+
+
+## Этап 6. Реализация 15 пунктов аудита (2026-11-29)
+
+| # | Пункт | Статус |
+|---|---|---|
+| 1 | Секреты Netrun | **Готово:** 19 ключей восстановлены, `/api/plans` и бот работают |
+| 2 | Шифрование бэкапов | **Готово:** PBKDF2 + HMAC-keystream из `LICENSE_SECRET`, legacy plaintext принимается |
+| 3 | HWID/IP软 лимит | **Готово:** до 3 уникальных `(IP, User-Agent)` в день только при `HWID_ENFORCE_SUBS=true` |
+| 4 | Keep-alive и проверка оплаты | **Готово:** workflow каждые 10 минут; кнопка проверки и periodic reconcile ottзывают refunded |
+| 5 | Cloudflare Worker | **Код/доки готовы:** деплой не выполнялся, нужен аккаунт/одобрение |
+| 6 | Шарды nodes_backup_1..5 | **Готово:** генерация в Actions + выбор по `device_id` в Android |
+| 7 | Перестановка топ-30 по токену | **Готово:** детерминированная сортировка для text/JSON/operator feed |
+| 8 | Xray HTTP-проверка в CI | **Готово:** xray-knife `--check-preset google`, fallback на TLS-only |
+| 9 | brutalUp/brutalDown для TCP | **Готово:** brutal только для QUIC/Hysteria2 |
+| 10 | Watchdog hot-swap | **Готово:** `reloadCoreWithServer()` меняет узел без сноса `tun0`; полный reconnect — fallback |
+| 11 | Оператор по IP/ASN | **Готово:** `/api/operator` + `detectByNetwork()`; SIM-разрешение осталось fallback |
+| 12 | UI/instrumentation тесты | **Частично:** JVM-покрытие state/helper'ов есть; реальные UI/instrumentation-тесты отложены без устройства |
+| 13 | Боевой WATA | **Заблокировано:** нужны JWT/ключ терминала и тестовый платёж 1 RUB |
+| 14 | Stars/revoke по tg_id | **Готово:** Stars сохраняет `license_token`; `/admin revoke <токен|tg_id>` работает |
+| 15 | `/sub/incy.txt` топ-5 | **Готово:** ровно `Auto 1..Auto 5`, первый — под оператора |

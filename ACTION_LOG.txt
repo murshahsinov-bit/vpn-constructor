@@ -87,3 +87,6 @@
 
 2026-11-29 20:08:25 HWID/IP soft limit added; Xray HTTP validator added to snapshot workflow; tests 312 passed.
 2026-11-29 20:08:25 compileall netrun_worker/scripts/tests and git diff --check passed.
+2026-11-29 20:21:06 added audit phase statuses: 13 done, 1 partial, 2 blocked; WATA and device tests require user input
+2026-11-29 20:21:06 deployed code-only worker update with /api/operator to Netrun 5849, secrets untouched
+2026-11-29 20:21:06 verified pytest 317 passed, JVM unit suite successful, compileall and git diff clean

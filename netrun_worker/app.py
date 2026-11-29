@@ -73,6 +73,7 @@ from flask import Flask, Response, jsonify, request, send_file, send_from_direct
 
 try:  # запуск как пакет: python -m netrun_worker.app
     from .geoip import country_code
+    from .operator_asn import resolve_operator
     from .licensing import (
         LicenseError,
         PLAN_TRIAL,
@@ -99,6 +100,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
     )
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
     from geoip import country_code  # type: ignore[no-redef]
+    from operator_asn import resolve_operator  # type: ignore[no-redef]
     from licensing import (  # type: ignore[no-redef]
         LicenseError,
         PLAN_TRIAL,
@@ -2227,6 +2229,18 @@ def api_version() -> Response:
             "notes": APP_UPDATE_NOTES,
         }
     )
+
+
+@app.get("/api/operator")
+def api_operator() -> Response:
+    """Best-effort operator hint from the client IP. Public, no license required."""
+    ip = (
+        request.args.get("ip")
+        or request.headers.get("X-Forwarded-For", "")
+        or request.remote_addr
+        or ""
+    )
+    return jsonify(resolve_operator(ip))
 
 
 @app.get("/api/license")
