@@ -34,6 +34,10 @@ import java.net.URI
 
 object AngConfigManager {
 
+    /** Never write the full subscription URL to logs: it carries the license token. */
+    private fun redactedSubscriptionUrl(url: String): String =
+        url.replace(Regex("([?&]token=)[^&#\\s]+"), "$1REDACTED")
+
     private data class ParsedProfile(
         val profile: ProfileItem,
         val rawConfig: String? = null,
@@ -512,7 +516,7 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            LogUtil.i(AppConfig.TAG, redactedSubscriptionUrl(url))
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()

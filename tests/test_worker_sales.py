@@ -62,7 +62,51 @@ def test_public_site_advertises_indexnow_key_and_allowed_origins(sales):
     )
 
     blocked = sales.get("/api/plans", headers={"Origin": "https://evil.test"})
-    assert blocked.headers.get("Access-Control-Allow-Origin") == "*"
+    assert "Access-Control-Allow-Origin" not in blocked.headers
+    assert blocked.headers.get("Vary") == "Origin"
+
+    denied = sales.open("/api/plans", method="OPTIONS", headers={"Origin": "https://evil.test"})
+    assert denied.status_code == 403
+
+    allowed = sales.open(
+        "/api/plans",
+        method="OPTIONS",
+        headers={"Origin": "https://taskovpn.duckdns.org"},
+    )
+    assert allowed.status_code == 204
+    assert allowed.headers.get("Access-Control-Allow-Origin") == "https://taskovpn.duckdns.org"
+
+
+def test_trial_ip_key_ignores_spoofed_forwarded_header(sales):
+    with sales.application.test_request_context(
+        "/api/trial",
+        headers={"X-Forwarded-For": "203.0.113.77"},
+        environ_base={"REMOTE_ADDR": "8.8.8.8"},
+    ):
+        spoofed = worker._remote_ip_key()
+
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "8.8.8.8"}
+    ):
+        real = worker._remote_ip_key()
+
+    assert spoofed == real
+
+
+def test_trial_ip_key_uses_forwarded_header_from_trusted_proxy(sales):
+    with sales.application.test_request_context(
+        "/api/trial",
+        headers={"X-Forwarded-For": "203.0.113.77, 10.0.0.4"},
+        environ_base={"REMOTE_ADDR": "127.0.0.1"},
+    ):
+        forwarded = worker._remote_ip_key()
+
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "127.0.0.1"}
+    ):
+        proxy = worker._remote_ip_key()
+
+    assert forwarded != proxy
 
 
 def test_yandex_verification_file_is_served(sales):

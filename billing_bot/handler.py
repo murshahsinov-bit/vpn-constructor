@@ -1088,12 +1088,22 @@ class BillingBot:
         return self.store.is_admin(user_id)
 
     def _claim_admin(self, user_id: int) -> None:
-        """Первый, кто открыл панель до настройки ADMIN_TELEGRAM_ID, стал админом."""
+        """Одноразовый bootstrap-админ только при явном ALLOW_FIRST_ADMIN_CLAIM=1.
+
+        По умолчанию первый попавшийся Telegram-пользователь НЕ получает
+        права администратора: иначе `/admin` был бы privilege escalation.
+        """
         if not user_id or self.admin_telegram_id or self._is_admin(user_id):
+            return
+        if os.getenv("ALLOW_FIRST_ADMIN_CLAIM", "").strip().lower() not in {"1", "true", "yes"}:
+            logger.warning(
+                "ADMIN_TELEGRAM_ID не задан; /admin недоступен "
+                "(для bootstrap задайте ALLOW_FIRST_ADMIN_CLAIM=1)"
+            )
             return
         self.admin_telegram_id = user_id
         self.store.add_admin(user_id)
-        logger.warning("админ назначен первым /admin: %s", user_id)
+        logger.warning("админ назначен через ALLOW_FIRST_ADMIN_CLAIM: %s", user_id)
 
     # ------------------------------------------------------- subscription gate
 

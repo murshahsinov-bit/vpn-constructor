@@ -42,6 +42,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import ipaddress
 import hmac
 import html
 import json
@@ -521,11 +522,6 @@ def build_auto_subscription(data: bytes, client: str = "incy") -> str:
     return ""
 
 
-def build_incy_subscription(data: bytes) -> str:
-    """Обратная совместимость: один Auto-сервер в формате INCY."""
-    return build_auto_subscription(data, "incy")
-
-
 def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
     """
     Берём curated-фид с минимальным пингом; если его ещё нет — fallback на
@@ -721,11 +717,6 @@ def get_asset(name: str) -> tuple[bytes, str, bool]:
         return stale, str(stale_source or "stale-cache"), True
 
     raise RuntimeError("; ".join(errors) or f"нет доступного источника {name}")
-
-
-def get_auto_json() -> tuple[bytes, str, bool]:
-    """Совместимость со старым кодом/тестами."""
-    return get_asset("auto.json")
 
 
 # ---------------------------------------------------------------------------
@@ -1052,6 +1043,12 @@ def _token_fingerprint(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()[:10] if token else "-"
 
 
+def _allowed_request_origin() -> str:
+    """Разрешаем CORS только известным доменам; неизвестный origin не получает доступ."""
+    origin = request.headers.get("Origin", "").strip()
+    return origin if origin in ALLOWED_ORIGINS else ""
+
+
 @app.after_request
 def add_security_headers(response: Response) -> Response:
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -1059,18 +1056,26 @@ def add_security_headers(response: Response) -> Response:
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
     # The landing page reads /api/plans and posts /api/activate from another
-    # origin. These endpoints are public; subscription URLs never are.
+    # origin. Subscription URLs are deliberately outside /api/ and stay private.
     if request.path.startswith("/api/"):
-        origin = request.headers.get("Origin", "").strip()
-        allow_origin = origin if origin in ALLOWED_ORIGINS else "*"
-        response.headers.setdefault("Access-Control-Allow-Origin", allow_origin)
-        response.headers.setdefault("Access-Control-Allow-Headers", "Content-Type")
-        response.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        response.headers["Vary"] = "Origin"
+        origin = _allowed_request_origin()
+        if request.method == "OPTIONS":
+            if request.headers.get("Origin", "").strip() and not origin:
+                return Response(status=403)
+            response.status_code = 204
+        if origin:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return response
 
 
 @app.route("/api/<path:_any>", methods=["OPTIONS"])
 def api_preflight(_any: str) -> Response:
+    origin = request.headers.get("Origin", "").strip()
+    if origin and not _allowed_request_origin():
+        return Response(status=403)
     return Response(status=204)
 
 
@@ -1131,10 +1136,28 @@ def _extract_license(value: str) -> str:
     return match.group(0) if match else ""
 
 
+def _trusted_proxy_address(address: str) -> bool:
+    """X-Forwarded-For имеет смысл только от локального/внутреннего прокси."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
 def _remote_ip_key() -> str:
     """Короткий хэш IP: нужен только для анти-абьюза триала, не для логов."""
-    address = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0]
-    address = address.strip()
+    remote = (request.remote_addr or "").strip()
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    address = remote
+    if forwarded and _trusted_proxy_address(remote):
+        first = forwarded.split(",")[0].strip()
+        try:
+            ipaddress.ip_address(first)
+        except ValueError:
+            pass
+        else:
+            address = first
     if not address:
         return ""
     return hashlib.sha256(address.encode("utf-8")).hexdigest()[:16]

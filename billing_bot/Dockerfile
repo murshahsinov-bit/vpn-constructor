@@ -11,6 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/app/data
 
-RUN mkdir -p /app/data
+RUN addgroup --system bot && adduser --system --ingroup bot bot \
+    && mkdir -p /app/data && chown -R bot:bot /app
+
+USER bot
 
 CMD ["python", "handler.py"]

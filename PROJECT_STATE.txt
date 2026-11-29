@@ -2224,3 +2224,19 @@ INCY; на iPhone — только в INCY. Приложения, сайты, б
 6. Прогнать pytest/JVM, собрать arm64-v8a, обновить `assets/TaskoVPN.apk`, задеплоить Netrun 5849.
 7. Провести QA на реальном USB-телефоне; если устройство не видно — зафиксировать блокер и выполнить доступный QA только на эмуляторе, не выдавая его за реальный.
 8. Обновить PROJECT_STATE, закоммитить только проектные файлы, запушить и вывести отчёт без секретов/лицензий.
+
+
+### Сессия 2026-11-29: автономный аудит/рефакторинг (ветка feat/autonomous-vpn-integration)
+
+- Ветка `feat/autonomous-vpn-integration` создана из main; snapshot `3d6c9ef`, RUNBOOK `691c549`. В main/master коммитов нет.
+- Добавлен `RUNBOOK.md` (команды pytest/compileall/node/Gradle/adb/Netrun). В локальный `opencode.json` добавлены MCP sequential-thinking/serena/android-adb/playwright (НЕ коммитится). Отдельный namespace serena не зарегистрировался — fallback grep/glob/read.
+- Создан `AUDIT_PROGRESS.md` с картой связей, таблицей vendor и статусом находок; клонированы только 4 разрешённых репозитория в `vendor/` (запрошенный arozzy/xray-checker отсутствует → заменён kutovoys/xray-checker). vendor READ-ONLY, в продукт не коммитится.
+- Исправления по модулям (с проверками после каждого):
+  1. Воркер: `_remote_ip_key()` доверяет X-Forwarded-For только от loopback/private/link-local; CORS только для allowlist origin + Vary: Origin + 403 preflight для неизвестного origin (204 для разрешённого); удалены мёртвые build_incy_subscription() и get_auto_json(). Добавлены 2 regression-теста XFF + обновлён CORS-тест.
+  2. Бот: `_claim_admin()` по умолчанию НЕ даёт админку — нужен явный opt-in `ALLOW_FIRST_ADMIN_CLAIM=1`; Dockerfile запускает бота от пользователя bot (USER bot, adduser/addgroup, chown). Добавлены 2 regression-теста + обновлён тест админ-панели.
+  3. Android: убрано логирование токена подписки (`AngConfigManager.kt` → `redactedSubscriptionUrl()`) и полного Xray-конфига (`CoreServiceManager.kt` → только длина).
+  4. Чекер/DPI: отдельный код НЕ встраивался (решение этапа 4); ByeDPI остаётся READ-ONLY в vendor.
+- Проверки: `python -m pytest tests -q` → 251 passed; `python -m compileall`, `node --check site/app.js` — чисто; JVM `testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` BUILD SUCCESSFUL; `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` BUILD SUCCESSFUL; APK скопирован в `assets/TaskoVPN.apk`.
+- QA шаг 6 ЗАБЛОКИРОВАН: adb/mobile не видят ни эмулятор, ни устройство. Удалённый девайс без согласия пользователя не резервировался. Сценарии на устройстве в этой сессии не прогонялись.
+- Долг (не трогалось): refund без revoke лицензии, YooKassa IP-check, Stars без pending row, дубли FALLBACK_PLANS/QR/fragment constants/HMAC site-auth, doc drift в MONETIZATION/DEPLOY/PROJECT_STATE.
+- Секреты/лицензии/токены в логи и отчёты не выводились. НЕ пушить/деплоить без явного согласия пользователя.

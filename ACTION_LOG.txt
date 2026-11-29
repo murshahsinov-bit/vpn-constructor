@@ -1,0 +1,13 @@
+2026-11-29 09:50:42 | add | Created ACTION_LOG.txt per global agent rules.
+2026-11-29 09:50:42 | note | Branch feat/autonomous-vpn-integration; snapshot 3d6c9ef and RUNBOOK commit 691c549 present.
+2026-11-29 09:50:42 | config | Added 4 MCP entries in local opencode.json (not committed); serena namespace unavailable.
+2026-11-29 09:50:42 | add | Created AUDIT_PROGRESS.md and cloned audit-only vendor repositories.
+2026-11-29 09:50:42 | change | Added opencode.json, .opencode/ and vendor/ to .gitignore (not committed yet).
+2026-11-29 09:50:42 | add | Recorded worker/site API map and security hotspots in AUDIT_PROGRESS.md.
+2026-11-29 10:01:38 | fix | Worker: trusted-proxy gate for X-Forwarded-For, CORS allowlist with Vary:Origin and 403 preflight, removed 2 dead functions.
+2026-11-29 10:01:38 | test | Added 2 XFF regression tests and updated CORS/OPTIONS test in tests/test_worker_sales.py.
+2026-11-29 10:01:38 | fix | Bot: _claim_admin opt-in ALLOW_FIRST_ADMIN_CLAIM, Dockerfile USER bot; added 2 regression tests in tests/test_billing_bot.py.
+2026-11-29 10:01:38 | fix | Android: redacted subscription token in AngConfigManager logs, config length only in CoreServiceManager logs.
+2026-11-29 10:01:38 | test | pytest tests -q: 251 passed; compileall and node --check clean; JVM unit tests and arm64 release build successful; APK copied to assets/.
+2026-11-29 10:01:38 | note | Step 6 device QA blocked: no adb/mobile device or emulator visible; remote device not reserved without consent.
+2026-11-29 10:01:38 | note | Updated PROJECT_STATE.txt with full autonomous integration session summary; no secrets logged.

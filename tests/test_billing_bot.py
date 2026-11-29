@@ -932,6 +932,7 @@ def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
 
 def test_admin_panel_has_stats_payments_broadcast_and_gate(tmp_path):
     bot = RecordingBot(FakeWorker(), tmp_path)
+    bot.admin_telegram_id = 777
 
     bot.handle_update(message_update("/admin whoami", user_id=777))
     assert "777" in bot.texts()
@@ -948,6 +949,28 @@ def test_admin_panel_has_stats_payments_broadcast_and_gate(tmp_path):
     bot.sent.clear()
     bot.handle_update(callback_update("admin:stats", user_id=999))
     assert "только администратору" in bot.texts()
+
+
+def test_first_admin_claim_is_disabled_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOW_FIRST_ADMIN_CLAIM", raising=False)
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin whoami", user_id=777))
+
+    assert "только администратору" in bot.texts()
+    assert not bot.store.admins()
+    assert not bot.admin_telegram_id
+
+
+def test_first_admin_claim_requires_explicit_opt_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALLOW_FIRST_ADMIN_CLAIM", "1")
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin whoami", user_id=777))
+
+    assert "777" in bot.texts()
+    assert bot.admin_telegram_id == 777
+    assert 777 in bot.store.admins()
 
 
 def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
