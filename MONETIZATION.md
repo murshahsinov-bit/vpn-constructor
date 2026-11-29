@@ -74,8 +74,11 @@ payload = {"v":1,"sub":"…","plan":"trial|m1|m3|m12","dev":"android|ios","iat":
 1. Бот → «Пробный период» или «Купить» → iPhone → ссылка вида
    `https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<лицензия>`.
 2. Пользователь добавляет её в Happ/INCY как подписку.
-3. `/sub/incy.txt` отдаёт только `VLESS + TCP + Reality + Vision` с
-   фрагментацией `fragmentPackets=tlshello&fragmentLength=100-200&fragmentInterval=10-20`.
+3. `/sub/incy.txt` отдаёт пять профилей `Auto 1..5` только на
+   `VLESS + TCP + Reality + Vision` с фрагментацией
+   `fragmentPackets=tlshello&fragmentLength=100-200&fragmentInterval=10-20`.
+   Первый профиль подобран под оператора, остальные можно выбрать вручную,
+   если основной не подключился.
 
 ### Продление
 

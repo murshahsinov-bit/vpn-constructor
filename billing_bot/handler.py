@@ -120,9 +120,12 @@ try:  # запуск как пакет: python -m billing_bot.handler
         WebhookEvent,
         WebhookRejected,
         FILE_ID_CACHE_NAME,
+        BACKUP_ENC_EXT,
         archive_sha256,
         create_data_archive,
         data_dir_has_state,
+        decrypt_archive,
+        encrypt_archive,
         extract_data_archive,
         make_webhook_server,
     )
@@ -209,9 +212,12 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         WebhookEvent,
         WebhookRejected,
         FILE_ID_CACHE_NAME,
+        BACKUP_ENC_EXT,
         archive_sha256,
         create_data_archive,
         data_dir_has_state,
+        decrypt_archive,
+        encrypt_archive,
         extract_data_archive,
         make_webhook_server,
     )
@@ -395,6 +401,7 @@ class BillingBot:
         self._webhook_config = dict(webhook_config or {})
         self._webhook_server = None
         self._awaiting_broadcast: set[int] = set()
+        self._awaiting_revoke: set[int] = set()
         self._awaiting_promo: set[int] = set()
         # Мастер выдачи: user_id → {"plan": …, "device": …} на втором шаге.
         self._awaiting_issue: dict[int, dict[str, str]] = {}
@@ -998,18 +1005,9 @@ class BillingBot:
             elif event.status == "canceled":
                 row = self.store.find_by_external(provider.name, event.external_id)
                 if row:
-                    self.store.set_status(int(row["id"]), "canceled")
-                    self.store.log(int(row["id"]), "canceled", event.external_id)
-                    # Возврат средств должен аннулировать уже выданную лицензию.
-                    if str(getattr(event, "raw_status", "") or "") == "refunded":
-                        issued = str(row["license_token"] or "") if "license_token" in row.keys() else ""
-                        if issued:
-                            try:
-                                self.worker.revoke(issued)
-                            except WorkerError as exc:
-                                logger.warning("не удалось отозвать лицензию после refund: %s", safe_text(exc))
-                            else:
-                                self.store.log(int(row["id"]), "revoked", event.external_id)
+                    self._handle_canceled_payment(
+                        row, str(getattr(event, "raw_status", "") or "")
+                    )
             return 200, '{"status":"ok"}'
         return 404, '{"error":"not found"}'
 
@@ -1049,6 +1047,31 @@ class BillingBot:
         self._fulfill_pending(force=True)
         return True
 
+    def _handle_canceled_payment(self, row: Any, raw_status: str = "") -> None:
+        """Единая обработка отмены/возврата из webhook, polls и кнопки проверки."""
+        row_id = int(row["id"])
+        external_id = str(row["external_id"] or "")
+        if str(row["status"]) == "canceled" and raw_status == "refunded":
+            already = self.store.conn.execute(
+                "SELECT 1 FROM events WHERE payment_id=? AND event='revoked' LIMIT 1",
+                (row_id,),
+            ).fetchone()
+            if already:
+                return
+        self.store.set_status(row_id, "canceled")
+        self.store.log(row_id, "canceled", external_id)
+        if raw_status != "refunded":
+            return
+        issued = str(row["license_token"] or "") if "license_token" in row.keys() else ""
+        if not issued:
+            return
+        try:
+            self.worker.revoke(issued)
+        except WorkerError as exc:
+            logger.warning("не удалось отозвать лицензию после refund: %s", safe_text(exc))
+        else:
+            self.store.log(row_id, "revoked", external_id)
+
     def _credit_referrer(self, buyer_id: int) -> None:
         """Первая покупка друга даёт пригласившему бонус к следующей лицензии."""
         referrer_id = self.store.referred_by(int(buyer_id))
@@ -1073,7 +1096,7 @@ class BillingBot:
             provider = self.providers.get(str(row["provider"]))
             if provider is None or not provider.configured():
                 continue
-            status = provider.check_status(str(row["external_id"]))
+            status, raw_status = provider.status_details(str(row["external_id"]))
             if status == "paid":
                 event = WebhookEvent(
                     str(row["external_id"]), "paid", str(row["amount"]), str(row["currency"])
@@ -1081,8 +1104,7 @@ class BillingBot:
                 if self._accept_provider_payment(provider, event):
                     accepted += 1
             elif status == "canceled":
-                self.store.set_status(int(row["id"]), "canceled")
-                self.store.log(int(row["id"]), "canceled", str(row["external_id"]))
+                self._handle_canceled_payment(row, raw_status)
         return accepted
 
     def on_pay_method(
@@ -1158,7 +1180,7 @@ class BillingBot:
         if provider is None or not provider.configured():
             self._send(chat_id, "Проверка недоступна, попробуйте позже.", main_keyboard(self.support_url))
             return
-        status = provider.check_status(str(row["external_id"]))
+        status, raw_status = provider.status_details(str(row["external_id"]))
         if status == "paid":
             self._accept_provider_payment(
                 provider,
@@ -1168,7 +1190,7 @@ class BillingBot:
             )
             self._send(chat_id, "Оплата подтверждена — лицензия уже отправлена.")
         elif status == "canceled":
-            self.store.set_status(int(row["id"]), "canceled")
+            self._handle_canceled_payment(row, raw_status)
             self._send(chat_id, "Счёт отменён. Оформите новый.", main_keyboard(self.support_url))
         else:
             self._send(
@@ -1319,14 +1341,19 @@ class BillingBot:
         if not blob:
             return False
         try:
-            count = extract_data_archive(blob, self.data_dir)
+            plaintext = decrypt_archive(blob, self._backup_secret())
+        except Exception as exc:
+            logger.warning("Gist: архив не расшифрован (%s)", type(exc).__name__)
+            return False
+        try:
+            count = extract_data_archive(plaintext, self.data_dir)
         except Exception as exc:
             logger.warning("Gist: архив не распакован (%s)", type(exc).__name__)
             return False
         logger.info("DATA_DIR восстановлен из Gist: файлов %s", count)
         return count > 0
 
-    def _send_backup_archive(self, archive: Path, caption: str) -> str:
+    def _send_backup_archive(self, archive: Path, caption: str, encrypted: bool = False) -> str:
         """Отправить архив в чат бэкапов; вернуть Telegram file_id если есть."""
         chat_id = self.backup_chat_id or self.admin_telegram_id
         if not chat_id:
@@ -1342,7 +1369,11 @@ class BillingBot:
                 logger.warning("file_id бэкапа не сработал: %s", type(exc).__name__)
                 self._file_ids.remove(digest)
         file_id = self.api_document(
-            chat_id, archive, caption, None, content_type="application/gzip"
+            chat_id,
+            archive,
+            caption,
+            None,
+            content_type="application/octet-stream" if encrypted else "application/gzip",
         )
         if file_id:
             self._file_ids.set(digest, file_id)
@@ -1356,12 +1387,23 @@ class BillingBot:
         if not force and now - self._last_auto_backup_at < self._backup_interval:
             return False
         self._last_auto_backup_at = now
+        secret = self._backup_secret()
+        if not secret:
+            logger.warning("автобэкап пропущен: нет ключа шифрования")
+            return False
         try:
             with tempfile.TemporaryDirectory(prefix="taskovpn-autobackup-") as tmp:
                 archive = create_data_archive(self.data_dir, tmp)
-                self._send_backup_archive(archive, "#autobackup TASKO VPN: DATA_DIR")
+                encrypted = encrypt_archive(archive.read_bytes(), secret)
+                enc_path = archive.with_name(
+                    archive.name.replace(".tar.gz", "") + BACKUP_ENC_EXT
+                )
+                enc_path.write_bytes(encrypted)
+                self._send_backup_archive(
+                    enc_path, "#autobackup TASKO VPN: DATA_DIR (шифрованный)", encrypted=True
+                )
                 if self._gist.configured:
-                    self._gist.upload(archive.read_bytes())
+                    self._gist.upload(encrypted)
             self.store.set_setting("last_autobackup_at", str(int(now)))
             return True
         except Exception as exc:
@@ -1370,7 +1412,11 @@ class BillingBot:
             return False
 
     def _admin_backup(self, chat_id: int) -> None:
-        """Архив состояния бота тем же sendDocument, что и APK."""
+        """Зашифрованный архив состояния бота тем же sendDocument, что и APK."""
+        secret = self._backup_secret()
+        if not secret:
+            self._send(chat_id, "Бэкап недоступен: не задан ключ шифрования.", admin_keyboard())
+            return
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         with tempfile.TemporaryDirectory(prefix="shieldvpn-backup-") as tmp:
             folder = Path(tmp)
@@ -1391,15 +1437,51 @@ class BillingBot:
                     if path and Path(path).is_file():
                         tar.add(Path(path), arcname=label)
             self.store.set_setting("last_backup_at", str(int(time.time())))
+            encrypted = encrypt_archive(archive.read_bytes(), secret)
+            enc_path = folder / f"shieldvpn-{stamp}{BACKUP_ENC_EXT}"
+            enc_path.write_bytes(encrypted)
             self.api_document(
                 chat_id,
-                archive,
+                enc_path,
                 f"💾 <b>Бэкап TASKO VPN</b> от {stamp}.\n"
+                "Архив зашифрован ключом LICENSE_SECRET. "
                 "В архиве: платежи, обработанные счета, лицензии и очередь выдачи.",
                 None,
-                content_type="application/gzip",
+                content_type="application/octet-stream",
             )
-        logger.info("админу %s отправлен бэкап состояния", chat_id)
+        logger.info("админу %s отправлен зашифрованный бэкап состояния", chat_id)
+
+    def _admin_revoke(self, chat_id: int, target: str) -> None:
+        """Отзывает лицензию по токену или Telegram ID, не печатая токен в логах."""
+        target = target.strip()
+        token = ""
+        if target.upper().startswith("SVS1") and re.fullmatch(r"SVS1[A-Za-z0-9._-]{10,}", target):
+            token = target
+        else:
+            tg_id = target.lstrip("@")
+            if not tg_id.isdigit():
+                self._send(
+                    chat_id,
+                    "Укажите токен SVS1… или числовой Telegram ID.",
+                    admin_keyboard(),
+                )
+                return
+            stored = self._licenses.get(tg_id) or {}
+            token = _token_from(stored)
+            if not token:
+                self._send(chat_id, "У этого Telegram ID нет сохранённой лицензии.", admin_keyboard())
+                return
+        try:
+            self.worker.revoke(token)
+        except WorkerError as exc:
+            self._send(chat_id, f"Воркер отказал: {safe_text(exc)}", admin_keyboard())
+            return
+        for user_id, stored in list(self._licenses.items()):
+            if _token_from(stored) == token:
+                self._licenses.pop(user_id, None)
+        self._save_licenses()
+        self._send(chat_id, "Лицензия отозвана.", admin_keyboard())
+        logger.info("админ отозвал лицензию")
 
     def _admin_promo(self, chat_id: int, args: list[str]) -> None:
         if len(args) < 2 or args[1].lower() == "list":
@@ -1620,6 +1702,10 @@ class BillingBot:
                 )
         return text
 
+    def _backup_secret(self) -> str:
+        """Ключ шифрования бэкапа: только LICENSE_SECRET, без Address fallback."""
+        return os.getenv("LICENSE_SECRET", "").strip()
+
     def _site_auth(self, user_id: int) -> str:
         """Подписанный вход в веб-кабинет (без пароля и без новых секретов)."""
         secret = (
@@ -1649,6 +1735,17 @@ class BillingBot:
             self._awaiting_broadcast.discard(user_id)
             if self._is_admin(user_id):
                 self._broadcast(chat_id, text)
+            return
+
+        if user_id in self._awaiting_revoke and not lowered.startswith("/"):
+            self._awaiting_revoke.discard(user_id)
+            if not self._is_admin(user_id):
+                self._send(chat_id, "Команда доступна только администратору.")
+                return
+            if text.lower() in ("отмена", "cancel"):
+                self._send(chat_id, "Отзыв отменён.", admin_keyboard())
+                return
+            self._admin_revoke(chat_id, text)
             return
 
         if user_id in self._awaiting_issue:
@@ -1984,6 +2081,13 @@ class BillingBot:
             else:
                 self._broadcast(chat_id, message[2])
             return
+        if command == "revoke":
+            if len(parts) < 3:
+                self._awaiting_revoke.add(user_id)
+                self._send(chat_id, "Пришлите токен SVS1… или Telegram ID для отзыва.")
+            else:
+                self._admin_revoke(chat_id, parts[2])
+            return
         if command not in ("issue", "issue_license") or len(parts) < 4:
             self._send(chat_id, admin_help_text(self.plans), admin_keyboard())
             return
@@ -2149,6 +2253,9 @@ class BillingBot:
                 self._send(chat_id, "Пришлите следующим сообщением текст рассылки.")
             elif action == "backup":
                 self._admin_backup(chat_id)
+            elif action == "revoke":
+                self._awaiting_revoke.add(user_id)
+                self._send(chat_id, "Пришлите токен SVS1… или Telegram ID для отзыва.")
             elif action == "ping":
                 try:
                     self.worker.plans()
@@ -2403,6 +2510,8 @@ class BillingBot:
             buyer_id,
             promo=code,
             extra_days=extra_days,
+            provider="stars",
+            external_id=charge_id,
         )
         self._pending[charge_id]["amount"] = str(payment.get("total_amount") or "")
         self._save_pending()

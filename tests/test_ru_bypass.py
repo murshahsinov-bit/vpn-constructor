@@ -71,7 +71,7 @@ def test_pick_mobile_auto_prefers_xhttp_and_hardens():
     assert ru_bypass.pick_mobile_auto([]) is None
 
 
-def test_incy_auto_has_single_server_with_firefox(monkeypatch):
+def test_incy_auto_has_top_server_with_firefox(monkeypatch):
     monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
     monkeypatch.setattr(worker.free_nodes, "ios_links", lambda: [])
     monkeypatch.setattr(
@@ -85,7 +85,7 @@ def test_incy_auto_has_single_server_with_firefox(monkeypatch):
 
     assert response.status_code == 200
     assert len(lines) == 1
-    assert lines[0].endswith("#Auto")
+    assert lines[0].endswith("#Auto 1")
     assert "fp=firefox" in lines[0]
     assert "fragmentPackets=tlshello" in lines[0]
 

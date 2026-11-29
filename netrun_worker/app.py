@@ -621,6 +621,73 @@ def _rename_subscription(link: str, name: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, name))
 
 
+_PROXY_PROTOCOLS = {
+    "vless", "vmess", "trojan", "hysteria2", "hy2",
+    "shadowsocks", "ss", "wireguard", "tuic", "socks", "http",
+}
+
+
+def _token_order_key(token: str | None, index: int, salt: str) -> bytes:
+    """Стабильный ключ сортировки: один токен даёт один и тот же порядок."""
+    payload = f"{salt}|{token or ''}|{index}".encode("utf-8")
+    return hashlib.sha256(payload).digest()
+
+
+def _reorder_top(items: list[Any], token: str | None, salt: str, top: int = 30) -> list[Any]:
+    """Детерминированно перемешиваем первые ``top`` элементов по токену."""
+    head = items[:top]
+    tail = items[top:]
+    order = sorted(
+        range(len(head)),
+        key=lambda index: (_token_order_key(token, index, salt), index),
+    )
+    return [head[index] for index in order] + tail
+
+
+def _reorder_feed(data: bytes, token: str | None, salt: str = "text") -> bytes:
+    """Переставляем ссылки text-фида, сохраняя комментарии сверху."""
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    comments = [line for line in lines if line.strip().startswith("#")]
+    links = [
+        line for line in lines
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    result = comments + _reorder_top(links, token, salt)
+    return ("\n".join(result) + "\n").encode("utf-8") if result else data
+
+
+def _is_proxy_outbound(outbound: Any) -> bool:
+    if not isinstance(outbound, dict):
+        return False
+    tag = str(outbound.get("tag") or "").lower()
+    if tag.startswith("proxy"):
+        return True
+    return str(outbound.get("protocol") or "").lower() in _PROXY_PROTOCOLS
+
+
+def _reorder_json_outbounds(data: bytes, token: str | None) -> bytes:
+    """Переставляем только proxy-outbounds, не трогая direct/block/dns."""
+    try:
+        config = json.loads(data)
+    except (TypeError, ValueError):
+        return data
+    if not isinstance(config, dict):
+        return data
+    outbounds = config.get("outbounds")
+    if not isinstance(outbounds, list):
+        return data
+    positions = [
+        index for index, outbound in enumerate(outbounds)
+        if _is_proxy_outbound(outbound)
+    ]
+    if not positions:
+        return data
+    proxies = [outbounds[index] for index in positions]
+    for index, outbound in zip(positions, _reorder_top(proxies, token, "json")):
+        outbounds[index] = outbound
+    return json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 def _is_server_reachable(host: str, port: int, timeout: float = 4.0) -> bool:
     """
     Проверяет, что сервер реально принимает TCP-соединение.
@@ -633,16 +700,8 @@ def _is_server_reachable(host: str, port: int, timeout: float = 4.0) -> bool:
         return False
 
 
-def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = None) -> str:
-    """
-    Строит фид INCY: первая строка ``Auto`` (лучший рабочий сервер из всех
-    стран), затем по одной лучшей рабочей ссылке на страну.
-
-    Перед включением каждый сервер проверяется на TCP-доступность — нерабочие
-    и заблокированные узлы отсеиваются, поэтому в фиде не остаётся «н/а».
-    Порядок строк фида агрегатора — от лучшего пинга к худшему, поэтому первая
-    доступная ссылка в группе и есть лучшая.
-    """
+def _incy_candidates(data: bytes) -> list[tuple[str, str, int, str]]:
+    """Уникальные TCP+Reality+Vision-кандидаты в исходном порядке фида."""
     candidates: list[tuple[str, str, int, str]] = []
     seen: set[tuple[str, int | str, str]] = set()
     for raw in data.decode("utf-8", errors="replace").splitlines():
@@ -664,40 +723,62 @@ def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = No
         port = parsed.port or 443
         code = _incy_country_code(link)
         candidates.append((prepared, host, port, code))
+    return candidates
 
-    # Проверяем доступность всех кандидатов параллельно, чтобы не задерживать ответ.
-    reachable: list[tuple[str, str, int, str]] = []
+
+def _reachable_incy_candidates(
+    candidates: list[tuple[str, str, int, str]],
+) -> list[tuple[str, str, int, str]]:
+    """Доступные кандидаты в порядке входного списка, а не в порядке завершения."""
     with ThreadPoolExecutor(max_workers=20) as executor:
-        futures = {}
-        for prepared, host, port, code in candidates:
-            future = executor.submit(_is_server_reachable, host, port)
-            futures[future] = (prepared, host, port, code)
-        for future in as_completed(futures):
+        future_to_index = {
+            executor.submit(_is_server_reachable, host, port): index
+            for index, (_prepared, host, port, _code) in enumerate(candidates)
+        }
+        alive: set[int] = set()
+        for future in as_completed(future_to_index):
+            index = future_to_index[future]
             try:
                 if future.result(timeout=6):
-                    reachable.append(futures[future])
+                    alive.add(index)
             except Exception:
                 continue
+    return [
+        candidate for index, candidate in enumerate(candidates)
+        if index in alive
+    ]
 
+
+def _prepared_preferred_link(preferred_link: str | None) -> str:
+    """Приводим операторскую ссылку к тому же каноническому виду, что и кандидаты."""
+    if not preferred_link:
+        return ""
+    link = incy_link(preferred_link.strip())
+    return harden_vless_link(link) if link else ""
+
+
+def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = None) -> str:
+    """
+    Строит фид INCY: первая строка ``Auto`` (лучший рабочий сервер из всех
+    стран), затем по одной лучшей рабочей ссылке на страну.
+
+    Перед включением каждый сервер проверяется на TCP-доступность — нерабочие
+    и заблокированные узлы отсеиваются, поэтому в фиде не остаётся «н/а».
+    """
+    candidates = _incy_candidates(data)
     if not candidates:
         return ""
+    reachable = _reachable_incy_candidates(candidates)
+    active = reachable or candidates
 
-    # Если ни один сервер не прошёл проверку (например, тестовые/фейковые
-    # домены), возвращаем всех кандидатов без фильтра — лучше что-то, чем пусто.
-    # В продакшене с реальными серверами только рабочие пройдут проверку.
-    active = reachable if reachable else candidates
-
-    # Первая доступная в общем рейтинге — лучшая для Auto. Если клиент
-    # передал операторский PLMN, предпочитаем профиль из его белого списка.
     best_global = active[0][0]
-    if preferred_link:
-        preferred = harden_vless_link(preferred_link.strip())
-        active_links = {entry[0] for entry in active}
+    preferred = _prepared_preferred_link(preferred_link)
+    if preferred:
         candidate_links = {entry[0] for entry in candidates}
-        if preferred in active_links or preferred in candidate_links:
+        if preferred in candidate_links:
             best_global = preferred
     best_by_country: dict[str, str] = {}
-    for prepared, host, port, code in active:
+    for prepared, _host, _port, code in active:
         if code and code not in best_by_country:
             best_by_country[code] = prepared
 
@@ -711,6 +792,32 @@ def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = No
         name = f"{flag_emoji(code)} {country_name(code) or code}"
         result.append(_rename_subscription(best_by_country[code], name))
     return "\n".join(result) + "\n"
+
+
+def build_top5_incy_subscription(
+    data: bytes,
+    token: str | None = None,
+    preferred_link: str | None = None,
+    limit: int = 5,
+) -> str:
+    """Ровно топ-5 рабочих узлов с именами ``Auto 1 … Auto 5``."""
+    candidates = _reorder_top(_incy_candidates(data), token, "incy")
+    if not candidates:
+        return ""
+    active = _reachable_incy_candidates(candidates) or candidates
+
+    preferred = _prepared_preferred_link(preferred_link)
+    if preferred:
+        for entry in candidates:
+            if entry[0] == preferred:
+                active = [entry] + [item for item in active if item[0] != preferred]
+                break
+
+    selected = active[:max(1, limit)]
+    return "\n".join(
+        _rename_subscription(entry[0], f"Auto {number}")
+        for number, entry in enumerate(selected, start=1)
+    ) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -957,8 +1064,8 @@ DESKTOP_V2RAYN_URL = os.getenv(
     "DESKTOP_V2RAYN_URL",
     "https://github.com/2dust/v2rayN/releases/latest",
 ).strip()
-BOT_URL = os.getenv("BOT_URL", "").strip()
-SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
+BOT_URL = os.getenv("BOT_URL", "https://t.me/taskovpnbot").strip()
+SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "https://t.me/taskovpnbot").strip()
 
 #: IndexNow-ключ публичный: файл /<key>.txt подтверждает права на сайт.
 INDEXNOW_KEY = os.getenv(
@@ -1429,8 +1536,11 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
     if asset.kind == "json":
         # Все JSON-подписки получают единый измеренный лимит скорости.
         data = apply_speed_limit_to_bytes(data)
+        # Порядок прокси зависит от лицензии, но служебные outbounds не двигаем.
+        data = _reorder_json_outbounds(data, token)
     else:
         data = _with_reserve_nodes(data)
+        data = _reorder_feed(data, token)
         data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
         data = prettify_subscription(data, country_code).encode("utf-8")
@@ -1742,6 +1852,7 @@ def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
         logger.error("503: operator feed недоступен: %s", exc)
         return jsonify({"error": "subscription source unavailable"}), 503
 
+    data = _reorder_feed(data, token, "operator")
     body, name = operator_feed(data, plmn, limit=8)
     if not body:
         logger.error("503: нет ссылок для операторского фида plmn=%s", plmn or "-")
@@ -1805,11 +1916,8 @@ def subscription_whitelist_happ_txt() -> Response:
 @app.get("/sub/incy.txt")
 def subscription_incy_txt() -> Response:
     """
-    Подписка для INCY (iOS и Android): кнопка Auto и список стран.
-
-    Auto — лучший сервер по минимальной задержке среди TCP+Reality+Vision.
-    Далее по одной лучшей ссылке на страну: сначала популярные направления,
-    остальные страны — внизу.
+    Подписка для INCY (iOS и Android): топ-5 рабочих TCP+Reality+Vision узлов
+    с именами ``Auto 1 … Auto 5``. Порядок детерминированно зависит от токена.
     """
     token, client = _authorize_request()
     if client is None:
@@ -1827,7 +1935,11 @@ def subscription_incy_txt() -> Response:
         plmn,
         limit=1,
     ) if plmn else []
-    body = build_grouped_incy_subscription(data, preferred_link=preferred_links[0] if preferred_links else None)
+    body = build_top5_incy_subscription(
+        data,
+        token=token,
+        preferred_link=preferred_links[0] if preferred_links else None,
+    )
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
         return jsonify({"error": "no compatible profiles"}), 503

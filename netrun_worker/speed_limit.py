@@ -1,9 +1,9 @@
 """Единая политика ограничения скорости, измеренная по всем локальным серверам.
 
-Значения хранятся в speed_policy.json и добавляются в JSON-подписки как
-`streamSettings.finalmask.quicParams` (brutalUp/brutalDown). В Xray это поле
-реально ограничивает только QUIC/Hysteria2; для VLESS TCP/XHTTP ядро не имеет
-встроенного лимитера, но политика всё равно единообразно передаётся клиентам.
+Значения хранятся в speed_policy.json. Поле `finalmask.quicParams` с
+brutalUp/brutalDown добавляется только туда, где Xray реально применяет Brutal:
+QUIC/Hysteria2. Для VLESS TCP/XHTTP ядро не имеет встроенного лимитера, поэтому
+такие аутбаунды получают только информационные HTTP-заголовки политики.
 """
 
 from __future__ import annotations
@@ -61,8 +61,19 @@ def policy_headers(policy: dict[str, Any] | None = None) -> dict[str, str]:
     return headers
 
 
+def _brutal_capable(outbound: dict[str, Any]) -> bool:
+    """Brutal в Xray работает только для QUIC/Hysteria2 аутбаундов."""
+    protocol = str(outbound.get("protocol", "")).lower()
+    if protocol in {"hysteria2", "hy2", "quic"}:
+        return True
+    stream = outbound.get("streamSettings")
+    if isinstance(stream, dict) and str(stream.get("network", "")).lower() == "quic":
+        return True
+    return False
+
+
 def apply_speed_limit(config: dict[str, Any], policy: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Добавляет brutalUp/brutalDown во все прокси-аутбаунды конфига."""
+    """Добавляет brutalUp/brutalDown только в QUIC/Hysteria2-аутбаунды."""
     data = load_policy() if policy is None else policy
     download = bandwidth_string(data.get("download_mbps", 0))
     upload = bandwidth_string(data.get("upload_mbps", 0))
@@ -77,6 +88,8 @@ def apply_speed_limit(config: dict[str, Any], policy: dict[str, Any] | None = No
         if str(outbound.get("tag", "")).lower() in _PASS_THROUGH_TAGS:
             continue
         if str(outbound.get("protocol", "")).lower() in _PASS_THROUGH_PROTOCOLS:
+            continue
+        if not _brutal_capable(outbound):
             continue
         stream = outbound.get("streamSettings")
         if not isinstance(stream, dict):

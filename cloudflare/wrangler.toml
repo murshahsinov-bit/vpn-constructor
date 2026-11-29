@@ -1,0 +1,7 @@
+name = "taskovpn-edge"
+main = "worker.ts"
+compatibility_date = "2026-11-29"
+
+# Public origin only. No secrets, account IDs or zone IDs are stored here.
+[vars]
+ORIGIN_URL = "https://vpn-auth.de1.netrun.io"

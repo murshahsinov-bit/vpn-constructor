@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -177,6 +178,76 @@ def data_dir_has_state(data_dir: Path | str | None) -> bool:
 
 def archive_sha256(path: Path | str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+#: Архивы DATA_DIR шифруются симметрично до отправки в Telegram/Gist.
+BACKUP_ENC_MAGIC = b"TASKOVPNENC1\n"
+BACKUP_ENC_EXT = ".tar.gz.enc"
+_BACKUP_SALT_SIZE = 16
+_BACKUP_NONCE_SIZE = 16
+_BACKUP_TAG_SIZE = 32
+
+
+def _backup_keys(secret: str, salt: bytes) -> tuple[bytes, bytes]:
+    material = hashlib.pbkdf2_hmac(
+        "sha256", secret.encode("utf-8"), salt, 200_000, dklen=64
+    )
+    return material[:32], material[32:]
+
+
+def _xor_stream(key: bytes, nonce: bytes, size: int) -> bytes:
+    """Deterministic keystream from HMAC-SHA256 (stdlib-only, no extra deps)."""
+    out = bytearray()
+    counter = 0
+    while len(out) < size:
+        out.extend(
+            hmac.new(
+                key, nonce + counter.to_bytes(4, "big"), hashlib.sha256
+            ).digest()
+        )
+        counter += 1
+    return bytes(out[:size])
+
+
+def is_encrypted_archive(blob: bytes) -> bool:
+    return blob.startswith(BACKUP_ENC_MAGIC)
+
+
+def encrypt_archive(blob: bytes, secret: str) -> bytes:
+    """Шифрует tar.gz: magic + salt + nonce + ciphertext + HMAC-SHA256."""
+    if not secret:
+        raise ValueError("ключ шифрования бэкапа пуст")
+    salt = os.urandom(_BACKUP_SALT_SIZE)
+    nonce = os.urandom(_BACKUP_NONCE_SIZE)
+    enc_key, mac_key = _backup_keys(secret, salt)
+    stream = _xor_stream(enc_key, nonce, len(blob))
+    ciphertext = bytes(left ^ right for left, right in zip(blob, stream))
+    body = BACKUP_ENC_MAGIC + salt + nonce + ciphertext
+    tag = hmac.new(mac_key, body, hashlib.sha256).digest()
+    return body + tag
+
+
+def decrypt_archive(blob: bytes, secret: str) -> bytes:
+    """Расшифровывает бэкап; старые plaintext gzip-архивы принимаются как есть."""
+    if not blob.startswith(BACKUP_ENC_MAGIC):
+        if blob[:2] == b"\x1f\x8b":
+            return blob  # обратная совместимость с plaintext-бэкапами
+        raise RuntimeError("неизвестный формат архива")
+    if not secret:
+        raise ValueError("ключ шифрования бэкапа пуст")
+    start = len(BACKUP_ENC_MAGIC)
+    salt = blob[start : start + _BACKUP_SALT_SIZE]
+    nonce = blob[start + _BACKUP_SALT_SIZE : start + _BACKUP_SALT_SIZE + _BACKUP_NONCE_SIZE]
+    ciphertext = blob[start + _BACKUP_SALT_SIZE + _BACKUP_NONCE_SIZE : -_BACKUP_TAG_SIZE]
+    tag = blob[-_BACKUP_TAG_SIZE:]
+    if len(salt) != _BACKUP_SALT_SIZE or len(nonce) != _BACKUP_NONCE_SIZE or not ciphertext:
+        raise RuntimeError("архив бэкапа повреждён")
+    enc_key, mac_key = _backup_keys(secret, salt)
+    expected = hmac.new(mac_key, blob[:-_BACKUP_TAG_SIZE], hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected):
+        raise RuntimeError("архив повреждён или ключ неверен")
+    stream = _xor_stream(enc_key, nonce, len(ciphertext))
+    return bytes(left ^ right for left, right in zip(ciphertext, stream))
 
 
 def create_data_archive(data_dir: Path | str, dest_dir: Path | str) -> Path:
@@ -786,6 +857,10 @@ class PaymentProvider:
     def check_status(self, external_id: str) -> str:
         return "pending"
 
+    def status_details(self, external_id: str) -> tuple[str, str]:
+        """Статус и его «сырое» значение провайдера (нужно для refund)."""
+        return self.check_status(external_id), ""
+
     def handle_webhook(
         self, path: str, headers: Any, body: bytes
     ) -> WebhookEvent | None:
@@ -1125,16 +1200,20 @@ class CryptoProvider(PaymentProvider):
             return None
         return items[0] if isinstance(items[0], dict) else None
 
-    def check_status(self, external_id: str) -> str:
+    def status_details(self, external_id: str) -> tuple[str, str]:
         invoice = self._invoice(external_id)
         if not invoice:
-            return "pending"
-        status = str(invoice.get("status") or "")
-        if status == "paid":
-            return "paid"
-        if status in ("expired", "refunded"):
-            return "canceled"
-        return "pending"
+            return "pending", ""
+        raw_status = str(invoice.get("status") or "")
+        status = "pending"
+        if raw_status == "paid":
+            status = "paid"
+        elif raw_status in ("expired", "refunded"):
+            status = "canceled"
+        return status, raw_status
+
+    def check_status(self, external_id: str) -> str:
+        return self.status_details(external_id)[0]
 
     def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
         import hmac
@@ -1395,15 +1474,15 @@ class WataProvider(PaymentProvider):
         self.store.log(result.row_id, "created", external_id)
         return PaymentResult(result.row_id, external_id, url, amount, self.currency, result.duplicate)
 
-    def check_status(self, external_id: str) -> str:
-        """Статус по orderId. Документация WATA: не чаще 1 запроса/45 с."""
+    def status_details(self, external_id: str) -> tuple[str, str]:
+        """Статус по orderId и «сырой» статус WATA. Не чаще 1 запроса/45 с."""
         now = time.time()
         cached = self._status_cache.get(external_id)
         previous = cached[1] if cached else "pending"
         if cached and now - cached[0] < WATA_STATUS_LIMIT_SECONDS:
-            return previous
+            return previous, ""
         if now - self._last_status_call < WATA_STATUS_LIMIT_SECONDS:
-            return previous
+            return previous, ""
         self._last_status_call = now
         query = urllib.parse.urlencode({"OrderId": external_id, "maxResultCount": 10})
         try:
@@ -1413,11 +1492,12 @@ class WataProvider(PaymentProvider):
         except RuntimeError as exc:
             logger.debug("WATA: статус %s недоступен: %s", external_id, exc)
             self._status_cache[external_id] = (now, previous)
-            return previous
+            return previous, ""
         items = response.get("items") if isinstance(response, dict) else None
         rows = items if isinstance(items, list) else []
         row = self.store.find_by_external(self.name, external_id)
         status = previous if previous == "paid" else "pending"
+        raw_status = ""
         for item in rows:
             if not isinstance(item, dict):
                 continue
@@ -1430,11 +1510,15 @@ class WataProvider(PaymentProvider):
             ):
                 logger.warning("WATA: сумма/валюта транзакции %s не совпала", external_id)
                 continue
+            raw_status = item_status
             status = "paid" if item_status == "Paid" else "canceled"
             if status == "paid":
                 break
         self._status_cache[external_id] = (now, status)
-        return status
+        return status, raw_status
+
+    def check_status(self, external_id: str) -> str:
+        return self.status_details(external_id)[0]
 
     def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
         if not self.matches(path):

@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import os
+import random
 import socket
 import ssl
 import sys
@@ -50,6 +52,7 @@ MAX_LATENCY_MS = 1500.0
 TOP_LIMIT = 150
 PER_SOURCE_LIMIT = max(50, int(os.getenv("FREE_NODES_PER_SOURCE", "200")))
 PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "1200")))
+SHARD_COUNT = 5
 OUTPUT_DIR = ROOT / "generated"
 
 Fetcher = Callable[[dict[str, str]], list[str]]
@@ -312,13 +315,37 @@ def _incy_compatible(link: str) -> bool:
     )
 
 
+def write_backup_shards(
+    links: list[str],
+    output_dir: Path,
+    *,
+    count: int = SHARD_COUNT,
+    seed: str | None = None,
+) -> list[Path]:
+    """Пишет детерминированно перемешанные копии бэкапа для разных устройств."""
+    if count <= 0 or not links:
+        return []
+    base_seed = seed or hashlib.sha256("\n".join(sorted(links)).encode("utf-8")).hexdigest()
+    written: list[Path] = []
+    for index in range(1, count + 1):
+        rng = random.Random(f"{base_seed}:{index}")
+        shuffled = list(links)
+        rng.shuffle(shuffled)
+        path = output_dir / f"nodes_backup_{index}.txt"
+        path.write_text("\n".join(shuffled) + "\n", encoding="utf-8")
+        written.append(path)
+    return written
+
+
 def write_outputs(
     links: list[str],
     output_dir: Path = OUTPUT_DIR,
     *,
     updated_at: str | None = None,
+    shard_count: int = SHARD_COUNT,
+    shard_seed: str | None = None,
 ) -> dict[str, Any]:
-    """Пишет компактный JSON и два плоских списка для импорта."""
+    """Пишет компактный JSON, канонический бэкап, шарды и INCY-список."""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = updated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     snapshot = {"updated_at": stamp, "count": len(links), "links": links}
@@ -327,6 +354,7 @@ def write_outputs(
     )
     plain = "\n".join(links) + ("\n" if links else "")
     (output_dir / "nodes_backup.txt").write_text(plain, encoding="utf-8")
+    write_backup_shards(links, output_dir, count=shard_count, seed=shard_seed)
     incy = [link for link in links if _incy_compatible(link)] or list(links)
     (output_dir / "incy_backup.txt").write_text(
         "\n".join(incy) + ("\n" if incy else ""), encoding="utf-8"
@@ -345,6 +373,8 @@ def build_snapshot(
     per_source_limit: int = PER_SOURCE_LIMIT,
     probe_limit: int = PROBE_LIMIT,
     updated_at: str | None = None,
+    shard_count: int = SHARD_COUNT,
+    shard_seed: str | None = None,
 ) -> dict[str, Any]:
     """Полный цикл без сетевых зависимостей при передаче fetcher/prober."""
     selected_sources = list(sources) if sources is not None else load_sources()
@@ -364,7 +394,13 @@ def build_snapshot(
     selected = select_fastest(candidates, probe, max_workers=max_workers, limit=top_limit)
     if not selected:
         raise RuntimeError("ни один узел не прошёл TLS ServerHello-пробу")
-    return write_outputs(selected, out, updated_at=updated_at)
+    return write_outputs(
+        selected,
+        out,
+        updated_at=updated_at,
+        shard_count=shard_count,
+        shard_seed=shard_seed,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -373,6 +409,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workers", type=int, default=MAX_WORKERS)
     parser.add_argument("--limit", type=int, default=TOP_LIMIT)
     parser.add_argument("--probe-limit", type=int, default=PROBE_LIMIT)
+    parser.add_argument("--shards", type=int, default=SHARD_COUNT)
+    parser.add_argument("--shard-seed", default=None)
     args = parser.parse_args(argv)
 
     snapshot = build_snapshot(
@@ -380,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
         max_workers=args.workers,
         top_limit=args.limit,
         probe_limit=args.probe_limit,
+        shard_count=args.shards,
+        shard_seed=args.shard_seed,
     )
     print(f"снимок обновлён: {snapshot['count']} узлов")
     return 0

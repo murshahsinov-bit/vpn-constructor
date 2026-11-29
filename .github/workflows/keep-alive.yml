@@ -1,0 +1,41 @@
+name: Keep Netrun worker warm
+
+on:
+  schedule:
+    # Free plan workers sleep when idle; probe twice as often as the 20 min idle window.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      BASE_URL: ${{ vars.KEEPALIVE_BASE_URL || 'https://vpn-auth.de1.netrun.io' }}
+    steps:
+      - name: Probe public endpoints
+        shell: bash
+        run: |
+          set -uo pipefail
+          status=0
+          for path in /healthz /api/plans; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' \
+              --max-time 15 --retry 2 --retry-delay 2 \
+              "$BASE_URL$path" || true)
+            if [ "$code" = "200" ]; then
+              echo "OK $path -> $code" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "WARN $path -> ${code:-no-response}" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::keep-alive probe failed for $path (${code:-no-response})"
+              status=1
+            fi
+          done
+          # Transient outages must not spam maintainers with failed workflow notifications.
+          exit 0

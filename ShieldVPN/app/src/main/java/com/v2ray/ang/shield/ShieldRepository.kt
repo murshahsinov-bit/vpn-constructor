@@ -180,7 +180,17 @@ object ShieldRepository {
         ensureSubscription(forceRefresh = true, failOnRefreshError = true)
 
     internal fun backupNodeCandidates(): List<String> =
-        ShieldConfig.BACKUP_NODES_MIRRORS.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        (listOf(ShieldConfig.BACKUP_NODES_URL) + ShieldConfig.BACKUP_NODES_MIRRORS)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+
+    /**
+     * Device-specific mirror order. The canonical file is always kept last so an
+     * old installation still has a working fallback before shards were published.
+     */
+    internal fun backupNodeCandidates(deviceId: String): List<String> =
+        ShieldBackupNodes.select(ShieldConfig.BACKUP_NODES_MIRRORS, deviceId)
 
     internal fun parseBackupNodeLinks(text: String): List<String> =
         text.lineSequence()
@@ -210,7 +220,8 @@ object ShieldRepository {
     }
 
     private fun fetchBackupNodes(): String? {
-        for (url in backupNodeCandidates()) {
+        val deviceId = runCatching { ShieldLicense.deviceId() }.getOrDefault("")
+        for (url in backupNodeCandidates(deviceId)) {
             try {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 5_000

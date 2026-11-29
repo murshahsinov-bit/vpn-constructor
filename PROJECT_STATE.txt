@@ -2464,3 +2464,19 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 - Для Android: `.\gradlew.bat testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` и release arm64 при изменении Kotlin.
 - `git diff --check`, коммиты и пуш в `main` после каждой логически завершённой группы.
 - Секреты/значения `.env` не выводить и не коммитить; `opencode.json`, `.opencode/`, `.playwright-mcp/` исключить.
+
+## 2026-11-29 19:27:10: baseline-тесты перед фазой A
+- pytest tests -q: 288 passed, 8 failed. Падения в 	ests/test_free_nodes.py и 	ests/test_worker.py вызваны тем, что после внедрения FREE_SNAPSHOT_URL fast path и добавления ree_nodes.feed_links() в INCY/HAPP тесты всё ещё ожидают старый путь через SOURCES/get_asset.
+- Это не регресс прода, а устаревшие ожидания тестов; обновить в рамках фазы A вместе с шардами и топ-5 INCY.
+
+## 2026-11-29 19:59:21: фаза A/B/C — реализованные аудит-фиксы
+- speed_limit: brutal-поля только для QUIC/Hysteria2; VLESS TCP/XHTTP больше не получают misleading-полей.
+- /api/plans: bot/support по умолчанию https://t.me/taskovpnbot.
+- Бот: /admin revoke по токену или telegram_id; единая обработка refunded/canceled из webhook, poll и кнопки проверки; Stars сохраняет license_token; статусы провайдеров читаются с raw_status.
+- Бэкапы DATA_DIR шифруются stdlib PBKDF2-HMAC-SHA256 + HMAC-тег; ключ только из LICENSE_SECRET; legacy plaintext восстанавливается; при отсутствии ключа запись не отправляется.
+- /sub/*: детерминированная перестановка топ-30 по токену для text и JSON; operator feed переставляется перед выбором; убран недетерминизм as_completed в INCY.
+- /sub/incy.txt: ровно топ-5 с именами Auto 1..5, первый — под оператора; гайды обновлены.
+- Генератор: nodes_backup_1..5.txt, детерминированное перемешивание; Android выбирает шард по deviceId, старый файл остаётся последним резервом.
+- Keep-alive workflow каждые 10 минут check /healthz и /api/plans (vars.KEEPALIVE_BASE_URL). Cloudflare Worker подготовлен как код/доки без деплоя.
+- Проверки: pytest tests -q 304 passed; compileall ok; git diff --check ok; JVM ShieldBackupNodesTest BUILD SUCCESSFUL.
+- Не коммитятся opencode.json, .playwright-mcp/ и файл с секретами вне репозитория.

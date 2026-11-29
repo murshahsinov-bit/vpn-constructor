@@ -787,6 +787,7 @@ def admin_help_text(plans: Iterable[Plan]) -> str:
         "<code>/admin promo add CODE PERCENT [DAYS] [USES]</code>\n"
         "<code>/admin promo list</code>, <code>/admin promo off CODE</code>\n"
         "<code>/admin issue &lt;тариф&gt; &lt;android|ios&gt; [telegram_id]</code>\n"
+        "<code>/admin revoke &lt;токен|telegram_id&gt;</code> — отозвать лицензию\n"
         f"Тарифы: {ids}"
     )
 
@@ -806,7 +807,10 @@ def admin_keyboard() -> dict[str, Any]:
                 {"text": "Проверка", "callback_data": "admin:ping"},
                 {"text": "Команды", "callback_data": "admin:help"},
             ],
-            [{"text": "Бэкап", "callback_data": "admin:backup"}],
+            [
+                {"text": "Бэкап", "callback_data": "admin:backup"},
+                {"text": "Отзыв", "callback_data": "admin:revoke"},
+            ],
         ]
     }
 

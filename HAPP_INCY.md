@@ -239,7 +239,10 @@ INCY на Android поддерживается только для отладк�
    https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<ТОКЕН>
    ```
 4. Разрешите добавление VPN-конфигурации (Face ID / Touch ID).
-5. Выберите любой профиль из списка и нажмите **«Подключить»**.
+5. В списке будет ровно пять профилей `Auto 1` … `Auto 5`. Первый —
+   рекомендованный под вашего оператора, остальные — запасные; порядок
+   одинаков для одной лицензии и не меняется между обновлениями. Выберите
+   первый и нажмите **«Подключить»**; если не заработает — следующий.
 
 Почему отдельный маршрут:
 
@@ -452,14 +455,15 @@ curl -sS -D - -o /dev/null \
 ```bash
 curl -sS "https://vpn-auth.de1.netrun.io/sub/auto.txt?token=<TOKEN>" | head -n 2
 curl -sS "https://vpn-auth.de1.netrun.io/sub/auto_happ.txt?token=<TOKEN>" | head -n 2
-curl -sS "https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<TOKEN>" | head -n 2
+curl -sS "https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<TOKEN>"
 ```
 
 В INCY-файле должны быть `fragmentPackets=tlshello`,
 `fragmentLength=100-200`, `fragmentInterval=10-20`.
 В Happ-файле — `fragment=100-200,10-20,tlshello`.
 В `/sub/incy.txt` — только `security=reality` + `type=tcp` +
-`flow=xtls-rprx-vision`; XHTTP/WS там быть не должно.
+`flow=xtls-rprx-vision`; XHTTP/WS там быть не должно. Строк должно быть
+ровно пять, с именами `Auto 1` … `Auto 5` (первый — под оператора).
 
 Проверка whitelist-цепочки:
 

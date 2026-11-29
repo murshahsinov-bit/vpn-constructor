@@ -166,6 +166,43 @@ def test_build_snapshot_with_injected_io_writes_all_outputs(tmp_path):
     assert incy and set(incy) <= set(snapshot["links"])
     assert all("type=tcp" in link and "xtls-rprx-vision" in link for link in incy)
 
+    shards = []
+    for index in range(1, 6):
+        path = tmp_path / f"nodes_backup_{index}.txt"
+        assert path.is_file()
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert lines
+        assert len(lines) == len(snapshot["links"])
+        assert len(set(lines)) == len(lines)
+        assert set(lines) == set(snapshot["links"])
+        assert lines != snapshot["links"]
+        shards.append(lines)
+    assert any(first != second for first, second in zip(shards, shards[1:]))
+
+
+def test_backup_shards_are_deterministic_for_the_same_seed(tmp_path):
+    links = [
+        f"vless://u@node{index}.example:443?security=reality&type=xhttp&sni=node.example#N{index}"
+        for index in range(12)
+    ]
+
+    builder.write_outputs(
+        links, tmp_path, updated_at="fixed", shard_count=3, shard_seed="fixed-seed"
+    )
+    first = [
+        (tmp_path / f"nodes_backup_{index}.txt").read_text(encoding="utf-8")
+        for index in range(1, 4)
+    ]
+    builder.write_outputs(
+        links, tmp_path, updated_at="fixed", shard_count=3, shard_seed="fixed-seed"
+    )
+    second = [
+        (tmp_path / f"nodes_backup_{index}.txt").read_text(encoding="utf-8")
+        for index in range(1, 4)
+    ]
+
+    assert first == second
+
 
 def test_worker_uses_remote_snapshot_without_source_fetch(monkeypatch):
     payload = {"updated_at": "2026-11-29T00:00:00+00:00", "count": 2, "links": REMOTE_LINKS}

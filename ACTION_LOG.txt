@@ -77,3 +77,10 @@
 2026-11-29 19:23:45: Android-QA пропущен по явному выбору пользователя; серверная часть Netrun/бота и GitHub Actions остаются запущенными
 2026-11-29 19:25:03: принят аудит-лист из 15 пунктов; 1 пункт уже закрыт, 2 заблокированы внешними доступами, остальные в очередь
 2026-11-29 19:26:15: приняты все 4 фазы аудита; план записан в PROJECT_STATE, начинаю research по модулям
+2026-11-29 19:59:21 speed_limit brutal only for QUIC/Hysteria2; /api/plans bot/support defaults
+2026-11-29 19:59:21 admin revoke + refund reconcile + Stars token binding in bot
+2026-11-29 19:59:21 encrypted DATA_DIR backups with LICENSE_SECRET; legacy plaintext restore kept
+2026-11-29 19:59:21 deterministic top-30 subscription permutation + INCY top-5 Auto 1..5
+2026-11-29 19:59:21 generated nodes_backup_1..5 + Android shard selection by deviceId
+2026-11-29 19:59:21 keep-alive workflow and Cloudflare worker code added, no deploy
+2026-11-29 19:59:21 pytest 304 passed; compileall ok; git diff --check ok

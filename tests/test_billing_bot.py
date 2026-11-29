@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,6 +116,7 @@ class FakeWorker:
         self.trial_calls: list[tuple[str, str]] = []
         self.issue_calls: list[tuple[str, str]] = []
         self.issue_extras: list[int] = []
+        self.revoke_calls: list[str] = []
         self.license_calls: list[str] = []
         self.trial_error: WorkerError | None = None
         self.issue_error: WorkerError | None = None
@@ -140,6 +142,10 @@ class FakeWorker:
             self.issue_fail_times -= 1
             raise WorkerError("worker is starting", status=503)
         return _activation(plan_id, device)
+
+    def revoke(self, token):
+        self.revoke_calls.append(token)
+        return {"revoked": True}
 
     def license_info(self, token):
         self.license_calls.append(token)
@@ -461,7 +467,9 @@ def test_stars_invoice_binds_chat_plan_and_amount(tmp_path):
 
     bot.handle_update(_stars_payment(invoice))
     assert worker.issue_calls == [("m12", "android")]
-    assert bot.store.find_by_external("stars", f"charge-{invoice}")["status"] == "paid"
+    row = bot.store.find_by_external("stars", f"charge-{invoice}")
+    assert row["status"] == "paid"
+    assert row["license_token"] == TOKEN
 
 
 def test_stars_rejects_foreign_invoice_and_wrong_amount(tmp_path):
@@ -568,6 +576,52 @@ def test_admin_help_lists_plan_ids(tmp_path):
 
     assert "m1" in bot.texts()
     assert "/admin issue" in bot.texts()
+    assert "/admin revoke" in bot.texts()
+
+
+def test_admin_revoke_by_token_and_telegram_id(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(message_update("/admin revoke " + TOKEN, user_id=999))
+    assert worker.revoke_calls == []
+    assert "только администратору" in bot.texts()
+
+    bot.handle_update(message_update("/admin issue m3 android", user_id=42))
+    bot.handle_update(message_update("/admin revoke 42", user_id=42))
+
+    assert worker.revoke_calls == [TOKEN]
+    assert "Лицензия отозвана" in bot.texts()
+    saved = json.loads((tmp_path / "licenses.json").read_text(encoding="utf-8"))
+    assert "42" not in saved
+
+
+def test_admin_revoke_accepts_explicit_token(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+
+    bot.handle_update(message_update("/admin revoke " + TOKEN, user_id=42))
+
+    assert worker.revoke_calls == [TOKEN]
+
+
+def test_refund_from_poll_revokes_license_once(tmp_path):
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    paid = bot.store.create("sbp", "pay-refund", "m1", "android", 7, 42, "199", "RUB")
+    bot.store.set_license_token(paid.row_id, TOKEN)
+    bot.providers["sbp"] = SimpleNamespace(
+        name="sbp",
+        configured=lambda: True,
+        status_details=lambda _external_id: ("canceled", "refunded"),
+    )
+
+    bot.poll_provider_payments()
+    assert worker.revoke_calls == [TOKEN]
+    assert bot.store.find_by_external("sbp", "pay-refund")["status"] == "canceled"
+
+    bot.poll_provider_payments()
+    assert worker.revoke_calls == [TOKEN]
 
 
 def _callbacks(keyboard: dict) -> list[str]:
@@ -1330,7 +1384,8 @@ def test_cabinet_history_and_referral_screens(tmp_path):
     assert "referral_keyboard" not in bot.texts()
 
 
-def test_admin_backup_and_promo_commands(tmp_path):
+def test_admin_backup_and_promo_commands(tmp_path, monkeypatch):
+    monkeypatch.setenv("LICENSE_SECRET", "test-backup-secret")
     worker = FakeWorker()
     bot = StoredBot(worker, tmp_path)
 
@@ -1345,6 +1400,7 @@ def test_admin_backup_and_promo_commands(tmp_path):
     bot.handle_update(message_update("/admin backup", user_id=42))
     assert len(bot.documents) == 1
     assert "Бэкап" in bot.documents[0][1]
+    assert bot.document_types[0] == "application/octet-stream"
     assert bot.store.get_setting("last_backup_at").isdigit()
 
     bot.handle_update(message_update("/admin promo off WELCOME", user_id=42))
@@ -1602,7 +1658,8 @@ def test_apk_uses_cached_telegram_file_id(tmp_path):
     assert len(cache) == 1
 
 
-def test_successful_payment_sends_autobackup_archive(tmp_path):
+def test_successful_payment_sends_autobackup_archive(tmp_path, monkeypatch):
+    monkeypatch.setenv("LICENSE_SECRET", "test-backup-secret")
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (data_dir / "state.json").write_text("{}", encoding="utf-8")
@@ -1622,7 +1679,7 @@ def test_successful_payment_sends_autobackup_archive(tmp_path):
     backups = [doc for doc in bot.documents if doc[0] == 99]
     assert len(backups) == 1
     assert "#autobackup" in backups[0][1]
-    assert bot.document_types[bot.documents.index(backups[0])] == "application/gzip"
+    assert bot.document_types[bot.documents.index(backups[0])] == "application/octet-stream"
     assert bot.store.get_setting("last_autobackup_at").isdigit()
 
     # Повторный вызов в пределах интервала не шлёт архив, force — шлёт.
@@ -1637,7 +1694,10 @@ def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
     source.mkdir()
     (source / "licenses.json").write_text("{}", encoding="utf-8")
     archive = payments.create_data_archive(source, tmp_path)
-    blob = archive.read_bytes()
+    plaintext = archive.read_bytes()
+    monkeypatch.setenv("LICENSE_SECRET", "test-backup-secret")
+    blob = payments.encrypt_archive(plaintext, "test-backup-secret")
+    assert not payments.is_encrypted_archive(plaintext)
     uploads: list[bytes] = []
 
     monkeypatch.setattr(payments.GistBackup, "download", lambda self: blob)
@@ -1657,5 +1717,43 @@ def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
     assert (data_dir / "licenses.json").is_file()
     assert bot._restored_data is True
     bot._auto_backup(force=True)
-    assert uploads and len(uploads[0]) > 0
+    assert uploads and payments.is_encrypted_archive(uploads[0])
+    assert payments.decrypt_archive(uploads[0], "test-backup-secret") != uploads[0]
+
+
+def test_gist_restores_legacy_plaintext_archive(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "licenses.json").write_text("{}", encoding="utf-8")
+    archive = payments.create_data_archive(source, tmp_path)
+    blob = archive.read_bytes()
+    monkeypatch.setattr(payments.GistBackup, "download", lambda self: blob)
+
+    data_dir = tmp_path / "restored-legacy"
+    StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_gist_id="gist-id",
+        backup_gist_token="test-token",
+    )
+
+    assert (data_dir / "licenses.json").is_file()
+
+
+def test_encrypted_archive_roundtrip_and_tamper_detection():
+    secret = "unit-test-backup-key"
+    payload = b"SVS1-sensitive-backup-payload"
+    blob = payments.encrypt_archive(payload, secret)
+
+    assert payments.is_encrypted_archive(blob)
+    assert payload not in blob
+    assert payments.decrypt_archive(blob, secret) == payload
+
+    tampered = bytearray(blob)
+    tampered[-1] ^= 1
+    with pytest.raises(RuntimeError):
+        payments.decrypt_archive(bytes(tampered), secret)
+    with pytest.raises(RuntimeError):
+        payments.decrypt_archive(blob, "wrong-key")
 

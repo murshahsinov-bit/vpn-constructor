@@ -229,6 +229,7 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
         ]
     )
     monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    monkeypatch.setattr(worker.free_nodes, "FEED_LIMIT", 0)
     monkeypatch.setattr(
         worker,
         "get_asset",
@@ -242,9 +243,9 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
     assert response.headers["profile-title"] == "TASKO VPN Auto"
 
     lines = [line for line in response.data.decode("utf-8").splitlines() if line]
-    assert len(lines) == 2
-    auto, germany = lines
-    assert auto.endswith("#Auto")
+    assert len(lines) == 1
+    auto = lines[0]
+    assert auto.endswith("#Auto 1")
     assert "u3@c.example" in auto
     assert "type=tcp" in auto
     assert "flow=xtls-rprx-vision" in auto
@@ -253,8 +254,6 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
     assert "fragmentInterval=10-20" in auto
     assert "xhttp" not in auto
     assert "type=ws" not in auto
-    assert "u3@c.example" in germany
-    assert "Германия" in germany
 
 
 def test_incy_route_accepts_user_param(monkeypatch):
@@ -277,6 +276,7 @@ def test_incy_route_accepts_user_param(monkeypatch):
 
 def test_happ_auto_route_returns_single_auto_server(monkeypatch):
     monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    monkeypatch.setattr(worker.free_nodes, "FEED_LIMIT", 0)
     source = (
         "vless://u9@h.example:443?security=reality&type=raw"
         "&flow=xtls-rprx-vision&pbk=K&sid=2&fp=firefox"
@@ -300,6 +300,7 @@ def test_happ_auto_route_returns_single_auto_server(monkeypatch):
 
 def test_incy_auto_prefers_curated_feed(monkeypatch):
     monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    monkeypatch.setattr(worker.free_nodes, "FEED_LIMIT", 0)
     curated = (
         "vless://fast@fast.example:443?security=reality&type=tcp"
         "&flow=xtls-rprx-vision&pbk=K&sid=2#Fast"
@@ -319,9 +320,13 @@ def test_incy_auto_prefers_curated_feed(monkeypatch):
 
     assert response.status_code == 200
     body = response.data.decode("utf-8")
-    assert "fast.example" in body
-    assert "slow.example" not in body
-    assert body.strip().endswith("#Auto")
+    lines = [line for line in body.splitlines() if line.strip()]
+    assert len(lines) == 2
+    assert [line.rsplit("#", 1)[-1] for line in lines] == ["Auto 1", "Auto 2"]
+    assert {line.split("@", 1)[1].split(":")[0] for line in lines} == {
+        "fast.example",
+        "slow.example",
+    }
 
 
 def test_incy_route_is_forbidden_without_credentials():
@@ -332,6 +337,7 @@ def test_incy_route_is_forbidden_without_credentials():
 
 def test_incy_route_reports_empty_source(monkeypatch):
     monkeypatch.setattr(worker, "authorize_token", lambda _token: make_client())
+    monkeypatch.setattr(worker.free_nodes, "FEED_LIMIT", 0)
     monkeypatch.setattr(
         worker,
         "get_asset",
@@ -342,3 +348,27 @@ def test_incy_route_reports_empty_source(monkeypatch):
 
     assert response.status_code == 503
 
+
+
+def test_reorder_top_is_stable_per_token():
+    items = [str(i) for i in range(40)]
+    first = worker._reorder_top(items, "SVS1TOKEN00000001", "incy")
+    again = worker._reorder_top(items, "SVS1TOKEN00000001", "incy")
+    other = worker._reorder_top(items, "SVS1TOKEN00000002", "incy")
+
+    assert first == again
+    assert first != other
+    assert sorted(first[:30]) == sorted(items[:30])
+    assert first[30:] == items[30:]
+
+
+def test_reorder_feed_keeps_comments_on_top():
+    data = b"#Title\nvless://u1@a.example\nvless://u2@b.example\n"
+    ordered = worker._reorder_feed(data, "SVS1TOKEN00000001").decode()
+    lines = [line for line in ordered.splitlines() if line.strip()]
+
+    assert lines[0] == "#Title"
+    assert sorted(lines[1:]) == sorted([
+        "vless://u1@a.example",
+        "vless://u2@b.example",
+    ])

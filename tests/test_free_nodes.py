@@ -80,6 +80,7 @@ def test_snapshot_uses_ttl_cache(monkeypatch):
         "SOURCES",
         ({"name": "a", "url": "https://example.test/a"}, {"name": "b", "url": "https://example.test/b"}),
     )
+    monkeypatch.setattr(free_nodes, "REMOTE_SNAPSHOT_URL", "")
     monkeypatch.setattr(free_nodes, "_fetch_source", fake_fetch)
     monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": None})
 
@@ -101,6 +102,7 @@ def test_snapshot_falls_back_to_stale_cache(monkeypatch):
         "updated_at": "2026-11-27T00:00:00+00:00",
         "stale": False,
     }
+    monkeypatch.setattr(free_nodes, "REMOTE_SNAPSHOT_URL", "")
     monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": cached})
     monkeypatch.setattr(free_nodes, "SOURCES", ({"name": "a", "url": "https://example.test/a"},))
 
@@ -123,6 +125,7 @@ def test_prebuilt_snapshot_is_readable(tmp_path, monkeypatch):
 
 
 def test_cached_snapshot_triggers_background_refresh(monkeypatch):
+    monkeypatch.setattr(free_nodes, "REMOTE_SNAPSHOT_URL", "")
     monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": None})
     started = []
     monkeypatch.setattr(free_nodes, "start_refresh", lambda: started.append(True) or True)
@@ -136,6 +139,7 @@ def test_cached_snapshot_triggers_background_refresh(monkeypatch):
 
 def test_expired_cache_marked_stale(monkeypatch):
     cached = {"nodes": GOOD_LINKS, "count": len(GOOD_LINKS), "stale": False}
+    monkeypatch.setattr(free_nodes, "REMOTE_SNAPSHOT_URL", "")
     monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": cached})
     monkeypatch.setattr(free_nodes, "start_refresh", lambda: True)
 
@@ -273,7 +277,7 @@ def test_reserve_nodes_are_merged_into_paid_feed(monkeypatch):
     assert "# TASKO VPN" in body
 
 
-def test_ios_auto_prefers_curated_over_reserve_profile(monkeypatch):
+def test_ios_auto_includes_curated_and_reserve_profiles(monkeypatch):
     pytest.importorskip("flask")
     import netrun_worker.app as worker
 
@@ -299,6 +303,6 @@ def test_ios_auto_prefers_curated_over_reserve_profile(monkeypatch):
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     lines = [line for line in body.splitlines() if line.strip()]
-    assert lines[0].endswith("#Auto")
-    assert "curated.example" in lines[0]
-    assert any("reality.example" in line for line in lines[1:])
+    assert [line.rsplit("#", 1)[-1] for line in lines] == ["Auto 1", "Auto 2"]
+    assert any("curated.example" in line for line in lines)
+    assert any("reality.example" in line for line in lines)

@@ -225,8 +225,11 @@ object ShieldConfig {
     const val BACKUP_NODES_URL =
         "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup.txt"
 
-    /** Optional mirror for backup nodes, configurable by build/runtime in the future. */
-    val BACKUP_NODES_MIRRORS: List<String> = listOf(
-        BACKUP_NODES_URL,
-    )
+    /** Per-device shuffled shards; every device starts from a different mirror. */
+    val BACKUP_NODES_SHARDS: List<String> = (1..5).map { index ->
+        "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup_$index.txt"
+    }
+
+    /** Shards first, canonical list kept as the final fallback. */
+    val BACKUP_NODES_MIRRORS: List<String> = BACKUP_NODES_SHARDS + BACKUP_NODES_URL
 }

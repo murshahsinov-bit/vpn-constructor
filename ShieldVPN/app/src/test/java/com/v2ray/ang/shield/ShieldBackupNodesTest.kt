@@ -19,6 +19,27 @@ class ShieldBackupNodesTest {
     }
 
     @Test
+    fun `device specific candidates rotate shards and keep canonical url last`() {
+        val candidates = ShieldRepository.backupNodeCandidates("android-test-device")
+
+        assertEquals(6, candidates.size)
+        assertEquals(
+            "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup.txt",
+            candidates.last(),
+        )
+        assertTrue(candidates.take(5).all { it.contains("/nodes_backup_") && it.endsWith(".txt") })
+        assertEquals(candidates.toSet().size, candidates.size)
+    }
+
+    @Test
+    fun `device specific candidates are stable for the same device id`() {
+        val first = ShieldRepository.backupNodeCandidates("android-test-device")
+        val second = ShieldRepository.backupNodeCandidates("android-test-device")
+
+        assertEquals(first, second)
+    }
+
+    @Test
     fun `parseBackupNodeLinks keeps supported links and ignores comments`() {
         val text = """
             # backup
