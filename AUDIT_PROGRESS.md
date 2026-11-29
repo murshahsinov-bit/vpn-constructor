@@ -154,7 +154,7 @@ cd ShieldVPN; $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.21.1000
 | 2 | Шифрование бэкапов | **Готово:** PBKDF2 + HMAC-keystream из `LICENSE_SECRET`, legacy plaintext принимается |
 | 3 | HWID/IP软 лимит | **Готово:** до 3 уникальных `(IP, User-Agent)` в день только при `HWID_ENFORCE_SUBS=true` |
 | 4 | Keep-alive и проверка оплаты | **Готово:** workflow каждые 10 минут; кнопка проверки и periodic reconcile ottзывают refunded |
-| 5 | Cloudflare Worker | **Код/доки готовы:** деплой не выполнялся, нужен аккаунт/одобрение |
+| 5 | Cloudflare Worker | **Отменено пользователем:** без Cloudflare; код/доки оставлены как опциональный неактивный пример, деплой не выполнялся |
 | 6 | Шарды nodes_backup_1..5 | **Готово:** генерация в Actions + выбор по `device_id` в Android |
 | 7 | Перестановка топ-30 по токену | **Готово:** детерминированная сортировка для text/JSON/operator feed |
 | 8 | Xray HTTP-проверка в CI | **Готово:** xray-knife `--check-preset google`, fallback на TLS-only |

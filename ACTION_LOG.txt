@@ -92,3 +92,11 @@
 2026-11-29 20:21:06 verified pytest 317 passed, JVM unit suite successful, compileall and git diff clean
 
 2026-11-29 20:41:39: Cloudflare entry blocked by account suspension; stopped attempts, kept worker code only, closed browser tabs.
+
+## 2026-11-29 20:44:15: Cloudflare отменён пользователем, VPN работает без него
+- Пользователь указал: «без клоудфер» и «без клоудфер будет работать впн».
+- Аккаунт Cloudflare для `murshahsinov@gmail.com` заблокирован по ToS; повторные попытки регистрации/сброса/OAuth не делались. Создавать новый аккаунт для обхода блокировки не стали.
+- Код `cloudflare/worker.ts`, `cloudflare/wrangler.toml`, `docs/CLOUDFLARE_WORKER.md` остаётся неактивным опциональным примером; реальный деплой не выполнялся.
+- Проверено: рабочий путь использует Netrun `https://vpn-auth.de1.netrun.io` и публичные raw-ссылки GitHub; собственного Cloudflare Worker в рантайме нет. Упоминания Cloudflare в снимке — это сторонние узлы (`*.workers.dev`) и опциональный DNS, не зависимость от нашего аккаунта.
+- `AUDIT_PROGRESS.md`: пункт 5 помечен как отменённый пользователем.
+- Никакие пароли, коды сброса и токены в документы не записаны.
