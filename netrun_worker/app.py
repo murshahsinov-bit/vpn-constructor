@@ -60,6 +60,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlsplit, urlunsplit
 
+import sys
+
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "constants.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+from shared.constants import FRAGMENT_KEYS, INCY_FRAGMENT_PARAMS, VISION_FLOW
+from shared.site_auth import verify_site_auth
+
 import requests
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
@@ -84,6 +92,8 @@ try:  # запуск как пакет: python -m netrun_worker.app
     from .naming import country_name, flag_code, flag_emoji, prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
+    from .revocations import ledger_from_env
+    from .hwid_ledger import ledger_from_env as hwid_ledger_from_env
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
     from geoip import country_code  # type: ignore[no-redef]
     from licensing import (  # type: ignore[no-redef]
@@ -105,6 +115,8 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
     from naming import country_name, flag_code, flag_emoji, prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
+    from revocations import ledger_from_env  # type: ignore[no-redef]
+    from hwid_ledger import ledger_from_env as hwid_ledger_from_env  # type: ignore[no-redef]
 
 # ---------------------------------------------------------------------------
 # Настройки
@@ -441,19 +453,8 @@ def authorize_account(user: str) -> dict[str, Any] | None:
 # iOS: только TCP + Reality + Vision
 # ---------------------------------------------------------------------------
 
-VISION_FLOW = "xtls-rprx-vision"
-INCY_FRAGMENT_PARAMS = (
-    ("fragmentPackets", "tlshello"),
-    ("fragmentLength", "100-200"),
-    ("fragmentInterval", "10-20"),
-)
-FRAGMENT_KEYS = {
-    "fragment",
-    "fragmentpackets",
-    "fragmentlength",
-    "fragmentinterval",
-    "fragmentmaxsplit",
-}
+# VISION_FLOW / INCY_FRAGMENT_PARAMS / FRAGMENT_KEYS приходят из
+# shared.constants — один источник для воркера, бота и агрегатора.
 
 
 def _query_pairs(query: str) -> list[str]:
@@ -949,23 +950,12 @@ APP_UPDATE_NOTES = os.getenv(
 HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
 HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
 INCY_URL = os.getenv("INCY_URL", "https://incy.app").strip()
-#: Публичные страницы релизов. Для iOS основным клиентом остаётся INCY,
-#: IPA — отдельный фирменный вариант; конкретные имена ассетов пока не фиксируем.
-WINDOWS_URL = os.getenv(
-    "WINDOWS_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-LINUX_URL = os.getenv(
-    "LINUX_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-MACOS_URL = os.getenv(
-    "MACOS_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-IOS_IPA_URL = os.getenv(
-    "IOS_IPA_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+#: Десктоп: вместо несуществующих фирменных сборок ведём на бесплатный
+#: открытый v2rayN (GPL-3.0, сборки для Windows/macOS/Linux, импорт подписки).
+#: Для iOS остаётся INCY — фирменную IPA мы не выпускаем и не обещаем.
+DESKTOP_V2RAYN_URL = os.getenv(
+    "DESKTOP_V2RAYN_URL",
+    "https://github.com/2dust/v2rayN/releases/latest",
 ).strip()
 BOT_URL = os.getenv("BOT_URL", "").strip()
 SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
@@ -1049,6 +1039,13 @@ _TELEGRAM_PROXY_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
 
 #: Учёт выданных триалов. Путь можно переопределить в Netrun.
 TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(BASE_DIR / "data" / "trials.json")))
+
+#: Отозванные лицензии: храним только fingerprint токена.
+REVOCATIONS = ledger_from_env()
+
+#: Необязательная привязка лицензии к устройству (только хэши).
+HWIDS = hwid_ledger_from_env()
+HWID_ENFORCE_SUBS = os.getenv("HWID_ENFORCE_SUBS", "false").lower() in {"1", "true", "yes", "on"}
 
 #: Ограничение трафика по тарифам (байты). Пробный период — 10 ГиБ.
 TRIAL_TOTAL_BYTES = _env_int("TRIAL_TOTAL_BYTES", 10 * 1024**3)
@@ -1251,15 +1248,39 @@ def api_preflight(_any: str) -> Response:
     return Response(status=204)
 
 
-def _verify_license_or_none(token: str) -> dict[str, Any] | None:
+def _verify_license_or_none(token: str, device_id: str = "") -> dict[str, Any] | None:
     if not LICENSE_SECRET:
         logger.warning("LICENSE_SECRET не задан: лицензии не проверяются")
         return None
     try:
-        return verify_license(LICENSE_SECRET, token)
+        payload = verify_license(LICENSE_SECRET, token)
     except LicenseError as exc:
         logger.info("лицензия отклонена: %s", exc)
         return None
+    if REVOCATIONS.is_revoked(token):
+        logger.info("лицензия отозвана")
+        return None
+    if device_id and HWID_ENFORCE_SUBS:
+        if not DEVICE_ID_RE.fullmatch(device_id):
+            return None
+        signed = str(payload.get("hwid") or "")
+        if signed:
+            return payload if signed == device_id else None
+        return payload if HWIDS.claim(device_id, token) else None
+    return payload
+
+
+def _verify_activation_or_none(token: str, device_id: str) -> dict[str, Any] | None:
+    """Активация всегда проверяет HWID, даже если подписки не привязаны."""
+    payload = _verify_license_or_none(token)
+    if payload is None or not device_id:
+        return payload
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
+    signed = str(payload.get("hwid") or "")
+    if signed:
+        return payload if signed == device_id else None
+    return payload if HWIDS.claim(device_id, token) else None
 
 
 def _license_client(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1315,6 +1336,28 @@ def _trusted_proxy_address(address: str) -> bool:
     except ValueError:
         return False
     return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
+def _payment_webhook_headers() -> dict[str, str]:
+    """Заменяем подменяемые клиентом заголовки на адрес из самого запроса."""
+    headers = {
+        key: value
+        for key, value in request.headers.items()
+        if key.lower() not in {"x-shield-client-ip", "x-forwarded-for"}
+    }
+    address = (request.remote_addr or "").strip()
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded and address and _trusted_proxy_address(address):
+        first = forwarded.split(",")[0].strip()
+        try:
+            ipaddress.ip_address(first)
+        except ValueError:
+            pass
+        else:
+            address = first
+    if address:
+        headers["X-Shield-Client-IP"] = address
+    return headers
 
 
 def _remote_ip_key() -> str:
@@ -1525,23 +1568,7 @@ def _site_secret() -> str:
 
 def _verify_site_auth(auth: str) -> int:
     """Проверяет подписанную ссылку кабинета из бота (TTL 30 дней)."""
-    secret = _site_secret()
-    if not secret or auth.count("|") != 2:
-        return 0
-    uid_raw, exp_raw, signature = auth.split("|", 2)
-    try:
-        uid, exp = int(uid_raw), int(exp_raw)
-    except (TypeError, ValueError):
-        return 0
-    if uid <= 0 or exp < int(time.time()):
-        return 0
-    # Ключ должен совпадать с billing_bot.handler.BillingBot._site_auth().
-    expected = hmac.new(
-        f"taskovpn-site|{secret}".encode("utf-8"),
-        f"{uid}|{exp}".encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    return uid if secrets.compare_digest(signature, expected) else 0
+    return verify_site_auth(_site_secret(), auth)
 
 
 def _site_session(user_id: int) -> dict[str, Any]:
@@ -1678,7 +1705,7 @@ def payment_webhook(_suffix: str = "") -> Response:
     if telegram_bot is None:
         return Response('{"error":"bot not configured"}', status=503, mimetype="application/json")
     status, body = telegram_bot.process_payment_webhook(
-        request.path, request.headers, request.get_data()
+        request.path, _payment_webhook_headers(), request.get_data()
     )
     return Response(body, status=status, mimetype="application/json")
 
@@ -2012,10 +2039,7 @@ def api_plans() -> Response:
             "links": {
                 "android_apk": APK_URL,
                 "ios_incy": INCY_URL,
-                "ios_ipa": IOS_IPA_URL,
-                "windows": WINDOWS_URL,
-                "linux": LINUX_URL,
-                "macos": MACOS_URL,
+                "desktop_v2rayn": DESKTOP_V2RAYN_URL,
                 "bot": BOT_URL,
                 "support": SUPPORT_URL_DEFAULT,
             },
@@ -2045,11 +2069,12 @@ def api_version() -> Response:
 @app.get("/api/license")
 def api_license() -> tuple[Response, int] | Response:
     token = (request.args.get("token") or "").strip()
+    device_id = (request.args.get("device_id") or "").strip()
     if not token:
         return jsonify({"error": "нужна ссылка или код лицензии"}), 400
     if not LICENSE_SECRET:
         return jsonify({"error": "проверка лицензий не настроена"}), 503
-    payload = _verify_license_or_none(token)
+    payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
@@ -2064,7 +2089,8 @@ def api_activate() -> tuple[Response, int] | Response:
     token = _extract_license(raw)
     if not token:
         return jsonify({"valid": False, "error": "нужна ссылка или код активации"}), 400
-    payload = _verify_license_or_none(token)
+    device_id = str(data.get("device_id") or "").strip()
+    payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
@@ -2100,7 +2126,9 @@ def api_trial() -> tuple[Response, int] | Response:
         plan=PLAN_TRIAL,
         device=device,
         days=ttl,
+        hwid=device_id,
     )
+    HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
     body = _activation_payload(token, payload)
     body["trial_days"] = ttl
@@ -2128,6 +2156,40 @@ def api_bot_issue() -> tuple[Response, int] | Response:
     ):
         return jsonify({"error": "forbidden"}), 403
     return _issue_license_response()
+
+
+def _revoke_license_response() -> tuple[Response, int] | Response:
+    data = request.get_json(silent=True) or {}
+    token = str(data.get("token") or data.get("license") or "").strip()
+    if not lookalike(token):
+        return jsonify({"error": "invalid token"}), 400
+    try:
+        expires_at = int(data.get("exp") or 0)
+    except (TypeError, ValueError):
+        expires_at = 0
+    REVOCATIONS.revoke(token, expires_at=expires_at)
+    # В ответе и логах нет ни токена, ни его префикса.
+    return jsonify({"status": "revoked"})
+
+
+@app.post("/api/admin/revoke")
+def api_admin_revoke() -> tuple[Response, int] | Response:
+    """Отзыв лицензии (возврат, кража, ручная блокировка поддержкой)."""
+    if not ADMIN_TOKEN and not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not _staff_authorized():
+        return jsonify({"error": "forbidden"}), 403
+    return _revoke_license_response()
+
+
+@app.post("/api/bot/revoke")
+def api_bot_revoke() -> tuple[Response, int] | Response:
+    """Тот же отзыв по токену бота — используется платёжным воркером."""
+    if not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not secrets.compare_digest(request.headers.get("X-Bot-Token", ""), BOT_TOKEN):
+        return jsonify({"error": "forbidden"}), 403
+    return _revoke_license_response()
 
 
 @app.post("/api/admin/channel-pin")
@@ -2274,6 +2336,9 @@ def _issue_license_response() -> tuple[Response, int] | Response:
         extra_days = max(0, min(365, int(data.get("extra_days") or 0)))
     except (TypeError, ValueError):
         extra_days = 0
+    device_id = str(data.get("device_id") or "").strip()
+    if device_id and not DEVICE_ID_RE.fullmatch(device_id):
+        return jsonify({"error": "device_id is invalid"}), 400
 
     token = issue_license(
         LICENSE_SECRET,
@@ -2281,7 +2346,10 @@ def _issue_license_response() -> tuple[Response, int] | Response:
         plan=str(plan["id"]),
         device=device,
         days=int(plan["days"]) + extra_days,
+        hwid=device_id or None,
     )
+    if device_id:
+        HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
     return jsonify(_activation_payload(token, payload))
 

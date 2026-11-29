@@ -9,6 +9,12 @@ import pytest
 from netrun_worker import free_nodes
 
 
+@pytest.fixture(autouse=True)
+def _disable_real_health_probe(monkeypatch):
+    """Юнит-тесты не должны стучаться в реальные сети."""
+    monkeypatch.setattr(free_nodes, "HEALTH_CHECK", False)
+
+
 GOOD_LINKS = [
     "vless://id@host.example:443?type=xhttp#Alpha",
     "ss://YWVzLTEyOC1nY206cGFzcw@ss.example:8388#Beta",
@@ -128,6 +134,34 @@ def test_cached_snapshot_triggers_background_refresh(monkeypatch):
     assert started == [True]
 
 
+def test_expired_cache_marked_stale(monkeypatch):
+    cached = {"nodes": GOOD_LINKS, "count": len(GOOD_LINKS), "stale": False}
+    monkeypatch.setattr(free_nodes, "_cache", {"ts": 0.0, "snapshot": cached})
+    monkeypatch.setattr(free_nodes, "start_refresh", lambda: True)
+
+    result = free_nodes.cached_snapshot()
+
+    assert result["stale"] is True
+    assert result["count"] == len(GOOD_LINKS)
+
+
+def test_prebuilt_snapshot_age_uses_updated_at_not_process_start(monkeypatch, tmp_path):
+    path = tmp_path / "free_snapshot.json"
+    path.write_text(
+        json.dumps(
+            {
+                "nodes": GOOD_LINKS,
+                "count": len(GOOD_LINKS),
+                "updated_at": "2020-01-01T00:00:00+00:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(free_nodes, "SNAPSHOT_FILE", path)
+    data = free_nodes._load_prebuilt_snapshot()
+    assert free_nodes._snapshot_age_seconds(data) > 1_000_000
+
+
 def test_all_discovered_sources_are_loaded():
     urls = [source["url"] for source in free_nodes.SOURCES]
     names = [source["name"] for source in free_nodes.SOURCES]
@@ -146,6 +180,32 @@ def test_feed_links_are_limited(monkeypatch):
     )
     assert free_nodes.feed_links(2) == GOOD_LINKS[:2]
     assert free_nodes.feed_links(0) == []
+
+
+def test_feed_links_health_filter_drops_dead_nodes(monkeypatch):
+    monkeypatch.setattr(free_nodes, "HEALTH_CHECK", True)
+    monkeypatch.setattr(
+        free_nodes,
+        "cached_snapshot",
+        lambda: {"nodes": GOOD_LINKS},
+    )
+    monkeypatch.setattr(
+        free_nodes,
+        "_tcp_alive",
+        lambda link: "Alpha" in link,
+    )
+    assert free_nodes.feed_links(3) == [GOOD_LINKS[0]]
+
+
+def test_feed_links_keep_cache_when_health_check_finds_nothing(monkeypatch):
+    monkeypatch.setattr(free_nodes, "HEALTH_CHECK", True)
+    monkeypatch.setattr(
+        free_nodes,
+        "cached_snapshot",
+        lambda: {"nodes": GOOD_LINKS},
+    )
+    monkeypatch.setattr(free_nodes, "_tcp_alive", lambda link: False)
+    assert free_nodes.feed_links(3) == GOOD_LINKS[:3]
 
 
 def test_feed_links_skip_nodes_with_invalid_host(monkeypatch):

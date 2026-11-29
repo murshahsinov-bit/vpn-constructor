@@ -15,24 +15,33 @@
     "ios": {
       "source": "apps/tasko-app",
       "id": "io.netrun.taskovpn.ios",
-      "artifact": "TaskoVPN-iOS.ipa"
+      "artifact": "TaskoVPN-iOS.ipa",
+      "status": "not_built",
+      "recommended_client": "INCY"
     },
     "windows": {
-      "source": "apps/tasko-app",
+      "source": "apps/windows-native",
       "id": "io.netrun.taskovpn.win",
-      "artifact": "TaskoVPN-Windows-x64.exe"
+      "artifact": "TaskoVPN.exe",
+      "status": "links_launcher_only",
+      "recommended_client": "v2rayN"
     },
     "linux": {
       "source": "apps/tasko-app",
       "id": "io.netrun.taskovpn.linux",
-      "artifacts": ["TaskoVPN-Linux-x64.AppImage", "TaskoVPN-Linux-x64.deb"]
+      "artifacts": ["TaskoVPN-Linux-x64.AppImage", "TaskoVPN-Linux-x64.deb"],
+      "status": "not_built",
+      "recommended_client": "v2rayN"
     },
     "macos": {
       "source": "apps/tasko-app",
       "id": "io.netrun.taskovpn.macos",
-      "artifact": "TaskoVPN-macOS.dmg"
+      "artifact": "TaskoVPN-macOS.dmg",
+      "status": "not_built",
+      "recommended_client": "v2rayN"
     }
   },
   "api": "https://vpn-auth.de1.netrun.io",
-  "releases": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest"
+  "releases": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+  "desktop_client": "https://github.com/2dust/v2rayN/releases/latest"
 }

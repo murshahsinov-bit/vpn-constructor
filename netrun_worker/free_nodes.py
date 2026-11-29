@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -31,7 +32,12 @@ logger = logging.getLogger("reserve-nodes")
 
 HTTP_USER_AGENT = "taskovpn-node-pool/1.0"
 REQUEST_TIMEOUT = max(1, min(20, int(os.getenv("RESERVE_NODES_TIMEOUT", "10"))))
-CACHE_TTL = max(60, int(os.getenv("RESERVE_NODES_TTL", "900")))
+# Бесплатные узлы живут минуты: двухминутный цикл вместо 15 минут снижает
+# количество мёртвых ссылок в подписке.
+CACHE_TTL = max(60, int(os.getenv("RESERVE_NODES_TTL", "120")))
+SNAPSHOT_MAX_AGE = max(CACHE_TTL, int(os.getenv("RESERVE_SNAPSHOT_MAX_AGE", str(CACHE_TTL * 2))))
+HEALTH_CHECK = os.getenv("RESERVE_NODES_HEALTH_CHECK", "true").strip().lower() in {"1", "true", "yes"}
+HEALTH_TTL = max(30, int(os.getenv("RESERVE_NODES_HEALTH_TTL", "120")))
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 # Крупные списки отдают десятки тысяч строк; ограничиваем один источник,
 # чтобы суммарная подписка оставалась импортируемой на телефоне.
@@ -186,9 +192,21 @@ def _load_prebuilt_snapshot() -> dict[str, Any] | None:
     return data if data.get("count") else None
 
 
+def _snapshot_age_seconds(data: dict[str, Any]) -> float:
+    """Возраст снимка по его собственному updated_at, а не по времени старта."""
+    raw = str(data.get("updated_at") or "")
+    try:
+        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return max(0.0, time.time() - stamp.timestamp())
+    except (ValueError, TypeError):
+        return float("inf")
+
+
 _prebuilt = _load_prebuilt_snapshot()
 if _prebuilt is not None:
-    _cache = {"ts": time.time(), "snapshot": _prebuilt}
+    _cache = {"ts": time.time() - _snapshot_age_seconds(_prebuilt), "snapshot": _prebuilt}
 
 
 def _decode_body(raw: str) -> str:
@@ -358,7 +376,40 @@ def cached_snapshot() -> dict[str, Any]:
         }
     if time.time() - float(_cache.get("ts") or 0) >= CACHE_TTL:
         start_refresh()
+        stale = dict(cached)
+        stale["stale"] = True
+        return stale
     return dict(cached)
+
+
+_health_cache: dict[str, tuple[float, bool]] = {}
+_health_lock = threading.Lock()
+
+
+def _tcp_alive(link: str) -> bool:
+    """Короткий TCP-check с кэшем; DNS/порт недоступны → узел мёртв."""
+    try:
+        split = urlsplit(link)
+        host = (split.hostname or "").lower()
+        port = split.port or (443 if split.scheme.lower() != "http" else 80)
+    except ValueError:
+        return False
+    if not host:
+        return False
+    key = f"{host}:{port}"
+    now = time.time()
+    with _health_lock:
+        hit = _health_cache.get(key)
+        if hit and now - hit[0] < HEALTH_TTL:
+            return hit[1]
+    try:
+        with socket.create_connection((host, port), timeout=1.2):
+            alive = True
+    except OSError:
+        alive = False
+    with _health_lock:
+        _health_cache[key] = (time.time(), alive)
+    return alive
 
 
 def _has_usable_host(link: str) -> bool:
@@ -377,14 +428,24 @@ def feed_links(limit: int | None = None) -> list[str]:
     amount = FEED_LIMIT if limit is None else max(0, limit)
     if not amount:
         return []
-    result: list[str] = []
+    candidates: list[str] = []
     for link in cached_snapshot().get("nodes") or []:
         if not _has_usable_host(link) or not _is_importable_link(link):
             continue
-        result.append(link)
-        if len(result) >= amount:
+        candidates.append(link)
+        # Проверяем только то, что реально может попасть в выдачу.
+        if len(candidates) >= max(amount * 3, 20):
             break
-    return result
+    if HEALTH_CHECK and candidates:
+        with ThreadPoolExecutor(max_workers=min(32, SOURCE_WORKERS * 2)) as pool:
+            alive = list(pool.map(_tcp_alive, candidates))
+        checked = [link for link, ok in zip(candidates, alive) if ok]
+        if checked:
+            candidates = checked
+        else:
+            # Полная недоступность проверяющего — не повод отдать пустую подписку.
+            logger.warning("health-check не нашёл ни одного живого узла, выдаём кэш")
+    return candidates[:amount]
 
 
 def ios_links(limit: int | None = None) -> list[str]:

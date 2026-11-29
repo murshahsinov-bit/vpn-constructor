@@ -319,17 +319,24 @@ def parse_pay_callback(data: str) -> tuple[str, str, str] | None:
     return method, plan_id, device
 
 
-def payment_payload(plan_id: str, device: str, user_id: int, promo: str = "") -> str:
-    """`v1|тариф|устройство|ID`; промокод добавляется fifth полем только при скидке."""
+def payment_payload(
+    plan_id: str, device: str, user_id: int, promo: str = "", invoice_id: str = ""
+) -> str:
+    """`v1|тариф|устройство|ID|[промо]|[invoice]` — invoice привязывает Stars к строке БД."""
     base = f"v1|{plan_id}|{device}|{int(user_id)}"
     code = re.sub(r"[^A-Za-z0-9_]", "", str(promo or ""))[:24]
+    invoice = re.sub(r"[^A-Za-z0-9_-]", "", str(invoice_id or ""))[:64]
+    if invoice:
+        return f"{base}|{code}|{invoice}"
     return f"{base}|{code}" if code else base
 
 
-def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
-    """Разбирает и старый формат, и формат с промокодом."""
+def parse_payment_payload_with_invoice(
+    payload: str,
+) -> tuple[str, str, int, str, str] | None:
+    """Разбирает 4/5/6 полей; 6-е поле — ID invoice для Stars."""
     parts = (payload or "").split("|")
-    if len(parts) not in (4, 5) or parts[0] != "v1":
+    if len(parts) not in (4, 5, 6) or parts[0] != "v1":
         return None
     _, plan_id, device, raw_user = parts[:4]
     if not plan_id or device not in DEVICES:
@@ -338,7 +345,17 @@ def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
         user_id = int(raw_user)
     except ValueError:
         return None
-    promo = parts[4] if len(parts) == 5 else ""
+    promo = parts[4] if len(parts) >= 5 else ""
+    invoice_id = parts[5] if len(parts) == 6 else ""
+    return plan_id, device, user_id, promo, invoice_id
+
+
+def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
+    """Разбирает и старый формат, и формат с промокодом/invoice."""
+    parsed = parse_payment_payload_with_invoice(payload)
+    if parsed is None:
+        return None
+    plan_id, device, user_id, promo, _invoice_id = parsed
     return plan_id, device, user_id, promo
 
 
@@ -374,17 +391,14 @@ def client_keyboard() -> dict[str, Any]:
 
 
 def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
-    """Ссылки на все фирменные сборки и совместимые клиенты."""
+    """Только рабочие бесплатные клиенты; десктоп — открытый v2rayN."""
 
     rows: list[list[dict[str, Any]]] = []
     pairs = (
-        ("Android · APK", "android_apk"),
+        ("Android · TASKO VPN (APK)", "android_apk"),
         ("Android · INCY", "ios_incy"),
-        ("Windows", "windows"),
-        ("Linux", "linux"),
-        ("macOS", "macos"),
-        ("iPhone · INCY", "ios_incy"),
-        ("iPhone · IPA", "ios_ipa"),
+        ("iPhone / iPad · INCY", "ios_incy"),
+        ("Windows / macOS / Linux · v2rayN", "desktop_v2rayn"),
     )
     for label, key in pairs:
         url = str(links.get(key, "") or "").strip()
@@ -398,12 +412,14 @@ def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
 
 def downloads_text(links: Mapping[str, str], support_url: str = "") -> str:
     lines = [
-        "<b>Клиенты TASKO VPN</b>",
+        "<b>Клиенты TASKO VPN — всё бесплатно</b>",
         "",
-        "Android: TASKO VPN или INCY.",
-        "iPhone и iPad: INCY или фирменная IPA-сборка.",
-        "Windows, Linux и macOS: фирменные сборки из публичных релизов.",
-        "Личный кабинет и автооббор узла — в каждом клиенте.",
+        "Android: TASKO VPN (APK) или INCY.",
+        "iPhone и iPad: только INCY.",
+        "Windows, macOS и Linux: бесплатный открытый клиент v2rayN "
+        "(https://github.com/2dust/v2rayN/releases/latest) — "
+        "скачайте сборку под свою систему и импортируйте подписку из бота.",
+        "Фирменных IPA и настольных сборок нет: мы не выдаём нерабочие файлы.",
     ]
     if support_url:
         lines.append(f"\nПоддержка: {html.escape(support_url)}")
@@ -768,14 +784,15 @@ FAQ_ITEMS: dict[str, tuple[str, str]] = {
     ),
     "android": (
         "Где скачать приложение?",
-        "Для Android бот присылает APK файлом. Windows, Linux и macOS — "
-        "фирменные сборки TASKO VPN из публичных релизов; все клиенты работают "
-        "с одной лицензией и режимом Auto.",
+        "Для Android бот присылает TASKO VPN APK файлом. Для Windows, Linux и "
+        "macOS используйте бесплатный открытый клиент v2rayN из публичных "
+        "релизов и импортируйте подписку из бота. Фирменных настольных сборок "
+        "сейчас нет.",
     ),
     "ios": (
         "Какой клиент для iPhone?",
-        "Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на "
-        "приложение. Также доступна фирменная IPA-сборка из публичных релизов.",
+        "Только INCY: бот пришлёт готовую подписку и ссылку на приложение. "
+        "Фирменной IPA-сборки нет, поэтому мы её не обещаем.",
     ),
     "payment": (
         "Как проходит оплата?",

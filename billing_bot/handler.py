@@ -33,6 +33,13 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+import sys
+
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "constants.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+from shared.constants import fallback_plans
+from shared.site_auth import make_site_auth
 
 try:  # запуск как пакет: python -m billing_bot.handler
     from .core import (
@@ -80,6 +87,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         history_keyboard,
         parse_payment_payload,
         parse_payment_payload_ex,
+        parse_payment_payload_with_invoice,
         parse_plan_callback,
         parse_start_referral,
         payment_history_text,
@@ -159,6 +167,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         history_keyboard,
         parse_payment_payload,
         parse_payment_payload_ex,
+        parse_payment_payload_with_invoice,
         parse_plan_callback,
         parse_start_referral,
         payment_history_text,
@@ -209,7 +218,7 @@ WORKER_FALLBACK_URLS = (
     "https://tasko.212-193-3-178.nip.io",
     "https://taskovpn.212.193.3.178.sslip.io",
 )
-RELEASES_URL = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest"
+V2RAYN_RELEASES_URL = "https://github.com/2dust/v2rayN/releases/latest"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -278,12 +287,8 @@ def _retry_worker(call: Any, attempts: int = 3) -> Any:
     raise RuntimeError("unreachable")
 
 #: Тарифы, если воркер ещё не ответил (сразу после старта).
-FALLBACK_PLANS: tuple[dict[str, Any], ...] = (
-    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц", "price_stars": 114},
-    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца", "price_stars": 314},
-    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев", "price_stars": 400},
-    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев", "price_stars": 680},
-)
+#: Цены в Stars считаются из общего списка, а не хардкодятся здесь.
+FALLBACK_PLANS: tuple[dict[str, Any], ...] = fallback_plans()
 
 
 class TelegramError(RuntimeError):
@@ -725,12 +730,16 @@ class BillingBot:
         buyer_id: int,
         promo: str = "",
         extra_days: int = 0,
+        external_id: str = "",
+        provider: str = "",
     ) -> None:
         self._pending[charge_id] = {
             "plan": plan_id,
             "device": device,
             "chat_id": chat_id,
             "buyer_id": buyer_id,
+            "external_id": str(external_id),
+            "provider": str(provider),
             "promo": promo_code(promo),
             "extra_days": max(0, min(365, int(extra_days or 0))),
             "attempts": 0,
@@ -817,6 +826,12 @@ class BillingBot:
                 entry["last_error"] = "worker returned no licence"
                 logger.error("платёж %s: воркер не вернул лицензию", charge_id)
                 continue
+            provider_name = str(entry.get("provider") or "")
+            external_id = str(entry.get("external_id") or "")
+            if provider_name and external_id:
+                paid_row = self.store.find_by_external(provider_name, external_id)
+                if paid_row:
+                    self.store.set_license_token(int(paid_row["id"]), token)
             if chat_id:
                 self._send_license(chat_id, token, info, device, buyer_id)
             self._notify_admins_payment(
@@ -913,6 +928,16 @@ class BillingBot:
                 if row:
                     self.store.set_status(int(row["id"]), "canceled")
                     self.store.log(int(row["id"]), "canceled", event.external_id)
+                    # Возврат средств должен аннулировать уже выданную лицензию.
+                    if str(getattr(event, "raw_status", "") or "") == "refunded":
+                        issued = str(row["license_token"] or "") if "license_token" in row.keys() else ""
+                        if issued:
+                            try:
+                                self.worker.revoke(issued)
+                            except WorkerError as exc:
+                                logger.warning("не удалось отозвать лицензию после refund: %s", safe_text(exc))
+                            else:
+                                self.store.log(int(row["id"]), "revoked", event.external_id)
             return 200, '{"status":"ok"}'
         return 404, '{"error":"not found"}'
 
@@ -943,6 +968,8 @@ class BillingBot:
             buyer_id,
             promo=code,
             extra_days=extra_days,
+            external_id=event.external_id,
+            provider=provider.name,
         )
         self._pending[charge_id]["amount"] = str(row["amount"])
         self._save_pending()
@@ -1447,14 +1474,7 @@ class BillingBot:
             or os.getenv("BOT_TOKEN", "").strip()
             or self.token
         )
-        expires = int(time.time()) + 30 * 86400
-        payload = f"{int(user_id)}|{expires}"
-        signature = hmac.new(
-            f"taskovpn-site|{secret}".encode("utf-8"),
-            payload.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        return f"{payload}|{signature}"
+        return make_site_auth(secret, user_id)
 
     def _site_link(self, user_id: int) -> str:
         base = str(self.public_base_url or "").rstrip("/")
@@ -2147,16 +2167,41 @@ class BillingBot:
         chat_id = int((message.get("chat") or {}).get("id") or 0)
         payment = message.get("successful_payment") or {}
         charge_id = str(payment.get("telegram_payment_charge_id") or "")
-        payload = parse_payment_payload_ex(str(payment.get("invoice_payload") or ""))
-        if not payload or not chat_id:
+        parsed = parse_payment_payload_with_invoice(
+            str(payment.get("invoice_payload") or "")
+        )
+        if parsed is None:
+            # Старые invoice всё ещё parses старым форматом (4/5 полей).
+            payload = parse_payment_payload_ex(
+                str(payment.get("invoice_payload") or "")
+            )
+            if payload is None:
+                parsed = None
+            else:
+                plan_id, device, buyer_id, promo = payload
+                parsed = (plan_id, device, buyer_id, promo, "")
+        if not parsed or not chat_id:
             logger.warning("платёж без валидного payload: %s", charge_id)
             return
         if not self._mark_processed(charge_id):
             logger.info("платёж %s уже обработан", charge_id)
             return
 
-        plan_id, device, buyer_id, promo = payload
-        row = self.store.find_pending_stars(chat_id, plan_id)
+        plan_id, device, buyer_id, promo, invoice_id = parsed
+        if invoice_id:
+            # Invoice привязан к конкретной строке: чужие/устаревшие invoice
+            # больше не могут выдать лицензию без проверки суммы.
+            row = self.store.find_by_external("stars", invoice_id)
+            if row is None or (
+                int(row["chat_id"]) != chat_id
+                or str(row["plan_id"]) != plan_id
+                or str(row["device"]) != device
+            ):
+                logger.warning("Stars-платёж %s: invoice не найден или чужой", charge_id)
+                return
+        else:
+            # Legacy-путь для invoice, выставленных до обновления бота.
+            row = self.store.find_pending_stars(chat_id, plan_id)
         plan, code, bonus_days = self._effective_plan(plan_id, buyer_id, promo)
         expected = int((plan or {}).get("price_stars") or 0)
         actual = int(payment.get("total_amount") or 0)
@@ -2168,6 +2213,11 @@ class BillingBot:
                 expected,
             )
             return
+        if invoice_id and row is not None:
+            stored = int(row["amount"] or 0)
+            if stored and actual != stored:
+                logger.warning("Stars-платёж %s: сумма не совпала с invoice", charge_id)
+                return
         if row is not None:
             self.store.set_external(int(row["id"]), charge_id)
             self.store.mark_paid(int(row["id"]), charge_id)
@@ -2284,10 +2334,9 @@ def build_bot_from_env() -> BillingBot:
     download_links = {
         "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),
         "ios_incy": os.getenv("INCY_URL", "https://incy.app").strip(),
-        "ios_ipa": os.getenv("IOS_IPA_URL", RELEASES_URL).strip(),
-        "windows": os.getenv("WINDOWS_URL", RELEASES_URL).strip(),
-        "linux": os.getenv("LINUX_URL", RELEASES_URL).strip(),
-        "macos": os.getenv("MACOS_URL", RELEASES_URL).strip(),
+        "desktop_v2rayn": os.getenv(
+            "DESKTOP_V2RAYN_URL", V2RAYN_RELEASES_URL
+        ).strip(),
     }
     return BillingBot(
         token=token,

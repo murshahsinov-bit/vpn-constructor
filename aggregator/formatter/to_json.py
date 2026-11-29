@@ -1,5 +1,12 @@
 import json
 import logging
+import sys
+from pathlib import Path
+
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from shared.constants import DEFAULT_FINGERPRINT, TCP_FRAGMENT, VISION_FLOW
 
 from aggregator.filter.cdn import is_cdn_endpoint
 
@@ -10,16 +17,8 @@ PROFILE_TCP = "tcp"
 PROFILE_ORDER = (PROFILE_XHTTP, PROFILE_TCP)
 SUPPORTED_PROFILES = set(PROFILE_ORDER)
 
-VISION_FLOW = "xtls-rprx-vision"
-DEFAULT_FINGERPRINT = "firefox"
-
-# Фрагментация TLS ClientHello только для TCP. Для XHTTP она не нужна:
-# XHTTP и так передаёт данные отдельными HTTP-запросами/потоками.
-TCP_FRAGMENT = {
-    "packets": "tlshello",
-    "length": "100-200",
-    "interval": "10-20",
-}
+# VISION_FLOW / DEFAULT_FINGERPRINT / TCP_FRAGMENT импортированы из
+# shared.constants как алиасы — один источник для всех пакетов.
 
 # Приватные сети задаём явными CIDR, а не geoip:private:
 # так конфиг не зависит от наличия geoip.dat в мобильном клиенте.

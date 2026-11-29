@@ -26,11 +26,9 @@
   "downloads": {
     "android_apk": "https://vpn-auth.de1.netrun.io/download",
     "android_incy": "https://incy.app",
-    "windows": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-    "linux": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-    "macos": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-    "ios_ipa": "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-    "ios_incy": "https://incy.app"
+    "desktop_v2rayn": "https://github.com/2dust/v2rayN/releases/latest",
+    "ios_incy": "https://incy.app",
+    "note": "Фирменных сборок для десктопа и iOS нет; desktop — бесплатный открытый v2rayN, iOS — INCY."
   },
   "identifiers": {
     "android": "io.netrun.taskovpn",

@@ -15,6 +15,12 @@
     <string name="shield_status_error">Ошибка подключения</string>
     <string name="shield_change_server">Сменить</string>
     <string name="shield_servers_title">Выбор сервера</string>
+    <string name="shield_other_node">Другой узел (вручную)</string>
+    <string name="shield_settings_operator_wl">Операторский белый список</string>
+    <string name="shield_settings_operator_wl_hint">После включения запросим доступ к SIM (MCC/MNC) и подберём узел под вашего оператора</string>
+    <string name="shield_settings_operator_plmn">Оператор вручную</string>
+    <string name="shield_settings_operator_plmn_empty">Не задан — определится по SIM, если разрешено</string>
+    <string name="shield_settings_operator_plmn_label">PLMN, например 250-01 (МТС)</string>
     <string name="shield_refresh">Обновить подписку</string>
     <string name="shield_auto_connect">Автоподключение при запуске</string>
     <string name="shield_attempt">Попытка %1$d из %2$d</string>
@@ -25,6 +31,7 @@
     <string name="shield_error_no_servers">Серверы не найдены. Обновите подписку и попробуйте ещё раз.</string>
     <string name="shield_error_permission">Разрешите TASKO VPN создавать подключение в настройках Android.</string>
     <string name="shield_error_all_nodes">Не удалось подключиться. Попробуйте ещё раз — выберём другой узел.</string>
+    <string name="shield_error_no_internet">Сервер ответил, но интернет через VPN не работает. Пробуем другой узел.</string>
     <string name="shield_error_retry">Повторить</string>
     <string name="shield_error_open_bot">Открыть бот</string>
     <string name="shield_advanced">Дополнительные настройки</string>

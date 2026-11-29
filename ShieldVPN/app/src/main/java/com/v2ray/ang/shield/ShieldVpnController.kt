@@ -477,7 +477,7 @@ class ShieldVpnController(private val context: Context) {
         }
     }
 
-    fun connect(preferredGuid: String? = null) {
+    fun connect(preferredGuid: String? = null, keepAuto: Boolean = false) {
         if (connectJob?.isActive == true) return
         if (_state.value.license?.isActive != true) {
             _state.update {
@@ -492,7 +492,7 @@ class ShieldVpnController(private val context: Context) {
         if (preferredGuid != null) {
             _state.update {
                 it.copy(
-                    autoMode = false,
+                    autoMode = if (keepAuto && it.autoMode) true else false,
                     selectedGuid = preferredGuid,
                     selectedTitle = it.servers.firstOrNull { server -> server.guid == preferredGuid }?.title,
                 )
@@ -648,7 +648,9 @@ class ShieldVpnController(private val context: Context) {
                     val startEvent = withTimeoutOrNull(ShieldConfig.CONNECT_TIMEOUT_MS) {
                         awaitEvent(AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_START_FAILURE)
                     }
-                    if (startEvent == AppConfig.MSG_STATE_START_SUCCESS && awaitHealthy()) {
+                    val tunnelHealthy = startEvent == AppConfig.MSG_STATE_START_SUCCESS && awaitHealthy()
+                    val internetOk = tunnelHealthy && awaitVpnInternet()
+                    if (internetOk) {
                         connected = true
                         ShieldPrefs.setServerRanked(true)
                         LogUtil.i("ShieldVPN", "connected to ${server.title}")
@@ -662,9 +664,12 @@ class ShieldVpnController(private val context: Context) {
                             )
                         }
                     } else {
+                        if (tunnelHealthy && !internetOk) {
+                            lastError = context.getString(R.string.shield_error_no_internet)
+                        }
                         LogUtil.w(
                             "ShieldVPN",
-                            "server ${server.title} failed (event=$startEvent), trying next",
+                            "server ${server.title} failed (event=$startEvent, tunnel=$tunnelHealthy, internet=$internetOk), trying next",
                         )
                     }
                 } catch (t: Throwable) {
@@ -738,6 +743,17 @@ class ShieldVpnController(private val context: Context) {
             if (ShieldRepository.probeSocks(port)) return@withContext true
             if (attempt < ShieldConfig.PROBE_ATTEMPTS - 1) {
                 delay(ShieldConfig.PROBE_RETRY_DELAY_MS)
+            }
+        }
+        false
+    }
+
+    /** Проверяем уже не SOCKS, а настоящий системный трафик через tun0. */
+    private suspend fun awaitVpnInternet(): Boolean = withContext(Dispatchers.IO) {
+        repeat(ShieldConfig.INTERNET_PROBE_ATTEMPTS) { attempt ->
+            if (ShieldInternetProbe.probeViaVpn(context)) return@withContext true
+            if (attempt < ShieldConfig.INTERNET_PROBE_ATTEMPTS - 1) {
+                delay(ShieldConfig.INTERNET_PROBE_RETRY_DELAY_MS)
             }
         }
         false

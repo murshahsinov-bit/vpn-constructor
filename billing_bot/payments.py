@@ -67,6 +67,7 @@ class WebhookEvent:
     status: str  # paid | canceled | pending
     amount: str = ""
     currency: str = ""
+    raw_status: str = ""  # refunded distinguisher for canceled events
 
 
 def _json_request(
@@ -118,6 +119,12 @@ class PaymentStore:
             )
             """
         )
+        # Миграция: токен выданной лицензии нужен, чтобы отозвать её при refund.
+        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(payments)")}
+        if "license_token" not in columns:
+            self.conn.execute(
+                "ALTER TABLE payments ADD COLUMN license_token TEXT NOT NULL DEFAULT ''"
+            )
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS events (
@@ -256,6 +263,13 @@ class PaymentStore:
                ORDER BY id DESC LIMIT 1""",
             (int(chat_id), plan_id),
         ).fetchone()
+
+    def set_license_token(self, row_id: int, token: str) -> None:
+        self.conn.execute(
+            "UPDATE payments SET license_token=?, updated_at=? WHERE id=?",
+            (str(token or ""), int(time.time()), int(row_id)),
+        )
+        self.conn.commit()
 
     def set_external(self, row_id: int, external_id: str) -> None:
         self.conn.execute(
@@ -589,7 +603,7 @@ class StarsProvider(PaymentProvider):
 
         stars = int(plan.get("price_stars") or 1)
         external_id = f"invoice-{chat_id}-{plan['id']}-{int(time.time() * 1000)}"
-        payload = payment_payload(str(plan["id"]), device, chat_id, promo)
+        payload = payment_payload(str(plan["id"]), device, chat_id, promo, external_id)
         result = self.store.create(
             self.name,
             external_id,
@@ -707,7 +721,7 @@ class SBPProvider(PaymentProvider):
         self.store.log(result.row_id, "created", payment_id)
         return PaymentResult(result.row_id, payment_id, url, str(price), "RUB", result.duplicate)
 
-    def check_status(self, external_id: str) -> str:
+    def status_details(self, external_id: str) -> tuple[str, str]:
         try:
             response = _json_request(
                 f"{self.api_url}/payments/{urllib.parse.quote(external_id, safe='')}",
@@ -715,13 +729,16 @@ class SBPProvider(PaymentProvider):
             )
         except RuntimeError as exc:
             logger.warning("YooKassa status %s: %s", external_id, exc)
-            return "pending"
+            return "pending", ""
         status = str(response.get("status") or "")
         if status == "succeeded":
-            return "paid"
+            return "paid", status
         if status in ("canceled", "refunded"):
-            return "canceled"
-        return "pending"
+            return "canceled", status
+        return "pending", status
+
+    def check_status(self, external_id: str) -> str:
+        return self.status_details(external_id)[0]
 
     def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
         if self.ip_check:
@@ -751,7 +768,7 @@ class SBPProvider(PaymentProvider):
         payment_id = str(((notification.get("object") or {}).get("id")) or "")
         if not payment_id:
             return None
-        status = self.check_status(payment_id)
+        status, raw_status = self.status_details(payment_id)
         if status == "pending":
             return None
         row = self.store.find_by_external(self.name, payment_id)
@@ -771,7 +788,7 @@ class SBPProvider(PaymentProvider):
             except (RuntimeError, TypeError, ValueError) as exc:
                 logger.warning("YooKassa: не удалось перепроверить сумму: %s", exc)
                 return None
-        return WebhookEvent(payment_id, status, amount, "RUB")
+        return WebhookEvent(payment_id, status, amount, "RUB", raw_status=raw_status)
 
 
 class CryptoProvider(PaymentProvider):

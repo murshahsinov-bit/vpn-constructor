@@ -23,3 +23,14 @@
 2026-11-29 13:45:54 | add | Операторский WL-гибрид: operator_data.json + operator_whitelist.py (PLMN→оператор, домены/CIDR/SNI, firefox, выбор узлов), интеграция в app.py: /sub/incy.txt?operator=, /sub/auto_happ.txt?operator=, /sub/operator.txt, /sub/operator_happ.txt; Auto под оператора.
 2026-11-29 13:45:54 | add | Android: READ_PHONE_STATE, ShieldOperatorDetector, ShieldOperatorRouting, сохранение PLMN и передача &operator= в URL подписки; отдельный PermissionHelper для SIM-разрешения.
 2026-11-29 13:45:54 | test | pytest 265 passed (14 новых); compileall, node --check чисто; JVM shield.* и полный JVM suite BUILD SUCCESSFUL; arm64 release APK собран. Не коммитить/пушить/деплоить без разрешения.
+2026-11-29 14:40:08 Исправлены честные бесплатные ссылки на клиенты (v2rayN/INCY) на сайте, в боте, воркере и launcher.
+2026-11-29 14:40:08 Добавлен ShieldInternetProbe (generate_204 через VPN), фейловер и статус «Подключено» только при реальном интернете.
+2026-11-29 14:40:08 Добавлен выбор «Другой узел» без выхода из Auto; RU split стал дефолтом; handover перепроверяет интернет.
+2026-11-29 14:40:08 READ_PHONE_STATE переведён в opt-in с ручным вводом PLMN в настройках.
+2026-11-29 14:40:08 Резервные узлы: TTL 120 с, возраст снимка, stale-флаг, TCP health-check.
+2026-11-29 14:40:08 Добавлены отзыв лицензий (fingerprint-ledger), HWID-привязка и отзыв при refund.
+2026-11-29 14:40:08 Исправлена подмена IP в YooKassa webhook и привязка Stars-инвойса к pending-строке.
+2026-11-29 14:40:08 Константы вынесены в shared/, QR используют vendor-библиотеку, ZIP включил новые модули.
+2026-11-29 14:40:08 Проверено: pytest 274 passed, JVM unit tests BUILD SUCCESSFUL, release APK BUILD SUCCESSFUL.
+2026-11-29 14:40:08 ADB: APK установлен на Redmi A5, запущен, tun0/VPN активны, UI показывает «Подключено».
+2026-11-29 14:40:08 Not run: визуальный screenshots-аудит, TalkBack/IME/D-pad, handover Wi-Fi↔LTE на живом устройстве.

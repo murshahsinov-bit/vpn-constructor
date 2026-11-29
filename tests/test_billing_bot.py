@@ -323,7 +323,7 @@ def test_stars_method_sends_invoice(tmp_path):
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["currency"] == "XTR"
     assert invoice["prices"] == [{"label": "3 месяца", "amount": 314}]
-    assert invoice["payload"] == "v1|m3|ios|7"
+    assert invoice["payload"].startswith("v1|m3|ios|7||invoice-7-m3-")
 
 
 def test_unconfigured_provider_offers_another_method(tmp_path):
@@ -374,6 +374,52 @@ def test_successful_payment_issues_license_idempotently(tmp_path):
     assert "/activate/" in bot.texts()
     saved = json.loads((tmp_path / "payments.json").read_text(encoding="utf-8"))
     assert saved == ["charge-1"]
+
+
+def _stars_payment(invoice_id: str, amount: int = 680) -> dict:
+    return {
+        "message": {
+            "chat": {"id": 7},
+            "successful_payment": {
+                "telegram_payment_charge_id": f"charge-{invoice_id}",
+                "invoice_payload": f"v1|m12|android|7||{invoice_id}",
+                "total_amount": amount,
+                "currency": "XTR",
+            },
+        }
+    }
+
+
+def test_stars_invoice_must_have_matching_pending_row(tmp_path):
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    bot.handle_update(_stars_payment("invoice-7-m12-missing"))
+    assert worker.issue_calls == []
+
+
+def test_stars_invoice_binds_chat_plan_and_amount(tmp_path):
+    invoice = "invoice-7-m12-1"
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    bot.store.create("stars", invoice, "m12", "android", 7, 42, "680", "XTR")
+
+    bot.handle_update(_stars_payment(invoice))
+    assert worker.issue_calls == [("m12", "android")]
+    assert bot.store.find_by_external("stars", f"charge-{invoice}")["status"] == "paid"
+
+
+def test_stars_rejects_foreign_invoice_and_wrong_amount(tmp_path):
+    foreign = RecordingBot(FakeWorker(), tmp_path)
+    foreign.store.create("stars", "invoice-42", "m12", "android", 42, 42, "680", "XTR")
+    foreign.handle_update(_stars_payment("invoice-42"))
+    assert foreign.worker.issue_calls == []
+
+    wrong_dir = tmp_path / "wrong"
+    wrong_dir.mkdir()
+    wrong = RecordingBot(FakeWorker(), wrong_dir)
+    wrong.store.create("stars", "invoice-7-m12-2", "m12", "android", 7, 42, "680", "XTR")
+    wrong.handle_update(_stars_payment("invoice-7-m12-2", amount=1))
+    assert wrong.worker.issue_calls == []
 
 
 def test_license_message_lookup(tmp_path):
@@ -814,21 +860,26 @@ def test_worker_client_retries_fallback_hosts_on_network_error(monkeypatch):
     ]
 
 
-def test_download_keyboard_and_text_cover_all_platforms():
+def test_download_keyboard_and_text_cover_only_real_free_clients():
     links = {
         "android_apk": "https://apk.test",
         "ios_incy": "https://incy.test",
+        "desktop_v2rayn": "https://github.com/2dust/v2rayN/releases/latest",
         "ios_ipa": "https://ipa.test",
         "windows": "https://win.test",
-        "linux": "https://linux.test",
-        "macos": "https://mac.test",
     }
     keyboard = core.download_keyboard(links)["inline_keyboard"]
     text = core.downloads_text(links, "https://support.test")
+    urls = [button.get("url", "") for row in keyboard for button in row]
 
-    assert sum(len(row) for row in keyboard) == 8
-    assert "iPhone и iPad: INCY" in text
-    assert "Windows, Linux и macOS" in text
+    assert sum(len(row) for row in keyboard) == 5
+    assert "https://apk.test" in urls
+    assert "https://incy.test" in urls
+    assert "https://github.com/2dust/v2rayN/releases/latest" in urls
+    assert "https://ipa.test" not in urls
+    assert "https://win.test" not in urls
+    assert "iPhone и iPad: только INCY" in text
+    assert "v2rayN" in text
     assert "https://support.test" in text
 
 
@@ -1167,7 +1218,7 @@ def test_promo_discounts_stars_and_adds_bonus_days(tmp_path):
     bot.handle_update(callback_update("pay:stars:m3:ios"))
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["prices"][0]["amount"] == 157  # 314 ⭐ со скидкой 50%
-    assert invoice["payload"] == "v1|m3|ios|7|WELCOME"
+    assert invoice["payload"].startswith("v1|m3|ios|7|WELCOME|invoice-7-m3-")
 
     bot.handle_update(_stars_update("charge-promo", invoice["payload"], 157, 7))
 

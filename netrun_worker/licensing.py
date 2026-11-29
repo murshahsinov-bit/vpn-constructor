@@ -71,20 +71,21 @@ def issue_license(
     device: str = "any",
     days: int,
     now: int | None = None,
+    hwid: str | None = None,
 ) -> str:
-    """Выдаёт лицензию на `days` дней от текущего момента."""
+    """Выдаёт лицензию на `days` дней; hwid добавляется только если передан."""
     issued = int(time.time() if now is None else now)
-    return sign_license(
-        secret,
-        {
-            "v": 1,
-            "sub": sub,
-            "plan": plan,
-            "dev": device,
-            "iat": issued,
-            "exp": issued + max(1, int(days)) * 86_400,
-        },
-    )
+    payload: dict[str, Any] = {
+        "v": 1,
+        "sub": sub,
+        "plan": plan,
+        "dev": device,
+        "iat": issued,
+        "exp": issued + max(1, int(days)) * 86_400,
+    }
+    if hwid:
+        payload["hwid"] = str(hwid)
+    return sign_license(secret, payload)
 
 
 def verify_license(secret: str, token: str, now: int | None = None) -> dict[str, Any]:

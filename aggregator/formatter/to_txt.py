@@ -23,10 +23,20 @@ XHTTP и так передаёт данные отдельными HTTP-запр
 from __future__ import annotations
 
 import re
+import sys
 import urllib.parse
+from pathlib import Path
 
-VISION_FLOW = "xtls-rprx-vision"
-DEFAULT_FINGERPRINT = "firefox"
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from shared.constants import (
+    DEFAULT_FINGERPRINT,
+    FRAGMENT_KEYS,
+    HAPP_FRAGMENT_PARAMS,
+    INCY_FRAGMENT_PARAMS,
+    VISION_FLOW,
+)
 
 COUNTRY_FLAGS = {
     "germany": "🇩🇪", "германия": "🇩🇪", "de": "🇩🇪",
@@ -40,27 +50,8 @@ COUNTRY_FLAGS = {
     "france": "🇫🇷", "франция": "🇫🇷", "fr": "🇫🇷",
 }
 
-# INCY читает фрагментацию из отдельных query-параметров.
-INCY_FRAGMENT_PARAMS = (
-    ("fragmentPackets", "tlshello"),
-    ("fragmentLength", "100-200"),
-    ("fragmentInterval", "10-20"),
-)
-
-# Happ читает один параметр: length,interval,packets[,maxSplit].
-HAPP_FRAGMENT_PARAMS = (
-    ("fragment", "100-200,10-20,tlshello"),
-)
-
-# Если источник уже прислал фрагментацию, заменяем её своим форматом,
-# а не дублируем параметры.
-FRAGMENT_KEYS = {
-    "fragment",
-    "fragmentpackets",
-    "fragmentlength",
-    "fragmentinterval",
-    "fragmentmaxsplit",
-}
+# Все параметры фрагментации живут в shared.constants; локальные имена
+# оставлены как алиасы, чтобы не менять публичный API модуля.
 
 # Символы, которые источники присылают «как есть», а java.net.URI/Android
 # (и многие клиенты) считают недопустимыми в query. Чаще всего это сырой JSON

@@ -91,6 +91,7 @@ object ShieldConfig {
 
     /** PLMN SIM-карты, определённый для операторского белого списка. */
     const val PREF_OPERATOR_PLMN = "shield_operator_plmn"
+    const val PREF_OPERATOR_OPT_IN = "shield_operator_opt_in"
 
     // ----------------------------------------------------------------- YouTube
 
@@ -176,6 +177,11 @@ object ShieldConfig {
     const val PROBE_TIMEOUT_MS = 4_000
     const val PROBE_ATTEMPTS = 2
     const val PROBE_RETRY_DELAY_MS = 900L
+
+    /** Real-internet probe through tun0 after the core reports a successful start. */
+    const val INTERNET_PROBE_TIMEOUT_MS = 4_000L
+    const val INTERNET_PROBE_ATTEMPTS = 2
+    const val INTERNET_PROBE_RETRY_DELAY_MS = 700L
 
     /**
      * Stop after this many servers so a broken subscription cannot loop forever.

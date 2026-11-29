@@ -28,7 +28,8 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
         controller.attach()
     }
 
-    fun connect(preferredGuid: String?) = controller.connect(preferredGuid)
+    fun connect(preferredGuid: String?, keepAuto: Boolean = false) =
+        controller.connect(preferredGuid, keepAuto)
 
     fun disconnect() = controller.disconnect()
 

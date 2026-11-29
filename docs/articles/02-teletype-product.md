@@ -13,7 +13,7 @@
 
 ## Доступы
 
-Android: фирменный APK или INCY. iPhone и iPad: INCY или фирменный IPA. Windows, Linux и macOS — отдельные сборки одного семейства клиентов.
+Android: фирменный APK или INCY. iPhone и iPad: только INCY (фирменной IPA нет). Windows, macOS и Linux: бесплатный открытый клиент v2rayN с импортом подписки; наших фирменных настольных сборок нет.
 
 ![Главный экран](../screenshots/app-main.png)
 

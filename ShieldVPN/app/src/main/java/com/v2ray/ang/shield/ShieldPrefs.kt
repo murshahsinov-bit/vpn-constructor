@@ -110,4 +110,16 @@ object ShieldPrefs {
             MmkvManager.encodeSettings(ShieldConfig.PREF_OPERATOR_PLMN, clean)
         }
     }
+
+    /** Пользователь явно включил операторский белый список; без этого SIM не читаем. */
+    fun isOperatorOptIn(): Boolean = runCatching {
+        MmkvManager.decodeSettingsBool(ShieldConfig.PREF_OPERATOR_OPT_IN, false)
+    }.getOrDefault(false)
+
+    fun setOperatorOptIn(enabled: Boolean) {
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_OPERATOR_OPT_IN, enabled)
+        }
+        if (!enabled) setOperatorPlmn(null)
+    }
 }

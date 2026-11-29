@@ -120,5 +120,19 @@ class WorkerClient:
             headers,
         )
 
+    def revoke(self, token: str) -> dict[str, Any]:
+        """Отзывает выданную лицензию после возврата средств."""
+        headers = (
+            {"X-Admin-Token": self.admin_token}
+            if self.admin_token
+            else {"X-Bot-Token": self.bot_token}
+        )
+        return self._request(
+            "POST",
+            "/api/admin/revoke" if self.admin_token else "/api/bot/revoke",
+            {"token": token},
+            headers,
+        )
+
     def license_info(self, token: str) -> dict[str, Any]:
         return self._request("GET", f"/api/license?token={token}")

@@ -33,6 +33,12 @@ INCLUDE = [
     "licensing.py",
     "plans.py",
     "trials.py",
+    "revocations.py",
+    "hwid_ledger.py",
+    "speed_limit.py",
+    "speed_policy.json",
+    "operator_whitelist.py",
+    "operator_data.json",
     "naming.py",
     "countries.py",
     "geoip.py",
@@ -109,6 +115,10 @@ def main() -> None:
     snapshot_json = build_free_snapshot()
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
     missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
+    missing += [
+        f"shared/{name}" for name in ("__init__.py", "constants.py", "site_auth.py")
+        if not (ROOT / "shared" / name).is_file()
+    ]
     missing += [f"site/{name}" for name in SITE_INCLUDE if not (SITE_SOURCE / name).is_file()]
     missing += [
         f"assets/bot/{name}" for name in BOT_PHOTOS
@@ -122,6 +132,8 @@ def main() -> None:
         archive.writestr("free_snapshot.json", snapshot_json)
         for name in BOT_INCLUDE:
             archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
+        for name in ("__init__.py", "constants.py", "site_auth.py"):
+            archive.write(ROOT / "shared" / name, f"shared/{name}")
         for name in SITE_INCLUDE:
             archive.write(SITE_SOURCE / name, f"site/{name}")
         for name in BOT_PHOTOS:
