@@ -2355,3 +2355,13 @@ ADB (Redmi A5 `9b010059305331323800b48455645c`, Android 15): свежий APK у
 ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK установлен через `adb install -r`, приложение запущено, UI через mobile MCP показывает «Подключено», выбранный узел США 69 мс; country sheet показывает Auto/страны; на экране настроек есть «Операторский белый список» и «Оператор вручную». В logcat после 20+ с работы нет `watchdog probe failed`/failover — проба не даёт ложных срабатываний. TalkBack/IME/D-pad, реальный handover Wi-Fi<->LTE, реальный Telegram/Gist-бэкап — Not run.
 
 Честные ограничения: Netrun Free может уходить в OOM/sleep; платный домен/РКН-устойчивость без внешних ресурсов не решена; Gist/админ-секреты должен задать пользователь в Netrun dashboard; PLMN/SNI не пробивает IP/ASN default-deny; hot-swap Xray-апи в текущем слое отсутствует.
+
+### 2026-11-29 15:45:15: deploy Netrun 5849 и инцидент с секретами
+- Пересобран `netrun-worker.zip` (58 файлов) и развёрнут в проект Netrun 5849 через `netrun_publish`.
+- Передан только `FREE_SNAPSHOT_URL=https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json`.
+- ВАЖНО: `netrun_publish` с параметром `secrets` перезаписал `.env` проекта — в `netrun_status` остался только ключ `FREE_SNAPSHOT_URL`. Ранее заданные `CLIENTS_JSON`, `CONFIG_URL`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CONFIG_PATH`, `SUBSCRIPTIONS_DIR`, `GITHUB_TOKEN`, `CACHE_TTL`, `PROFILE_TITLE`, `SUBSCRIPTION_TOTAL_BYTES`, `PORT`, `LICENSE_SECRET`, `ADMIN_TOKEN`, `PUBLIC_BASE_URL`, `BOT_TOKEN`, `BOT_URL`, `REQUIRED_CHANNEL_ID` требуютRestore вручную из версии проекта.
+- `/api/plans` отвечает, но `license_enabled=false` и ссылки бота пустые — подтверждение потери части секретов.
+- Попытка прочитать локальный `.env` для восстановления заблокирована Safety Net (`secret.basename.env`); обходы не предпринимались. Вbrasерная сессия Netrun не авторизована, handoff истёк.
+- Workflow переведён с cron `*/45` на `0 * * * *` (720 запусков/мес) и job timeout 12 min; добавлен коммит `ef7b4bc`, замержен в main `b729134`.
+- Repo доступен по git-авторизации, но публичный unauthenticated raw URL отдаёт 404: репозиторий фактически приватный. Пока он не станет публичным, `FREE_SNAPSHOT_URL` будет возвращать 404 и воркер будет fallback'иться на тяжёлый локальный парсинг.
+- Требуется пользователь: восстановить секреты Netrun вручную, сделать репозиторий публичным (или дать публичный зеркальный URL), затем добавить `ADMIN_TELEGRAM_ID`, `BACKUP_GIST_ID`, `BACKUP_GIST_TOKEN`.

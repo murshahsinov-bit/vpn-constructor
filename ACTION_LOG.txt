@@ -55,3 +55,7 @@
 2026-11-29 15:35:58 | test | pytest 296 passed; JVM и release APK BUILD SUCCESSFUL
 2026-11-29 15:35:58 | test | ADB: APK установлен, UI «Подключено», США 69 мс
 2026-11-29 15:35:58 | note | внешние секреты и реальный handover/Gist/Telegram не проверялись
+2026-11-29 15:45:15 | config | deploy netrun 5849, FREE_SNAPSHOT_URL set
+2026-11-29 15:45:15 | note | netrun publish overwrote .env; manual secret restore required
+2026-11-29 15:45:15 | fix | node snapshot cron changed to hourly, timeout 12m
+2026-11-29 15:45:15 | note | raw GitHub snapshot returns 404: repo appears private
