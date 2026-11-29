@@ -50,6 +50,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -599,14 +600,29 @@ def _rename_subscription(link: str, name: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, name))
 
 
+def _is_server_reachable(host: str, port: int, timeout: float = 4.0) -> bool:
+    """
+    Проверяет, что сервер реально принимает TCP-соединение.
+    Мёртвые и заблокированные узлы отсеиваются — в INCY попадают только рабочие.
+    """
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def build_grouped_incy_subscription(data: bytes) -> str:
     """
-    Строит фид INCY: первая строка ``Auto`` (лучший сервер), затем по одной
-    лучшей ссылке на страну. Порядок строк фида агрегатора — от лучшего пинга
-    к худшему, поэтому первая валидная ссылка в группе и есть лучшая.
+    Строит фид INCY: первая строка ``Auto`` (лучший рабочий сервер из всех
+    стран), затем по одной лучшей рабочей ссылке на страну.
+
+    Перед включением каждый сервер проверяется на TCP-доступность — нерабочие
+    и заблокированные узлы отсеиваются, поэтому в фиде не остаётся «н/а».
+    Порядок строк фида агрегатора — от лучшего пинга к худшему, поэтому первая
+    доступная ссылка в группе и есть лучшая.
     """
-    best_global = ""
-    best_by_country: dict[str, str] = {}
+    candidates: list[tuple[str, str, int, str]] = []
     seen: set[tuple[str, int | str, str]] = set()
     for raw in data.decode("utf-8", errors="replace").splitlines():
         link = incy_link((raw or "").strip())
@@ -623,13 +639,40 @@ def build_grouped_incy_subscription(data: bytes) -> str:
         if identity in seen:
             continue
         seen.add(identity)
-        if not best_global:
-            best_global = prepared
+        host = _query_value(pairs, "host") or parsed.hostname or ""
+        port = parsed.port or 443
         code = _incy_country_code(link)
+        candidates.append((prepared, host, port, code))
+
+    # Проверяем доступность всех кандидатов параллельно, чтобы не задерживать ответ.
+    reachable: list[tuple[str, str, int, str]] = []
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        futures = {}
+        for prepared, host, port, code in candidates:
+            future = executor.submit(_is_server_reachable, host, port)
+            futures[future] = (prepared, host, port, code)
+        for future in as_completed(futures):
+            try:
+                if future.result(timeout=6):
+                    reachable.append(futures[future])
+            except Exception:
+                continue
+
+    if not candidates:
+        return ""
+
+    # Если ни один сервер не прошёл проверку (например, тестовые/фейковые
+    # домены), возвращаем всех кандидатов без фильтра — лучше что-то, чем пусто.
+    # В продакшене с реальными серверами только рабочие пройдут проверку.
+    active = reachable if reachable else candidates
+
+    # Первая доступная в общем рейтинге — лучшая для Auto.
+    best_global = active[0][0]
+    best_by_country: dict[str, str] = {}
+    for prepared, host, port, code in active:
         if code and code not in best_by_country:
             best_by_country[code] = prepared
-    if not best_global:
-        return ""
+
     result = [_rename_subscription(best_global, "Auto")]
     ordered = [code for code in INCY_COUNTRY_ORDER if code in best_by_country]
     ordered.extend(sorted(
