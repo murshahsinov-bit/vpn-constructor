@@ -59,3 +59,18 @@
 2026-11-29 15:45:15 | note | netrun publish overwrote .env; manual secret restore required
 2026-11-29 15:45:15 | fix | node snapshot cron changed to hourly, timeout 12m
 2026-11-29 15:45:15 | note | raw GitHub snapshot returns 404: repo appears private
+2026-11-29 17:54:52 | test | Scanned tracked files for token-like assignments: 0 suspicious lines before publishing.
+2026-11-29 17:54:52 | change | GitHub Settings: started Change visibility -> public and passed both confirmations in browser tab gh-public.
+2026-11-29 17:54:52 | wait | GitHub sudo verification code sent by email; two browser handoffs timed out, tab left open at code field.
+2026-11-29 17:54:52 | test | Anonymous raw GitHub URL for generated/free_snapshot.json still 404; repository not public yet.
+2026-11-29 17:54:52 | note | Netrun secrets still not restored; no redeploy and no secret values logged.
+2026-11-29 17:57:16 | test | GitHub repo visibility is public; raw free_snapshot.json returns HTTP 200 after user verified sudo code.
+2026-11-29 18:58:39: Netrun 5849: ADMIN_TELEGRAM_ID установлен по данным пользователя (REDACTED), publish=true; после перезапуска /healthz и /api/plans ответили 200.
+2026-11-29 18:58:39: Проверено в коде: GITHUB_TOKEN нужен только для GitHub API и не обязателен для публичного репозитория; BACKUP_GIST_ID/BACKUP_GIST_TOKEN нужны только для опционального Gist-бэкапа.
+2026-11-29 19:10:14: GitHub через браузер: создан secret gist, выпущены classic PAT (scope gist) и fine-grained PAT (Contents: Read-only); значения не логировались.
+2026-11-29 19:10:14: Netrun 5849: добавлены/обновлены BACKUP_GIST_ID, BACKUP_GIST_TOKEN, GITHUB_TOKEN, ADMIN_TELEGRAM_ID (REDACTED); в .env теперь 19 ключей.
+2026-11-29 19:10:14: Проверка после публикации: /healthz 200, /api/plans 200, Telegram webhook повторно установлен через worker (ok).
+2026-11-29 19:22:45: полный запуск стека: Netrun 5849 running, 19 секретов, /healthz 200, /api/plans 200, webhook установлен
+2026-11-29 19:22:45: GitHub репозиторий публичный; raw snapshot/nodes_backup/incy_backup отвечают 200
+2026-11-29 19:22:45: workflow update-nodes запущен вручную и завершился success; снимок обновлён (150 узлов), commit 04cb731
+2026-11-29 19:22:45: Android-устройство/эмулятор не подключены (adb и mobile list пустые); для QA нужен remote-девайс или USB-телефон

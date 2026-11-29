@@ -2365,3 +2365,46 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 - Workflow переведён с cron `*/45` на `0 * * * *` (720 запусков/мес) и job timeout 12 min; добавлен коммит `ef7b4bc`, замержен в main `b729134`.
 - Repo доступен по git-авторизации, но публичный unauthenticated raw URL отдаёт 404: репозиторий фактически приватный. Пока он не станет публичным, `FREE_SNAPSHOT_URL` будет возвращать 404 и воркер будет fallback'иться на тяжёлый локальный парсинг.
 - Требуется пользователь: восстановить секреты Netrun вручную, сделать репозиторий публичным (или дать публичный зеркальный URL), затем добавить `ADMIN_TELEGRAM_ID`, `BACKUP_GIST_ID`, `BACKUP_GIST_TOKEN`.
+
+### 2026-11-29 17:54:52: публикация GitHub через браузер — ожидает sudo-код
+- В браузере пользователя (`browse`, вкладка `gh-public`) открыты Settings репозитория `murshahsinov-bit/vpn-constructor`. GitHub-сессия была авторизована, `handoff` для логина не потребовался.
+- Перед публикацией выполнено сканирование трекнутых файлов на token-подобные присваивания: `suspicious_assignment_lines 0`. `opencode.json` и `.playwright-mcp/` в коммит не входят; реальных секретов в публикуемом дереве не найдено.
+- В Danger Zone нажато `Change visibility` → `Change to public` → `I want to make this repository public` → `I have read and understand these effects` → `Make this repository public`.
+- GitHub запросил sudo-подтверждение: страница `Confirm access`, кнопка `Verify via email` нажата, отправлен 8-значный код на почту пользователя. Агент не знает код и не должен его подбирать.
+- Два вызова `browse.handoff` с просьбой ввести код завершились по таймауту. Вкладка `gh-public` оставлена открытой на поле `XXXXXXXX`; репозиторий ещё НЕ стал публичным.
+- Проверка анонимного доступа после попытки: `https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json` → 404. Значит `FREE_SNAPSHOT_URL` пока не заработал и воркер продолжает fallback на локальный парсинг.
+- Следующий шаг пользователя: в открытой вкладке ввести код из письма GitHub, нажать `Verify`, затем Continue. После этого агенту нужно проверить visibility и raw URL.
+- Netrun project `5849` остаётся в ранее зафиксированном состоянии: секреты после инцидента не восстановлены, `/api/plans` показывает `license_enabled=false`, бот/лицензии/платежи не работают. Повторный deploy без восстановления секретов не выполнялся.
+
+
+### 2026-11-29 17:57:30: GitHub ??????????? ?????? ?????????
+- ???????????? ?????????? sudo-??? ? ????????. ???????? ????? browse.eval ?? ???????? Settings: "This repository is currently public".
+- ????????? ???????? raw URL: https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json ?????????? HTTP 200.
+- ?????????: ?????????? fallback FREE_SNAPSHOT_URL ??? Netrun/Android ????? ???????? ????????. Netrun 5849 ??-???????? ??????? ??????? ?????????????? ???????? ? dashboard; ????????? deploy ?? ??????????, netrun_publish ? secrets ?? ?????????.
+
+---
+
+## 2026-11-29 18:58:39: ADMIN_TELEGRAM_ID восстановлен, уточнены остальные ключи
+- В Netrun проект 5849 добавлен `ADMIN_TELEGRAM_ID` (значение REDACTED); `netrun_set_secrets(..., publish=true)` вернул `queued`.
+- После публикации статус был `sleeping` (free plan). Проверка после waking: `/healthz` → 200, `/api/plans` → 200.
+- В коде подтверждено: `GITHUB_TOKEN` используется только как Bearer для GitHub API в `netrun_worker/app.py`; при публичном репозитории raw/jsdelivr доступны и без него.
+- `BACKUP_GIST_ID` / `BACKUP_GIST_TOKEN` используются только в `billing_bot/payments.py::GistBackup` для опционального бэкапа DATA_DIR в Gist; без них проект работает, авто-бэкапа в Gist нет.
+- Осталось получить от пользователя при желании: GIST ID, Gist-токен и (опционально) GitHub PAT. Нужно проверить `/admin` в боте с восстановленным `ADMIN_TELEGRAM_ID`.
+
+---
+
+## 2026-11-29 19:10:14: полный комплект секретов Netrun восстановлен
+- Через браузер пользователя создан secret gist; его ID и выпущенный classic PAT со scope `gist` добавлены в Netrun как `BACKUP_GIST_ID` / `BACKUP_GIST_TOKEN` (значения REDACTED).
+- Выпущен fine-grained PAT с `Contents: Read-only` для публичных репозиториев и добавлен как `GITHUB_TOKEN` (значение REDACTED). Для публичного репозитория он опционален, но теперь присутствует.
+- `ADMIN_TELEGRAM_ID` повторно подтверждён пользователем и записан в Netrun (значение REDACTED).
+- `netrun_status(5849)` показывает 19 ключей в `.env`, включая все четыре выше. `/healthz` → 200, `/api/plans` → 200.
+- `scripts/set_telegram_webhook.py` повторно выполнился через worker fallback: `setWebhook: ok`. Вкладка с токенами закрыта.
+- Осталось проверить `/admin` в чате бота и дождаться первого планового Gist-бэкапа (интервал 6 ч) либо инициировать его проверку вручную, если появится такая команда.
+
+## 2026-11-29 19:22:45: полный запуск проекта
+- Netrun `5849`: `running`, `.env` содержит 19 восстановленных ключей; `/healthz` 200, `/api/plans` 200; лог `Telegram webhook установлен`, `scripts/set_telegram_webhook.py` подтвердил `setWebhook: ok` через worker fallback. Значения секретов в документ не пишутся.
+- GitHub: репозиторий `murshahsinov-bit/vpn-constructor` публичный; `generated/free_snapshot.json`, `generated/nodes_backup.txt`, `generated/incy_backup.txt` доступны анонимно по raw URL (HTTP 200).
+- GitHub Actions: workflow `Update free node snapshot` (`update-nodes.yml`, cron `0 * * * *`) до этого не имел runs; запущен вручную через браузер, run `46283199607` завершился `success`. Снимок обновлён в `16:19:56Z`, 150 узлов, автоматический commit `04cb731 [skip ci] update free node snapshot` уже в `main`.
+- Локальный репозиторий синхронизирован с `origin/main` (fast-forward до `04cb731`); сгенерированные файлы подтянуты.
+- Android: `adb devices` и `mobile_list_available_devices` вернули пустые списки — локального телефона/эмулятора нет. Установка APK, запуск `ShieldActivity`, скриншоты и проверка `tun0` не выполнены. Нужно подключить Redmi A5 по USB либо явно разрешить выделение remote-девайса (может быть платным).
+- Остаток: проверить `/admin` в Telegram боте с восстановленным `ADMIN_TELEGRAM_ID`; удалить временный файл `TASKO_Netrun_secrets_RECOVERED.txt` с рабочего стола после использования; не коммитить `opencode.json`, `.opencode/`, `.playwright-mcp/`.
