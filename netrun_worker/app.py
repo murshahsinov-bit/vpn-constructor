@@ -585,9 +585,12 @@ def _ios_grouped_data() -> tuple[bytes, str, bool]:
 
 def _incy_country_code(link: str) -> str:
     parsed = urlsplit(link)
+    # GeoIP — основной способ: реальное расположение сервера по IP/домену.
+    code = (country_code(parsed.hostname or "") or "").upper()
+    if code:
+        return code if len(code) == 2 and code.isalpha() else ""
+    # Фрагмент — только резерв, если GeoIP не справился.
     code = (flag_code(unquote(parsed.fragment)) or "").upper()
-    if not code:
-        code = (country_code(parsed.hostname or "") or "").upper()
     return code if len(code) == 2 and code.isalpha() else ""
 
 
