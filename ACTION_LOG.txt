@@ -100,3 +100,13 @@
 - Проверено: рабочий путь использует Netrun `https://vpn-auth.de1.netrun.io` и публичные raw-ссылки GitHub; собственного Cloudflare Worker в рантайме нет. Упоминания Cloudflare в снимке — это сторонние узлы (`*.workers.dev`) и опциональный DNS, не зависимость от нашего аккаунта.
 - `AUDIT_PROGRESS.md`: пункт 5 помечен как отменённый пользователем.
 - Никакие пароли, коды сброса и токены в документы не записаны.
+
+## 2026-11-29 20:50:06: финальный запуск всего стека по просьбе пользователя
+- Пользователь: «закинь все на нетрун и гитхаб и запуси бота и все остальное чобы все рабоатлтло».
+- GitHub: `git pull origin main --rebase` (Already up to date), `git push origin main` (Everything up-to-date). Локальные пользовательские `opencode.json` и `.playwright-mcp/` в коммиты не добавлялись.
+- Локальные проверки: `pytest tests -q` → 317 passed; `compileall netrun_worker billing_bot scripts shared` и `git diff --check` без ошибок.
+- Netrun 5849: code-only deploy из staging (без параметра `secrets`), 25 файлов, проект `running`, URL `https://vpn-auth.de1.netrun.io`. 19 существующих секретов в `.env` сохранены, перезаписи не было. Логи gunicorn: старт воркеров без ошибок.
+- Smoke-проверки: `/healthz` → 200 `{"status":"ok"}` (первый запрос после простоя free-плана вернул 503 (Cold Start), повтор сразу 200); `/api/plans` → 200, `license_enabled=true`, 4 тарифа, ссылки bot/support на месте; `/api/operator?ip=1.1.1.1` → 200 fail-closed; `/sub/auto_happ.txt?token=test` → 403 для невалидной лицензии (ожидаемое поведение); GitHub raw snapshot → 200, 150 узлов.
+- Telegram: `scripts/set_telegram_webhook.py` → локальная сеть недоступна, worker fallback → `setWebhook: ok (Webhook was set)`.
+- Cloudflare не используется по решению пользователя; код/доки остаются неактивным примером.
+- Остаются внешними: боевой JWT WATA и тестовый платёж 1 ₽, реальные device/UI-тесты (пользователь пропустил Android QA). Пароли, коды и токены в документы не записаны.
