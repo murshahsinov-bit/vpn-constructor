@@ -38,3 +38,5 @@
 2026-11-29 14:51:02 | add | бот: выбор оператора кнопками wl:<plmn> и wl:off
 2026-11-29 14:51:02 | change | license_text/platform_text показывают выбранного оператора
 2026-11-29 14:51:02 | test | pytest tests -q: 277 passed
+2026-11-29 15:04:58 | note | /admin blocked: ADMIN_TELEGRAM_ID missing in Netrun 5849
+2026-11-29 15:04:58 | wait | пользователь добавит ADMIN_TELEGRAM_ID в панели Netrun и рестартует проект
