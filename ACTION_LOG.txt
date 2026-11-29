@@ -12,3 +12,9 @@
 2026-11-29 10:01:38 | note | Step 6 device QA blocked: no adb/mobile device or emulator visible; remote device not reserved without consent.
 2026-11-29 10:01:38 | note | Updated PROJECT_STATE.txt with full autonomous integration session summary; no secrets logged.
 2026-11-29 10:07:56 | config | Launched AVD mcp_api34 emulator (Android 14); adb device emulator-5554 online.
+2026-11-29 13:00:43 | add | Settings UI: пункт «Домены через VPN» в SettingsActivity + InputDialog, состояние в SettingsViewModel, 6 строк в values/strings.xml.
+2026-11-29 13:00:43 | change | ShieldConfig/ShieldPrefs/ShieldMediaRouting: пользовательские домены попадают в Xray routing с нормализацией (схема, *, префиксы domain/full/geosite/regexp, отсев мусора).
+2026-11-29 13:00:43 | test | ShieldMediaRoutingTest: новые JVM-тесты нормализации; 42 shield-теста и полный testPlaystoreDebugUnitTest — BUILD SUCCESSFUL.
+2026-11-29 13:00:43 | change | Сайт: мобильное меню nav-toggle и переписанные media queries 860/640px; проверено Playwright на 360/390/800/1280px без overflow.
+2026-11-29 13:00:43 | test | pytest 251 passed; compileall и node --check чисто; arm64 release APK собран и повторно установлен на Redmi A5.
+2026-11-29 13:00:43 | note | Device QA: пункт настроек виден, сохранение/переоткрытие и нормализация подтверждены, тестовые домены удалены; секреты не выводились.

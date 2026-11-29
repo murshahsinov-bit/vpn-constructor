@@ -37,6 +37,8 @@ import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.ui.base.BaseComponentActivity
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.NavigationBarsSpacer
+import com.v2ray.ang.ui.compose.InputDialog
+import com.v2ray.ang.ui.compose.InputField
 import com.v2ray.ang.ui.compose.PreferenceGroupHeader
 import com.v2ray.ang.ui.compose.SelectListDialog
 import com.v2ray.ang.ui.compose.SettingsMenuItem
@@ -92,9 +94,12 @@ private fun ShieldSettingsScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val lastUpdated by viewModel.lastUpdated.collectAsStateWithLifecycle()
     val autoConnect by viewModel.autoConnect.collectAsStateWithLifecycle()
+    val vpnDomains by viewModel.vpnDomains.collectAsStateWithLifecycle()
 
     var themeMode by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
     var themeDialogVisible by remember { mutableStateOf(false) }
+    var vpnDomainsDialogVisible by remember { mutableStateOf(false) }
+    var vpnDomainsDraft by remember { mutableStateOf("") }
 
     val themeSummary = when (themeMode) {
         "2" -> stringResource(R.string.shield_settings_theme_dark)
@@ -177,6 +182,16 @@ private fun ShieldSettingsScreen(
                 subtitle = stringResource(R.string.shield_settings_routing_hint),
                 onClick = onRoutingClick,
             )
+            SettingsMenuItem(
+                title = stringResource(R.string.shield_vpn_domains_title),
+                subtitle = vpnDomains.ifBlank {
+                    stringResource(R.string.shield_vpn_domains_empty)
+                },
+                onClick = {
+                    vpnDomainsDraft = vpnDomains
+                    vpnDomainsDialogVisible = true
+                },
+            )
 
             PreferenceGroupHeader(stringResource(R.string.shield_settings_about))
             VersionRow()
@@ -196,6 +211,26 @@ private fun ShieldSettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
             NavigationBarsSpacer()
         }
+    }
+
+    if (vpnDomainsDialogVisible) {
+        InputDialog(
+            title = stringResource(R.string.shield_vpn_domains_dialog),
+            fields = listOf(
+                InputField(
+                    label = stringResource(R.string.shield_vpn_domains_label),
+                    value = vpnDomainsDraft,
+                ),
+            ),
+            onFieldChange = { _, value -> vpnDomainsDraft = value },
+            confirmText = stringResource(android.R.string.ok),
+            dismissText = stringResource(android.R.string.cancel),
+            onConfirm = {
+                viewModel.setVpnDomains(vpnDomainsDraft)
+                vpnDomainsDialogVisible = false
+            },
+            onDismiss = { vpnDomainsDialogVisible = false },
+        )
     }
 }
 

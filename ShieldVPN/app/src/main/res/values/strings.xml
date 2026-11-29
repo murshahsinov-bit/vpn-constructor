@@ -66,6 +66,12 @@
     <string name="shield_settings_subscription">Подписка</string>
     <string name="shield_settings_routing">Настройки маршрутизации</string>
     <string name="shield_settings_routing_hint">Правила обхода DPI и выбора серверов</string>
+    <string name="shield_vpn_domains_title">Домены через VPN</string>
+    <string name="shield_vpn_domains_hint">Свои домены, которые пускать через туннель</string>
+    <string name="shield_vpn_domains_dialog">Домены через VPN</string>
+    <string name="shield_vpn_domains_label">Домены через запятую или пробел</string>
+    <string name="shield_vpn_domains_empty">Не задано — только встроенные домены</string>
+    <string name="shield_vpn_domains_saved">Домены сохранены</string>
     <string name="shield_settings_about">О приложении</string>
     <string name="shield_settings_version">Версия TASKO VPN</string>
     <string name="shield_settings_version_value" translatable="false">TASKO VPN %1$s</string>

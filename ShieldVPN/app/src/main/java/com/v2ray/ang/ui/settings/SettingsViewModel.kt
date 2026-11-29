@@ -31,6 +31,10 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
     private val _autoConnect = MutableStateFlow(true)
     val autoConnect = _autoConnect.asStateFlow()
 
+    /** Пользовательские домены, которые маршрутизируются через VPN-туннель. */
+    private val _vpnDomains = MutableStateFlow("")
+    val vpnDomains = _vpnDomains.asStateFlow()
+
     suspend fun refreshSystemVpnSettingsAvailability() {
         _systemVpnSettingsAvailable.value = withContext(Dispatchers.IO) {
             // Android exposes the VPN page, not a direct link to the Always-on VPN switch.
@@ -45,12 +49,29 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
 
     suspend fun loadConnectionState() {
         _autoConnect.value = withContext(Dispatchers.IO) { ShieldPrefs.isAutoConnect() }
+        _vpnDomains.value = withContext(Dispatchers.IO) {
+            ShieldPrefs.mediaProxyDomainsCustom().joinToString(", ")
+        }
     }
 
     fun setAutoConnect(enabled: Boolean) {
         _autoConnect.value = enabled
         viewModelScope.launch {
             withContext(Dispatchers.IO) { ShieldPrefs.setAutoConnect(enabled) }
+        }
+    }
+
+    /**
+     * Принимает список доменов (через запятую или пробел), нормализует и сохраняет.
+     * Домены без префикса domain: получают его автоматически в ShieldMediaRouting.
+     */
+    fun setVpnDomains(raw: String) {
+        val domains = raw.split(Regex("[,\\s]+"))
+            .mapNotNull(ShieldConfig::normalizeCustomDomain)
+        _vpnDomains.value = domains.distinct().sorted().joinToString(", ")
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { ShieldPrefs.setMediaProxyDomainsCustom(domains) }
+            toastSuccess(R.string.shield_vpn_domains_saved)
         }
     }
 

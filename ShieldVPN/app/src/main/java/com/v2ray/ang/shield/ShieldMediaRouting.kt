@@ -22,8 +22,9 @@ object ShieldMediaRouting {
     fun apply(config: V2rayConfig): Boolean {
         val proxyTag = AppConfig.TAG_PROXY
         if (config.outbounds.none { it.tag == proxyTag }) return false
+        val domains = ShieldConfig.mediaProxyDomains()
         if (config.routing.rules.any {
-                it.outboundTag == proxyTag && it.domain?.contains(ShieldConfig.MEDIA_PROXY_DOMAINS.first()) == true
+                it.outboundTag == proxyTag && it.domain?.contains(domains.first()) == true
             }
         ) {
             return false
@@ -34,7 +35,7 @@ object ShieldMediaRouting {
             config.routing.rules.add(
                 0,
                 V2rayConfig.RoutingBean.RulesBean(
-                    domain = ArrayList(ShieldConfig.MEDIA_PROXY_DOMAINS),
+                    domain = ArrayList(domains),
                     network = "udp",
                     port = "443",
                     outboundTag = AppConfig.TAG_BLOCKED,
@@ -45,7 +46,7 @@ object ShieldMediaRouting {
         config.routing.rules.add(
             if (hasBlock) 1 else 0,
             V2rayConfig.RoutingBean.RulesBean(
-                domain = ArrayList(ShieldConfig.MEDIA_PROXY_DOMAINS),
+                domain = ArrayList(domains),
                 outboundTag = proxyTag,
                 network = "tcp,udp",
             ),

@@ -280,6 +280,29 @@ Minimum version required to store current data is: `+i+`.
     renderQr(importValue);
   }
 
+  // Мобильное меню: ссылки остаются доступны на телефоне вместо скрытого .nav.
+  var navToggle = document.getElementById('nav-toggle');
+  var siteNav = document.getElementById('site-nav');
+  if (navToggle && siteNav) {
+    function setNavOpen(open) {
+      siteNav.classList.toggle('is-open', open);
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      navToggle.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+    }
+    navToggle.addEventListener('click', function () {
+      setNavOpen(!siteNav.classList.contains('is-open'));
+    });
+    siteNav.addEventListener('click', function (event) {
+      if (event.target.closest && event.target.closest('a')) setNavOpen(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && siteNav.classList.contains('is-open')) {
+        setNavOpen(false);
+        navToggle.focus();
+      }
+    });
+  }
+
   document.getElementById('import-form').addEventListener('submit', function (event) {
     event.preventDefault();
     var value = normalizeImport(document.getElementById('import-token').value);

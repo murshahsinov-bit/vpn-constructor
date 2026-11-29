@@ -84,6 +84,9 @@ object ShieldConfig {
     /** Set once the first-launch latency race has picked a server. */
     const val PREF_SERVER_RANKED = "shield_server_ranked"
 
+    /** Пользовательские домены, которые нужно маршрутизировать через VPN (в дополнение к встроенным). */
+    const val PREF_MEDIA_PROXY_DOMAINS_CUSTOM = "shield_media_proxy_custom_domains"
+
     // ----------------------------------------------------------------- YouTube
 
     /**
@@ -105,6 +108,37 @@ object ShieldConfig {
         "domain:ggpht.com",
         "domain:youtubei.googleapis.com",
     )
+
+    private val ROUTING_PREFIXES = listOf("domain:", "full:", "geosite:", "regexp:")
+
+    /** Нормализует введённый пользователем домен: убирает схему, путь и `*`, отсекает мусор. */
+    fun normalizeCustomDomain(raw: String): String? {
+        val value = raw.trim()
+        if (ROUTING_PREFIXES.any { value.startsWith(it, ignoreCase = true) }) return value
+        val host = value
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .substringBefore("?")
+            .removePrefix("*.")
+            .trimEnd('.')
+            .lowercase()
+        if (host.length !in 3..253 || !host.contains('.')) return null
+        if (!host.matches(Regex("[a-z0-9.-]+")) || host.startsWith('.') || host.contains("..")) return null
+        return host
+    }
+
+    /** Приводит пользовательский домен к формату правила Xray (`domain:...`). */
+    fun toRoutingDomain(raw: String): String {
+        val value = normalizeCustomDomain(raw) ?: return ""
+        return if (ROUTING_PREFIXES.any { value.startsWith(it, ignoreCase = true) }) value else "domain:$value"
+    }
+
+    /** Все домены для маршрутизации через VPN: встроенные + кастомные из настроек пользователя. */
+    fun mediaProxyDomains(): List<String> =
+        MEDIA_PROXY_DOMAINS + ShieldPrefs.mediaProxyDomainsCustom()
+            .map(::toRoutingDomain)
+            .filter { it.isNotEmpty() }
 
     // -------------------------------------------------------------- license
 

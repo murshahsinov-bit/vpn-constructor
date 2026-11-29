@@ -75,4 +75,23 @@ object ShieldPrefs {
     fun setLicenseDeviceId(value: String?) {
         MmkvManager.encodeSettings(ShieldConfig.PREF_LICENSE_DEVICE_ID, value ?: "")
     }
+
+    // ---------------------------------------------------------------- custom media domains
+
+    /** Пользовательские домены для маршрутизации через VPN (без префикса "domain:"). */
+    fun mediaProxyDomainsCustom(): List<String> = runCatching {
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_MEDIA_PROXY_DOMAINS_CUSTOM)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+    }.getOrDefault(emptyList())
+
+    fun setMediaProxyDomainsCustom(domains: List<String>) {
+        val clean = domains.mapNotNull(ShieldConfig::normalizeCustomDomain)
+            .distinct().sorted().joinToString(",")
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_MEDIA_PROXY_DOMAINS_CUSTOM, clean)
+        }
+    }
 }

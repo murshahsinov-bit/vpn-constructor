@@ -64,13 +64,15 @@
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5l5 5-5 5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 </svg>
 
 <header class="topbar">
   <a class="wordmark" href="#top" aria-label="TASKO VPN — на главную">
     <svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span>
   </a>
-  <nav class="nav" aria-label="Основная навигация">
+  <nav class="nav" id="site-nav" aria-label="Основная навигация">
     <a href="#plans">Тарифы</a>
     <a href="#download">Клиенты</a>
     <a href="#how">Как это работает</a>
@@ -79,6 +81,10 @@
     <a href="#cabinet">Кабинет</a>
   </nav>
   <a class="nav-cta" id="bot-link" href="https://t.me/taskovpnbot">Открыть бот</a>
+  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="site-nav">
+    <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"/></svg>
+    <svg class="icon icon-close" aria-hidden="true"><use href="#i-close"/></svg>
+  </button>
 </header>
 
 <main id="top">
