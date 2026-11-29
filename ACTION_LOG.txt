@@ -136,3 +136,8 @@
 - Повторный `netrun_publish` code-only (без `secrets`) завершился, воркер перезапущен в 18:17 UTC; 19 секретов сохранены.
 - Проверено: `/` отдаёт полноценный HTML `site/index.html`, `/styles.css` и `/app.js` → 200, в логах больше нет ошибки `billing_bot`.
 - В `cloudflare/worker.ts` добавлены разрешённые пути лендинга `/styles.css`, `/app.js`, `/icon.png`, `/og.png`, `/vendor/*`; docs обновлены. Push в `main` пересоберёт Worker.
+
+## 2026-11-29 21:21:30: сайт и бот после исправления проверены
+- Cloudflare Deployments показывает версию `71d41d9c` (коммит `8edeabc`) со статусом `Ready`; `/`, `/styles.css?v=2`, `/app.js?v=2`, `/healthz` через Worker отвечают 200. Первые 404 были от ещё не подхваченной старой сборки.
+- Netrun в логах: `Telegram-бот готов к приёму webhook-апдейтов`, ошибок `billing_bot` нет. Webhook повторно установлен через воркер (`setWebhook: ok`) без вывода токена.
+- Фактический ответ на `/start` ждёт теста пользователем в `@taskovpnbot`.
