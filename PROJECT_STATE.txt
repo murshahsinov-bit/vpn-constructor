@@ -2432,3 +2432,35 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 15. [TODO] /sub/incy.txt обязан отдавать топ-5 быстрых узлов с короткими именами Auto 1..5.
 
 Приоритет не выбран: пользователю предложено выбрать фазу работ. Внешние доступы (Cloudflare, WATA) и Android-устройство не запрашивались без явного согласия.
+
+## 2026-11-29 19:26:15: план работ по аудиту (фазы A–D, выбраны пользователем)
+
+### Фаза A — code-only, без внешних доступов
+1. `billing_bot/payments.py` + `billing_bot/handler.py`: шифровать `DATA_DIR` tar.gz перед отправкой в Gist/Telegram; ключ выводить из `LICENSE_SECRET` через KDF; расшифровка при restore; обратная совместимость с plaintext-бэкапами; тесты.
+2. Лицензии/подписки: мягкий дневной лимит 2–3 уникальных `(IP, User-Agent)` на токен при `HWID_ENFORCE_SUBS`, без разрыва существующих сессий; метрика/логи без PII; тесты.
+3. `scripts/build_free_snapshot.py` + `.github/workflows/update-nodes.yml`: генерировать `generated/nodes_backup_1..5.txt` с перемешанными подмножествами; Android-клиент выбирает шард по хешу `device_id`; тесты.
+4. `/sub/*`: детерминированная перестановка топ-30 узлов по хешу/токену лицензии, стабильная между запросами; тесты.
+5. Xray-конфиг: убрать/переименовать `brutalUp/brutalDown` для VLESS+TCP/XHTTP, оставить только для Hysteria2; тесты.
+6. `/sub/incy.txt`: топ-5 быстрых проверенных узлов с именами `Auto 1..5`; тесты.
+7. `/admin`: команда `revoke <token>`/`revoke @tg_id` для отзыва лицензии при потерянном refund webhook; тесты.
+
+### Фаза B — отказоустойчивость
+8. Keep-alive: публичный репозиторий даёт бесплатные Actions; добавить workflow каждые 10 минут на `/healthz` + `/api/plans`, с уведомлением только при последовательных ошибках.
+9. Бот: кнопка «Проверить оплату» держит WATA/CryptoBot API напрямую и не зависит только от входящего webhook; добавить periodic reconcile статусов.
+10. Cloudflare Worker: подготовить скрипт reverse-proxy и инструкцию/конфиг в репозитории как резервный домен. Деплой заблокирован без аккаунта/доступа Cloudflare — запросить отдельно.
+11. `build_free_snapshot.py`: опциональная проверка узла реальным HTTP-ответом через локально поднятый Xray в CI (YouTube/Google без капчи/403), с fallback на TLS-only если бинарник недоступен; тесты с моками.
+
+### Фаза C — Android
+12. `ShieldWatchdog`: hot-swap outbound/leastPing balancer без пересоздания `tun0`; минимальный разрыв; тесты JVM.
+13. Определение оператора по публичному IP/ASN через воркер/бесплатный GeoIP без `READ_PHONE_STATE`;разрешение оставить как fallback; тесты.
+14. UI/instrumentation тесты: смена темы, поворот/rememberSaveable, IME-перекрытие, Wi-Fi<->LTE. Без устройства только написать и прогнать JVM-часть; реальный прогон отложен.
+
+### Фаза D — WATA
+15. Подготовить код и env-ключи для боевого WATA; реальный JWT/публичный ключ и тестовый платёж на 1 ₽ — жду от пользователя.
+
+### Проверки после каждого шага
+- `pytest tests -q`
+- `python -m compileall -q netrun_worker billing_bot scripts shared`
+- Для Android: `.\gradlew.bat testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` и release arm64 при изменении Kotlin.
+- `git diff --check`, коммиты и пуш в `main` после каждой логически завершённой группы.
+- Секреты/значения `.env` не выводить и не коммитить; `opencode.json`, `.opencode/`, `.playwright-mcp/` исключить.
