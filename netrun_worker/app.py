@@ -1197,6 +1197,21 @@ def _title_header(value: str) -> str:
         return f"base64:{encoded}"
 
 
+def _plain_header(value: str, fallback: str = "-") -> str:
+    """ASCII-безопасное значение для обычных HTTP-заголовков.
+
+    Gunicorn отклоняет кириллицу в заголовках (`Invalid HTTP Header`),
+    из-за чего ответ с уже сгенерированным фидом превращается в 502.
+    """
+    text = _header_value(value)
+    try:
+        text.encode("latin-1")
+        return text
+    except UnicodeEncodeError:
+        ascii_text = text.encode("ascii", "ignore").decode("ascii").strip()
+        return ascii_text or fallback
+
+
 def _expire_unix(expires_at: str) -> int | None:
     """Конец дня expires_at по UTC в Unix timestamp."""
     try:
@@ -1916,7 +1931,7 @@ def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
     _apply_subscription_headers(response, client, title=f"TASKO VPN Auto · {name}")
     if plmn:
         response.headers["X-Operator-PLMN"] = plmn
-    response.headers["X-Operator-Name"] = name
+    response.headers["X-Operator-Name"] = _plain_header(name, plmn or "-")
     if stale:
         response.headers["X-Config-Stale"] = "1"
     logger.info(
@@ -2007,7 +2022,7 @@ def subscription_incy_txt() -> Response:
     )
     if plmn:
         response.headers["X-Operator-PLMN"] = plmn
-        response.headers["X-Operator-Name"] = operator["name"]
+        response.headers["X-Operator-Name"] = _plain_header(operator["name"], plmn or "-")
     if stale:
         response.headers["X-Config-Stale"] = "1"
 

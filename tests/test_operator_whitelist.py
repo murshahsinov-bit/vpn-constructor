@@ -96,6 +96,7 @@ def test_incy_route_honors_operator_param(monkeypatch):
 
     assert response.status_code == 200
     assert response.headers["X-Operator-PLMN"] == "250-01"
+    assert response.headers["X-Operator-Name"] == "250-01"
     assert lines[0].endswith("#Auto 1")
     assert "u1@mts.example" in lines[0]
     assert "fp=firefox" in lines[0]
@@ -111,7 +112,7 @@ def test_operator_txt_route_returns_operator_auto(monkeypatch):
 
     assert response.status_code == 200
     assert response.headers["Content-Type"].startswith("text/plain")
-    assert response.headers["X-Operator-Name"]
+    assert response.headers["X-Operator-Name"] == "250-01"
     assert lines[0].endswith("#Auto · МТС")
     assert "u1@mts.example" in lines[0]
 
