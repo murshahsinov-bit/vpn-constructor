@@ -6,7 +6,8 @@ Worker **задеплоен** через Cloudflare Workers Builds и служи
 ## Что делает
 
 - Проксирует только безопасные публичные пути: `/`, `/healthz`, `/api/plans`,
-  `/api/version`, `/api/license`, `/sub/*`, `/download`, `/robots.txt`,
+  `/api/version`, `/api/license`, `/sub/*`, `/download`, `/styles.css`,
+  `/app.js`, `/icon.png`, `/og.png`, `/vendor/*`, `/robots.txt`,
   `/sitemap.xml`, `/static/*`, `/assets/*`, а также `POST /api/trial` и
   `POST /api/activate`.
 - Блокирует `/api/admin/*` и `/telegram/webhook` — они должны оставаться только
@@ -37,10 +38,11 @@ curl -I http://localhost:8787/api/admin
 
 ## Повторный деплой / обновление
 
-1. У пользователя должен быть аккаунт Cloudflare и доступ к DNS-зоне.
+1. У пользователя должен быть аккаунт Cloudflare с подключённым GitHub-репозиторием.
 2. В `wrangler.toml` при необходимости заменить `ORIGIN_URL`.
-3. Выполнить `npx wrangler deploy` из каталога `cloudflare`.
-4. Добавить DNS-запись резервного домена на полученный Worker-route.
+3. Проще всего сделать push в `main` — Workers Builds пересоберёт проект сам;
+   alternatively `npx wrangler deploy` из каталога `cloudflare`.
+4. Кастомный домен на free-плане недоступен; workers.dev работает без DNS.
 5. Обновить резервные ссылки в клиентах/боте только после проверки `200`.
 
 ## Откат

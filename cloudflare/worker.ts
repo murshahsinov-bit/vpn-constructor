@@ -1,9 +1,9 @@
 /**
- * TASKO VPN edge proxy (code only; not deployed by the agent).
+ * TASKO VPN edge proxy.
  *
- * The Netrun worker stays the origin. This Worker only mirrors public routes
- * so a backup domain can be added later without exposing admin or webhook
- * endpoints. No secrets belong in this file.
+ * The Netrun worker stays the origin. This Worker mirrors public routes so a
+ * backup domain is available without exposing admin or webhook endpoints.
+ * No secrets belong in this file.
  */
 
 interface Env {
@@ -25,6 +25,11 @@ const GET_PATHS: RegExp[] = [
   /^\/api\/license$/,
   /^\/sub\//,
   /^\/download(?:\/|$)/,
+  /^\/styles\.css$/,
+  /^\/app\.js$/,
+  /^\/icon\.png$/,
+  /^\/og\.png$/,
+  /^\/vendor\//,
   /^\/robots\.txt$/,
   /^\/sitemap\.xml$/,
   /^\/static\//,

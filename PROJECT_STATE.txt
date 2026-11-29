@@ -2531,3 +2531,16 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 - Проверено: `/healthz` 200, `/api/plans` 200 (4 тарифа), `/api/admin` 404, `/telegram/webhook` 404. Боевой origin в Netrun не менялся.
 - Обновлены `AUDIT_PROGRESS.md` (пункт 5) и `docs/CLOUDFLARE_WORKER.md`. Workers Builds будет автодеплоить push в `main`.
 - Логин/пароль Cloudflare и токены в документы не записывались; вкладка `cf-signup` остаётся открытой.
+
+## 2026-11-29 21:12:27: проверка готовности принимать клиентов
+- Netrun 5849 `running`, `/healthz` origin → 200; Cloudflare Worker `/healthz` → 200.
+- Инфраструктура продаж готова технически: бот, лицензии, тарифы, подписки, webhook, raw-fallback. Полный коммерческий цикл всё ещё ждёт боевого WATA JWT и тестового платежа 1 ₽; реальные device/UI-тесты не прогонялись.
+- Cloudflare даёт резервный публичный вход на workers.dev и автодеплой из GitHub; кастомного домена и скрытия origin IP нет.
+
+## 2026-11-29 21:17:50: исправлены сайт и Telegram-бот в Netrun
+- Пользователь сообщил, что сайт показывает только `{"service":"taskovpn-gateway","status":"ok"}` и бот не отвечает.
+- Причина: при предыдущем code-only деплое в staging попали не все файлы — отсутствовали `billing_bot/`, `site/`, `assets/bot/*.png`, `assets/TaskoVPN.apk` и `data/ip2country.bin.z`. Из-за этого `get_bot()` падал с `No module named 'billing_bot'`, а корень отдавал JSON-диагностику вместо лендинга.
+- Staging синхронизирован по спискам из `scripts/build_worker_zip.py` (61 файл); локальный `import app, billing_bot.handler` прошёл.
+- Повторный `netrun_publish` code-only (без `secrets`) завершился, воркер перезапущен в 18:17 UTC; 19 секретов сохранены.
+- Проверено: `/` отдаёт полноценный HTML `site/index.html`, `/styles.css` и `/app.js` → 200, в логах больше нет ошибки `billing_bot`.
+- В `cloudflare/worker.ts` добавлены разрешённые пути лендинга `/styles.css`, `/app.js`, `/icon.png`, `/og.png`, `/vendor/*`; docs обновлены. Push в `main` пересоберёт Worker.
