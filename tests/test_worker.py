@@ -242,17 +242,19 @@ def test_incy_route_filters_and_sets_fragmentation(monkeypatch):
     assert response.headers["profile-title"] == "TASKO VPN Auto"
 
     lines = [line for line in response.data.decode("utf-8").splitlines() if line]
-    assert len(lines) == 1
-    only = lines[0]
-    assert only.endswith("#Auto")
-    assert "u3@c.example" in only
-    assert "type=tcp" in only
-    assert "flow=xtls-rprx-vision" in only
-    assert "fragmentPackets=tlshello" in only
-    assert "fragmentLength=100-200" in only
-    assert "fragmentInterval=10-20" in only
-    assert "xhttp" not in only
-    assert "type=ws" not in only
+    assert len(lines) == 2
+    auto, germany = lines
+    assert auto.endswith("#Auto")
+    assert "u3@c.example" in auto
+    assert "type=tcp" in auto
+    assert "flow=xtls-rprx-vision" in auto
+    assert "fragmentPackets=tlshello" in auto
+    assert "fragmentLength=100-200" in auto
+    assert "fragmentInterval=10-20" in auto
+    assert "xhttp" not in auto
+    assert "type=ws" not in auto
+    assert "u3@c.example" in germany
+    assert "Германия" in germany
 
 
 def test_incy_route_accepts_user_param(monkeypatch):

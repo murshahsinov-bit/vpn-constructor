@@ -75,4 +75,51 @@ object ShieldPrefs {
     fun setLicenseDeviceId(value: String?) {
         MmkvManager.encodeSettings(ShieldConfig.PREF_LICENSE_DEVICE_ID, value ?: "")
     }
+
+    // ---------------------------------------------------------------- custom media domains
+
+    /** Пользовательские домены для маршрутизации через VPN (без префикса "domain:"). */
+    fun mediaProxyDomainsCustom(): List<String> = runCatching {
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_MEDIA_PROXY_DOMAINS_CUSTOM)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+    }.getOrDefault(emptyList())
+
+    fun setMediaProxyDomainsCustom(domains: List<String>) {
+        val clean = domains.mapNotNull(ShieldConfig::normalizeCustomDomain)
+            .distinct().sorted().joinToString(",")
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_MEDIA_PROXY_DOMAINS_CUSTOM, clean)
+        }
+    }
+
+    // ---------------------------------------------------------------- operator whitelist
+
+    /** PLMN SIM-карты для выбора операторского белого списка. */
+    fun operatorPlmn(): String = runCatching {
+        ShieldOperatorDetector.normalizePlmn(
+            MmkvManager.decodeSettingsString(ShieldConfig.PREF_OPERATOR_PLMN)
+        )
+    }.getOrDefault("")
+
+    fun setOperatorPlmn(value: String?) {
+        val clean = ShieldOperatorDetector.normalizePlmn(value)
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_OPERATOR_PLMN, clean)
+        }
+    }
+
+    /** Пользователь явно включил операторский белый список; без этого SIM не читаем. */
+    fun isOperatorOptIn(): Boolean = runCatching {
+        MmkvManager.decodeSettingsBool(ShieldConfig.PREF_OPERATOR_OPT_IN, false)
+    }.getOrDefault(false)
+
+    fun setOperatorOptIn(enabled: Boolean) {
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_OPERATOR_OPT_IN, enabled)
+        }
+        if (!enabled) setOperatorPlmn(null)
+    }
 }

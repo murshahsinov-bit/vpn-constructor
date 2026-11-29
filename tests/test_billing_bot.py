@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from billing_bot import core
+from billing_bot import core, payments
 from billing_bot.handler import BillingBot, TelegramError
 from billing_bot.worker_client import WorkerError
 
@@ -74,8 +74,37 @@ def test_license_text_differs_for_android_and_ios():
     assert "/sub/incy.txt?token=" in android
     assert "/sub/incy.txt?token=" in ios
     assert "только INCY" in ios
-    assert "один сервер Auto" in ios
+    assert "Auto + список стран" in ios
     assert "Happ" not in ios
+
+
+def test_incy_subscription_carries_operator_plmn():
+    url = core.subscription_url("https://example.test", TOKEN, "ios", "incy", "250 01")
+
+    assert url.endswith("&operator=250-01")
+    assert "&operator=" not in core.subscription_url(
+        "https://example.test", TOKEN, "ios", "incy", "мусор"
+    )
+    text = core.license_text(
+        "ios", TOKEN, "https://example.test", "2026-12-01", 30, "happ", "incy",
+        operator_plmn="250-99",
+    )
+    assert "&operator=250-99" in text
+    assert "Билайн" in text
+
+
+def test_operator_keyboard_exposes_callbacks():
+    keyboard = core.operator_keyboard("250-01")
+    callbacks = [
+        button["callback_data"]
+        for row in keyboard["inline_keyboard"]
+        for button in row
+    ]
+
+    assert "wl:250-01" in callbacks
+    assert "wl:250-02" in callbacks
+    assert "wl:off" in callbacks
+    assert "✓ МТС" in keyboard["inline_keyboard"][0][0]["text"]
 
 
 # --------------------------------------------------------------------- handler
@@ -132,7 +161,7 @@ def _activation(plan: str, device: str) -> dict:
 
 
 class RecordingBot(BillingBot):
-    def __init__(self, worker: FakeWorker, tmp_path) -> None:
+    def __init__(self, worker: FakeWorker, tmp_path, **kwargs) -> None:
         apk = tmp_path / "TaskoVPN.apk"
         apk.write_bytes(b"fake-apk")
         super().__init__(
@@ -143,9 +172,12 @@ class RecordingBot(BillingBot):
             happ_url="https://happ.su",
             incy_url="https://incy.app",
             processed_path=tmp_path / "payments.json",
+            **kwargs,
         )
         self.sent: list[tuple[int, str, dict | None]] = []
         self.documents: list[tuple[int, str, dict | None]] = []
+        self.document_types: list[str | None] = []
+        self.file_id_sends: list[tuple[int, str, str]] = []
         self.photo_sends: list[tuple[int, str, str, dict | None]] = []
         self.other: list[tuple[str, dict]] = []
         self.member_checks: list[dict] = []
@@ -172,6 +204,12 @@ class RecordingBot(BillingBot):
 
     def api_document(self, chat_id, path, caption, keyboard=None, content_type=None):
         self.documents.append((chat_id, caption, keyboard))
+        self.document_types.append(content_type)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+        return f"fileid-{digest}"
+
+    def api_document_file_id(self, chat_id, file_id, caption, keyboard=None):
+        self.file_id_sends.append((chat_id, file_id, caption))
         return None
 
     def api_photo(self, chat_id, path, caption, keyboard=None):
@@ -214,6 +252,24 @@ def test_start_shows_menu_without_network(tmp_path):
 
     assert "тарифы" in bot.texts().lower() or "Тарифы" in bot.texts()
     assert bot.sent[0][2] is not None
+
+
+def test_operator_callback_rewrites_license_link(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+    bot._licenses["42"] = {
+        "token": TOKEN,
+        "device": "ios",
+        "expires_on": "2026-12-19",
+        "days_left": 30,
+        "plan": "m1",
+        "issued_at": 0,
+    }
+
+    bot.handle_update(callback_update("wl:250-01"))
+
+    assert bot._licenses["42"]["operator"] == "250-01"
+    assert "&operator=250-01" in bot.texts()
+    assert "МТС" in bot.texts()
 
 
 def gated_bot(tmp_path, status: str = "member") -> RecordingBot:
@@ -323,7 +379,7 @@ def test_stars_method_sends_invoice(tmp_path):
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["currency"] == "XTR"
     assert invoice["prices"] == [{"label": "3 месяца", "amount": 314}]
-    assert invoice["payload"] == "v1|m3|ios|7"
+    assert invoice["payload"].startswith("v1|m3|ios|7||invoice-7-m3-")
 
 
 def test_unconfigured_provider_offers_another_method(tmp_path):
@@ -376,6 +432,52 @@ def test_successful_payment_issues_license_idempotently(tmp_path):
     assert saved == ["charge-1"]
 
 
+def _stars_payment(invoice_id: str, amount: int = 680) -> dict:
+    return {
+        "message": {
+            "chat": {"id": 7},
+            "successful_payment": {
+                "telegram_payment_charge_id": f"charge-{invoice_id}",
+                "invoice_payload": f"v1|m12|android|7||{invoice_id}",
+                "total_amount": amount,
+                "currency": "XTR",
+            },
+        }
+    }
+
+
+def test_stars_invoice_must_have_matching_pending_row(tmp_path):
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    bot.handle_update(_stars_payment("invoice-7-m12-missing"))
+    assert worker.issue_calls == []
+
+
+def test_stars_invoice_binds_chat_plan_and_amount(tmp_path):
+    invoice = "invoice-7-m12-1"
+    worker = FakeWorker()
+    bot = RecordingBot(worker, tmp_path)
+    bot.store.create("stars", invoice, "m12", "android", 7, 42, "680", "XTR")
+
+    bot.handle_update(_stars_payment(invoice))
+    assert worker.issue_calls == [("m12", "android")]
+    assert bot.store.find_by_external("stars", f"charge-{invoice}")["status"] == "paid"
+
+
+def test_stars_rejects_foreign_invoice_and_wrong_amount(tmp_path):
+    foreign = RecordingBot(FakeWorker(), tmp_path)
+    foreign.store.create("stars", "invoice-42", "m12", "android", 42, 42, "680", "XTR")
+    foreign.handle_update(_stars_payment("invoice-42"))
+    assert foreign.worker.issue_calls == []
+
+    wrong_dir = tmp_path / "wrong"
+    wrong_dir.mkdir()
+    wrong = RecordingBot(FakeWorker(), wrong_dir)
+    wrong.store.create("stars", "invoice-7-m12-2", "m12", "android", 7, 42, "680", "XTR")
+    wrong.handle_update(_stars_payment("invoice-7-m12-2", amount=1))
+    assert wrong.worker.issue_calls == []
+
+
 def test_license_message_lookup(tmp_path):
     worker = FakeWorker()
     bot = RecordingBot(worker, tmp_path)
@@ -413,8 +515,8 @@ def test_help_and_unknown_commands(tmp_path):
 
 
 class StoredBot(RecordingBot):
-    def __init__(self, worker: FakeWorker, tmp_path) -> None:
-        super().__init__(worker, tmp_path)
+    def __init__(self, worker: FakeWorker, tmp_path, **kwargs) -> None:
+        super().__init__(worker, tmp_path, **kwargs)
         self.licenses_path = tmp_path / "licenses.json"
         self.pending_path = tmp_path / "pending.json"
         self.admin_telegram_id = 42
@@ -814,21 +916,26 @@ def test_worker_client_retries_fallback_hosts_on_network_error(monkeypatch):
     ]
 
 
-def test_download_keyboard_and_text_cover_all_platforms():
+def test_download_keyboard_and_text_cover_only_real_free_clients():
     links = {
         "android_apk": "https://apk.test",
         "ios_incy": "https://incy.test",
+        "desktop_v2rayn": "https://github.com/2dust/v2rayN/releases/latest",
         "ios_ipa": "https://ipa.test",
         "windows": "https://win.test",
-        "linux": "https://linux.test",
-        "macos": "https://mac.test",
     }
     keyboard = core.download_keyboard(links)["inline_keyboard"]
     text = core.downloads_text(links, "https://support.test")
+    urls = [button.get("url", "") for row in keyboard for button in row]
 
-    assert sum(len(row) for row in keyboard) == 8
-    assert "iPhone и iPad: INCY" in text
-    assert "Windows, Linux и macOS" in text
+    assert sum(len(row) for row in keyboard) == 5
+    assert "https://apk.test" in urls
+    assert "https://incy.test" in urls
+    assert "https://github.com/2dust/v2rayN/releases/latest" in urls
+    assert "https://ipa.test" not in urls
+    assert "https://win.test" not in urls
+    assert "iPhone и iPad: только INCY" in text
+    assert "v2rayN" in text
     assert "https://support.test" in text
 
 
@@ -932,6 +1039,7 @@ def test_yookassa_webhook_rejects_wrong_amount(tmp_path, monkeypatch):
 
 def test_admin_panel_has_stats_payments_broadcast_and_gate(tmp_path):
     bot = RecordingBot(FakeWorker(), tmp_path)
+    bot.admin_telegram_id = 777
 
     bot.handle_update(message_update("/admin whoami", user_id=777))
     assert "777" in bot.texts()
@@ -950,6 +1058,28 @@ def test_admin_panel_has_stats_payments_broadcast_and_gate(tmp_path):
     assert "только администратору" in bot.texts()
 
 
+def test_first_admin_claim_is_disabled_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOW_FIRST_ADMIN_CLAIM", raising=False)
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin whoami", user_id=777))
+
+    assert "только администратору" in bot.texts()
+    assert not bot.store.admins()
+    assert not bot.admin_telegram_id
+
+
+def test_first_admin_claim_requires_explicit_opt_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALLOW_FIRST_ADMIN_CLAIM", "1")
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(message_update("/admin whoami", user_id=777))
+
+    assert "777" in bot.texts()
+    assert bot.admin_telegram_id == 777
+    assert 777 in bot.store.admins()
+
+
 def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
     bot = StoredBot(FakeWorker(), tmp_path)
 
@@ -958,11 +1088,11 @@ def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
     callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
     assert "platform:apk" in callbacks
     assert "platform:incy" in callbacks
-    assert "один сервер Auto" in bot.texts()
+    assert "Auto + список стран" in bot.texts()
 
     bot.handle_update(callback_update("platform:incy"))
     assert "INCY" in bot.texts()
-    assert "один сервер Auto" in bot.texts()
+    assert "Auto + список стран" in bot.texts()
 
 
 def test_marketing_text_never_mentions_free_servers():
@@ -1144,7 +1274,7 @@ def test_promo_discounts_stars_and_adds_bonus_days(tmp_path):
     bot.handle_update(callback_update("pay:stars:m3:ios"))
     invoice = next(payload for method, payload in bot.other if method == "sendInvoice")
     assert invoice["prices"][0]["amount"] == 157  # 314 ⭐ со скидкой 50%
-    assert invoice["payload"] == "v1|m3|ios|7|WELCOME"
+    assert invoice["payload"].startswith("v1|m3|ios|7|WELCOME|invoice-7-m3-")
 
     bot.handle_update(_stars_update("charge-promo", invoice["payload"], 157, 7))
 
@@ -1442,4 +1572,90 @@ def test_wata_sbp_requires_device_data_and_ip(tmp_path):
     )
     with pytest.raises(RuntimeError, match="WATA_SBP_DEVICE_DATA"):
         provider.create_payment(PLANS[0], "android", 7, 42)
+
+
+# ------------------------------------------------------- backup / file_id / INCY
+
+
+def test_incy_platform_text_exposes_backup_channel():
+    text = core.platform_text(
+        "incy", TOKEN, "https://example.test", "https://incy.app"
+    )
+
+    assert core.INCY_BACKUP_URL in text
+    assert "Резервный канал INCY" in text
+    assert "не гарантия" in text
+
+
+def test_apk_uses_cached_telegram_file_id(tmp_path):
+    data_dir = tmp_path / "data"
+    bot = StoredBot(FakeWorker(), tmp_path, data_dir=data_dir)
+
+    bot.handle_update(callback_update("trial:android"))
+    bot.handle_update(callback_update("platform:apk"))
+    bot.handle_update(callback_update("platform:apk"))
+
+    assert len(bot.documents) == 1  # второй раз файл не загружаем
+    assert len(bot.file_id_sends) == 1
+    assert bot.file_id_sends[0][1].startswith("fileid-")
+    cache = json.loads((data_dir / "file_ids.json").read_text(encoding="utf-8"))
+    assert len(cache) == 1
+
+
+def test_successful_payment_sends_autobackup_archive(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "state.json").write_text("{}", encoding="utf-8")
+    invoice = "invoice-auto-1"
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_chat_id=99,
+        backup_interval_hours=6,
+    )
+    bot.store.create("stars", invoice, "m12", "android", 7, 42, "680", "XTR")
+
+    bot.handle_update(_stars_payment(invoice))
+
+    assert bot.store.find_by_external("stars", f"charge-{invoice}")["status"] == "paid"
+    backups = [doc for doc in bot.documents if doc[0] == 99]
+    assert len(backups) == 1
+    assert "#autobackup" in backups[0][1]
+    assert bot.document_types[bot.documents.index(backups[0])] == "application/gzip"
+    assert bot.store.get_setting("last_autobackup_at").isdigit()
+
+    # Повторный вызов в пределах интервала не шлёт архив, force — шлёт.
+    bot._auto_backup()
+    assert len([doc for doc in bot.documents if doc[0] == 99]) == 1
+    bot._auto_backup(force=True)
+    assert len([doc for doc in bot.documents if doc[0] == 99]) == 2
+
+
+def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "licenses.json").write_text("{}", encoding="utf-8")
+    archive = payments.create_data_archive(source, tmp_path)
+    blob = archive.read_bytes()
+    uploads: list[bytes] = []
+
+    monkeypatch.setattr(payments.GistBackup, "download", lambda self: blob)
+    monkeypatch.setattr(
+        payments.GistBackup, "upload", lambda self, data: uploads.append(data)
+    )
+
+    data_dir = tmp_path / "restored"
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_gist_id="gist-id",
+        backup_gist_token="test-token",
+    )
+
+    assert (data_dir / "licenses.json").is_file()
+    assert bot._restored_data is True
+    bot._auto_backup(force=True)
+    assert uploads and len(uploads[0]) > 0
 

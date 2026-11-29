@@ -28,7 +28,7 @@
         "@type": "SoftwareApplication",
         "name": "TASKO VPN",
         "applicationCategory": "UtilitiesApplication",
-        "operatingSystem": "Android, iOS, Windows, macOS, Linux",
+        "operatingSystem": "Android, iOS",
         "description": "Коммерческий VPN-сервис с автоматическим выбором узла по задержке и единым личным кабинетом.",
         "url": "https://vpn-auth.de1.netrun.io/",
         "image": "https://vpn-auth.de1.netrun.io/og.png"
@@ -64,13 +64,15 @@
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5l5 5-5 5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 </svg>
 
 <header class="topbar">
   <a class="wordmark" href="#top" aria-label="TASKO VPN — на главную">
     <svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span>
   </a>
-  <nav class="nav" aria-label="Основная навигация">
+  <nav class="nav" id="site-nav" aria-label="Основная навигация">
     <a href="#plans">Тарифы</a>
     <a href="#download">Клиенты</a>
     <a href="#how">Как это работает</a>
@@ -79,6 +81,10 @@
     <a href="#cabinet">Кабинет</a>
   </nav>
   <a class="nav-cta" id="bot-link" href="https://t.me/taskovpnbot">Открыть бот</a>
+  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="site-nav">
+    <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"/></svg>
+    <svg class="icon icon-close" aria-hidden="true"><use href="#i-close"/></svg>
+  </button>
 </header>
 
 <main id="top">
@@ -128,16 +134,13 @@
   <section id="download" class="section">
     <div class="section-head">
       <div><div class="section-index">02 / Клиенты</div><h2>Одно касание.</h2></div>
-      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: INCY или фирменный IPA. Настольные сборки — TASKO VPN.</p>
+      <p class="section-note">Всё бесплатно: Android — TASKO VPN или INCY; iPhone и iPad — INCY; Windows, macOS и Linux — свободный клиент v2rayN с подпиской из бота.</p>
     </div>
     <div class="client-list">
       <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
-      <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент с одним Auto-сервером. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
-      <article class="client-row"><div class="num">03</div><div><h3>Windows · TASKO VPN</h3><p>Фирменный клиент с той же лицензией и Auto-подбором узла.</p></div><a class="btn btn-secondary btn-sm" id="windows-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
-      <article class="client-row"><div class="num">04</div><div><h3>Linux · TASKO VPN</h3><p>Сборки AppImage и deb для настольных систем.</p></div><a class="btn btn-secondary btn-sm" id="linux-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
-      <article class="client-row"><div class="num">05</div><div><h3>macOS · TASKO VPN</h3><p>Фирменный клиент в формате DMG, та же подписка и единый кабинет.</p></div><a class="btn btn-secondary btn-sm" id="macos-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Скачать <svg class="icon"><use href="#i-download"/></svg></a></article>
-      <article class="client-row"><div class="num">06</div><div><h3>iPhone / iPad · INCY</h3><p>Основной клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
-      <article class="client-row"><div class="num">07</div><div><h3>iPhone / iPad · TASKO IPA</h3><p>Фирменная сборка для iOS из публичных релизов. Для App Store используйте INCY.</p></div><a class="btn btn-secondary btn-sm" id="ios-ipa-link" href="https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest">Открыть релизы</a></article>
+      <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент: первая кнопка Auto выбирает лучший сервер по пингу, ниже — список стран с лучшим сервером в каждой. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
+      <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный рабочий клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
+      <article class="client-row"><div class="num">04</div><div><h3>Windows / macOS / Linux · v2rayN</h3><p>Бесплатный клиент с открытым кодом (GPL-3.0). Скачайте сборку под свою систему и импортируйте подписку, которую пришлёт бот. Это не наша фирменная сборка — мы честно ведём на проверенный upstream.</p></div><a class="btn btn-secondary btn-sm" id="desktop-link" href="https://github.com/2dust/v2rayN/releases/latest">Открыть релизы <svg class="icon"><use href="#i-download"/></svg></a></article>
     </div>
   </section>
 
@@ -156,7 +159,7 @@
   <section id="import" class="section">
     <div class="section-head">
       <div><div class="section-index">04 / Подписка</div><h2>Один ключ — ваш клиент</h2></div>
-      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY. Другие клиенты не поддерживаются.</p>
+      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY. Если основной домен недоступен, используйте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов для INCY</a> (бесплатный raw GitHub, обновляется автоматически).</p>
     </div>
     <div class="import-grid">
       <article class="import-card" data-app="taskovpn">
@@ -172,7 +175,7 @@
       </article>
       <article class="import-card" data-app="incy-ios">
         <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
-        <h3>INCY · iPhone / iPad</h3><p>Единственный клиент для iOS. Подписка уже настроена на один Auto-сервер.</p>
+        <h3>INCY · iPhone / iPad</h3><p>Единственный клиент для iOS. В подписке — кнопка Auto и список стран, в каждой стране выбран лучший сервер по пингу.</p>
         <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-ios">Скопировать подписку</button>
         <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
       </article>
@@ -211,13 +214,13 @@
     <div class="section-head"><div><div class="section-index">05 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
     <div class="faq">
       <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
-      <details><summary>Где скачать приложение?</summary><p>Android — APK в разделе «Клиенты» или файлом из бота. Windows, Linux и macOS — фирменные сборки TASKO VPN из публичных релизов.</p></details>
-      <details><summary>Какой клиент для iPhone?</summary><p>Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на приложение. Также доступна фирменная IPA-сборка из публичных релизов; другие клиенты для iOS не поддерживаются.</p></details>
+      <details><summary>Где скачать приложение?</summary><p>Бесплатно: Android — APK в разделе «Клиенты» или файлом из бота; iPhone и iPad — INCY; для Windows, macOS и Linux используйте бесплатный открытый клиент v2rayN из раздела «Клиенты» и импортируйте подписку из бота.</p></details>
+      <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
       <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через WATA. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
-      <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Скорость не ограничиваем.</p></details>
+      <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Полосу бесплатных узлов выравниваем по результатам замера, чтобы они не деградировали.</p></details>
       <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
       <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>
-      <details><summary>Что делать, если не подключается?</summary><p>Проверьте, что ссылка активации вставлена целиком, и перезапустите приложение. Если проблема осталась — напишите в поддержку через кнопку ниже или команду /help.</p></details>
+      <details><summary>Что делать, если не подключается?</summary><p>Проверьте, что ссылка активации вставлена целиком, и перезапустите приложение. Если основной домен недоступен, откройте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов</a> и вставьте его как подписку в INCY. Если проблема осталась — напишите в поддержку через кнопку ниже или команду /help.</p></details>
     </div>
   </section>
 
@@ -286,6 +289,7 @@
   <p class="muted">TASKO · Владелец и разработчик</p>
 </footer>
 
-<script src="/app.js" defer></script>
+<script src="/vendor/qrcode.min.js" defer></script>
+  <script src="/app.js" defer></script>
 </body>
 </html>

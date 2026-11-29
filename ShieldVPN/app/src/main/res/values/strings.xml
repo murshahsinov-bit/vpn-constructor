@@ -15,6 +15,12 @@
     <string name="shield_status_error">Ошибка подключения</string>
     <string name="shield_change_server">Сменить</string>
     <string name="shield_servers_title">Выбор сервера</string>
+    <string name="shield_other_node">Другой узел (вручную)</string>
+    <string name="shield_settings_operator_wl">Операторский белый список</string>
+    <string name="shield_settings_operator_wl_hint">После включения запросим доступ к SIM (MCC/MNC) и подберём узел под вашего оператора</string>
+    <string name="shield_settings_operator_plmn">Оператор вручную</string>
+    <string name="shield_settings_operator_plmn_empty">Не задан — определится по SIM, если разрешено</string>
+    <string name="shield_settings_operator_plmn_label">PLMN, например 250-01 (МТС)</string>
     <string name="shield_refresh">Обновить подписку</string>
     <string name="shield_auto_connect">Автоподключение при запуске</string>
     <string name="shield_attempt">Попытка %1$d из %2$d</string>
@@ -25,6 +31,7 @@
     <string name="shield_error_no_servers">Серверы не найдены. Обновите подписку и попробуйте ещё раз.</string>
     <string name="shield_error_permission">Разрешите TASKO VPN создавать подключение в настройках Android.</string>
     <string name="shield_error_all_nodes">Не удалось подключиться. Попробуйте ещё раз — выберём другой узел.</string>
+    <string name="shield_error_no_internet">Сервер ответил, но интернет через VPN не работает. Пробуем другой узел.</string>
     <string name="shield_error_retry">Повторить</string>
     <string name="shield_error_open_bot">Открыть бот</string>
     <string name="shield_advanced">Дополнительные настройки</string>
@@ -66,6 +73,12 @@
     <string name="shield_settings_subscription">Подписка</string>
     <string name="shield_settings_routing">Настройки маршрутизации</string>
     <string name="shield_settings_routing_hint">Правила обхода DPI и выбора серверов</string>
+    <string name="shield_vpn_domains_title">Домены через VPN</string>
+    <string name="shield_vpn_domains_hint">Свои домены, которые пускать через туннель</string>
+    <string name="shield_vpn_domains_dialog">Домены через VPN</string>
+    <string name="shield_vpn_domains_label">Домены через запятую или пробел</string>
+    <string name="shield_vpn_domains_empty">Не задано — только встроенные домены</string>
+    <string name="shield_vpn_domains_saved">Домены сохранены</string>
     <string name="shield_settings_about">О приложении</string>
     <string name="shield_settings_version">Версия TASKO VPN</string>
     <string name="shield_settings_version_value" translatable="false">TASKO VPN %1$s</string>
@@ -656,6 +669,7 @@
     <string name="acc_update_subscriptions">Update subscriptions</string>
     <string name="acc_per_app_proxy_information">Per-app proxy information</string>
     <string name="permission_camera">Camera</string>
+    <string name="permission_phone_state">SIM card</string>
     <string name="permission_notification">Notification</string>
     <string name="permission_local_network">Local network</string>
     <string name="subscription_update_updating">Updating subscription: %1$s</string>

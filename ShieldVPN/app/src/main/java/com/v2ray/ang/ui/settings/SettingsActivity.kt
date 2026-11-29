@@ -34,9 +34,15 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
+import com.v2ray.ang.helper.PermissionHelper
+import com.v2ray.ang.enums.PermissionType
+import com.v2ray.ang.shield.ShieldOperatorDetector
+import com.v2ray.ang.shield.ShieldPrefs
 import com.v2ray.ang.ui.base.BaseComponentActivity
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.NavigationBarsSpacer
+import com.v2ray.ang.ui.compose.InputDialog
+import com.v2ray.ang.ui.compose.InputField
 import com.v2ray.ang.ui.compose.PreferenceGroupHeader
 import com.v2ray.ang.ui.compose.SelectListDialog
 import com.v2ray.ang.ui.compose.SettingsMenuItem
@@ -60,6 +66,9 @@ class SettingsActivity : BaseComponentActivity() {
 
     private val viewModel: SettingsViewModel by viewModels()
 
+    // SIM-разрешение запрашиваем только после явного включения опции пользователем.
+    private val phonePermissionRequester by lazy { PermissionHelper(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
@@ -72,8 +81,27 @@ class SettingsActivity : BaseComponentActivity() {
     override fun ScreenContent() {
         ShieldSettingsScreen(
             viewModel = viewModel,
+            operatorOptInInitial = ShieldPrefs.isOperatorOptIn(),
+            operatorPlmnInitial = ShieldPrefs.operatorPlmn(),
             onBackClick = { finish() },
             onRoutingClick = { startActivity(Intent(this, RoutingSettingActivity::class.java)) },
+            onEnableOperatorWhitelist = { enable ->
+                if (!enable) {
+                    ShieldPrefs.setOperatorOptIn(false)
+                    viewModel.refreshSubscription()
+                } else {
+                    phonePermissionRequester.request(PermissionType.READ_PHONE_STATE) {
+                        val plmn = ShieldOperatorDetector.detect(this)
+                        ShieldPrefs.setOperatorOptIn(true)
+                        if (plmn.isNotBlank()) ShieldPrefs.setOperatorPlmn(plmn)
+                        viewModel.refreshSubscription()
+                    }
+                }
+            },
+            onSaveOperatorPlmn = { plmn ->
+                ShieldPrefs.setOperatorPlmn(plmn)
+                viewModel.refreshSubscription()
+            },
         )
     }
 }
@@ -85,16 +113,27 @@ private val THEME_MODES = listOf("0", "1", "2")
 @Composable
 private fun ShieldSettingsScreen(
     viewModel: SettingsViewModel,
+    operatorOptInInitial: Boolean,
+    operatorPlmnInitial: String,
     onBackClick: () -> Unit,
     onRoutingClick: () -> Unit,
+    onEnableOperatorWhitelist: (Boolean) -> Unit,
+    onSaveOperatorPlmn: (String) -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val lastUpdated by viewModel.lastUpdated.collectAsStateWithLifecycle()
     val autoConnect by viewModel.autoConnect.collectAsStateWithLifecycle()
+    val vpnDomains by viewModel.vpnDomains.collectAsStateWithLifecycle()
 
     var themeMode by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
     var themeDialogVisible by remember { mutableStateOf(false) }
+    var vpnDomainsDialogVisible by remember { mutableStateOf(false) }
+    var vpnDomainsDraft by remember { mutableStateOf("") }
+    var operatorOptIn by remember { mutableStateOf(operatorOptInInitial) }
+    var operatorPlmn by remember { mutableStateOf(operatorPlmnInitial) }
+    var operatorPlmnDraft by remember { mutableStateOf(operatorPlmnInitial) }
+    var operatorPlmnDialogVisible by remember { mutableStateOf(false) }
 
     val themeSummary = when (themeMode) {
         "2" -> stringResource(R.string.shield_settings_theme_dark)
@@ -177,6 +216,36 @@ private fun ShieldSettingsScreen(
                 subtitle = stringResource(R.string.shield_settings_routing_hint),
                 onClick = onRoutingClick,
             )
+            SettingsMenuItem(
+                title = stringResource(R.string.shield_vpn_domains_title),
+                subtitle = vpnDomains.ifBlank {
+                    stringResource(R.string.shield_vpn_domains_empty)
+                },
+                onClick = {
+                    vpnDomainsDraft = vpnDomains
+                    vpnDomainsDialogVisible = true
+                },
+            )
+
+            SettingsSwitchItem(
+                title = stringResource(R.string.shield_settings_operator_wl),
+                summary = stringResource(R.string.shield_settings_operator_wl_hint),
+                checked = operatorOptIn,
+                onCheckedChange = { enable ->
+                    operatorOptIn = enable
+                    onEnableOperatorWhitelist(enable)
+                },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.shield_settings_operator_plmn),
+                subtitle = operatorPlmn.ifBlank {
+                    stringResource(R.string.shield_settings_operator_plmn_empty)
+                },
+                onClick = {
+                    operatorPlmnDraft = operatorPlmn
+                    operatorPlmnDialogVisible = true
+                },
+            )
 
             PreferenceGroupHeader(stringResource(R.string.shield_settings_about))
             VersionRow()
@@ -196,6 +265,50 @@ private fun ShieldSettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
             NavigationBarsSpacer()
         }
+    }
+
+    if (vpnDomainsDialogVisible) {
+        InputDialog(
+            title = stringResource(R.string.shield_vpn_domains_dialog),
+            fields = listOf(
+                InputField(
+                    label = stringResource(R.string.shield_vpn_domains_label),
+                    value = vpnDomainsDraft,
+                ),
+            ),
+            onFieldChange = { _, value -> vpnDomainsDraft = value },
+            confirmText = stringResource(android.R.string.ok),
+            dismissText = stringResource(android.R.string.cancel),
+            onConfirm = {
+                viewModel.setVpnDomains(vpnDomainsDraft)
+                vpnDomainsDialogVisible = false
+            },
+            onDismiss = { vpnDomainsDialogVisible = false },
+        )
+    }
+
+    if (operatorPlmnDialogVisible) {
+        InputDialog(
+            title = stringResource(R.string.shield_settings_operator_plmn),
+            fields = listOf(
+                InputField(
+                    label = stringResource(R.string.shield_settings_operator_plmn_label),
+                    value = operatorPlmnDraft,
+                ),
+            ),
+            onFieldChange = { _, value -> operatorPlmnDraft = value },
+            confirmText = stringResource(android.R.string.ok),
+            dismissText = stringResource(android.R.string.cancel),
+            onConfirm = {
+                val normalized = ShieldOperatorDetector.normalizePlmn(operatorPlmnDraft)
+                if (normalized.isNotBlank()) {
+                    operatorPlmn = normalized
+                    onSaveOperatorPlmn(normalized)
+                }
+                operatorPlmnDialogVisible = false
+            },
+            onDismiss = { operatorPlmnDialogVisible = false },
+        )
     }
 }
 

@@ -151,6 +151,7 @@ class ShieldActivity : HelperBaseComponentActivity() {
         // Only auto-connect on a cold start, not after a rotation.
         autoConnectAllowed = savedInstanceState == null
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        // READ_PHONE_STATE запрашивается только из настроек после явного opt-in.
         handleActivationIntent(intent)
     }
 
@@ -237,6 +238,11 @@ class ShieldActivity : HelperBaseComponentActivity() {
             },
             onSelectCountry = { country ->
                 if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
+            },
+            onSelectServer = { guid ->
+                // Ручный «спасательный» узел, но без выхода из Auto: следующий
+                // запуск всё равно выберет самый быстрый доступный сервер.
+                viewModel.connect(guid, keepAuto = true)
             },
             onTelegram = viewModel::openTelegram,
             onDismissUpdate = viewModel::dismissUpdate,
@@ -627,11 +633,13 @@ private fun ShieldScreen(
     onOpenBot: () -> Unit,
     onSelectAuto: () -> Unit,
     onSelectCountry: (ShieldCountry) -> Unit,
+    onSelectServer: (String) -> Unit,
     onTelegram: () -> Unit,
     onDismissUpdate: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
 ) {
     var showCountryPicker by rememberSaveable { mutableStateOf(false) }
+    var showServerPicker by rememberSaveable { mutableStateOf(false) }
 
     val accent = when (state.status) {
         ShieldStatus.Connected -> Accent
@@ -874,6 +882,33 @@ private fun ShieldScreen(
                     showCountryPicker = false
                     onSelectCountry(country)
                 },
+                onOpenServerPicker = {
+                    showCountryPicker = false
+                    showServerPicker = true
+                },
+            )
+        }
+
+        if (showServerPicker) {
+            ServerPickerSheet(
+                servers = state.servers,
+                countries = state.countries,
+                countryServers = state.countryServers,
+                pings = state.pings,
+                autoPingMs = state.autoPingMs,
+                selectedGuid = state.selectedGuid,
+                autoMode = state.autoMode,
+                pinging = state.pinging,
+                onDismiss = { showServerPicker = false },
+                onSelectAuto = {
+                    showServerPicker = false
+                    onSelectAuto()
+                },
+                onSelect = { guid ->
+                    showServerPicker = false
+                    onSelectServer(guid)
+                },
+                onTelegram = onTelegram,
             )
         }
     }
@@ -1483,6 +1518,7 @@ private fun CountryPickerSheet(
     onDismiss: () -> Unit,
     onSelectAuto: () -> Unit,
     onSelectCountry: (ShieldCountry) -> Unit,
+    onOpenServerPicker: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1519,6 +1555,15 @@ private fun CountryPickerSheet(
                     pingMs = country.bestPingMs.takeIf { it != Long.MAX_VALUE },
                     selected = !autoSelected && country.key == selectedCountryKey,
                     onClick = { onSelectCountry(country) },
+                )
+            }
+            item(key = "manual_node") {
+                CountryRow(
+                    flag = "⋮",
+                    title = stringResource(R.string.shield_other_node),
+                    pingMs = null,
+                    selected = false,
+                    onClick = onOpenServerPicker,
                 )
             }
         }

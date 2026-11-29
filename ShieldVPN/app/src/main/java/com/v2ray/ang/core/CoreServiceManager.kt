@@ -28,6 +28,7 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
+import com.v2ray.ang.shield.ShieldInternetProbe
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -132,7 +133,8 @@ object CoreServiceManager {
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
+        // Do not log the raw Xray config: it can contain private keys and UUIDs.
+        LogUtil.d(AppConfig.TAG, "StartCore-Manager: config length=${result.content.length}")
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
@@ -236,11 +238,32 @@ object CoreServiceManager {
         if (networkMonitor != null) return
 
         val connectivity = service.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        networkMonitor = NetworkMonitor(
+        val monitorHolder = object { var value: NetworkMonitor? = null }
+        val monitor = NetworkMonitor(
             connectivity = connectivity,
+            parentScope = connectionTestScope,
             onUnderlyingNetworksChanged = { networks -> serviceControl?.get()?.setUnderlyingNetworks(networks) },
-            onHandover = { reloadCore() },
-        ).also { it.register() }
+            onHandover = {
+                // Only the monitor still owned by the manager may reload a live core.
+                if (networkMonitor === monitorHolder.value && isRunning() && reloadCore()) {
+                    connectionTestScope.launch {
+                        delay(800L)
+                        if (networkMonitor !== monitorHolder.value || !isRunning()) return@launch
+                        if (!ShieldInternetProbe.probeViaVpn(service.applicationContext)) {
+                            LogUtil.w(AppConfig.TAG, "Handover: tunnel up but no internet, notifying UI")
+                            MessageHelper.sendMsg2UI(
+                                service,
+                                AppConfig.MSG_STATE_START_FAILURE,
+                                "Интернет через VPN недоступен после смены сети",
+                            )
+                        }
+                    }
+                }
+            },
+        )
+        monitorHolder.value = monitor
+        networkMonitor = monitor
+        monitor.register()
     }
 
     /**

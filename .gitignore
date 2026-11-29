@@ -70,6 +70,16 @@ shieldvpn-bothost-bot.zip
 taskovpn-bothost-bot.zip
 netrun-worker.zip
 
+# Генерируемые/локальные артефакты
+web/subscriptions/
+bot-art-preview.html
+.pytest_cache/
+
+# Локальные настройки OpenCode и READ-ONLY клоны для аудита
+opencode.json
+.opencode/
+vendor/
+
 # APK для отправки файлом из бота (копируется из сборки перед деплоем)
 netrun_worker/assets/*.apk
 assets/*.apk

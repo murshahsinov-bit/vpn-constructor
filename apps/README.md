@@ -29,7 +29,8 @@
   `https://taskovpn.212-193-3-178.nip.io`,
   `https://tasko.212-193-3-178.nip.io`,
   `https://taskovpn.212.193.3.178.sslip.io`
-- Релизы: `https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest`
+- Релизы (только Android APK): `https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest`
+- Десктоп (Windows/macOS/Linux): бесплатный открытый v2rayN `https://github.com/2dust/v2rayN/releases/latest`, импорт подписки из бота. Фирменных сборок нет.
 
 ## Сборки
 

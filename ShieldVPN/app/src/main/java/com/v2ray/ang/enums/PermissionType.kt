@@ -15,6 +15,11 @@ enum class PermissionType {
         override fun getPermission(): String = Manifest.permission.CAMERA
     },
 
+    /** SIM operator detection for the operator-aware white-list Auto mode. */
+    READ_PHONE_STATE {
+        override fun getPermission(): String = Manifest.permission.READ_PHONE_STATE
+    },
+
     /** Notification permission (Android 13+) */
     POST_NOTIFICATIONS {
         @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -35,6 +40,7 @@ enum class PermissionType {
     fun getLabelRes(): Int {
         return when (this) {
             CAMERA -> R.string.permission_camera
+            READ_PHONE_STATE -> R.string.permission_phone_state
             POST_NOTIFICATIONS -> R.string.permission_notification
             ACCESS_LOCAL_NETWORK -> R.string.permission_local_network
         }

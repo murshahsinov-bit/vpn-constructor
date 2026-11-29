@@ -81,7 +81,40 @@ object SettingsManager {
         }
 
         MmkvManager.encodeSettings(migrationKey, true)
+        migrateGlobalToRussianSplit(context)
     }
+
+    /**
+     * Банки, Госуслуги и маркетплейсы должны работать при включённом VPN, поэтому
+     * свежие установки и нетронутый дефолт получают RU split. Пользовательские
+     * правила и заблокированные записи сохраняются.
+     */
+    private fun migrateGlobalToRussianSplit(context: Context) {
+        val migrationKey = "routing_preset_ru_split_default"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
+            return
+        }
+
+        val exist = MmkvManager.decodeRoutingRulesets().orEmpty()
+        val stockGlobalOnly = exist.isNotEmpty() &&
+            exist.all { it.remarks in STOCK_GLOBAL_REMARKS }
+        if (stockGlobalOnly) {
+            getPresetRoutingRulesets(context, RoutingType.WHITE_RUSSIA)?.let { preset ->
+                val locked = exist.filter { it.locked == true }
+                MmkvManager.encodeRoutingRulesets((locked + preset).toMutableList())
+            }
+        }
+
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    /** Stock global preset markers; any other remark means the user edited it. */
+    private val STOCK_GLOBAL_REMARKS = setOf(
+        "Блокировать QUIC (UDP/443)",
+        "Локальная сеть — напрямую",
+        "Локальные домены — напрямую",
+        "Всё остальное — через туннель",
+    )
 
     /** Remarks that only the legacy v2rayNG China preset used. */
     private val LEGACY_CHINA_REMARKS = setOf(
@@ -98,7 +131,7 @@ object SettingsManager {
      * @param type The routing preset type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.GLOBAL): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.WHITE_RUSSIA): MutableList<RulesetItem>? {
         val assets = Utils.readTextFromAssets(context, type.fileName)
         if (TextUtils.isEmpty(assets)) {
             return null

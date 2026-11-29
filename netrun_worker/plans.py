@@ -3,23 +3,24 @@
 
 from __future__ import annotations
 
-import math
 import os
+import sys
+from pathlib import Path
+
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "constants.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+from shared.constants import PLAN_DEFAULTS, STAR_RUB_RATE_DEFAULT
+from shared.constants import stars_for_rub as shared_stars_for_rub
 
 CURRENCY = "RUB"
 
 #: Сколько рублей стоит один Telegram Star при отображении цены.
 #: Курс меняется, поэтому вынесен в env.
-STAR_RUB_RATE_DEFAULT = 1.75
 
 #: Тарифы заметно ниже среднерыночных: месяц дешевле медианы 901 ₽,
 #: год — дешевле средней годовой цены 313 ₽ в месяц (данные на 27.11.2026).
-PLANS: tuple[dict[str, object], ...] = (
-    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц"},
-    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца"},
-    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев"},
-    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев"},
-)
+PLANS: tuple[dict[str, object], ...] = tuple(dict(plan) for plan in PLAN_DEFAULTS)
 
 PLAN_IDS = {str(plan["id"]) for plan in PLANS}
 
@@ -35,7 +36,7 @@ def star_rate() -> float:
 
 def stars_for_rub(price_rub: int) -> int:
     """Цена в Stars: округляем вверх, минимум 1 звезда."""
-    return max(1, math.ceil(int(price_rub) / star_rate()))
+    return shared_stars_for_rub(int(price_rub), star_rate())
 
 
 def trial_days() -> int:

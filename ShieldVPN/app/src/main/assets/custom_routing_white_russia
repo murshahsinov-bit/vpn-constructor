@@ -39,5 +39,10 @@
     "ip": [
        "geoip:ru"
     ]
+  },
+  {
+    "remarks": "Всё остальное — через туннель",
+    "port": "0-65535",
+    "outboundTag": "proxy"
   }
 ]

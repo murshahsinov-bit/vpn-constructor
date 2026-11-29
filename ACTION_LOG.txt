@@ -1,0 +1,57 @@
+2026-11-29 09:50:42 | add | Created ACTION_LOG.txt per global agent rules.
+2026-11-29 09:50:42 | note | Branch feat/autonomous-vpn-integration; snapshot 3d6c9ef and RUNBOOK commit 691c549 present.
+2026-11-29 09:50:42 | config | Added 4 MCP entries in local opencode.json (not committed); serena namespace unavailable.
+2026-11-29 09:50:42 | add | Created AUDIT_PROGRESS.md and cloned audit-only vendor repositories.
+2026-11-29 09:50:42 | change | Added opencode.json, .opencode/ and vendor/ to .gitignore (not committed yet).
+2026-11-29 09:50:42 | add | Recorded worker/site API map and security hotspots in AUDIT_PROGRESS.md.
+2026-11-29 10:01:38 | fix | Worker: trusted-proxy gate for X-Forwarded-For, CORS allowlist with Vary:Origin and 403 preflight, removed 2 dead functions.
+2026-11-29 10:01:38 | test | Added 2 XFF regression tests and updated CORS/OPTIONS test in tests/test_worker_sales.py.
+2026-11-29 10:01:38 | fix | Bot: _claim_admin opt-in ALLOW_FIRST_ADMIN_CLAIM, Dockerfile USER bot; added 2 regression tests in tests/test_billing_bot.py.
+2026-11-29 10:01:38 | fix | Android: redacted subscription token in AngConfigManager logs, config length only in CoreServiceManager logs.
+2026-11-29 10:01:38 | test | pytest tests -q: 251 passed; compileall and node --check clean; JVM unit tests and arm64 release build successful; APK copied to assets/.
+2026-11-29 10:01:38 | note | Step 6 device QA blocked: no adb/mobile device or emulator visible; remote device not reserved without consent.
+2026-11-29 10:01:38 | note | Updated PROJECT_STATE.txt with full autonomous integration session summary; no secrets logged.
+2026-11-29 10:07:56 | config | Launched AVD mcp_api34 emulator (Android 14); adb device emulator-5554 online.
+2026-11-29 13:00:43 | add | Settings UI: пункт «Домены через VPN» в SettingsActivity + InputDialog, состояние в SettingsViewModel, 6 строк в values/strings.xml.
+2026-11-29 13:00:43 | change | ShieldConfig/ShieldPrefs/ShieldMediaRouting: пользовательские домены попадают в Xray routing с нормализацией (схема, *, префиксы domain/full/geosite/regexp, отсев мусора).
+2026-11-29 13:00:43 | test | ShieldMediaRoutingTest: новые JVM-тесты нормализации; 42 shield-теста и полный testPlaystoreDebugUnitTest — BUILD SUCCESSFUL.
+2026-11-29 13:00:43 | change | Сайт: мобильное меню nav-toggle и переписанные media queries 860/640px; проверено Playwright на 360/390/800/1280px без overflow.
+2026-11-29 13:00:43 | test | pytest 251 passed; compileall и node --check чисто; arm64 release APK собран и повторно установлен на Redmi A5.
+2026-11-29 13:00:43 | note | Device QA: пункт настроек виден, сохранение/переоткрытие и нормализация подтверждены, тестовые домены удалены; секреты не выводились.
+2026-11-29 13:45:54 | test | Замер 52 локальных VLESS через xray-knife v11.5.1 (5MB/30s/5 threads): 24 working; средняя скорость dl=20.3972269158421 Mbps, ul=20.674745205 Mbps (сумма/количество по валидным замерам).
+2026-11-29 13:45:54 | add | netrun_worker/speed_policy.json и speed_limit.py: brutal-лимит в streamSettings.finalmask.quicParams JSON-подписок; заголовки X-Speed-Limit-*; ShieldSpeedPolicy.kt применяет средний лимит к импортированным профилям.
+2026-11-29 13:45:54 | add | Операторский WL-гибрид: operator_data.json + operator_whitelist.py (PLMN→оператор, домены/CIDR/SNI, firefox, выбор узлов), интеграция в app.py: /sub/incy.txt?operator=, /sub/auto_happ.txt?operator=, /sub/operator.txt, /sub/operator_happ.txt; Auto под оператора.
+2026-11-29 13:45:54 | add | Android: READ_PHONE_STATE, ShieldOperatorDetector, ShieldOperatorRouting, сохранение PLMN и передача &operator= в URL подписки; отдельный PermissionHelper для SIM-разрешения.
+2026-11-29 13:45:54 | test | pytest 265 passed (14 новых); compileall, node --check чисто; JVM shield.* и полный JVM suite BUILD SUCCESSFUL; arm64 release APK собран. Не коммитить/пушить/деплоить без разрешения.
+2026-11-29 14:40:08 Исправлены честные бесплатные ссылки на клиенты (v2rayN/INCY) на сайте, в боте, воркере и launcher.
+2026-11-29 14:40:08 Добавлен ShieldInternetProbe (generate_204 через VPN), фейловер и статус «Подключено» только при реальном интернете.
+2026-11-29 14:40:08 Добавлен выбор «Другой узел» без выхода из Auto; RU split стал дефолтом; handover перепроверяет интернет.
+2026-11-29 14:40:08 READ_PHONE_STATE переведён в opt-in с ручным вводом PLMN в настройках.
+2026-11-29 14:40:08 Резервные узлы: TTL 120 с, возраст снимка, stale-флаг, TCP health-check.
+2026-11-29 14:40:08 Добавлены отзыв лицензий (fingerprint-ledger), HWID-привязка и отзыв при refund.
+2026-11-29 14:40:08 Исправлена подмена IP в YooKassa webhook и привязка Stars-инвойса к pending-строке.
+2026-11-29 14:40:08 Константы вынесены в shared/, QR используют vendor-библиотеку, ZIP включил новые модули.
+2026-11-29 14:40:08 Проверено: pytest 274 passed, JVM unit tests BUILD SUCCESSFUL, release APK BUILD SUCCESSFUL.
+2026-11-29 14:40:08 ADB: APK установлен на Redmi A5, запущен, tun0/VPN активны, UI показывает «Подключено».
+2026-11-29 14:40:08 Not run: визуальный screenshots-аудит, TalkBack/IME/D-pad, handover Wi-Fi↔LTE на живом устройстве.
+2026-11-29 14:51:02 | fix | INCY: ссылка подписки теперь несёт operator=PLMN
+2026-11-29 14:51:02 | add | бот: выбор оператора кнопками wl:<plmn> и wl:off
+2026-11-29 14:51:02 | change | license_text/platform_text показывают выбранного оператора
+2026-11-29 14:51:02 | test | pytest tests -q: 277 passed
+2026-11-29 15:04:58 | note | /admin blocked: ADMIN_TELEGRAM_ID missing in Netrun 5849
+2026-11-29 15:04:58 | wait | пользователь добавит ADMIN_TELEGRAM_ID в панели Netrun и рестартует проект
+2026-11-29 15:11:44 | note | план: 8 минусов бесплатной инфраструктуры зафиксирован
+2026-11-29 15:20:18 | add | shared/node_filter.py: канонический stdlib-фильтр vless(tls/reality), trojan(tls), hy2, ss(AEAD); ssr/vmess/слабые ss отклонены; legacy-режим только для старого парсера
+2026-11-29 15:20:18 | add | scripts/build_free_snapshot.py: stdlib-сборщик снимка, источники из free_sources.txt и source_selector.py, 16 worker, TLS ServerHello probe (3s, <1500ms), top 150, outputs в generated/
+2026-11-29 15:20:18 | add | .github/workflows/update-nodes.yml: cron */45, Python 3.11, коммит generated/ через GITHUB_TOKEN с [skip ci]
+2026-11-29 15:20:18 | change | netrun_worker/free_nodes.py: FREE_SNAPSHOT_URL => snapshot-only через urlopen с fallback на локальный сбор; публичные API сохранены
+2026-11-29 15:20:18 | add | tests/test_node_filter.py и tests/test_free_snapshot.py: 15 тестов без реальной сети
+2026-11-29 15:20:18 | test | pytest test_node_filter.py test_free_snapshot.py: 15 passed; test_free_nodes.py: 22 passed; py_compile: OK
+2026-11-29 15:20:18 | note | этап 2 п.1-3 закрыты в коде; коммит/пуш/деплой и реальный CI-прогон не выполнялись по заданию
+2026-11-29 15:35:58 | add | generated snapshot: 150 TLS-проверенных узлов и backup-списки
+2026-11-29 15:35:58 | change | воркер использует один компактный snapshot вместо 282 источников
+2026-11-29 15:35:58 | change | Android watchdog, RU split и резервные узлы
+2026-11-29 15:35:58 | change | бот: автобэкап DATA_DIR и кэш APK file_id
+2026-11-29 15:35:58 | test | pytest 296 passed; JVM и release APK BUILD SUCCESSFUL
+2026-11-29 15:35:58 | test | ADB: APK установлен, UI «Подключено», США 69 мс
+2026-11-29 15:35:58 | note | внешние секреты и реальный handover/Gist/Telegram не проверялись

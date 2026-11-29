@@ -1,6 +1,13 @@
 import json
 import logging
+import sys
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from shared.constants import DEFAULT_FINGERPRINT, TCP_FRAGMENT, VISION_FLOW
 
 from aggregator.filter.cdn import is_cdn_endpoint
 
@@ -13,16 +20,8 @@ PROFILE_XHTTP = "xhttp"
 PROFILE_TCP = "tcp"
 SUPPORTED_PROFILES = {PROFILE_XHTTP, PROFILE_TCP}
 
-VISION_FLOW = "xtls-rprx-vision"
-DEFAULT_FINGERPRINT = "firefox"
-
-# Фрагментация TLS ClientHello. Только для TCP-профилей: XHTTP уже
-# разбивает поток на HTTP-запросы, и лишняя фрагментация ему не нужна.
-TCP_FRAGMENT = {
-    "packets": "tlshello",
-    "length": "100-200",
-    "interval": "10-20",
-}
+# Фрагментация TLS ClientHello приходит из shared.constants; только для
+# TCP-профилей, XHTTP разбивает поток сам.
 
 # XHTTP-режимы, которые понимает Xray-core. Клиентский mode не обязан
 # совпадать с серверным: сервер XHTTP принимает все режимы.

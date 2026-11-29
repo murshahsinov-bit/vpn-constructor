@@ -24,10 +24,14 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import io
 import json
 import logging
+import os
 import secrets
 import sqlite3
+import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -67,6 +71,7 @@ class WebhookEvent:
     status: str  # paid | canceled | pending
     amount: str = ""
     currency: str = ""
+    raw_status: str = ""  # refunded distinguisher for canceled events
 
 
 def _json_request(
@@ -88,6 +93,216 @@ def _json_request(
         except Exception:
             pass
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
+
+
+#: Имя небольшого JSON с Telegram file_id (ключ — sha256 файла).
+FILE_ID_CACHE_NAME = "file_ids.json"
+#: Чтобы JSON не рос бесконечно, храним только последние хеши файлов.
+MAX_FILE_IDS = 64
+#: Имя бинарного бэкапа в Gist: GitHub хранит текст, поэтому tar.gz в base64.
+GIST_BACKUP_FILE = "taskovpn_autobackup.tar.gz.b64"
+GIST_API_URL = "https://api.github.com"
+_DB_SUFFIXES = (".sqlite3", ".sqlite", ".db")
+
+
+class FileIdCache:
+    """Кэш Telegram file_id по sha256 содержимого файла (без секретов)."""
+
+    def __init__(self, path: Path | str | None) -> None:
+        self.path = Path(path) if path else None
+        self._items: dict[str, str] = {}
+        if self.path is not None and self.path.is_file():
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return
+            if isinstance(data, dict):
+                self._items = {
+                    str(key): str(value)
+                    for key, value in data.items()
+                    if str(key) and str(value)
+                }
+
+    def get(self, digest: str) -> str:
+        return self._items.get(str(digest), "")
+
+    def set(self, digest: str, file_id: str) -> None:
+        if not digest or not file_id:
+            return
+        self._items[str(digest)] = str(file_id)
+        while len(self._items) > MAX_FILE_IDS:
+            self._items.pop(next(iter(self._items)))
+        self._save()
+
+    def remove(self, digest: str) -> None:
+        if self._items.pop(str(digest), None) is not None:
+            self._save()
+
+    def _save(self) -> None:
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(
+                json.dumps(self._items, sort_keys=True, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            os.replace(tmp, self.path)
+        except OSError as exc:
+            # Путь/тип ошибки в логи не пишем: там может быть имя секретного файла.
+            logger.warning("кэш file_id не сохранён: %s", type(exc).__name__)
+
+
+def data_dir_has_state(data_dir: Path | str | None) -> bool:
+    """Пуст ли DATA_DIR: служебный кэш file_id состоянием не считаем."""
+    if not data_dir:
+        return False
+    root = Path(data_dir)
+    if not root.is_dir():
+        return False
+    try:
+        for item in root.iterdir():
+            if item.is_file() and item.name not in (
+                FILE_ID_CACHE_NAME,
+                FILE_ID_CACHE_NAME + ".tmp",
+            ):
+                return True
+            if item.is_dir() and not item.name.startswith("."):
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def archive_sha256(path: Path | str) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def create_data_archive(data_dir: Path | str, dest_dir: Path | str) -> Path:
+    """ tar.gz всего DATA_DIR; SQLite копируется через backup() для консистентности. """
+    root = Path(data_dir)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    archive = Path(dest_dir) / f"taskovpn-data-{stamp}.tar.gz"
+    with tempfile.TemporaryDirectory(prefix="taskovpn-db-") as tmp:
+        staging = Path(tmp)
+        root.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(archive, "w:gz") as tar:
+            for item in sorted(root.rglob("*")):
+                if not item.is_file() or archive in item.parents:
+                    continue
+                rel = item.relative_to(root)
+                if item.name.lower().endswith(_DB_SUFFIXES):
+                    # WAL-файл может быть не записан на диск — снимаем консистентную копию.
+                    copy = staging / str(rel).replace("\\", "_").replace("/", "_")
+                    source: sqlite3.Connection | None = None
+                    target: sqlite3.Connection | None = None
+                    try:
+                        source = sqlite3.connect(f"file:{item.as_posix()}?mode=ro", uri=True)
+                        target = sqlite3.connect(str(copy))
+                        source.backup(target)
+                        tar.add(copy, arcname=str(rel))
+                        continue
+                    except sqlite3.Error:
+                        pass  # битая/не sqlite-база уходит в архив как обычный файл
+                    finally:
+                        if target is not None:
+                            target.close()
+                        if source is not None:
+                            source.close()
+                tar.add(item, arcname=str(rel))
+    return archive
+
+
+def extract_data_archive(blob: bytes, data_dir: Path | str) -> int:
+    """Безопасная распаковка бэкапа в DATA_DIR; возвращает число файлов."""
+    root = Path(data_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    extracted = 0
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+        safe_members = []
+        for member in tar.getmembers():
+            name = str(member.name or "").lstrip("/")
+            target = (root / name).resolve()
+            if target != root.resolve() and not str(target).startswith(str(root.resolve()) + os.sep):
+                raise RuntimeError("архив содержит путь вне DATA_DIR")
+            if member.isfile() or member.isdir():
+                safe_members.append(member)
+        try:
+            tar.extractall(path=root, members=safe_members, filter="data")
+        except TypeError:  # старые версии Python без filter=
+            tar.extractall(path=root, members=safe_members)
+        extracted = sum(1 for member in safe_members if member.isfile())
+    return extracted
+
+
+class GistBackup:
+    """Опциональный бэкап DATA_DIR в Gist; только stdlib, токен не логируется."""
+
+    def __init__(self, gist_id: str = "", token: str = "", filename: str = "") -> None:
+        self.gist_id = str(gist_id or "").strip()
+        self.token = str(token or "").strip()
+        self.filename = str(filename or GIST_BACKUP_FILE).strip() or GIST_BACKUP_FILE
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.gist_id and self.token)
+
+    def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {self.token}",
+        }
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        request = urllib.request.Request(
+            f"{GIST_API_URL}{path}", data=data, method=method, headers=headers
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                raw = response.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"Gist HTTP {exc.code}") from exc
+        except Exception as exc:
+            # В исключении может быть URL с токеном — наружу только тип.
+            raise RuntimeError(f"Gist {type(exc).__name__}") from exc
+
+    def download(self) -> bytes | None:
+        if not self.configured:
+            return None
+        payload = self._request("GET", f"/gists/{urllib.parse.quote(self.gist_id, safe='')}")
+        item = (payload.get("files") or {}).get(self.filename) or {}
+        content = str(item.get("content") or "")
+        if item.get("truncated") and item.get("raw_url"):
+            request = urllib.request.Request(
+                str(item["raw_url"]),
+                headers={
+                    "Accept": "application/vnd.github.raw+json",
+                    "Authorization": f"Bearer {self.token}",
+                },
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    content = response.read().decode("utf-8")
+            except Exception as exc:
+                raise RuntimeError(f"Gist raw {type(exc).__name__}") from exc
+        if not content:
+            return None
+        try:
+            return base64.b64decode(content, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise RuntimeError("Gist: некорректный base64 архива") from exc
+
+    def upload(self, blob: bytes) -> None:
+        if not self.configured:
+            return
+        encoded = base64.b64encode(blob).decode("ascii")
+        self._request(
+            "PATCH",
+            f"/gists/{urllib.parse.quote(self.gist_id, safe='')}",
+            {"files": {self.filename: {"content": encoded}}},
+        )
 
 
 class PaymentStore:
@@ -118,6 +333,12 @@ class PaymentStore:
             )
             """
         )
+        # Миграция: токен выданной лицензии нужен, чтобы отозвать её при refund.
+        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(payments)")}
+        if "license_token" not in columns:
+            self.conn.execute(
+                "ALTER TABLE payments ADD COLUMN license_token TEXT NOT NULL DEFAULT ''"
+            )
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS events (
@@ -256,6 +477,13 @@ class PaymentStore:
                ORDER BY id DESC LIMIT 1""",
             (int(chat_id), plan_id),
         ).fetchone()
+
+    def set_license_token(self, row_id: int, token: str) -> None:
+        self.conn.execute(
+            "UPDATE payments SET license_token=?, updated_at=? WHERE id=?",
+            (str(token or ""), int(time.time()), int(row_id)),
+        )
+        self.conn.commit()
 
     def set_external(self, row_id: int, external_id: str) -> None:
         self.conn.execute(
@@ -589,7 +817,7 @@ class StarsProvider(PaymentProvider):
 
         stars = int(plan.get("price_stars") or 1)
         external_id = f"invoice-{chat_id}-{plan['id']}-{int(time.time() * 1000)}"
-        payload = payment_payload(str(plan["id"]), device, chat_id, promo)
+        payload = payment_payload(str(plan["id"]), device, chat_id, promo, external_id)
         result = self.store.create(
             self.name,
             external_id,
@@ -707,7 +935,7 @@ class SBPProvider(PaymentProvider):
         self.store.log(result.row_id, "created", payment_id)
         return PaymentResult(result.row_id, payment_id, url, str(price), "RUB", result.duplicate)
 
-    def check_status(self, external_id: str) -> str:
+    def status_details(self, external_id: str) -> tuple[str, str]:
         try:
             response = _json_request(
                 f"{self.api_url}/payments/{urllib.parse.quote(external_id, safe='')}",
@@ -715,13 +943,16 @@ class SBPProvider(PaymentProvider):
             )
         except RuntimeError as exc:
             logger.warning("YooKassa status %s: %s", external_id, exc)
-            return "pending"
+            return "pending", ""
         status = str(response.get("status") or "")
         if status == "succeeded":
-            return "paid"
+            return "paid", status
         if status in ("canceled", "refunded"):
-            return "canceled"
-        return "pending"
+            return "canceled", status
+        return "pending", status
+
+    def check_status(self, external_id: str) -> str:
+        return self.status_details(external_id)[0]
 
     def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
         if self.ip_check:
@@ -751,7 +982,7 @@ class SBPProvider(PaymentProvider):
         payment_id = str(((notification.get("object") or {}).get("id")) or "")
         if not payment_id:
             return None
-        status = self.check_status(payment_id)
+        status, raw_status = self.status_details(payment_id)
         if status == "pending":
             return None
         row = self.store.find_by_external(self.name, payment_id)
@@ -771,7 +1002,7 @@ class SBPProvider(PaymentProvider):
             except (RuntimeError, TypeError, ValueError) as exc:
                 logger.warning("YooKassa: не удалось перепроверить сумму: %s", exc)
                 return None
-        return WebhookEvent(payment_id, status, amount, "RUB")
+        return WebhookEvent(payment_id, status, amount, "RUB", raw_status=raw_status)
 
 
 class CryptoProvider(PaymentProvider):

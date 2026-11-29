@@ -33,6 +33,13 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+import sys
+
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "constants.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+from shared.constants import fallback_plans
+from shared.site_auth import make_site_auth
 
 try:  # запуск как пакет: python -m billing_bot.handler
     from .core import (
@@ -58,6 +65,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         client_keyboard,
         incy_caveat,
         license_keyboard,
+        normalize_plmn,
+        operator_keyboard,
         parse_callback,
         parse_pay_callback,
         payment_link_keyboard,
@@ -80,6 +89,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         history_keyboard,
         parse_payment_payload,
         parse_payment_payload_ex,
+        parse_payment_payload_with_invoice,
         parse_plan_callback,
         parse_start_referral,
         payment_history_text,
@@ -99,6 +109,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
     )
     from .payments import (
         CryptoProvider,
+        FileIdCache,
+        GistBackup,
         PaymentProvider,
         PaymentStore,
         SBPProvider,
@@ -107,6 +119,11 @@ try:  # запуск как пакет: python -m billing_bot.handler
         WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
+        FILE_ID_CACHE_NAME,
+        archive_sha256,
+        create_data_archive,
+        data_dir_has_state,
+        extract_data_archive,
         make_webhook_server,
     )
     from .worker_client import WorkerClient, WorkerError
@@ -137,6 +154,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         client_keyboard,
         incy_caveat,
         license_keyboard,
+        normalize_plmn,
+        operator_keyboard,
         parse_callback,
         parse_pay_callback,
         payment_link_keyboard,
@@ -159,6 +178,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         history_keyboard,
         parse_payment_payload,
         parse_payment_payload_ex,
+        parse_payment_payload_with_invoice,
         parse_plan_callback,
         parse_start_referral,
         payment_history_text,
@@ -178,6 +198,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
     )
     from payments import (  # type: ignore[no-redef]
         CryptoProvider,
+        FileIdCache,
+        GistBackup,
         PaymentProvider,
         PaymentStore,
         SBPProvider,
@@ -186,6 +208,11 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
+        FILE_ID_CACHE_NAME,
+        archive_sha256,
+        create_data_archive,
+        data_dir_has_state,
+        extract_data_archive,
         make_webhook_server,
     )
     from worker_client import WorkerClient, WorkerError  # type: ignore[no-redef]
@@ -209,7 +236,7 @@ WORKER_FALLBACK_URLS = (
     "https://tasko.212-193-3-178.nip.io",
     "https://taskovpn.212.193.3.178.sslip.io",
 )
-RELEASES_URL = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest"
+V2RAYN_RELEASES_URL = "https://github.com/2dust/v2rayN/releases/latest"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -278,12 +305,8 @@ def _retry_worker(call: Any, attempts: int = 3) -> Any:
     raise RuntimeError("unreachable")
 
 #: Тарифы, если воркер ещё не ответил (сразу после старта).
-FALLBACK_PLANS: tuple[dict[str, Any], ...] = (
-    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц", "price_stars": 114},
-    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца", "price_stars": 314},
-    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев", "price_stars": 400},
-    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев", "price_stars": 680},
-)
+#: Цены в Stars считаются из общего списка, а не хардкодятся здесь.
+FALLBACK_PLANS: tuple[dict[str, Any], ...] = fallback_plans()
 
 
 class TelegramError(RuntimeError):
@@ -308,6 +331,11 @@ class BillingBot:
         payments_db_path: Path | str | None = None,
         webhook_config: dict[str, Any] | None = None,
         required_channel_id: str = "",
+        data_dir: Path | str | None = None,
+        backup_chat_id: int = 0,
+        backup_gist_id: str = "",
+        backup_gist_token: str = "",
+        backup_interval_hours: int = 6,
     ) -> None:
         self.token = token
         self.worker = worker
@@ -321,6 +349,20 @@ class BillingBot:
         self.support_url = support_url
         self.download_links = dict(download_links or {})
         self.required_channel_id = str(required_channel_id or "").strip()
+        self.data_dir = Path(data_dir) if data_dir else None
+        self.backup_chat_id = int(backup_chat_id or 0)
+        self._file_ids = FileIdCache(
+            self.data_dir / FILE_ID_CACHE_NAME if self.data_dir is not None else None
+        )
+        self._gist = GistBackup(backup_gist_id, backup_gist_token)
+        self._backup_interval = max(1, int(backup_interval_hours or 6)) * 3600
+        self._last_auto_backup_at = 0.0
+        self._restored_data = False
+        self._empty_data_dir = (
+            self.data_dir is not None and not data_dir_has_state(self.data_dir)
+        )
+        if self._empty_data_dir:
+            self._restored_data = self._restore_data_dir_if_needed()
         self.processed_path = processed_path
         self.admin_telegram_id = admin_telegram_id
         self.licenses_path = licenses_path
@@ -344,6 +386,12 @@ class BillingBot:
             Path(db_path) if str(db_path) != ":memory:" and db_path else None
         )
         self.store = PaymentStore(db_path)
+        if self._empty_data_dir and not self._restored_data:
+            # Заметка без секретов: оператор увидит её в админке/бэкапе.
+            self.store.set_setting(
+                "restore_note",
+                "DATA_DIR был пуст: Gist не настроен, восстановите бэкап вручную.",
+            )
         self._webhook_config = dict(webhook_config or {})
         self._webhook_server = None
         self._awaiting_broadcast: set[int] = set()
@@ -401,7 +449,7 @@ class BillingBot:
         caption: str,
         keyboard: dict[str, Any] | None = None,
         timeout: int = 30,
-    ) -> None:
+    ) -> Any:
         """Отправить multipart-файл через Telegram Bot API (только stdlib)."""
         boundary = f"----shieldvpn{secrets.token_hex(12)}"
         chunks: list[bytes] = []
@@ -452,6 +500,7 @@ class BillingBot:
             raise TelegramError(f"{method}: {type(exc).__name__}") from exc
         if not body.get("ok"):
             raise TelegramError(f"{method}: {body.get('description')}")
+        return body.get("result")
 
     def api_document(
         self,
@@ -460,14 +509,34 @@ class BillingBot:
         caption: str,
         keyboard: dict[str, Any] | None = None,
         content_type: str = "application/vnd.android.package-archive",
-    ) -> None:
-        """Отправить файл (по умолчанию APK) через sendDocument."""
+    ) -> str:
+        """Отправить файл (по умолчанию APK) через sendDocument; вернуть file_id."""
         if not path.is_file():
             raise TelegramError(f"APK не найден: {path.name}")
-        self._upload(
+        result = self._upload(
             "sendDocument", "document", path.name, content_type, path.read_bytes(),
             chat_id, caption, keyboard, timeout=120,
         )
+        return str((result or {}).get("document", {}).get("file_id") or "")
+
+    def api_document_file_id(
+        self,
+        chat_id: int,
+        file_id: str,
+        caption: str,
+        keyboard: dict[str, Any] | None = None,
+    ) -> None:
+        """Отправить уже загруженный файл по Telegram file_id (без повторной загрузки)."""
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "document": file_id,
+            "caption": caption,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if keyboard:
+            payload["reply_markup"] = keyboard
+        self.api("sendDocument", payload)
 
     def api_photo(
         self,
@@ -612,6 +681,7 @@ class BillingBot:
             "reminded_for": str(previous.get("reminded_for") or "")
             if previous.get("token") == token
             else "",
+            "operator": str(previous.get("operator") or ""),
         }
         self._save_licenses()
 
@@ -725,12 +795,16 @@ class BillingBot:
         buyer_id: int,
         promo: str = "",
         extra_days: int = 0,
+        external_id: str = "",
+        provider: str = "",
     ) -> None:
         self._pending[charge_id] = {
             "plan": plan_id,
             "device": device,
             "chat_id": chat_id,
             "buyer_id": buyer_id,
+            "external_id": str(external_id),
+            "provider": str(provider),
             "promo": promo_code(promo),
             "extra_days": max(0, min(365, int(extra_days or 0))),
             "attempts": 0,
@@ -817,6 +891,12 @@ class BillingBot:
                 entry["last_error"] = "worker returned no licence"
                 logger.error("платёж %s: воркер не вернул лицензию", charge_id)
                 continue
+            provider_name = str(entry.get("provider") or "")
+            external_id = str(entry.get("external_id") or "")
+            if provider_name and external_id:
+                paid_row = self.store.find_by_external(provider_name, external_id)
+                if paid_row:
+                    self.store.set_license_token(int(paid_row["id"]), token)
             if chat_id:
                 self._send_license(chat_id, token, info, device, buyer_id)
             self._notify_admins_payment(
@@ -831,6 +911,9 @@ class BillingBot:
             logger.info("платёж %s выдан (попыток: %s)", charge_id, entry.get("attempts"))
 
         self._save_pending()
+        if delivered:
+            # Сразу после выдачи сохраняем состояние, чтобы не потерять платёж.
+            self._auto_backup(force=True)
         return delivered
 
     # ---------------------------------------------------------------- polling
@@ -853,6 +936,10 @@ class BillingBot:
                 self.poll_provider_payments()
             except Exception:  # вебхук может не прийти — статус опрашиваем сами
                 logger.exception("не удалось опросить платёжные провайдеры")
+            try:
+                self._auto_backup()
+            except Exception:  # бэкап не должен мешать приёму сообщений
+                logger.exception("не удалось выполнить автобэкап")
             try:
                 result = self.api(
                     "getUpdates",
@@ -913,6 +1000,16 @@ class BillingBot:
                 if row:
                     self.store.set_status(int(row["id"]), "canceled")
                     self.store.log(int(row["id"]), "canceled", event.external_id)
+                    # Возврат средств должен аннулировать уже выданную лицензию.
+                    if str(getattr(event, "raw_status", "") or "") == "refunded":
+                        issued = str(row["license_token"] or "") if "license_token" in row.keys() else ""
+                        if issued:
+                            try:
+                                self.worker.revoke(issued)
+                            except WorkerError as exc:
+                                logger.warning("не удалось отозвать лицензию после refund: %s", safe_text(exc))
+                            else:
+                                self.store.log(int(row["id"]), "revoked", event.external_id)
             return 200, '{"status":"ok"}'
         return 404, '{"error":"not found"}'
 
@@ -943,6 +1040,8 @@ class BillingBot:
             buyer_id,
             promo=code,
             extra_days=extra_days,
+            external_id=event.external_id,
+            provider=provider.name,
         )
         self._pending[charge_id]["amount"] = str(row["amount"])
         self._save_pending()
@@ -1088,12 +1187,22 @@ class BillingBot:
         return self.store.is_admin(user_id)
 
     def _claim_admin(self, user_id: int) -> None:
-        """Первый, кто открыл панель до настройки ADMIN_TELEGRAM_ID, стал админом."""
+        """Одноразовый bootstrap-админ только при явном ALLOW_FIRST_ADMIN_CLAIM=1.
+
+        По умолчанию первый попавшийся Telegram-пользователь НЕ получает
+        права администратора: иначе `/admin` был бы privilege escalation.
+        """
         if not user_id or self.admin_telegram_id or self._is_admin(user_id):
+            return
+        if os.getenv("ALLOW_FIRST_ADMIN_CLAIM", "").strip().lower() not in {"1", "true", "yes"}:
+            logger.warning(
+                "ADMIN_TELEGRAM_ID не задан; /admin недоступен "
+                "(для bootstrap задайте ALLOW_FIRST_ADMIN_CLAIM=1)"
+            )
             return
         self.admin_telegram_id = user_id
         self.store.add_admin(user_id)
-        logger.warning("админ назначен первым /admin: %s", user_id)
+        logger.warning("админ назначен через ALLOW_FIRST_ADMIN_CLAIM: %s", user_id)
 
     # ------------------------------------------------------- subscription gate
 
@@ -1196,6 +1305,69 @@ class BillingBot:
                 )
             text = "\n".join(lines)
         self._send(chat_id, text, admin_keyboard())
+
+    def _restore_data_dir_if_needed(self) -> bool:
+        """Восстановить пустой DATA_DIR из опционального Gist."""
+        if self.data_dir is None or not self._gist.configured:
+            return False
+        try:
+            blob = self._gist.download()
+        except Exception as exc:
+            # Токен может быть в тексте ошибки — наружу только тип.
+            logger.warning("Gist: восстановление недоступно (%s)", type(exc).__name__)
+            return False
+        if not blob:
+            return False
+        try:
+            count = extract_data_archive(blob, self.data_dir)
+        except Exception as exc:
+            logger.warning("Gist: архив не распакован (%s)", type(exc).__name__)
+            return False
+        logger.info("DATA_DIR восстановлен из Gist: файлов %s", count)
+        return count > 0
+
+    def _send_backup_archive(self, archive: Path, caption: str) -> str:
+        """Отправить архив в чат бэкапов; вернуть Telegram file_id если есть."""
+        chat_id = self.backup_chat_id or self.admin_telegram_id
+        if not chat_id:
+            return ""
+        digest = archive_sha256(archive)
+        file_id = self._file_ids.get(digest)
+        if file_id:
+            try:
+                self.api_document_file_id(chat_id, file_id, caption)
+                return file_id
+            except TelegramError as exc:
+                # Устаревший file_id перезагружаем архивом.
+                logger.warning("file_id бэкапа не сработал: %s", type(exc).__name__)
+                self._file_ids.remove(digest)
+        file_id = self.api_document(
+            chat_id, archive, caption, None, content_type="application/gzip"
+        )
+        if file_id:
+            self._file_ids.set(digest, file_id)
+        return file_id
+
+    def _auto_backup(self, force: bool = False) -> bool:
+        """Раз в 6 часов и после оплаты: архив DATA_DIR в Telegram + Gist."""
+        if self.data_dir is None:
+            return False
+        now = time.time()
+        if not force and now - self._last_auto_backup_at < self._backup_interval:
+            return False
+        self._last_auto_backup_at = now
+        try:
+            with tempfile.TemporaryDirectory(prefix="taskovpn-autobackup-") as tmp:
+                archive = create_data_archive(self.data_dir, tmp)
+                self._send_backup_archive(archive, "#autobackup TASKO VPN: DATA_DIR")
+                if self._gist.configured:
+                    self._gist.upload(archive.read_bytes())
+            self.store.set_setting("last_autobackup_at", str(int(now)))
+            return True
+        except Exception as exc:
+            # Имя файла/чат/токен в лог не попадают.
+            logger.warning("автобэкап DATA_DIR не удался: %s", type(exc).__name__)
+            return False
 
     def _admin_backup(self, chat_id: int) -> None:
         """Архив состояния бота тем же sendDocument, что и APK."""
@@ -1317,7 +1489,24 @@ class BillingBot:
                     self.api_photo(chat_id, photo, "🤖 TASKO VPN для Android")
                 except TelegramError as exc:
                     logger.warning("не удалось отправить фото Android: %s", exc)
-            self.api_document(chat_id, self.apk_path, caption, client_keyboard())
+            digest = archive_sha256(self.apk_path)
+            cached = self._file_ids.get(digest)
+            if cached:
+                try:
+                    self.api_document_file_id(
+                        chat_id, cached, caption, client_keyboard()
+                    )
+                    return
+                except TelegramError as exc:
+                    logger.warning(
+                        "file_id APK не сработал: %s", type(exc).__name__
+                    )
+                    self._file_ids.remove(digest)
+            file_id = self.api_document(
+                chat_id, self.apk_path, caption, client_keyboard()
+            )
+            if file_id:
+                self._file_ids.set(digest, file_id)
             return
         if not token:
             self._send_visual(
@@ -1327,10 +1516,11 @@ class BillingBot:
                 "iphone",
             )
             return
+        plmn = str(stored.get("operator") or "")
         self._send_visual(
             chat_id,
-            platform_text(client, token, self.public_base_url, self.incy_url),
-            client_keyboard(),
+            platform_text(client, token, self.public_base_url, self.incy_url, plmn),
+            operator_keyboard(plmn),
             "iphone",
         )
 
@@ -1437,14 +1627,7 @@ class BillingBot:
             or os.getenv("BOT_TOKEN", "").strip()
             or self.token
         )
-        expires = int(time.time()) + 30 * 86400
-        payload = f"{int(user_id)}|{expires}"
-        signature = hmac.new(
-            f"taskovpn-site|{secret}".encode("utf-8"),
-            payload.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        return f"{payload}|{signature}"
+        return make_site_auth(secret, user_id)
 
     def _site_link(self, user_id: int) -> str:
         base = str(self.public_base_url or "").rstrip("/")
@@ -1884,6 +2067,21 @@ class BillingBot:
                 "welcome",
             )
             return
+        if data.startswith("wl:"):
+            stored = self._licenses.get(str(user_id)) or {}
+            if not str(stored.get("token") or ""):
+                self._send(
+                    chat_id,
+                    "Сначала оформите подписку — тогда ссылка INCY обновится под оператора.",
+                    main_keyboard(self.support_url),
+                )
+                return
+            stored["operator"] = normalize_plmn(data.split(":", 1)[1])
+            self._licenses[str(user_id)] = stored
+            self._save_licenses()
+            self.on_my_subscription(chat_id, user_id)
+            return
+
         if data == "mine":
             self.on_my_subscription(chat_id, user_id)
             return
@@ -2137,16 +2335,41 @@ class BillingBot:
         chat_id = int((message.get("chat") or {}).get("id") or 0)
         payment = message.get("successful_payment") or {}
         charge_id = str(payment.get("telegram_payment_charge_id") or "")
-        payload = parse_payment_payload_ex(str(payment.get("invoice_payload") or ""))
-        if not payload or not chat_id:
+        parsed = parse_payment_payload_with_invoice(
+            str(payment.get("invoice_payload") or "")
+        )
+        if parsed is None:
+            # Старые invoice всё ещё parses старым форматом (4/5 полей).
+            payload = parse_payment_payload_ex(
+                str(payment.get("invoice_payload") or "")
+            )
+            if payload is None:
+                parsed = None
+            else:
+                plan_id, device, buyer_id, promo = payload
+                parsed = (plan_id, device, buyer_id, promo, "")
+        if not parsed or not chat_id:
             logger.warning("платёж без валидного payload: %s", charge_id)
             return
         if not self._mark_processed(charge_id):
             logger.info("платёж %s уже обработан", charge_id)
             return
 
-        plan_id, device, buyer_id, promo = payload
-        row = self.store.find_pending_stars(chat_id, plan_id)
+        plan_id, device, buyer_id, promo, invoice_id = parsed
+        if invoice_id:
+            # Invoice привязан к конкретной строке: чужие/устаревшие invoice
+            # больше не могут выдать лицензию без проверки суммы.
+            row = self.store.find_by_external("stars", invoice_id)
+            if row is None or (
+                int(row["chat_id"]) != chat_id
+                or str(row["plan_id"]) != plan_id
+                or str(row["device"]) != device
+            ):
+                logger.warning("Stars-платёж %s: invoice не найден или чужой", charge_id)
+                return
+        else:
+            # Legacy-путь для invoice, выставленных до обновления бота.
+            row = self.store.find_pending_stars(chat_id, plan_id)
         plan, code, bonus_days = self._effective_plan(plan_id, buyer_id, promo)
         expected = int((plan or {}).get("price_stars") or 0)
         actual = int(payment.get("total_amount") or 0)
@@ -2158,6 +2381,11 @@ class BillingBot:
                 expected,
             )
             return
+        if invoice_id and row is not None:
+            stored = int(row["amount"] or 0)
+            if stored and actual != stored:
+                logger.warning("Stars-платёж %s: сумма не совпала с invoice", charge_id)
+                return
         if row is not None:
             self.store.set_external(int(row["id"]), charge_id)
             self.store.mark_paid(int(row["id"]), charge_id)
@@ -2205,6 +2433,7 @@ class BillingBot:
             )
         except (TypeError, ValueError, OSError):
             issued_on = ""
+        plmn = str((self._licenses.get(str(user_id)) or {}).get("operator") or "")
         text = license_text(
             device=device,
             token=token,
@@ -2215,8 +2444,9 @@ class BillingBot:
             incy_url=self.incy_url,
             plan=str(info.get("plan") or ""),
             issued_on=issued_on,
+            operator_plmn=plmn,
         )
-        keyboard = license_keyboard(device, int(info.get("days_left") or 0))
+        keyboard = license_keyboard(device, int(info.get("days_left") or 0), plmn)
         # Полный текст со ссылкой активации доставляется даже если фото не ушло.
         self._send_visual(
             chat_id, text, keyboard, "android" if device == DEVICE_ANDROID else "iphone"
@@ -2274,10 +2504,9 @@ def build_bot_from_env() -> BillingBot:
     download_links = {
         "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),
         "ios_incy": os.getenv("INCY_URL", "https://incy.app").strip(),
-        "ios_ipa": os.getenv("IOS_IPA_URL", RELEASES_URL).strip(),
-        "windows": os.getenv("WINDOWS_URL", RELEASES_URL).strip(),
-        "linux": os.getenv("LINUX_URL", RELEASES_URL).strip(),
-        "macos": os.getenv("MACOS_URL", RELEASES_URL).strip(),
+        "desktop_v2rayn": os.getenv(
+            "DESKTOP_V2RAYN_URL", V2RAYN_RELEASES_URL
+        ).strip(),
     }
     return BillingBot(
         token=token,
@@ -2308,6 +2537,13 @@ def build_bot_from_env() -> BillingBot:
         ),
         webhook_config=webhook_config,
         required_channel_id=os.getenv("REQUIRED_CHANNEL_ID", "").strip(),
+        data_dir=data_dir,
+        backup_chat_id=int(
+            os.getenv("BACKUP_CHAT_ID", "") or os.getenv("ADMIN_TELEGRAM_ID", "0") or 0
+        ),
+        backup_gist_id=os.getenv("BACKUP_GIST_ID", "").strip(),
+        backup_gist_token=os.getenv("BACKUP_GIST_TOKEN", "").strip(),
+        backup_interval_hours=_env_int("BACKUP_INTERVAL_HOURS", 6),
     )
 
 

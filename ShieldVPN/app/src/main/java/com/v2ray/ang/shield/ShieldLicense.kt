@@ -86,7 +86,12 @@ object ShieldLicense {
     fun activate(raw: String): ShieldLicenseInfo {
         val token = extractToken(raw)
         require(token.isNotEmpty()) { "Ссылка не распознана. Скопируйте её целиком." }
-        val body = post("/api/activate", JSONObject().put("link", raw))
+        val body = post(
+            "/api/activate",
+            JSONObject()
+                .put("link", raw)
+                .put("device_id", deviceId()),
+        )
         return persist(body)
     }
 
@@ -110,7 +115,7 @@ object ShieldLicense {
     fun refresh(): ShieldLicenseInfo? {
         val token = ShieldPrefs.licenseToken() ?: return null
         return try {
-            persist(get("/api/license?token=${encode(token)}"))
+            persist(get("/api/license?token=${encode(token)}&device_id=${encode(deviceId())}"))
         } catch (error: LicenseServerException) {
             throw error
         } catch (error: IOException) {

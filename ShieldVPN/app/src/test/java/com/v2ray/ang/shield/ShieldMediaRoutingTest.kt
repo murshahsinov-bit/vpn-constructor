@@ -56,6 +56,24 @@ class ShieldMediaRoutingTest {
     }
 
     @Test
+    fun customDomainGetsRoutingPrefix() {
+        assertEquals("domain:instagram.com", ShieldConfig.toRoutingDomain("instagram.com"))
+        assertEquals("domain:youtube.com", ShieldConfig.toRoutingDomain("domain:youtube.com"))
+        assertEquals("domain:example.com", ShieldConfig.toRoutingDomain("*.example.com"))
+        assertEquals("domain:example.com", ShieldConfig.toRoutingDomain("https://Example.COM/path?x=1"))
+        assertEquals("full:exact.example.com", ShieldConfig.toRoutingDomain("full:exact.example.com"))
+        assertEquals("geosite:category-media", ShieldConfig.toRoutingDomain("geosite:category-media"))
+    }
+
+    @Test
+    fun customDomainNormalizationDropsGarbage() {
+        assertEquals(null, ShieldConfig.normalizeCustomDomain("http://"))
+        assertEquals(null, ShieldConfig.normalizeCustomDomain("not-a-domain"))
+        assertEquals(null, ShieldConfig.normalizeCustomDomain("bad..example.com"))
+        assertEquals("", ShieldConfig.toRoutingDomain("not-a-domain"))
+    }
+
+    @Test
     fun keepsUserRulesBehindMediaRules() {
         val config = config(AppConfig.TAG_PROXY, AppConfig.TAG_BLOCKED)
         config.routing.rules.add(

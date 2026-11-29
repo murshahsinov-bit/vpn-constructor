@@ -123,6 +123,14 @@ class ShieldVpnController(private val context: Context) {
     private var licenseJob: Job? = null
     private var telegramJob: Job? = null
     private var serviceRunning = false
+    private var watchdogFailoverJob: Job? = null
+
+    private val watchdog = ShieldWatchdog(
+        context = context,
+        scope = scope,
+        isConnected = { _state.value.status == ShieldStatus.Connected && serviceRunning },
+        onFailover = { triggerWatchdogFailover() },
+    )
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receiverContext: Context?, intent: Intent?) {
@@ -164,10 +172,12 @@ class ShieldVpnController(private val context: Context) {
                             initialized = true,
                         )
                     }
+                    watchdog.start()
                 }
 
                 AppConfig.MSG_STATE_NOT_RUNNING -> {
                     serviceRunning = false
+                    watchdog.stop()
                     _state.update { it.copy(status = ShieldStatus.Idle, initialized = true) }
                 }
 
@@ -179,6 +189,9 @@ class ShieldVpnController(private val context: Context) {
     fun detach() {
         if (attachCount == 0) return
         if (--attachCount > 0) return
+        watchdog.stop()
+        watchdogFailoverJob?.cancel()
+        watchdogFailoverJob = null
         connectJob?.cancel()
         connectJob = null
         drain()
@@ -477,7 +490,7 @@ class ShieldVpnController(private val context: Context) {
         }
     }
 
-    fun connect(preferredGuid: String? = null) {
+    fun connect(preferredGuid: String? = null, keepAuto: Boolean = false) {
         if (connectJob?.isActive == true) return
         if (_state.value.license?.isActive != true) {
             _state.update {
@@ -492,7 +505,7 @@ class ShieldVpnController(private val context: Context) {
         if (preferredGuid != null) {
             _state.update {
                 it.copy(
-                    autoMode = false,
+                    autoMode = if (keepAuto && it.autoMode) true else false,
                     selectedGuid = preferredGuid,
                     selectedTitle = it.servers.firstOrNull { server -> server.guid == preferredGuid }?.title,
                 )
@@ -511,6 +524,9 @@ class ShieldVpnController(private val context: Context) {
     fun disconnect() {
         connectJob?.cancel()
         connectJob = null
+        watchdog.stop()
+        watchdogFailoverJob?.cancel()
+        watchdogFailoverJob = null
         scope.launch {
             _state.update { it.copy(status = ShieldStatus.Disconnecting, message = null) }
             stopAndWait()
@@ -538,8 +554,39 @@ class ShieldVpnController(private val context: Context) {
 
     // ------------------------------------------------------------------ internals
 
+    private fun triggerWatchdogFailover() {
+        if (watchdogFailoverJob?.isActive == true) return
+        if (connectJob?.isActive == true) return
+        val current = _state.value
+        if (current.status != ShieldStatus.Connected) return
+        val currentGuid = current.selectedGuid
+        val candidates = current.servers.asSequence()
+            .filter { it.guid != currentGuid }
+            .filterNot { current.autoMode && ShieldRepository.isRussian(it) }
+            .sortedBy { current.pings[it.guid] ?: Long.MAX_VALUE }
+            .toList()
+        val next = candidates.firstOrNull { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }
+            ?: candidates.firstOrNull()
+            ?: return
+
+        LogUtil.w("ShieldVPN", "watchdog failover: switching to ${next.title}")
+        watchdog.stop()
+        watchdogFailoverJob = scope.launch {
+            _state.update {
+                it.copy(
+                    status = ShieldStatus.Connecting,
+                    message = context.getString(R.string.shield_failover_searching),
+                    failure = null,
+                )
+            }
+            // No safe public hot-swap API is exposed in shield/core layers; reconnect via existing flow.
+            connect(next.guid, keepAuto = current.autoMode)
+        }
+    }
+
     private suspend fun runConnect(preferredGuid: String?) {
         drain()
+        watchdog.stop()
         _state.update {
             it.copy(
                 status = ShieldStatus.Connecting,
@@ -648,7 +695,9 @@ class ShieldVpnController(private val context: Context) {
                     val startEvent = withTimeoutOrNull(ShieldConfig.CONNECT_TIMEOUT_MS) {
                         awaitEvent(AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_START_FAILURE)
                     }
-                    if (startEvent == AppConfig.MSG_STATE_START_SUCCESS && awaitHealthy()) {
+                    val tunnelHealthy = startEvent == AppConfig.MSG_STATE_START_SUCCESS && awaitHealthy()
+                    val internetOk = tunnelHealthy && awaitVpnInternet()
+                    if (internetOk) {
                         connected = true
                         ShieldPrefs.setServerRanked(true)
                         LogUtil.i("ShieldVPN", "connected to ${server.title}")
@@ -661,10 +710,14 @@ class ShieldVpnController(private val context: Context) {
                                 failure = null,
                             )
                         }
+                        watchdog.start()
                     } else {
+                        if (tunnelHealthy && !internetOk) {
+                            lastError = context.getString(R.string.shield_error_no_internet)
+                        }
                         LogUtil.w(
                             "ShieldVPN",
-                            "server ${server.title} failed (event=$startEvent), trying next",
+                            "server ${server.title} failed (event=$startEvent, tunnel=$tunnelHealthy, internet=$internetOk), trying next",
                         )
                     }
                 } catch (t: Throwable) {
@@ -738,6 +791,17 @@ class ShieldVpnController(private val context: Context) {
             if (ShieldRepository.probeSocks(port)) return@withContext true
             if (attempt < ShieldConfig.PROBE_ATTEMPTS - 1) {
                 delay(ShieldConfig.PROBE_RETRY_DELAY_MS)
+            }
+        }
+        false
+    }
+
+    /** Проверяем уже не SOCKS, а настоящий системный трафик через tun0. */
+    private suspend fun awaitVpnInternet(): Boolean = withContext(Dispatchers.IO) {
+        repeat(ShieldConfig.INTERNET_PROBE_ATTEMPTS) { attempt ->
+            if (ShieldInternetProbe.probeViaVpn(context)) return@withContext true
+            if (attempt < ShieldConfig.INTERNET_PROBE_ATTEMPTS - 1) {
+                delay(ShieldConfig.INTERNET_PROBE_RETRY_DELAY_MS)
             }
         }
         false

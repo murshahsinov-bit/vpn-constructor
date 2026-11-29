@@ -2224,3 +2224,134 @@ INCY; на iPhone — только в INCY. Приложения, сайты, б
 6. Прогнать pytest/JVM, собрать arm64-v8a, обновить `assets/TaskoVPN.apk`, задеплоить Netrun 5849.
 7. Провести QA на реальном USB-телефоне; если устройство не видно — зафиксировать блокер и выполнить доступный QA только на эмуляторе, не выдавая его за реальный.
 8. Обновить PROJECT_STATE, закоммитить только проектные файлы, запушить и вывести отчёт без секретов/лицензий.
+
+
+### Сессия 2026-11-29: автономный аудит/рефакторинг (ветка feat/autonomous-vpn-integration)
+
+- Ветка `feat/autonomous-vpn-integration` создана из main; snapshot `3d6c9ef`, RUNBOOK `691c549`. В main/master коммитов нет.
+- Добавлен `RUNBOOK.md` (команды pytest/compileall/node/Gradle/adb/Netrun). В локальный `opencode.json` добавлены MCP sequential-thinking/serena/android-adb/playwright (НЕ коммитится). Отдельный namespace serena не зарегистрировался — fallback grep/glob/read.
+- Создан `AUDIT_PROGRESS.md` с картой связей, таблицей vendor и статусом находок; клонированы только 4 разрешённых репозитория в `vendor/` (запрошенный arozzy/xray-checker отсутствует → заменён kutovoys/xray-checker). vendor READ-ONLY, в продукт не коммитится.
+- Исправления по модулям (с проверками после каждого):
+  1. Воркер: `_remote_ip_key()` доверяет X-Forwarded-For только от loopback/private/link-local; CORS только для allowlist origin + Vary: Origin + 403 preflight для неизвестного origin (204 для разрешённого); удалены мёртвые build_incy_subscription() и get_auto_json(). Добавлены 2 regression-теста XFF + обновлён CORS-тест.
+  2. Бот: `_claim_admin()` по умолчанию НЕ даёт админку — нужен явный opt-in `ALLOW_FIRST_ADMIN_CLAIM=1`; Dockerfile запускает бота от пользователя bot (USER bot, adduser/addgroup, chown). Добавлены 2 regression-теста + обновлён тест админ-панели.
+  3. Android: убрано логирование токена подписки (`AngConfigManager.kt` → `redactedSubscriptionUrl()`) и полного Xray-конфига (`CoreServiceManager.kt` → только длина).
+  4. Чекер/DPI: отдельный код НЕ встраивался (решение этапа 4); ByeDPI остаётся READ-ONLY в vendor.
+- Проверки: `python -m pytest tests -q` → 251 passed; `python -m compileall`, `node --check site/app.js` — чисто; JVM `testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` BUILD SUCCESSFUL; `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` BUILD SUCCESSFUL; APK скопирован в `assets/TaskoVPN.apk`.
+- QA шаг 6 ЗАБЛОКИРОВАН: adb/mobile не видят ни эмулятор, ни устройство. Удалённый девайс без согласия пользователя не резервировался. Сценарии на устройстве в этой сессии не прогонялись.
+- Долг (не трогалось): refund без revoke лицензии, YooKassa IP-check, Stars без pending row, дубли FALLBACK_PLANS/QR/fragment constants/HMAC site-auth, doc drift в MONETIZATION/DEPLOY/PROJECT_STATE.
+- Секреты/лицензии/токены в логи и отчёты не выводились. НЕ пушить/деплоить без явного согласия пользователя.
+ 
+### 2026-11-29 13:00:43: кастомные домены через VPN + адаптивная верстка сайта (ветка feat/autonomous-vpn-integration)
+
+- Реализованы пользовательские домены, которые маршрутизируются через VPN-туннель. Приложение НЕ создаёт «бесплатные домены» само — пользователь вводит свои домены в Настройки → «Домены через VPN».
+- Изменения Android: `ShieldConfig.kt` (ключ `PREF_MEDIA_PROXY_DOMAINS_CUSTOM`, `normalizeCustomDomain()`, `toRoutingDomain()`, `mediaProxyDomains()`), `ShieldPrefs.kt` (чтение/запись с `runCatching` и нормализацией), `ShieldMediaRouting.kt` (правила строятся из объединённого списка доменов), `SettingsActivity.kt` + `SettingsViewModel.kt` (пункт меню и диалог ввода с draft-состоянием), `values/strings.xml` (6 русских строк), `ShieldMediaRoutingTest.kt` (тесты нормализации).
+- Нормализация: `example.com`, `domain:example.com`, `*.example.com`, `https://Example.COM/path` → `domain:example.com`; сохраняются явные префиксы Xray `domain:/full:/geosite:/regexp:`; отбрасываются мусор, дубли, пустые значения; разделители — запятая/пробел/новая строка. Pre-фикс `domain:` добавляется только при построении правил Xray.
+- Сайт: добавлены svg-иконки i-menu/i-close, кнопка `#nav-toggle` с aria-expanded/aria-controls, CSS-меню для <=860px вместо скрытого `.nav`, плотная мобильная верстка для <=640px (hero, кнопки на всю ширину, одноколоночные сетки, forms/footer), JS-логика открытия/закрытия меню, закрытия по ссылке и Escape с возвратом фокуса. Desktop-верстка (>=861px) сохранена: 2 колонки hero, 4 тарифа, обычная навигация.
+- Проверки: `python -m pytest tests -q` → 251 passed; `python -m compileall -q billing_bot netrun_worker scripts tests aggregator` — чисто; `node --check site/app.js` — чисто; JVM `testPlaystoreDebugUnitTest` (полный и `--tests "com.v2ray.ang.shield.*"`) — BUILD SUCCESSFUL; `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` — BUILD SUCCESSFUL.
+- Playwright-проверка сайта: 360/390/800px — горизонтального overflow нет, меню открывается/закрывается, у 1280px desktop-сетки на месте. `browse` не подключён, `puppeteer` без Chrome — использован Playwright MCP.
+- Device QA (Redmi A5 `9b010059305331323800b48455645c`, Android 15): APK установлен через `adb install -r`; новый пункт «Домены через VPN» виден в Настройках; ввод, тост «Домены сохранены», subtitle и сохранение после перезапуска экрана подтверждены; `*.example.com, https://Test.ORG/path, not-a-domain` → `example.com, test.org`; тестовые домены затем очищены. Визуальные скриншоты моделью не читаются — проверка عبر `mobile_list_elements_on_screen`.
+- Не запускалось: дамп сгенерированного Xray-конфига на устройстве (нет root/run-as для release APK); проверка ввода с IME и TalkBack — Not run. Правила маршрутизации покрыты JVM-тестами.
+- Локальные правки `opencode.json` — пользовательские, в коммит НЕ включать. Push/deploy Netrun 5849 по этой новой части без явного разрешения НЕ выполнялись.
+
+### 2026-11-29 13:20:00: ПЛАН — замер скорости, общий лимит, авто-обход белых списков
+
+Сложная задача, выполняется по шагам (AGENTS.md §4). Ветка `feat/autonomous-vpn-integration`, база `f9326e3`.
+
+1. **[в работе] Замер скорости.** 52 локальные VLESS-ссылки из `netrun_worker/auto_all.txt`, xray-knife v11.5.1, Cloudflare speedtest. 1-й прогон: 27/52 working, download>0 только у 8 из-за 429; dlAvg 19.34 Mbps, ulAvg 44.78 Mbps. 2-й прогон с 5 MB/30 s/5 потоков (`results_v2.json`) ещё идёт. Finite: считать среднее по рабочим серверам с валидным download/upload, зафиксировать в `netrun_worker/speed_policy.json`.
+2. **Лимит в подписки.** Добавить генерацию `streamSettings.quicParams.brutalUp/brutalDown` в JSON-подписки (`netrun_worker/app.py`, `aggregator/formatter/to_json.py`) и общий модуль `netrun_worker/speed_limit.py`. Для VLESS TCP Xray не имеет нативного rate limiter — честно зафиксировать ограничение; для Hysteria2/QUIC лимит работает.
+3. **Лимит в клиент.** В `ShieldVPN` применить тот же лимит ко всем profile/Hysteria2 через `ProfileItem.bandwidthUp/bandwidthDown` и в `CoreOutboundBuilder`, добавить JVM-тест.
+4. **Авто-обход белых списков.** Источники: `kort0881/russia-whitelist`, `hxehex/russia-mobile-internet-whitelist`, `igareck/vpn-configs-for-russia`, `whoahaow/rjsxrd`, `rom5n/whitelist-download`, `frank-underwood64/whitelists_bypass`, `VAL41K/bypass-rkn-blocks` — склонированы в `$env:TEMP\whitelist-research` (НЕ в репозиторий). Собрать гибрид: (a) PLMN→оператор (250-01/02/99/20/19/50/45/35), (b) домены/CIDR/SNI белых списков, (c) transport/SNI/fragment-пресет под оператора, (d) RU relay цепочка из `aggregator/config.yaml`. Реализовать в `netrun_worker/operator_whitelist.py` + эндпоинт `/sub/operator.txt`, в `ShieldVPN` — `ShieldOperatorDetector` (READ_PHONE_STATE), правила маршрутизации WL-доменов и операторский приоритет под кнопкой Auto. INCY получает `/sub/incy.txt?...&operator=<plmn>` (Auto first).
+5. **Локальная проверка всех платформ (без эмуляторов).** Python: `pytest tests -q`, `compileall`; JS: `node --check site/app.js`; Kotlin: `:app:testPlaystoreDebugUnitTest`; сборка `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a`. Flutter/Windows — только статический аудит кода (нет toolchain/эмуляторов), зафиксировать как Not run.
+6. **Финализация.** Обновить `PROJECT_STATE.txt`/`ACTION_LOG.txt`, коммит только нужных файлов. **Push/deploy НЕ делать без явного разрешения.** Секреты не выводить.
+
+Ограничения, зафиксированные research: Xray не может обойти блокировку оператора по IP/ASN; SNI/fragment работают только при блокировке по домену. Подмена биллинговых заголовков/чужих токенов — красная зона, не реализовывать. WebRTC-sidecar возможен только как opt-in fallback и требует своих аккаунтов.
+
+### 2026-11-29 13:45:54: скорость-лимит + operator-aware белые списки (ветка feat/autonomous-vpn-integration)
+
+- Замер пропускной способности: 52 VLESS-ссылки из `netrun_worker/auto_all.txt`, xray-knife v11.5.1 (Cloudflare, 5 MB / 30 s / 5 потоков, prescan, 1 retry). Рабочих 24, валидных download 19, upload 20. Среднее = сумма/количество: download 20.3972269158421 Mbps, upload 20.674745205 Mbps. Результат сохранён в `netrun_worker/speed_policy.json` (исходные per-server замеры остаются в TEMP как артефакт checks, не в репозитории).
+- Ограничение в подписки: `netrun_worker/speed_limit.py` добавляет `streamSettings.finalmask.quicParams` с `congestion=brutal`, `brutalUp`/`brutalDown` строками Mbps во все proxy-outbound JSON-фидов; `netrun_worker/app.py` применяет его в `_serve_asset` и отдаёт заголовки `X-Speed-Limit-Down/Up` и `X-Speed-Policy-Measured`. Важно: ключ Xray — `finalmask`, внутри `quicParams` (не `quicConfig`).
+- Ограничение в клиент: `ShieldSpeedPolicy.kt` хранит те же значения и через MMKV проставляет `ProfileItem.bandwidthUp/bandwidthDown` всем серверам подписки; вызывается в `ShieldRepository.ensureSubscription()` после обновления подписки. JVM-тест есть.
+- Честное ограничение: brutal в Xray работает только для QUIC/Hysteria2. Для VLESS TCP/XHTTP ядро rate limiter не имеет (prebuilt AAR/JAR, патчить нереалистично), поэтому лимит хранится в профилях/подписках, но физически не ограничивает TCP-туннель. В документации политик это зафиксировано.
+- Operator-aware WL «франкенштейн» (источники склонированы только в TEMP, в репозиторий не добавлены): `netrun_worker/operator_data.json` (PLMN 250-01 МТС, 250-02 МегаФон, 250-99 Билайн, 250-20 t2, 250-19 Альфа, 250-50 SberMobile, 250-45 Газпромбанк Мобайл, 250-35 МОТИВ; общие домены из kort0881/russia-whitelist и igareck/vpn-configs-for-russia) и `netrun_worker/operator_whitelist.py` (normalize_plmn, score_link, pick_operator_links, operator_feed, routing_domains). Реализованы zerorating-подсказки (домены/SNI) иTransport/SNI/firefox-пресет как «обход блокировок»; прямое spoofing/подмена биллинга НЕ делалась.
+- Backend-интеграция: `app.py` получил `_requested_plmn()`, `preferred_link` в `build_grouped_incy_subscription()`, операторский заголовок/логирование без токенов; `/sub/incy.txt?operator=<plmn>` ставит подходящий узел первой строкой Auto; `/sub/auto_happ.txt?operator=<plmn>` и новые `/sub/operator.txt`, `/sub/operator_happ.txt` отдают Auto-фид под оператора (Tasko VPN).
+- Android-интеграция: разрешение READ_PHONE_STATE, `PermissionType.READ_PHONE_STATE`, строковые ресурсы (values/values-ru), отдельный `PermissionHelper` в `ShieldActivity`; `ShieldOperatorDetector.kt` (PLMN→оператор, домены, detect через TelephonyManager/SubscriptionManager), `ShieldOperatorRouting.kt` (domain-правила WL → TAG_PROXY) подключён в `CoreConfigManager` после Direct; `ShieldConfig.licenseSubscriptionUrl(token, plmn)` добавляет `&operator=`, `ShieldPrefs` хранит PLMN, `ShieldRepository` определяет оператора до обновления подписки.
+- Тесты: `tests/test_speed_limit.py` и `tests/test_operator_whitelist.py` — 14 новых; полный `pytest tests -q` → 265 passed; `compileall`, `py_compile`, `node --check site/app.js` — чисто. JVM `--tests "com.v2ray.ang.shield.*"` и полный `:app:testPlaystoreDebugUnitTest` → BUILD SUCCESSFUL; `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` → BUILD SUCCESSFUL.
+- Статический аудит остальных платформ: Flutter `apps/tasko-app` (Android/iOS/Windows, package hiddify 5.9.15+50915) consuming-клиент: подписки/Api только с сервера, own subscription URL не строит;人間-read android/iOS/desktop UI не менялся, эмуляторы не запускались. Windows `apps/windows-native/TaskoVPN.cs` — launcher/catalog, без VPN-движка, изменений не требует. INCY/Happ — внешние приложения, управляются серверными фидами; новая логика доступна через `/sub/incy.txt` и `/sub/auto_happ.txt`. Детальные UI-тесты Flutter/Windows: Not run (нет эмуляторов/сборок по запросу пользователя).
+- Не коммитить: `M opencode.json` и `?? .playwright-mcp/`. Push в GitHub и деплой Netrun 5849 НЕ выполнялись — требуется явное разрешение.
+
+
+### 2026-11-29 14:40:08: исправление минусов из критики Gemini 4 Hydrogen (ветка feat/autonomous-vpn-integration)
+
+Выполнено по запросу пользователя «исправь все, протестируй через adb, закоммить и закинь на GitHub, чтобы всё было бесплатно».
+
+1. **Честные бесплатные клиенты.** Вместо несуществующих фирменных Windows/Linux/macOS/IPA-сборок сайт, бот, воркер, Flutter-константы, Windows launcher и общие JSON теперь ведут на открытый v2rayN (`https://github.com/2dust/v2rayN/releases/latest`) с импортом подписки из бота; для iOS остаётся только INCY. Старые ключи `windows/linux/macos/ios_ipa` удалены из `/api/plans` и кнопок, добавлен `desktop_v2rayn`. Тесты обновлены.
+2. **Android — реальный интернет после коннекта.** `ShieldInternetProbe.kt` проверяет generate_204 через VPN: сначала ищет VPN-сеть среди `allNetworks`, но HTTP-запрос идёт обычным `endpoint.openConnection()` (биндинг сокета к `Network` на Android 15 давал `EPERM`). Добавлены 2xx-решение, fallback endpoint, повторы и диагностические логи. `ShieldVpnController.runConnect()` теперь требует `tunnelHealthy && internetOk` до публикации «Подключено»; при провале — фейловер на следующий узел.
+3. **Android — «Другой узел» при Auto.** В `CountryPickerSheet` добавлен ряд «Другой узел (вручную)», открывающий уже существующий `ServerPickerSheet`; выбор GUID вызывает `connect(guid, keepAuto=true)`, поэтому принудительный узел не выключает Auto.
+4. **Android — RU split по умолчанию.** Новые установки получают `WHITE_RUSSIA` вместо `GLOBAL`; в `custom_routing_white_russia` добавлен финальный catch-all `proxy 0-65535`; для 기존 установок — одноразовая миграция только stock-GLOBAL правил с сохранением пользовательских и locked.
+5. **Android — handover Wi-Fi/LTE.** `NetworkMonitor` получил родительский CoroutineScope, `onLinkPropertiesChanged`, reprobe при `onLost` upstream, отмену отложенных handover и защиту от устаревшего монитора. `CoreServiceManager` после `reloadCore()` повторно проверяет интернет и шлёт `MSG_STATE_START_FAILURE`, если туннель поднят, но трафик не идёт.
+6. **Android — READ_PHONE_STATE opt-in.** П разрешение больше не запрашивается при первом запуске: добавлен `PREF_OPERATOR_OPT_IN`, переключатель и ручной ввод PLMN в настройках. `ShieldRepository` определяет оператора только после opt-in.
+7. **Бэкенд — свежесть резервных узлов.** `free_nodes.py`: TTL кэша 900→120 с, учёт возраста `updated_at` из `free_snapshot.json`, `stale=true` при просрочке, параллельный TCP health-check кандидатов с кэшем и safeguard «не отдавать пустую подписку».
+8. **Бэкенд — отзыв лицензий и HWID.** `revocations.py` и `hwid_ledger.py` хранят только sha256-fingerprint токенов; `/api/admin/revoke`, `/api/bot/revoke`, `_verify_license_or_none()` блокируют отозванные токены (клиент уже обрабатывает 403). HWID опционален и backward-compatible: первая активация привязывает токен к `device_id`, вторая — 403; для `/sub/*` проверка включается флагом `HWID_ENFORCE_SUBS` (по умолчанию false). Refund в боте вызывает `WorkerClient.revoke()`.
+9. **Бэкенд — платежи.** Flask-путь webhook теперь выставляет `X-Shield-Client-IP` из `remote_addr`, игнорируя клиентские XFF/подмену; Stars-инвойс получил 6-е поле `invoice_id` в payload и обязательную pending-строку с проверкой суммы и chat/plan/device, legacy 4/5-полевые invoice продолжают работать.
+10. **Дедупликация.** `shared/constants.py` (fragment/Vision, тарифы, fallback-хосты), `shared/site_auth.py` (одна формула HMAC для бота и воркера), QR-код вынесен в `/vendor/qrcode.min.js`; `build_worker_zip.py` включает новые модули, `shared/` и `speed/operator` конфиги в deploy ZIP.
+
+Проверки: `pytest tests -q` → 274 passed; `compileall`, `node --check site/app.js`, `node --check site/vendor/qrcode.min.js` → чисто; JVM `testPlaystoreDebugUnitTest` и `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` → BUILD SUCCESSFUL.
+
+ADB (Redmi A5 `9b010059305331323800b48455645c`, Android 15): свежий APK установлен `adb install -r`, Activity `io.netrun.taskovpn/com.v2ray.ang.ui.shield.ShieldActivity` запущена. Через mobile MCP подтверждены Compose-элементы главного экрана, строка Auto и итоговый статус «Подключено»; `tun0` поднят, `GoLog: Xray 26.11.9 started`. Визуальный просмотр скриншота моделью, TalkBack, IME, D-pad и реальный handover Wi-Fi↔LTE — **Not run**.
+
+Честные ограничения (без внешних ресурсов не исправляются): Netrun Free уходит в сон и отдаёт 503 на первом запросе (нужен платный always-on хостинг для платёжных webhook); локальные JSON/SQLite в контейнере не защищены от пересборки диска; беспладные поддомены/DDNS под риском РКН; PLMN/SNI не пробивает IP/ASN default-deny без белого RU-релея; публичные узлы дают капчи и грязные IP; `brutal`-лимит работает только для QUIC/Hysteria2, не для VLESS TCP/XHTTP; фирменных iOS IPA и десктопных сборок нет —使用的 opensource клиенты.
+
+`M opencode.json` и `?? .playwright-mcp/` не трогались и в коммит не идут. Секреты в логи/документацию не записывались.
+
+### 2026-11-29 14:51:02: обход белых списков в INCY через бота
+- Найден разрыв: бэкенд умел `/sub/incy.txt?operator=<plmn>`, но бот выдавал ссылку без параметра, поэтому INCY получал обычный Auto без операторского профиля.
+- `billing_bot/core.py`: `subscription_url()` принимает `operator_plmn` и добавляет `&operator=250-XX`; `normalize_plmn()`/`operator_title()`/`operator_keyboard()`; `license_text()` и `platform_text()` показывают выбранного оператора и обновлённую ссылку.
+- `billing_bot/handler.py`: callback `wl:<plmn>` / `wl:off` сохраняет выбор в `licenses.json` (без секретов), пересобирает сообщение с подпиской; выбор сохраняется при продлении.
+- Пользовательский путь: «Моя подписка» -> кнопка оператора -> скопировать обновлённую INCY-ссылку. Первая строка Auto в INCY становится узлом под этого оператора. Ручной вариант: дописать `&operator=250-01` (МТС), `250-02` (МегаФон), `250-99` (Билайн), `250-20` (t2), `250-19`, `250-50`, `250-45`, `250-35`.
+- Ограничение честно сохранено: INCY — стороннее приложение, его UI/Firebase-конфиг недоступны; обход живёт в серверной подписке, а не внутри INCY. PLMN/SNI не пробивает IP/ASN default-deny.
+- Тесты: `pytest tests -q` -> 277 passed; `tests/test_billing_bot.py` покрывает нормализацию PLMN, клавиатуру и callback, пересборку ссылки.
+
+### 2026-11-29 15:04:58: /admin недоступен — найдена причина, ждёт ручного действия
+- В логах Netrun 5849: `ADMIN_TELEGRAM_ID не задан; /admin недоступен (для bootstrap задайте ALLOW_FIRST_ADMIN_CLAIM=1)`.
+- Секреты проекта не содержат `ADMIN_TELEGRAM_ID` и `ALLOW_FIRST_ADMIN_CLAIM`; после включения opt-in-защиты первым пришедший админом не становится.
+- Пользователь предоставил числовой Telegram ID для восстановления доступа (значение в лог/документацию не пишем).
+- Попытка задать секрет через `netrun_set_secrets` заблокирована safety net (доступ к `.env` запрещён); повторов и обходов не делаем.
+- Ожидается ручное добавление `ADMIN_TELEGRAM_ID` в Secrets панели Netrun проекта 5849 и рестарт/перезапуск. После этого проверить `/admin` в чате бота.
+- Код менять не потребовалось: ошибка конфигурации деплоя, а не логики бота.
+
+### 2026-11-29 15:11:44: план по 8 минусам бесплатной инфраструктуры (этап 2)
+1. [x] Вынести сбор/парсинг/health из воркера в GitHub Actions `update-nodes.yml` (cron 30–60 мин), результатом сделать компактный `free_snapshot.json` + `incy_backup.txt`/`nodes_backup.txt` в публичном репозитории; воркер только скачивает готовый JSON.
+2. [x] Заменить TCP-only проверку на TLS ServerHello / Reality handshake probe: таймаут 3 с, отбрасывать >1500 мс и ошибки рукопожатия.
+3. [x] Ужесточить фильтр протоколов: vless+tls/reality, trojan+tls, hysteria2/hy2; удалить ssr, vmess без TLS, слабые ss.
+
+### 2026-11-29: этап 2, пункты 1–3 реализованы (без коммита/деплоя)
+- `shared/node_filter.py` (новый): канонический stdlib-фильтр; vless только `security=reality|tls`, trojan только `security=tls|tls=true`, hysteria2/hy2, ss только AEAD-методы; ssr/vmess/слабые ss/stale-ссылки отклоняются. Флаг `legacy=True` оставлен только для старого парсера воркера и не используется каноническим сборщиком. Заодно исправлен баг склеивания ссылок из-за удаления `\n` в `extract_links`.
+- `scripts/build_free_snapshot.py` (новый): stdlib-сборщик; источники берутся из `netrun_worker/free_sources.txt` и `aggregator/filter/source_selector.py` через `ast`, без хардкода URL; до 16 параллельных загрузок и TLS-проб; ClientHello с SNI/ALPN/TLS1.3, чтение TLS-record и проверка handshake type `0x02` (ServerHello); timeout 3 с, отсев >1500 мс и ошибок рукопожатия; top 150; выходы `generated/free_snapshot.json`, `generated/nodes_backup.txt`, `generated/incy_backup.txt`. Есть инъекция `fetcher`/`prober` для тестов без сети.
+- `.github/workflows/update-nodes.yml` (новый): cron `*/45 * * * *`, checkout, setup-python 3.11, stdlib-скрипт, коммит `generated/` через `GITHUB_TOKEN` с `[skip ci]`; внешних секретов нет.
+- `netrun_worker/free_nodes.py`: при `FREE_SNAPSHOT_URL` воркер скачивает только компактный JSON через `urlopen` (короткий timeout ≤5 с), кэширует его отдельным TTL 120 с и не запускает source fetching/TCP health-check; любая ошибка → fallback на прежнюю локальную логику. Публичные API `parse_links`, `snapshot`, `cached_snapshot`, `feed_links`, `ios_links` сохранены. Старый парсер использует канонический фильтр в `legacy=True` режиме, поэтому уже сохранённые подписки не ломаются.
+- `tests/test_node_filter.py`, `tests/test_free_snapshot.py` (новые): 15 тестов на фильтр, TLS-пробу, top-150, инъекцию данных, snapshot-first режим воркера и fallback; сеть полностью подменена через monkeypatch `urlopen`/`socket`.
+- Тесты: `python -m pytest tests/test_node_filter.py tests/test_free_snapshot.py -q` → 15 passed; `python -m pytest tests/test_free_nodes.py -q` → 22 passed (обратная совместимость); `python -m py_compile ...` → OK.
+- Ограничения: реальный TLS-handshake против livе-узлов вCI и на устройстве не проверялся (тесты_use мocks); сам workflow и деплой не запускались по заданию; `generated/` и `FREE_SNAPSHOT_URL` в окружении не создавались/не включались. Пункты 4–8 плана не тронуты.
+4. [ ] Android watchdog: опрос generate_204 каждые 20 с, 2.5 с таймаут, 2 провала подряд -> failover на заранее проверенный узел без полного cold-start (через существующий API/профиль, без разрыва tun0 где возможно).
+5. [ ] Жёстко закрепить RU direct-пресет WHITE_RUSSIA для всех профилей, включая Auto и операторские фиды, с защитой от перезаписи при обновлении подписки.
+6. [ ] Автобэкап DATA_DIR (tar.gz) в приватный канал/Gist + восстановление при пустом DATA_DIR; без_SEC decrypt/секреты не логировать.
+7. [ ] Кэш Telegram file_id APK по хешу файла, чтобы не загружать 32 МБ повторно.
+8. [ ] Резервный канал подписки для ShieldVPN и INCY через raw GitHub / Cloudflare Pages / Telegraph, если основной домен недоступен.
+
+Ограничения: всё бесплатно; Netrun Free остаётся, но воркер разгружается; реальные секреты (Gist token и т.п.) не задаём без пользователя; ADB/эмуляторы — только реальное устройство, где возможно.
+
+### 2026-11-29 15:35:58: закрыты 8 минусов бесплатной инфраструктуры (этап 2)
+1. Вынес сбор/парсинг узлов в `.github/workflows/update-nodes.yml` + `scripts/build_free_snapshot.py` (cron каждые 45 мин, до 16 воркеров, GITHUB_TOKEN, без внешних секретов). Воркер `netrun_worker/free_nodes.py` при `FREE_SNAPSHOT_URL` качает один компактный JSON и не парсит 282 источника; локальный путь оставлен как fallback. Generated: `generated/free_snapshot.json`, `generated/nodes_backup.txt`, `generated/incy_backup.txt` — реально сгенерировано, 150 живых узлов.
+2. TCP-ping заменён на реальный TLS-handshake (`ssl.SSLContext`, CERT_NONE, ALPN h2/http1.1, timeout 3 c, отсев >1500 мс). Первая самописная ClientHello-проба отклоняла все узлы, заменена проверкой handshake; на 8 тестовых узлах было 5 успехов, полный прогон дал 150 узлов.
+3. Канонический `shared/node_filter.py`: vless только tls/reality, trojan только tls, hysteria2/hy2, ss только AEAD; ssr/vmess/слабые ss исключены. Подключён и в сборщик, и в fallback-воркера, и в ZIP-сборку.
+4. Android `ShieldWatchdog.kt`: generate_204 каждые 20 с, таймаут 2.5 с, 2 провала -> failover на следующий проверенный узел с сохранением Auto. Безопасного hot-swap API без пересоздания tun0 в текущем core-слое нет, поэтому используется reconnect через существующий flow (честно).
+5. `ShieldRuSplitRouting.kt` жёстко применяет RU/.ru/.рф/geosite:category-ru/geoip:ru/private в direct и финальный proxy catch-all после всех правил; refresh подписки не перезаписывает split.
+6. Бэкап `DATA_DIR` tar.gz: в Telegram `#autobackup` каждые 6 ч и после успешной оплаты, плюс опциональный GitHub Gist при `BACKUP_GIST_ID`/`BACKUP_GIST_TOKEN`; при пустом DATA_DIR — восстановление из Gist. Секреты не задавались и не логировались.
+7. APK отправляется по кэшированному Telegram `file_id` с привязкой к SHA256; при ошибке запись удаляется и файл загружается заново.
+8. Резервный канал: Android пробует raw GitHub `generated/nodes_backup.txt`, если основные API-хосты недоступны; INCY-подписка и сайт показывают `generated/incy_backup.txt`. Ссылки публичные, без токенов.
+
+Проверки: `pytest tests -q` -> 296 passed; `compileall`, `node --check site/app.js`, `git diff --check` чисто; JVM `testPlaystoreDebugUnitTest` и `assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` BUILD SUCCESSFUL (JDK 17).
+
+ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK установлен через `adb install -r`, приложение запущено, UI через mobile MCP показывает «Подключено», выбранный узел США 69 мс; country sheet показывает Auto/страны; на экране настроек есть «Операторский белый список» и «Оператор вручную». В logcat после 20+ с работы нет `watchdog probe failed`/failover — проба не даёт ложных срабатываний. TalkBack/IME/D-pad, реальный handover Wi-Fi<->LTE, реальный Telegram/Gist-бэкап — Not run.
+
+Честные ограничения: Netrun Free может уходить в OOM/sleep; платный домен/РКН-устойчивость без внешних ресурсов не решена; Gist/админ-секреты должен задать пользователь в Netrun dashboard; PLMN/SNI не пробивает IP/ASN default-deny; hot-swap Xray-апи в текущем слое отсутствует.

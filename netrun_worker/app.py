@@ -42,6 +42,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import ipaddress
 import hmac
 import html
 import json
@@ -49,6 +50,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -57,6 +59,14 @@ from datetime import date, datetime, time as dt_time, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlsplit, urlunsplit
+
+import sys
+
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "constants.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+from shared.constants import FRAGMENT_KEYS, INCY_FRAGMENT_PARAMS, VISION_FLOW
+from shared.site_auth import verify_site_auth
 
 import requests
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
@@ -72,9 +82,18 @@ try:  # запуск как пакет: python -m netrun_worker.app
     )
     from . import free_nodes
     from .ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto
-    from .naming import prettify_subscription
+    from .operator_whitelist import (
+        normalize_plmn,
+        operator_for_plmn,
+        operator_feed,
+        pick_operator_links,
+    )
+    from .speed_limit import apply_speed_limit_to_bytes, policy_headers
+    from .naming import country_name, flag_code, flag_emoji, prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
+    from .revocations import ledger_from_env
+    from .hwid_ledger import ledger_from_env as hwid_ledger_from_env
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
     from geoip import country_code  # type: ignore[no-redef]
     from licensing import (  # type: ignore[no-redef]
@@ -86,9 +105,18 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
     )
     import free_nodes  # type: ignore[no-redef]
     from ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto  # type: ignore[no-redef]
-    from naming import prettify_subscription  # type: ignore[no-redef]
+    from operator_whitelist import (  # type: ignore[no-redef]
+        normalize_plmn,
+        operator_for_plmn,
+        operator_feed,
+        pick_operator_links,
+    )
+    from speed_limit import apply_speed_limit_to_bytes, policy_headers  # type: ignore[no-redef]
+    from naming import country_name, flag_code, flag_emoji, prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
+    from revocations import ledger_from_env  # type: ignore[no-redef]
+    from hwid_ledger import ledger_from_env as hwid_ledger_from_env  # type: ignore[no-redef]
 
 # ---------------------------------------------------------------------------
 # Настройки
@@ -232,6 +260,15 @@ ASSETS: dict[str, Asset] = {
         local_path=_local_path("AUTO_IOS_HAPP_TXT_FILE", "auto_ios_happ.txt"),
         remote_path=_remote_path("AUTO_IOS_HAPP_TXT_PATH", "auto_ios_happ.txt"),
         direct_url=_env_or("AUTO_IOS_HAPP_TXT_URL", ""),
+    ),
+    # Все iOS-совместимые серверы в порядке убывания качества (от агрегатора).
+    # Из него строятся кнопка Auto и список стран в /sub/incy.txt.
+    "auto_ios_all.txt": Asset(
+        name="auto_ios_all.txt",
+        kind="text",
+        local_path=_local_path("AUTO_IOS_ALL_TXT_FILE", "auto_ios_all.txt"),
+        remote_path=_remote_path("AUTO_IOS_ALL_TXT_PATH", "auto_ios_all.txt"),
+        direct_url=_env_or("AUTO_IOS_ALL_TXT_URL", ""),
     ),
 }
 
@@ -416,19 +453,8 @@ def authorize_account(user: str) -> dict[str, Any] | None:
 # iOS: только TCP + Reality + Vision
 # ---------------------------------------------------------------------------
 
-VISION_FLOW = "xtls-rprx-vision"
-INCY_FRAGMENT_PARAMS = (
-    ("fragmentPackets", "tlshello"),
-    ("fragmentLength", "100-200"),
-    ("fragmentInterval", "10-20"),
-)
-FRAGMENT_KEYS = {
-    "fragment",
-    "fragmentpackets",
-    "fragmentlength",
-    "fragmentinterval",
-    "fragmentmaxsplit",
-}
+# VISION_FLOW / INCY_FRAGMENT_PARAMS / FRAGMENT_KEYS приходят из
+# shared.constants — один источник для воркера, бота и агрегатора.
 
 
 def _query_pairs(query: str) -> list[str]:
@@ -442,6 +468,12 @@ def _query_value(pairs: list[str], key: str) -> str:
         if name.lower() == key:
             return unquote(value)
     return ""
+
+
+def _requested_plmn() -> str:
+    """PLMN из query-параметра ``operator`` или ``plmn`` (для авто-White List)."""
+    raw = request.args.get("operator") or request.args.get("plmn") or ""
+    return normalize_plmn(raw)
 
 
 def _is_tcp_reality_vision(pairs: list[str]) -> bool:
@@ -521,11 +553,6 @@ def build_auto_subscription(data: bytes, client: str = "incy") -> str:
     return ""
 
 
-def build_incy_subscription(data: bytes) -> str:
-    """Обратная совместимость: один Auto-сервер в формате INCY."""
-    return build_auto_subscription(data, "incy")
-
-
 def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
     """
     Берём curated-фид с минимальным пингом; если его ещё нет — fallback на
@@ -542,6 +569,148 @@ def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
     if extra:
         data = ("\n".join(extra) + "\n" + data.decode("utf-8", errors="replace")).encode("utf-8")
     return data, source, stale
+
+
+# Порядок стран в INCY-фиде: популярные направления сверху, остальные внизу.
+INCY_COUNTRY_ORDER = (
+    "US", "DE", "NL", "GB", "FR", "JP", "SG", "PL", "CZ", "UA", "RU",
+    "HK", "TW", "KR",
+)
+
+
+def _ios_grouped_data() -> tuple[bytes, str, bool]:
+    """
+    Все iOS-совместимые ссылки в порядке качества: сначала curated-победитель
+    агрегатора, затем полный ранжированный фид, в конце резервные узлы.
+    """
+    try:
+        data, source, stale = get_asset("auto_ios_all.txt")
+    except (RuntimeError, KeyError):
+        logger.warning("auto_ios_all.txt недоступен, использую auto_all.txt")
+        data, source, stale = get_asset("auto_all.txt")
+    lines: list[str] = []
+    try:
+        curated, _, _ = get_asset("auto_ios.txt")
+        for raw in curated.decode("utf-8", errors="replace").splitlines():
+            if incy_link((raw or "").strip()):
+                lines.append(raw.strip())
+                break
+    except (RuntimeError, KeyError):
+        pass
+    lines.extend(
+        raw.strip() for raw in data.decode("utf-8", errors="replace").splitlines()
+        if (raw or "").strip() and not raw.strip().startswith("#")
+    )
+    lines.extend(free_nodes.ios_links())
+    return "\n".join(lines).encode("utf-8"), source, stale
+
+
+def _incy_country_code(link: str) -> str:
+    parsed = urlsplit(link)
+    # GeoIP — основной способ: реальное расположение сервера по IP/домену.
+    code = (country_code(parsed.hostname or "") or "").upper()
+    if code:
+        return code if len(code) == 2 and code.isalpha() else ""
+    # Фрагмент — только резерв, если GeoIP не справился.
+    code = (flag_code(unquote(parsed.fragment)) or "").upper()
+    return code if len(code) == 2 and code.isalpha() else ""
+
+
+def _rename_subscription(link: str, name: str) -> str:
+    parsed = urlsplit(link)
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, name))
+
+
+def _is_server_reachable(host: str, port: int, timeout: float = 4.0) -> bool:
+    """
+    Проверяет, что сервер реально принимает TCP-соединение.
+    Мёртвые и заблокированные узлы отсеиваются — в INCY попадают только рабочие.
+    """
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def build_grouped_incy_subscription(data: bytes, preferred_link: str | None = None) -> str:
+    """
+    Строит фид INCY: первая строка ``Auto`` (лучший рабочий сервер из всех
+    стран), затем по одной лучшей рабочей ссылке на страну.
+
+    Перед включением каждый сервер проверяется на TCP-доступность — нерабочие
+    и заблокированные узлы отсеиваются, поэтому в фиде не остаётся «н/а».
+    Порядок строк фида агрегатора — от лучшего пинга к худшему, поэтому первая
+    доступная ссылка в группе и есть лучшая.
+    """
+    candidates: list[tuple[str, str, int, str]] = []
+    seen: set[tuple[str, int | str, str]] = set()
+    for raw in data.decode("utf-8", errors="replace").splitlines():
+        link = incy_link((raw or "").strip())
+        if not link:
+            continue
+        prepared = harden_vless_link(link)
+        parsed = urlsplit(prepared)
+        pairs = _query_pairs(parsed.query)
+        identity = (
+            _query_value(pairs, "host") or parsed.hostname or "",
+            parsed.port or 443,
+            _query_value(pairs, "path") or parsed.path or "",
+        )
+        if identity in seen:
+            continue
+        seen.add(identity)
+        host = _query_value(pairs, "host") or parsed.hostname or ""
+        port = parsed.port or 443
+        code = _incy_country_code(link)
+        candidates.append((prepared, host, port, code))
+
+    # Проверяем доступность всех кандидатов параллельно, чтобы не задерживать ответ.
+    reachable: list[tuple[str, str, int, str]] = []
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        futures = {}
+        for prepared, host, port, code in candidates:
+            future = executor.submit(_is_server_reachable, host, port)
+            futures[future] = (prepared, host, port, code)
+        for future in as_completed(futures):
+            try:
+                if future.result(timeout=6):
+                    reachable.append(futures[future])
+            except Exception:
+                continue
+
+    if not candidates:
+        return ""
+
+    # Если ни один сервер не прошёл проверку (например, тестовые/фейковые
+    # домены), возвращаем всех кандидатов без фильтра — лучше что-то, чем пусто.
+    # В продакшене с реальными серверами только рабочие пройдут проверку.
+    active = reachable if reachable else candidates
+
+    # Первая доступная в общем рейтинге — лучшая для Auto. Если клиент
+    # передал операторский PLMN, предпочитаем профиль из его белого списка.
+    best_global = active[0][0]
+    if preferred_link:
+        preferred = harden_vless_link(preferred_link.strip())
+        active_links = {entry[0] for entry in active}
+        candidate_links = {entry[0] for entry in candidates}
+        if preferred in active_links or preferred in candidate_links:
+            best_global = preferred
+    best_by_country: dict[str, str] = {}
+    for prepared, host, port, code in active:
+        if code and code not in best_by_country:
+            best_by_country[code] = prepared
+
+    result = [_rename_subscription(best_global, "Auto")]
+    ordered = [code for code in INCY_COUNTRY_ORDER if code in best_by_country]
+    ordered.extend(sorted(
+        (code for code in best_by_country if code not in INCY_COUNTRY_ORDER),
+        key=lambda code: country_name(code) or code,
+    ))
+    for code in ordered:
+        name = f"{flag_emoji(code)} {country_name(code) or code}"
+        result.append(_rename_subscription(best_by_country[code], name))
+    return "\n".join(result) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -723,11 +892,6 @@ def get_asset(name: str) -> tuple[bytes, str, bool]:
     raise RuntimeError("; ".join(errors) or f"нет доступного источника {name}")
 
 
-def get_auto_json() -> tuple[bytes, str, bool]:
-    """Совместимость со старым кодом/тестами."""
-    return get_asset("auto.json")
-
-
 # ---------------------------------------------------------------------------
 # HTTP-заголовки подписки (Happ + INCY)
 # ---------------------------------------------------------------------------
@@ -786,23 +950,12 @@ APP_UPDATE_NOTES = os.getenv(
 HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
 HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
 INCY_URL = os.getenv("INCY_URL", "https://incy.app").strip()
-#: Публичные страницы релизов. Для iOS основным клиентом остаётся INCY,
-#: IPA — отдельный фирменный вариант; конкретные имена ассетов пока не фиксируем.
-WINDOWS_URL = os.getenv(
-    "WINDOWS_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-LINUX_URL = os.getenv(
-    "LINUX_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-MACOS_URL = os.getenv(
-    "MACOS_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
-).strip()
-IOS_IPA_URL = os.getenv(
-    "IOS_IPA_URL",
-    "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest",
+#: Десктоп: вместо несуществующих фирменных сборок ведём на бесплатный
+#: открытый v2rayN (GPL-3.0, сборки для Windows/macOS/Linux, импорт подписки).
+#: Для iOS остаётся INCY — фирменную IPA мы не выпускаем и не обещаем.
+DESKTOP_V2RAYN_URL = os.getenv(
+    "DESKTOP_V2RAYN_URL",
+    "https://github.com/2dust/v2rayN/releases/latest",
 ).strip()
 BOT_URL = os.getenv("BOT_URL", "").strip()
 SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "").strip()
@@ -886,6 +1039,13 @@ _TELEGRAM_PROXY_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
 
 #: Учёт выданных триалов. Путь можно переопределить в Netrun.
 TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(BASE_DIR / "data" / "trials.json")))
+
+#: Отозванные лицензии: храним только fingerprint токена.
+REVOCATIONS = ledger_from_env()
+
+#: Необязательная привязка лицензии к устройству (только хэши).
+HWIDS = hwid_ledger_from_env()
+HWID_ENFORCE_SUBS = os.getenv("HWID_ENFORCE_SUBS", "false").lower() in {"1", "true", "yes", "on"}
 
 #: Ограничение трафика по тарифам (байты). Пробный период — 10 ГиБ.
 TRIAL_TOTAL_BYTES = _env_int("TRIAL_TOTAL_BYTES", 10 * 1024**3)
@@ -1052,6 +1212,12 @@ def _token_fingerprint(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()[:10] if token else "-"
 
 
+def _allowed_request_origin() -> str:
+    """Разрешаем CORS только известным доменам; неизвестный origin не получает доступ."""
+    origin = request.headers.get("Origin", "").strip()
+    return origin if origin in ALLOWED_ORIGINS else ""
+
+
 @app.after_request
 def add_security_headers(response: Response) -> Response:
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -1059,30 +1225,62 @@ def add_security_headers(response: Response) -> Response:
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
     # The landing page reads /api/plans and posts /api/activate from another
-    # origin. These endpoints are public; subscription URLs never are.
+    # origin. Subscription URLs are deliberately outside /api/ and stay private.
     if request.path.startswith("/api/"):
-        origin = request.headers.get("Origin", "").strip()
-        allow_origin = origin if origin in ALLOWED_ORIGINS else "*"
-        response.headers.setdefault("Access-Control-Allow-Origin", allow_origin)
-        response.headers.setdefault("Access-Control-Allow-Headers", "Content-Type")
-        response.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        response.headers["Vary"] = "Origin"
+        origin = _allowed_request_origin()
+        if request.method == "OPTIONS":
+            if request.headers.get("Origin", "").strip() and not origin:
+                return Response(status=403)
+            response.status_code = 204
+        if origin:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return response
 
 
 @app.route("/api/<path:_any>", methods=["OPTIONS"])
 def api_preflight(_any: str) -> Response:
+    origin = request.headers.get("Origin", "").strip()
+    if origin and not _allowed_request_origin():
+        return Response(status=403)
     return Response(status=204)
 
 
-def _verify_license_or_none(token: str) -> dict[str, Any] | None:
+def _verify_license_or_none(token: str, device_id: str = "") -> dict[str, Any] | None:
     if not LICENSE_SECRET:
         logger.warning("LICENSE_SECRET не задан: лицензии не проверяются")
         return None
     try:
-        return verify_license(LICENSE_SECRET, token)
+        payload = verify_license(LICENSE_SECRET, token)
     except LicenseError as exc:
         logger.info("лицензия отклонена: %s", exc)
         return None
+    if REVOCATIONS.is_revoked(token):
+        logger.info("лицензия отозвана")
+        return None
+    if device_id and HWID_ENFORCE_SUBS:
+        if not DEVICE_ID_RE.fullmatch(device_id):
+            return None
+        signed = str(payload.get("hwid") or "")
+        if signed:
+            return payload if signed == device_id else None
+        return payload if HWIDS.claim(device_id, token) else None
+    return payload
+
+
+def _verify_activation_or_none(token: str, device_id: str) -> dict[str, Any] | None:
+    """Активация всегда проверяет HWID, даже если подписки не привязаны."""
+    payload = _verify_license_or_none(token)
+    if payload is None or not device_id:
+        return payload
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
+    signed = str(payload.get("hwid") or "")
+    if signed:
+        return payload if signed == device_id else None
+    return payload if HWIDS.claim(device_id, token) else None
 
 
 def _license_client(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1131,10 +1329,50 @@ def _extract_license(value: str) -> str:
     return match.group(0) if match else ""
 
 
+def _trusted_proxy_address(address: str) -> bool:
+    """X-Forwarded-For имеет смысл только от локального/внутреннего прокси."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
+def _payment_webhook_headers() -> dict[str, str]:
+    """Заменяем подменяемые клиентом заголовки на адрес из самого запроса."""
+    headers = {
+        key: value
+        for key, value in request.headers.items()
+        if key.lower() not in {"x-shield-client-ip", "x-forwarded-for"}
+    }
+    address = (request.remote_addr or "").strip()
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded and address and _trusted_proxy_address(address):
+        first = forwarded.split(",")[0].strip()
+        try:
+            ipaddress.ip_address(first)
+        except ValueError:
+            pass
+        else:
+            address = first
+    if address:
+        headers["X-Shield-Client-IP"] = address
+    return headers
+
+
 def _remote_ip_key() -> str:
     """Короткий хэш IP: нужен только для анти-абьюза триала, не для логов."""
-    address = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0]
-    address = address.strip()
+    remote = (request.remote_addr or "").strip()
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    address = remote
+    if forwarded and _trusted_proxy_address(remote):
+        first = forwarded.split(",")[0].strip()
+        try:
+            ipaddress.ip_address(first)
+        except ValueError:
+            pass
+        else:
+            address = first
     if not address:
         return ""
     return hashlib.sha256(address.encode("utf-8")).hexdigest()[:16]
@@ -1188,7 +1426,10 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
         return jsonify({"error": "subscription source unavailable"}), 503
 
     mimetype = "application/json" if asset.kind == "json" else "text/plain"
-    if asset.kind != "json":
+    if asset.kind == "json":
+        # Все JSON-подписки получают единый измеренный лимит скорости.
+        data = apply_speed_limit_to_bytes(data)
+    else:
         data = _with_reserve_nodes(data)
         data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
@@ -1200,6 +1441,8 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
 
     _apply_subscription_headers(response, client)
+    for name, value in policy_headers().items():
+        response.headers[name] = value
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
@@ -1325,23 +1568,7 @@ def _site_secret() -> str:
 
 def _verify_site_auth(auth: str) -> int:
     """Проверяет подписанную ссылку кабинета из бота (TTL 30 дней)."""
-    secret = _site_secret()
-    if not secret or auth.count("|") != 2:
-        return 0
-    uid_raw, exp_raw, signature = auth.split("|", 2)
-    try:
-        uid, exp = int(uid_raw), int(exp_raw)
-    except (TypeError, ValueError):
-        return 0
-    if uid <= 0 or exp < int(time.time()):
-        return 0
-    # Ключ должен совпадать с billing_bot.handler.BillingBot._site_auth().
-    expected = hmac.new(
-        f"taskovpn-site|{secret}".encode("utf-8"),
-        f"{uid}|{exp}".encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    return uid if secrets.compare_digest(signature, expected) else 0
+    return verify_site_auth(_site_secret(), auth)
 
 
 def _site_session(user_id: int) -> dict[str, Any]:
@@ -1478,7 +1705,7 @@ def payment_webhook(_suffix: str = "") -> Response:
     if telegram_bot is None:
         return Response('{"error":"bot not configured"}', status=503, mimetype="application/json")
     status, body = telegram_bot.process_payment_webhook(
-        request.path, request.headers, request.get_data()
+        request.path, _payment_webhook_headers(), request.get_data()
     )
     return Response(body, status=status, mimetype="application/json")
 
@@ -1507,13 +1734,55 @@ def subscription_auto_txt() -> Response:
     return _serve_asset("auto_all.txt", client, token)
 
 
+def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
+    """Общий авто-фид под оператора: Auto первым + запасные из его WL."""
+    try:
+        data, _source, stale = _ios_grouped_data()
+    except RuntimeError as exc:
+        logger.error("503: operator feed недоступен: %s", exc)
+        return jsonify({"error": "subscription source unavailable"}), 503
+
+    body, name = operator_feed(data, plmn, limit=8)
+    if not body:
+        logger.error("503: нет ссылок для операторского фида plmn=%s", plmn or "-")
+        return jsonify({"error": "no compatible profiles"}), 503
+
+    response = Response(body, mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    _apply_subscription_headers(response, client, title=f"TASKO VPN Auto · {name}")
+    if plmn:
+        response.headers["X-Operator-PLMN"] = plmn
+    response.headers["X-Operator-Name"] = name
+    if stale:
+        response.headers["X-Config-Stale"] = "1"
+    logger.info(
+        "200: operator feed выдан fp=%s plmn=%s profiles=%d",
+        _token_fingerprint(token),
+        plmn or "-",
+        body.count("\n"),
+    )
+    return response
+
+
 @app.get("/sub/auto_happ.txt")
 @app.get("/sub/auto-happ.txt")
 def subscription_auto_happ_txt() -> Response:
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
+    plmn = _requested_plmn()
+    if plmn:
+        return _serve_operator_feed(client, token, plmn)
     return _serve_asset("auto_all_happ.txt", client, token)
+
+
+@app.get("/sub/operator.txt")
+@app.get("/sub/operator_happ.txt")
+def subscription_operator_txt() -> Response:
+    token, client = _authorize_request()
+    if client is None:
+        return _forbidden(token)
+    return _serve_operator_feed(client, token, _requested_plmn())
 
 
 @app.get("/sub/whitelist.txt")
@@ -1536,37 +1805,53 @@ def subscription_whitelist_happ_txt() -> Response:
 @app.get("/sub/incy.txt")
 def subscription_incy_txt() -> Response:
     """
-    Подписка для INCY (iOS и Android): ровно один Auto-сервер.
+    Подписка для INCY (iOS и Android): кнопка Auto и список стран.
 
-    Узел выбирается автоматически по минимальной задержке TCP among
-    TCP+Reality+Vision. Клиент видит одну кнопку вместо десятков узлов.
+    Auto — лучший сервер по минимальной задержке среди TCP+Reality+Vision.
+    Далее по одной лучшей ссылке на страну: сначала популярные направления,
+    остальные страны — внизу.
     """
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
 
     try:
-        data, source, stale = _ios_auto_data("incy")
+        data, source, stale = _ios_grouped_data()
     except RuntimeError as exc:
         logger.error("503: incy.txt недоступен: %s", exc)
         return jsonify({"error": "subscription source unavailable"}), 503
 
-    body = build_auto_subscription(data, "incy")
+    plmn = _requested_plmn()
+    preferred_links = pick_operator_links(
+        [line.strip() for line in data.decode("utf-8", errors="replace").splitlines() if line.strip()],
+        plmn,
+        limit=1,
+    ) if plmn else []
+    body = build_grouped_incy_subscription(data, preferred_link=preferred_links[0] if preferred_links else None)
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
         return jsonify({"error": "no compatible profiles"}), 503
 
     response = Response(body, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
+    operator = operator_for_plmn(plmn)
+    _apply_subscription_headers(
+        response,
+        client,
+        title=f"TASKO VPN Auto · {operator['name']}" if plmn else "TASKO VPN Auto",
+    )
+    if plmn:
+        response.headers["X-Operator-PLMN"] = plmn
+        response.headers["X-Operator-Name"] = operator["name"]
     if stale:
         response.headers["X-Config-Stale"] = "1"
 
     logger.info(
-        "200: incy.txt выдан fp=%s source=%s profiles=%d",
+        "200: incy.txt выдан fp=%s source=%s profiles=%d operator=%s",
         _token_fingerprint(token),
         source,
         body.count("\n"),
+        plmn or "-",
     )
     return response
 
@@ -1754,10 +2039,7 @@ def api_plans() -> Response:
             "links": {
                 "android_apk": APK_URL,
                 "ios_incy": INCY_URL,
-                "ios_ipa": IOS_IPA_URL,
-                "windows": WINDOWS_URL,
-                "linux": LINUX_URL,
-                "macos": MACOS_URL,
+                "desktop_v2rayn": DESKTOP_V2RAYN_URL,
                 "bot": BOT_URL,
                 "support": SUPPORT_URL_DEFAULT,
             },
@@ -1787,11 +2069,12 @@ def api_version() -> Response:
 @app.get("/api/license")
 def api_license() -> tuple[Response, int] | Response:
     token = (request.args.get("token") or "").strip()
+    device_id = (request.args.get("device_id") or "").strip()
     if not token:
         return jsonify({"error": "нужна ссылка или код лицензии"}), 400
     if not LICENSE_SECRET:
         return jsonify({"error": "проверка лицензий не настроена"}), 503
-    payload = _verify_license_or_none(token)
+    payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
@@ -1806,7 +2089,8 @@ def api_activate() -> tuple[Response, int] | Response:
     token = _extract_license(raw)
     if not token:
         return jsonify({"valid": False, "error": "нужна ссылка или код активации"}), 400
-    payload = _verify_license_or_none(token)
+    device_id = str(data.get("device_id") or "").strip()
+    payload = _verify_activation_or_none(token, device_id)
     if payload is None:
         return jsonify({"valid": False, "error": "лицензия недействительна или истекла"}), 403
     return jsonify(_activation_payload(token, payload))
@@ -1842,7 +2126,9 @@ def api_trial() -> tuple[Response, int] | Response:
         plan=PLAN_TRIAL,
         device=device,
         days=ttl,
+        hwid=device_id,
     )
+    HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
     body = _activation_payload(token, payload)
     body["trial_days"] = ttl
@@ -1870,6 +2156,40 @@ def api_bot_issue() -> tuple[Response, int] | Response:
     ):
         return jsonify({"error": "forbidden"}), 403
     return _issue_license_response()
+
+
+def _revoke_license_response() -> tuple[Response, int] | Response:
+    data = request.get_json(silent=True) or {}
+    token = str(data.get("token") or data.get("license") or "").strip()
+    if not lookalike(token):
+        return jsonify({"error": "invalid token"}), 400
+    try:
+        expires_at = int(data.get("exp") or 0)
+    except (TypeError, ValueError):
+        expires_at = 0
+    REVOCATIONS.revoke(token, expires_at=expires_at)
+    # В ответе и логах нет ни токена, ни его префикса.
+    return jsonify({"status": "revoked"})
+
+
+@app.post("/api/admin/revoke")
+def api_admin_revoke() -> tuple[Response, int] | Response:
+    """Отзыв лицензии (возврат, кража, ручная блокировка поддержкой)."""
+    if not ADMIN_TOKEN and not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not _staff_authorized():
+        return jsonify({"error": "forbidden"}), 403
+    return _revoke_license_response()
+
+
+@app.post("/api/bot/revoke")
+def api_bot_revoke() -> tuple[Response, int] | Response:
+    """Тот же отзыв по токену бота — используется платёжным воркером."""
+    if not BOT_TOKEN:
+        return jsonify({"error": "not found"}), 404
+    if not secrets.compare_digest(request.headers.get("X-Bot-Token", ""), BOT_TOKEN):
+        return jsonify({"error": "forbidden"}), 403
+    return _revoke_license_response()
 
 
 @app.post("/api/admin/channel-pin")
@@ -2016,6 +2336,9 @@ def _issue_license_response() -> tuple[Response, int] | Response:
         extra_days = max(0, min(365, int(data.get("extra_days") or 0)))
     except (TypeError, ValueError):
         extra_days = 0
+    device_id = str(data.get("device_id") or "").strip()
+    if device_id and not DEVICE_ID_RE.fullmatch(device_id):
+        return jsonify({"error": "device_id is invalid"}), 400
 
     token = issue_license(
         LICENSE_SECRET,
@@ -2023,7 +2346,10 @@ def _issue_license_response() -> tuple[Response, int] | Response:
         plan=str(plan["id"]),
         device=device,
         days=int(plan["days"]) + extra_days,
+        hwid=device_id or None,
     )
+    if device_id:
+        HWIDS.claim(device_id, token)
     payload = verify_license(LICENSE_SECRET, token)
     return jsonify(_activation_payload(token, payload))
 

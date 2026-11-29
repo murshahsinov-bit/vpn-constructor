@@ -18,8 +18,9 @@ abstract final class TaskoBrand {
     'https://taskovpn.212.193.3.178.sslip.io',
   ];
 
+  /// Десктоп: честно ведём на бесплатный открытый v2rayN, а не на несуществующие сборки.
   static const String releases =
-      'https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest';
+      'https://github.com/2dust/v2rayN/releases/latest';
   static const String incy = 'https://incy.app';
   static const String apk = '$api/download';
   static const String bot = 'https://t.me/taskovpnbot';

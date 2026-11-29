@@ -37,6 +37,25 @@ PAYMENT_TITLES = {
     PAY_WATA_SBP: "СБП — WATA",
 }
 
+#: Резервный канал для INCY. Это запасная ссылка, а не гарантия обхода блокировок.
+INCY_BACKUP_URL = (
+    "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/"
+    "main/generated/incy_backup.txt"
+)
+
+#: PLMN оператора: MCC 250 + MNC. Нормализуем "25001", "250 01", "250-01".
+PLMN_RE = re.compile(r"^250[\s-]?(\d{2})$")
+OPERATOR_LABELS = {
+    "250-01": "МТС",
+    "250-02": "МегаФон",
+    "250-99": "Билайн",
+    "250-20": "t2 / Tele2",
+    "250-19": "Альфа-Связь",
+    "250-50": "SberMobile",
+    "250-45": "Газпромбанк Мобайл",
+    "250-35": "МОТИВ",
+}
+
 #: Промокод: только буквы/цифры и подчёркивание, 3–24 символа.
 PROMO_RE = re.compile(r"^[A-Za-z0-9_]{3,24}$")
 PROMO_MAX_PERCENT = 90
@@ -55,12 +74,31 @@ def activation_url(base_url: str, token: str) -> str:
     return f"{base_url.rstrip('/')}/activate/{quote(token, safe='')}"
 
 
-def subscription_url(base_url: str, token: str, device: str, client: str = "") -> str:
+def normalize_plmn(value: str) -> str:
+    """Вернуть PLMN в виде `250-XX`, если это российский оператор."""
+    match = PLMN_RE.fullmatch(str(value or "").strip())
+    return f"250-{match.group(1)}" if match else ""
+
+
+def operator_title(plmn: str) -> str:
+    return OPERATOR_LABELS.get(normalize_plmn(plmn), "Другой оператор")
+
+
+def subscription_url(
+    base_url: str,
+    token: str,
+    device: str,
+    client: str = "",
+    operator_plmn: str = "",
+) -> str:
     """Ссылка подписки под конкретный клиент.
 
     INCY на iOS и Android должен получать только один Auto-профиль
     (минимальный пинг, без ручного выбора стран). Наш APK получает основной
     поток с XHTTP и странами — `/sub/auto_happ.txt` не меняем.
+
+    `operator_plmn` добавляет `&operator=250-XX`: первым в Auto станет узел
+    под выбранного оператора (бесплатный обход белых списков).
     """
     if client == "incy":
         path = "incy.txt"
@@ -68,7 +106,9 @@ def subscription_url(base_url: str, token: str, device: str, client: str = "") -
         path = "happ_auto.txt"
     else:
         path = "auto_happ.txt"
-    return f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
+    url = f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
+    plmn = normalize_plmn(operator_plmn)
+    return f"{url}&operator={plmn}" if plmn else url
 
 
 def format_price(price_rub: int) -> str:
@@ -319,17 +359,24 @@ def parse_pay_callback(data: str) -> tuple[str, str, str] | None:
     return method, plan_id, device
 
 
-def payment_payload(plan_id: str, device: str, user_id: int, promo: str = "") -> str:
-    """`v1|тариф|устройство|ID`; промокод добавляется fifth полем только при скидке."""
+def payment_payload(
+    plan_id: str, device: str, user_id: int, promo: str = "", invoice_id: str = ""
+) -> str:
+    """`v1|тариф|устройство|ID|[промо]|[invoice]` — invoice привязывает Stars к строке БД."""
     base = f"v1|{plan_id}|{device}|{int(user_id)}"
     code = re.sub(r"[^A-Za-z0-9_]", "", str(promo or ""))[:24]
+    invoice = re.sub(r"[^A-Za-z0-9_-]", "", str(invoice_id or ""))[:64]
+    if invoice:
+        return f"{base}|{code}|{invoice}"
     return f"{base}|{code}" if code else base
 
 
-def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
-    """Разбирает и старый формат, и формат с промокодом."""
+def parse_payment_payload_with_invoice(
+    payload: str,
+) -> tuple[str, str, int, str, str] | None:
+    """Разбирает 4/5/6 полей; 6-е поле — ID invoice для Stars."""
     parts = (payload or "").split("|")
-    if len(parts) not in (4, 5) or parts[0] != "v1":
+    if len(parts) not in (4, 5, 6) or parts[0] != "v1":
         return None
     _, plan_id, device, raw_user = parts[:4]
     if not plan_id or device not in DEVICES:
@@ -338,7 +385,17 @@ def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
         user_id = int(raw_user)
     except ValueError:
         return None
-    promo = parts[4] if len(parts) == 5 else ""
+    promo = parts[4] if len(parts) >= 5 else ""
+    invoice_id = parts[5] if len(parts) == 6 else ""
+    return plan_id, device, user_id, promo, invoice_id
+
+
+def parse_payment_payload_ex(payload: str) -> tuple[str, str, int, str] | None:
+    """Разбирает и старый формат, и формат с промокодом/invoice."""
+    parsed = parse_payment_payload_with_invoice(payload)
+    if parsed is None:
+        return None
+    plan_id, device, user_id, promo, _invoice_id = parsed
     return plan_id, device, user_id, promo
 
 
@@ -352,9 +409,11 @@ def parse_payment_payload(payload: str) -> tuple[str, str, int] | None:
 
 def incy_caveat() -> str:
     return (
-        "Incy — совместимый клиент: подписка содержит один сервер Auto, "
-        "выбранный по минимальному пингу. Готовой настройки под YouTube нет — "
-        "наше приложение работает предсказуемее."
+        "Incy — совместимый клиент: в подписке Auto + список стран. "
+        "Первая кнопка Auto объединяет все серверы и выбирает лучший по "
+        "минимальному пингу, ниже — список стран, внутри каждой страны также "
+        "выбран лучший сервер. Готовой настройки под YouTube "
+        "нет — наше приложение работает предсказуемее."
     )
 
 
@@ -372,17 +431,14 @@ def client_keyboard() -> dict[str, Any]:
 
 
 def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
-    """Ссылки на все фирменные сборки и совместимые клиенты."""
+    """Только рабочие бесплатные клиенты; десктоп — открытый v2rayN."""
 
     rows: list[list[dict[str, Any]]] = []
     pairs = (
-        ("Android · APK", "android_apk"),
+        ("Android · TASKO VPN (APK)", "android_apk"),
         ("Android · INCY", "ios_incy"),
-        ("Windows", "windows"),
-        ("Linux", "linux"),
-        ("macOS", "macos"),
-        ("iPhone · INCY", "ios_incy"),
-        ("iPhone · IPA", "ios_ipa"),
+        ("iPhone / iPad · INCY", "ios_incy"),
+        ("Windows / macOS / Linux · v2rayN", "desktop_v2rayn"),
     )
     for label, key in pairs:
         url = str(links.get(key, "") or "").strip()
@@ -396,12 +452,14 @@ def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
 
 def downloads_text(links: Mapping[str, str], support_url: str = "") -> str:
     lines = [
-        "<b>Клиенты TASKO VPN</b>",
+        "<b>Клиенты TASKO VPN — всё бесплатно</b>",
         "",
-        "Android: TASKO VPN или INCY.",
-        "iPhone и iPad: INCY или фирменная IPA-сборка.",
-        "Windows, Linux и macOS: фирменные сборки из публичных релизов.",
-        "Личный кабинет и автооббор узла — в каждом клиенте.",
+        "Android: TASKO VPN (APK) или INCY.",
+        "iPhone и iPad: только INCY.",
+        "Windows, macOS и Linux: бесплатный открытый клиент v2rayN "
+        "(https://github.com/2dust/v2rayN/releases/latest) — "
+        "скачайте сборку под свою систему и импортируйте подписку из бота.",
+        "Фирменных IPA и настольных сборок нет: мы не выдаём нерабочие файлы.",
     ]
     if support_url:
         lines.append(f"\nПоддержка: {html.escape(support_url)}")
@@ -467,8 +525,17 @@ def license_text(
     incy_url: str,
     plan: str = "",
     issued_on: str = "",
+    operator_plmn: str = "",
 ) -> str:
     activate = activation_url(base_url, token)
+    plmn = normalize_plmn(operator_plmn)
+    wl_note = (
+        f"\n\nБелый список: <b>{html.escape(operator_title(plmn))}</b> — "
+        "первая строка Auto в INCY уже под этого оператора."
+        if plmn
+        else "\n\nХотите обход белых списков? Выберите оператора кнопкой ниже — "
+        "ссылка INCY обновится автоматически."
+    )
     details = ""
     if plan or issued_on:
         parts = []
@@ -488,16 +555,16 @@ def license_text(
         )
         extra = (
             "\n\nЕсли хотите подключиться через Incy, используйте подписку:\n"
-            f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+            f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy', plmn)}</code>\n"
             "Нажмите на строку выше, чтобы скопировать.\n"
             f"Клиент: {incy_url}\n"
-            f"{incy_caveat()}"
+            f"{incy_caveat()}{wl_note}"
         )
     else:
-        incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy")
+        incy_sub = subscription_url(base_url, token, DEVICE_IOS, "incy", plmn)
         app_link = (
             "<b>iPhone / iPad</b> — только INCY "
-            "(один сервер Auto по минимальному пингу):\n\n"
+            "(Auto + список стран, лучший сервер по пингу):\n\n"
             f"<code>{incy_sub}</code>\n"
             "Нажмите на строку выше, чтобы скопировать.\n\n"
             f"Скачать INCY: {incy_url}\n\n"
@@ -505,7 +572,7 @@ def license_text(
         )
         extra = (
             "\n\nСтраница активации (если нужно скопировать ссылку ещё раз):\n"
-            f"{activate}"
+            f"{activate}{wl_note}"
         )
 
     return (
@@ -515,8 +582,15 @@ def license_text(
     )
 
 
-def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
+def platform_text(
+    client: str,
+    token: str,
+    base_url: str,
+    incy_url: str,
+    operator_plmn: str = "",
+) -> str:
     activate = activation_url(base_url, token)
+    plmn = normalize_plmn(operator_plmn)
     if client == "apk":
         return (
             "<b>TASKO VPN для Android</b>\n\n"
@@ -531,13 +605,36 @@ def platform_text(client: str, token: str, base_url: str, incy_url: str) -> str:
         "<b>INCY</b>\n\n"
         f"Скачайте: {incy_url}\n\n"
         "Добавьте подписку:\n"
-        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy')}</code>\n"
+        f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy', plmn)}</code>\n"
         "Нажмите на строку выше, чтобы скопировать.\n\n"
+        "Резервный канал INCY (если основная ссылка не открывается):\n"
+        f"<code>{html.escape(INCY_BACKUP_URL)}</code>\n"
+        "Доступность зависит от оператора — это запасной адрес, не гарантия.\n\n"
         f"{incy_caveat()}"
     )
 
 
-def license_keyboard(device: str, days_left: int = 0) -> dict[str, Any]:
+def operator_keyboard(selected: str = "") -> dict[str, Any]:
+    """Бесплатный выбор оператора: ссылка INCY пересобирается с `operator=`."""
+    current = normalize_plmn(selected)
+    rows: list[list[dict[str, Any]]] = []
+    items = list(OPERATOR_LABELS.items())
+    for index in range(0, len(items), 2):
+        row: list[dict[str, Any]] = []
+        for plmn, title in items[index:index + 2]:
+            marker = "✓ " if plmn == current else ""
+            row.append(
+                {"text": f"{marker}{title}", "callback_data": f"wl:{plmn}"}
+            )
+        rows.append(row)
+    off = "✓ " if not current else ""
+    rows.append([{"text": f"{off}Без оператора", "callback_data": "wl:off"}])
+    return {"inline_keyboard": rows}
+
+
+def license_keyboard(
+    device: str, days_left: int = 0, operator_plmn: str = ""
+) -> dict[str, Any]:
     keyboard = (
         client_keyboard() if device == DEVICE_ANDROID else main_keyboard()
     )
@@ -545,6 +642,8 @@ def license_keyboard(device: str, days_left: int = 0) -> dict[str, Any]:
     keyboard["inline_keyboard"].insert(
         0, [{"text": label, "callback_data": "buy:pick"}]
     )
+    wl_rows = operator_keyboard(operator_plmn)["inline_keyboard"]
+    keyboard["inline_keyboard"][1:1] = wl_rows
     return keyboard
 
 
@@ -766,14 +865,15 @@ FAQ_ITEMS: dict[str, tuple[str, str]] = {
     ),
     "android": (
         "Где скачать приложение?",
-        "Для Android бот присылает APK файлом. Windows, Linux и macOS — "
-        "фирменные сборки TASKO VPN из публичных релизов; все клиенты работают "
-        "с одной лицензией и режимом Auto.",
+        "Для Android бот присылает TASKO VPN APK файлом. Для Windows, Linux и "
+        "macOS используйте бесплатный открытый клиент v2rayN из публичных "
+        "релизов и импортируйте подписку из бота. Фирменных настольных сборок "
+        "сейчас нет.",
     ),
     "ios": (
         "Какой клиент для iPhone?",
-        "Основной клиент — INCY: бот пришлёт готовую подписку и ссылку на "
-        "приложение. Также доступна фирменная IPA-сборка из публичных релизов.",
+        "Только INCY: бот пришлёт готовую подписку и ссылку на приложение. "
+        "Фирменной IPA-сборки нет, поэтому мы её не обещаем.",
     ),
     "payment": (
         "Как проходит оплата?",

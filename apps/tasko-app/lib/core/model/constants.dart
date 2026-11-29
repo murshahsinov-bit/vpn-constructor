@@ -13,7 +13,8 @@ abstract class Constants {
     "https://taskovpn.212.193.3.178.sslip.io",
   ];
   static const incyUrl = "https://incy.app";
-  static const releasesUrl = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest";
+  /// Бесплатный открытый клиент для десктопа; фирменных сборок нет.
+  static const releasesUrl = "https://github.com/2dust/v2rayN/releases/latest";
   static const githubReleasesApiUrl = "https://api.github.com/repos/murshahsinov-bit/vpn-constructor/releases";
   static const githubLatestReleaseUrl = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest";
   static const telegramChannelUrl = "https://t.me/taskovpn_official";

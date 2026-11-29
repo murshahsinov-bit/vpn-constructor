@@ -74,6 +74,14 @@ object CoreOutboundBuilder {
                 outbound.mux?.concurrency = -1
             }
 
+            val sockopt = outbound.ensureSockopt()
+            if (sockopt.tcpKeepAliveIdle == null || sockopt.tcpKeepAliveIdle == 0) {
+                sockopt.tcpKeepAliveIdle = 30
+            }
+            if (sockopt.tcpKeepAliveInterval == null || sockopt.tcpKeepAliveInterval == 0) {
+                sockopt.tcpKeepAliveInterval = 30
+            }
+
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update outbound with global settings", e)
             return false

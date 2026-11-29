@@ -1,6 +1,7 @@
 package com.v2ray.ang.service
 
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -11,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
  */
 class NetworkMonitor(
     private val connectivity: ConnectivityManager,
+    private val parentScope: CoroutineScope,
     private val onUnderlyingNetworksChanged: (Array<Network>?) -> Unit,
     private val onHandover: () -> Unit,
 ) {
@@ -35,6 +39,7 @@ class NetworkMonitor(
     private var upstream: Network? = null
     private var handoverJob: Job? = null
     private var registered = false
+    private val monitorScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob() + Dispatchers.IO)
 
     /**
      * Unfortunately registerDefaultNetworkCallback is going to return our VPN interface:
@@ -68,8 +73,19 @@ class NetworkMonitor(
             onUnderlyingNetworksChanged(arrayOf(network))
         }
 
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            // MTU и маршрут сотовой сети меняются даже без смены Network: после
+            // Wi-Fi -> LTE старый туннель висит на мёртвой NAT-сессии.
+            if (registered && network == upstream) {
+                scheduleHandover(network)
+            }
+        }
+
         override fun onLost(network: Network) {
             onUnderlyingNetworksChanged(null)
+            if (registered && network == upstream) {
+                scheduleHandover(network)
+            }
         }
     }
 
@@ -90,11 +106,12 @@ class NetworkMonitor(
      * Stops watching and drops the tracked state. Safe to call more than once.
      */
     fun unregister() {
+        val wasRegistered = registered
+        registered = false
         handoverJob?.cancel()
         handoverJob = null
         upstream = null
-        if (!registered) return
-        registered = false
+        if (!wasRegistered) return
         try {
             connectivity.unregisterNetworkCallback(callback)
         } catch (e: Exception) {
@@ -105,9 +122,10 @@ class NetworkMonitor(
     private fun scheduleHandover(network: Network) {
         LogUtil.i(AppConfig.TAG, "NetworkMonitor: Upstream is now $network")
         handoverJob?.cancel()
-        handoverJob = CoroutineScope(Dispatchers.IO).launch {
+        handoverJob = monitorScope.launch {
             try {
                 delay(HANDOVER_DEBOUNCE_MS)
+                if (!registered || !isActive) return@launch
                 onHandover()
             } catch (e: CancellationException) {
                 throw e

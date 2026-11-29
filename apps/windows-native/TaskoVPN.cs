@@ -12,7 +12,7 @@ namespace TaskoVPN
         public const string Card = "#111827";
         public const string Accent = "#10B981";
         public const string Api = "https://vpn-auth.de1.netrun.io";
-        public const string Releases = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest";
+        public const string DesktopV2rayN = "https://github.com/2dust/v2rayN/releases/latest";
         public const string Incy = "https://incy.app";
         public const string Bot = "https://t.me/taskovpnbot";
         public const string Channel = "https://t.me/taskovpn_official";
@@ -42,7 +42,7 @@ namespace TaskoVPN
             };
             var note = new Label
             {
-                Text = "Клиенты, подписка и кабинет в одном месте",
+                Text = "Ссылки на бесплатные клиенты — не VPN-движок",
                 ForeColor = Color.FromArgb(154, 166, 186),
                 Location = new Point(28, 68),
                 Size = new Size(440, 24)
@@ -64,13 +64,13 @@ namespace TaskoVPN
                 new[] { "APK", "INCY" },
                 new[] { Brand.Api + "/download", Brand.Incy });
             y += 92;
-            AddCard("Desktop", "Windows, Linux, macOS", y,
-                new[] { "Windows", "Linux", "macOS" },
-                new[] { Brand.Releases, Brand.Releases, Brand.Releases });
+            AddCard("Desktop", "Бесплатный v2rayN: Windows, macOS, Linux", y,
+                new[] { "v2rayN" },
+                new[] { Brand.DesktopV2rayN });
             y += 92;
-            AddCard("iPhone / iPad", "INCY или фирменный IPA", y,
-                new[] { "INCY", "IPA" },
-                new[] { Brand.Incy, Brand.Releases });
+            AddCard("iPhone / iPad", "Только INCY — фирменной IPA нет", y,
+                new[] { "INCY" },
+                new[] { Brand.Incy });
             y += 92;
             AddCard("Поддержка", "Бот и канал", y,
                 new[] { "Бот", "Канал" },
