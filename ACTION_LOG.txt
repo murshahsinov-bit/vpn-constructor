@@ -110,3 +110,16 @@
 - Telegram: `scripts/set_telegram_webhook.py` → локальная сеть недоступна, worker fallback → `setWebhook: ok (Webhook was set)`.
 - Cloudflare не используется по решению пользователя; код/доки остаются неактивным примером.
 - Остаются внешними: боевой JWT WATA и тестовый платёж 1 ₽, реальные device/UI-тесты (пользователь пропустил Android QA). Пароли, коды и токены в документы не записаны.
+
+## 2026-11-29 21:02:33: Cloudflare — новая регистрация по просьбе пользователя
+- Пользователь сообщил, что зарегистрировал Cloudflare с другого аккаунта/телефона, и попросил открыть форму регистрации в браузере.
+- Открыта вкладка `cf-signup` на `https://dash.cloudflare.com/sign-up` (группа `tasko-cloudflare-signup`, keepOpen/keepVisible). Пользователь завершает регистрацию сам; логин/пароль в логи и чат не записываются.
+- Дальше: привязать GitHub, выбрать репозиторий `murshahsinov-bit/vpn-constructor`, Root directory `cloudflare`, deploy command `npx wrangler deploy`, затем проверить Worker.
+
+## 2026-11-29 21:10:01: Cloudflare Worker задеплоен (новая учётка пользователя)
+- Пользователь зарегистрировал новый Cloudflare-аккаунт (`Tabasaranbusinessman@gmail.com`) и попросил продолжить; предыдущая запись «Cloudflare отменён» этим решением перекрыта.
+- Через Workers & Pages → Create → GitHub выбран репозиторий `murshahsinov-bit/vpn-constructor`; проект `taskovpn-edge`, Path `cloudflare`, deploy command `npx wrangler deploy`. Секреты не добавлялись.
+- Деплой завершён: `https://taskovpn-edge.tabasaranbusinessman.workers.dev`. Wrangler поднял `ORIGIN_URL` из `wrangler.toml` на `https://vpn-auth.de1.netrun.io`; предупреждения только о включённом по умолчанию workers.dev/preview URLs.
+- Проверено: `/healthz` 200, `/api/plans` 200 (4 тарифа), `/api/admin` 404, `/telegram/webhook` 404. Боевой origin в Netrun не менялся.
+- Обновлены `AUDIT_PROGRESS.md` (пункт 5) и `docs/CLOUDFLARE_WORKER.md`. Workers Builds будет автодеплоить push в `main`.
+- Логин/пароль Cloudflare и токены в документы не записывались; вкладка `cf-signup` остаётся открытой.

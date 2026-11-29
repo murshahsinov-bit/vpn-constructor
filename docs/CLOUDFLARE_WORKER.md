@@ -1,7 +1,7 @@
-# Cloudflare Worker — резервный домен (только код)
+# Cloudflare Worker — резервный домен
 
-Этот каталог содержит готовый reverse-proxy для публичных эндпоинтов TASKO VPN.
-Он **не задеплоен**: для создания аккаунта/зоны/маршрута нужно отдельное разрешение пользователя.
+Этот каталог содержит reverse-proxy для публичных эндпоинтов TASKO VPN.
+Worker **задеплоен** через Cloudflare Workers Builds и служит резервным публичным доменом.
 
 ## Что делает
 
@@ -13,6 +13,15 @@
   на origin-домене Netrun.
 - Убирает поддельные forwarding-заголовки и выставляет `Host` origin-сервера.
 - Не хранит токены, лицензии и секреты.
+
+## Фактический деплой (2026-11-29)
+
+- Проект Cloudflare: `taskovpn-edge`, аккаунт `Tabasaranbusinessman@gmail.com`.
+- Источник: `murshahsinov-bit/vpn-constructor`, ветка `main`, Path `cloudflare`, deploy command `npx wrangler deploy`.
+- Публичный URL: `https://taskovpn-edge.tabasaranbusinessman.workers.dev`.
+- `ORIGIN_URL` задан в `wrangler.toml` и указывает на `https://vpn-auth.de1.netrun.io`; секретов в Worker нет.
+- Проверено после деплоя: `/healthz` → 200, `/api/plans` → 200, `/api/admin` → 404, `/telegram/webhook` → 404.
+- Push в `main` автоматически пересобирает Worker.
 
 ## Локальная проверка
 
@@ -26,7 +35,7 @@ curl -I http://localhost:8787/api/admin
 
 Ожидается: первые два — `200`, admin — `404`.
 
-## Деплой (только после отдельного подтверждения)
+## Повторный деплой / обновление
 
 1. У пользователя должен быть аккаунт Cloudflare и доступ к DNS-зоне.
 2. В `wrangler.toml` при необходимости заменить `ORIGIN_URL`.
