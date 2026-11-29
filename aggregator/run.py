@@ -647,21 +647,21 @@ def _write_txt(mode: str, links: list[str], config: dict) -> None:
         )
 
 
-def _ios_auto_link(records: list[ServerRecord]) -> str:
+def _ios_auto_links(records: list[ServerRecord]) -> list[str]:
     """
-    Самый быстрый сервер для iOS: TCP + Reality + Vision.
-
-    Приоритет у реально проверенных узлов (passed/semi-passed); TCP-fallback
-    используется только если HTTP-тест unavailable. ``skipped`` игнорируется:
-    у него delay=0 не является измерением.
+    Все совместимые с iOS серверы (TCP + Reality + Vision), отсортированные
+    по качеству: сначала реально проверенные HTTP-тестом, потом TCP-fallback,
+    внутри группы — по возрастанию задержки. ``skipped`` игнорируется: его
+    delay=0 не является измерением. Порядок списка и есть «лучший по пингу».
     """
-    best: tuple[tuple[int, int], str] | None = None
+    ranked: list[tuple[tuple[int, int], str]] = []
+    seen: set[str] = set()
     for record in records:
         profile = "tcp"
         if profile not in record.alive_profiles:
             continue
         link = record.links.get(profile)
-        if not link:
+        if not link or link in seen:
             continue
         parsed = urlparse(link)
         if parsed.scheme.lower() != "vless":
@@ -680,20 +680,28 @@ def _ios_auto_link(records: list[ServerRecord]) -> str:
         if status not in ("passed", "semi-passed", "tcp"):
             continue
         rank = (0 if status in ("passed", "semi-passed") else 1, record.delays.get(profile, 10 ** 9))
-        if best is None or rank < best[0]:
-            best = (rank, link)
-    return best[1] if best else ""
+        seen.add(link)
+        ranked.append((rank, link))
+    ranked.sort(key=lambda item: item[0])
+    return [link for _, link in ranked]
+
+
+def _ios_auto_link(records: list[ServerRecord]) -> str:
+    """Совместимость: самый быстрый сервер для iOS (первый в ранжированном списке)."""
+    links = _ios_auto_links(records)
+    return links[0] if links else ""
 
 
 def _write_ios_auto_txt(records: list[ServerRecord], config: dict) -> None:
     """
-    Пишет односерверные фиды для INCY и Happ.
+    Пишет фиды для INCY и Happ.
 
-    Воркер отдаёт их как `/sub/incy.txt` и `/sub/happ_auto.txt` — клиент
-    видит одну кнопку «Auto» вместо десятков серверов.
+    ``auto_ios.txt`` / ``auto_ios_happ.txt`` — по одному лучшему серверу
+    (обратная совместимость). ``auto_ios_all.txt`` — все серверы в порядке
+    убывания качества; воркер строит из него кнопку Auto и списки стран.
     """
-    link = _ios_auto_link(records)
-    if not link:
+    links = _ios_auto_links(records)
+    if not links:
         logger.warning("Для iOS Auto нет TCP+Reality+Vision серверов")
         return
     output_dir = config["paths"]["output_dir"]
@@ -701,8 +709,13 @@ def _write_ios_auto_txt(records: list[ServerRecord], config: dict) -> None:
     for client, suffix in (("incy", "_ios"), ("happ", "_ios_happ")):
         output_txt = os.path.join(output_dir, f"auto{suffix}.txt")
         with open(output_txt, "w", encoding="utf-8") as file:
-            file.write(generate_txt([link], client=client) + "\n")
+            file.write(generate_txt([links[0]], client=client) + "\n")
         logger.info("💾 %s: 1 сервер (%s)", output_txt, client)
+
+    grouped_txt = os.path.join(output_dir, "auto_ios_all.txt")
+    with open(grouped_txt, "w", encoding="utf-8") as file:
+        file.write(generate_txt(links, client="incy"))
+    logger.info("💾 %s: %d серверов по пингу", grouped_txt, len(links))
 
 
 async def _collect(mode: str, config: dict, allow_tls_vision: bool = False) -> list[ServerRecord]:

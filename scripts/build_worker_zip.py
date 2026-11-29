@@ -49,6 +49,7 @@ INCLUDE = [
     "auto_all_happ.txt",
     "auto_ios.txt",
     "auto_ios_happ.txt",
+    "auto_ios_all.txt",
     "whitelist.json",
     "whitelist_all.txt",
     "whitelist_all_happ.txt",

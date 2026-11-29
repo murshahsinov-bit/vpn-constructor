@@ -74,7 +74,7 @@ def test_license_text_differs_for_android_and_ios():
     assert "/sub/incy.txt?token=" in android
     assert "/sub/incy.txt?token=" in ios
     assert "только INCY" in ios
-    assert "один сервер Auto" in ios
+    assert "Auto + список стран" in ios
     assert "Happ" not in ios
 
 
@@ -981,11 +981,11 @@ def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
     callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
     assert "platform:apk" in callbacks
     assert "platform:incy" in callbacks
-    assert "один сервер Auto" in bot.texts()
+    assert "Auto + список стран" in bot.texts()
 
     bot.handle_update(callback_update("platform:incy"))
     assert "INCY" in bot.texts()
-    assert "один сервер Auto" in bot.texts()
+    assert "Auto + список стран" in bot.texts()
 
 
 def test_marketing_text_never_mentions_free_servers():

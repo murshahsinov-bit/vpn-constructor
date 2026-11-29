@@ -213,13 +213,13 @@ def test_reserve_nodes_are_merged_into_paid_feed(monkeypatch):
     assert "# TASKO VPN" in body
 
 
-def test_ios_auto_prefers_reserve_profile(monkeypatch):
+def test_ios_auto_prefers_curated_over_reserve_profile(monkeypatch):
     pytest.importorskip("flask")
     import netrun_worker.app as worker
 
     compatible = (
         "vless://id@reality.example:443?type=tcp&security=reality"
-        "&flow=xtls-rprx-vision&sni=example.test#Reserve"
+        "&flow=xtls-rprx-vision&sni=example.test#%F0%9F%87%BA%F0%9F%87%B8%20Reserve"
     )
     monkeypatch.setattr(worker, "_authorize_request", lambda: ("token", {}))
     monkeypatch.setattr(free_nodes, "ios_links", lambda: [compatible])
@@ -238,5 +238,7 @@ def test_ios_auto_prefers_reserve_profile(monkeypatch):
 
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert body.strip().endswith("#Auto")
-    assert "reality.example" in body
+    lines = [line for line in body.splitlines() if line.strip()]
+    assert lines[0].endswith("#Auto")
+    assert "curated.example" in lines[0]
+    assert any("reality.example" in line for line in lines[1:])

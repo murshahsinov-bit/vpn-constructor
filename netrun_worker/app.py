@@ -73,7 +73,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
     )
     from . import free_nodes
     from .ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto
-    from .naming import prettify_subscription
+    from .naming import country_name, flag_code, flag_emoji, prettify_subscription
     from .plans import plan_by_id, plans_payload, trial_days
     from .trials import TrialLedger
 except ImportError:  # запуск как скрипт: python netrun_worker/app.py
@@ -87,7 +87,7 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
     )
     import free_nodes  # type: ignore[no-redef]
     from ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto  # type: ignore[no-redef]
-    from naming import prettify_subscription  # type: ignore[no-redef]
+    from naming import country_name, flag_code, flag_emoji, prettify_subscription  # type: ignore[no-redef]
     from plans import plan_by_id, plans_payload, trial_days  # type: ignore[no-redef]
     from trials import TrialLedger  # type: ignore[no-redef]
 
@@ -233,6 +233,15 @@ ASSETS: dict[str, Asset] = {
         local_path=_local_path("AUTO_IOS_HAPP_TXT_FILE", "auto_ios_happ.txt"),
         remote_path=_remote_path("AUTO_IOS_HAPP_TXT_PATH", "auto_ios_happ.txt"),
         direct_url=_env_or("AUTO_IOS_HAPP_TXT_URL", ""),
+    ),
+    # Все iOS-совместимые серверы в порядке убывания качества (от агрегатора).
+    # Из него строятся кнопка Auto и список стран в /sub/incy.txt.
+    "auto_ios_all.txt": Asset(
+        name="auto_ios_all.txt",
+        kind="text",
+        local_path=_local_path("AUTO_IOS_ALL_TXT_FILE", "auto_ios_all.txt"),
+        remote_path=_remote_path("AUTO_IOS_ALL_TXT_PATH", "auto_ios_all.txt"),
+        direct_url=_env_or("AUTO_IOS_ALL_TXT_URL", ""),
     ),
 }
 
@@ -538,6 +547,96 @@ def _ios_auto_data(client: str) -> tuple[bytes, str, bool]:
     if extra:
         data = ("\n".join(extra) + "\n" + data.decode("utf-8", errors="replace")).encode("utf-8")
     return data, source, stale
+
+
+# Порядок стран в INCY-фиде: популярные направления сверху, остальные внизу.
+INCY_COUNTRY_ORDER = (
+    "US", "DE", "NL", "GB", "FR", "JP", "SG", "PL", "CZ", "UA", "RU",
+    "HK", "TW", "KR",
+)
+
+
+def _ios_grouped_data() -> tuple[bytes, str, bool]:
+    """
+    Все iOS-совместимые ссылки в порядке качества: сначала curated-победитель
+    агрегатора, затем полный ранжированный фид, в конце резервные узлы.
+    """
+    try:
+        data, source, stale = get_asset("auto_ios_all.txt")
+    except (RuntimeError, KeyError):
+        logger.warning("auto_ios_all.txt недоступен, использую auto_all.txt")
+        data, source, stale = get_asset("auto_all.txt")
+    lines: list[str] = []
+    try:
+        curated, _, _ = get_asset("auto_ios.txt")
+        for raw in curated.decode("utf-8", errors="replace").splitlines():
+            if incy_link((raw or "").strip()):
+                lines.append(raw.strip())
+                break
+    except (RuntimeError, KeyError):
+        pass
+    lines.extend(
+        raw.strip() for raw in data.decode("utf-8", errors="replace").splitlines()
+        if (raw or "").strip() and not raw.strip().startswith("#")
+    )
+    lines.extend(free_nodes.ios_links())
+    return "\n".join(lines).encode("utf-8"), source, stale
+
+
+def _incy_country_code(link: str) -> str:
+    parsed = urlsplit(link)
+    code = (flag_code(unquote(parsed.fragment)) or "").upper()
+    if not code:
+        code = (country_code(parsed.hostname or "") or "").upper()
+    return code if len(code) == 2 and code.isalpha() else ""
+
+
+def _rename_subscription(link: str, name: str) -> str:
+    parsed = urlsplit(link)
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, name))
+
+
+def build_grouped_incy_subscription(data: bytes) -> str:
+    """
+    Строит фид INCY: первая строка ``Auto`` (лучший сервер), затем по одной
+    лучшей ссылке на страну. Порядок строк фида агрегатора — от лучшего пинга
+    к худшему, поэтому первая валидная ссылка в группе и есть лучшая.
+    """
+    best_global = ""
+    best_by_country: dict[str, str] = {}
+    seen: set[tuple[str, int | str, str]] = set()
+    for raw in data.decode("utf-8", errors="replace").splitlines():
+        link = incy_link((raw or "").strip())
+        if not link:
+            continue
+        prepared = harden_vless_link(link)
+        parsed = urlsplit(prepared)
+        pairs = _query_pairs(parsed.query)
+        identity = (
+            _query_value(pairs, "host") or parsed.hostname or "",
+            parsed.port or 443,
+            _query_value(pairs, "path") or parsed.path or "",
+        )
+        if identity in seen:
+            continue
+        seen.add(identity)
+        if not best_global:
+            best_global = prepared
+        code = _incy_country_code(link)
+        if code and code not in best_by_country:
+            best_by_country[code] = prepared
+    if not best_global:
+        return ""
+    result = [_rename_subscription(best_global, "Auto")]
+    ordered = [code for code in INCY_COUNTRY_ORDER if code in best_by_country]
+    ordered.extend(sorted(
+        (code for code in best_by_country if code not in INCY_COUNTRY_ORDER),
+        key=lambda code: country_name(code) or code,
+    ))
+    for code in ordered:
+        name = f"{flag_emoji(code)} {country_name(code) or code}"
+        result.append(_rename_subscription(best_by_country[code], name))
+    return "\n".join(result) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1559,22 +1658,23 @@ def subscription_whitelist_happ_txt() -> Response:
 @app.get("/sub/incy.txt")
 def subscription_incy_txt() -> Response:
     """
-    Подписка для INCY (iOS и Android): ровно один Auto-сервер.
+    Подписка для INCY (iOS и Android): кнопка Auto и список стран.
 
-    Узел выбирается автоматически по минимальной задержке TCP among
-    TCP+Reality+Vision. Клиент видит одну кнопку вместо десятков узлов.
+    Auto — лучший сервер по минимальной задержке среди TCP+Reality+Vision.
+    Далее по одной лучшей ссылке на страну: сначала популярные направления,
+    остальные страны — внизу.
     """
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
 
     try:
-        data, source, stale = _ios_auto_data("incy")
+        data, source, stale = _ios_grouped_data()
     except RuntimeError as exc:
         logger.error("503: incy.txt недоступен: %s", exc)
         return jsonify({"error": "subscription source unavailable"}), 503
 
-    body = build_auto_subscription(data, "incy")
+    body = build_grouped_incy_subscription(data)
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
         return jsonify({"error": "no compatible profiles"}), 503

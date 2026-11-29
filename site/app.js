@@ -180,7 +180,11 @@ Minimum version required to store current data is: `+i+`.
   }
 
   function importUrlFor(value, mode) {
-    return mode === 'taskovpn' ? activationUrlFor(value) : subscriptionFor(value, mode === 'incy-ios' ? 'ios' : 'android');
+    // INCY works identically on iPhone and Android: both consume /sub/incy.txt
+    // (Auto + country groups). Only TASKO APK uses auto_happ.txt.
+    return mode === 'taskovpn'
+      ? activationUrlFor(value)
+      : subscriptionFor(value, mode.indexOf('incy') === 0 ? 'ios' : 'android');
   }
 
   async function copyText(text) {
