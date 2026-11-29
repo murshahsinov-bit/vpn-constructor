@@ -123,6 +123,14 @@ class ShieldVpnController(private val context: Context) {
     private var licenseJob: Job? = null
     private var telegramJob: Job? = null
     private var serviceRunning = false
+    private var watchdogFailoverJob: Job? = null
+
+    private val watchdog = ShieldWatchdog(
+        context = context,
+        scope = scope,
+        isConnected = { _state.value.status == ShieldStatus.Connected && serviceRunning },
+        onFailover = { triggerWatchdogFailover() },
+    )
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receiverContext: Context?, intent: Intent?) {
@@ -164,10 +172,12 @@ class ShieldVpnController(private val context: Context) {
                             initialized = true,
                         )
                     }
+                    watchdog.start()
                 }
 
                 AppConfig.MSG_STATE_NOT_RUNNING -> {
                     serviceRunning = false
+                    watchdog.stop()
                     _state.update { it.copy(status = ShieldStatus.Idle, initialized = true) }
                 }
 
@@ -179,6 +189,9 @@ class ShieldVpnController(private val context: Context) {
     fun detach() {
         if (attachCount == 0) return
         if (--attachCount > 0) return
+        watchdog.stop()
+        watchdogFailoverJob?.cancel()
+        watchdogFailoverJob = null
         connectJob?.cancel()
         connectJob = null
         drain()
@@ -511,6 +524,9 @@ class ShieldVpnController(private val context: Context) {
     fun disconnect() {
         connectJob?.cancel()
         connectJob = null
+        watchdog.stop()
+        watchdogFailoverJob?.cancel()
+        watchdogFailoverJob = null
         scope.launch {
             _state.update { it.copy(status = ShieldStatus.Disconnecting, message = null) }
             stopAndWait()
@@ -538,8 +554,39 @@ class ShieldVpnController(private val context: Context) {
 
     // ------------------------------------------------------------------ internals
 
+    private fun triggerWatchdogFailover() {
+        if (watchdogFailoverJob?.isActive == true) return
+        if (connectJob?.isActive == true) return
+        val current = _state.value
+        if (current.status != ShieldStatus.Connected) return
+        val currentGuid = current.selectedGuid
+        val candidates = current.servers.asSequence()
+            .filter { it.guid != currentGuid }
+            .filterNot { current.autoMode && ShieldRepository.isRussian(it) }
+            .sortedBy { current.pings[it.guid] ?: Long.MAX_VALUE }
+            .toList()
+        val next = candidates.firstOrNull { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }
+            ?: candidates.firstOrNull()
+            ?: return
+
+        LogUtil.w("ShieldVPN", "watchdog failover: switching to ${next.title}")
+        watchdog.stop()
+        watchdogFailoverJob = scope.launch {
+            _state.update {
+                it.copy(
+                    status = ShieldStatus.Connecting,
+                    message = context.getString(R.string.shield_failover_searching),
+                    failure = null,
+                )
+            }
+            // No safe public hot-swap API is exposed in shield/core layers; reconnect via existing flow.
+            connect(next.guid, keepAuto = current.autoMode)
+        }
+    }
+
     private suspend fun runConnect(preferredGuid: String?) {
         drain()
+        watchdog.stop()
         _state.update {
             it.copy(
                 status = ShieldStatus.Connecting,
@@ -663,6 +710,7 @@ class ShieldVpnController(private val context: Context) {
                                 failure = null,
                             )
                         }
+                        watchdog.start()
                     } else {
                         if (tunnelHealthy && !internetOk) {
                             lastError = context.getString(R.string.shield_error_no_internet)

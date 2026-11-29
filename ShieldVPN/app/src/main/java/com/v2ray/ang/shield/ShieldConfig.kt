@@ -207,4 +207,26 @@ object ShieldConfig {
 
     /** How many full rounds (fresh subscription on the second one) connect may run. */
     const val CONNECT_ROUNDS = 2
+
+    // -------------------------------------------------------------- watchdog
+
+    /** Background connectivity check while the tunnel is connected. */
+    const val WATCHDOG_INTERVAL_MS = 20_000L
+
+    /** Single watchdog probe timeout; kept short so a dead tunnel is noticed quickly. */
+    const val WATCHDOG_PROBE_TIMEOUT_MS = 2_500L
+
+    /** Consecutive failed watchdog probes before triggering failover. */
+    const val WATCHDOG_FAILURES_BEFORE_FAILOVER = 2
+
+    // -------------------------------------------------------------- backup nodes
+
+    /** Compact backup node list in the public repo; used only when panel hosts fail. */
+    const val BACKUP_NODES_URL =
+        "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup.txt"
+
+    /** Optional mirror for backup nodes, configurable by build/runtime in the future. */
+    val BACKUP_NODES_MIRRORS: List<String> = listOf(
+        BACKUP_NODES_URL,
+    )
 }

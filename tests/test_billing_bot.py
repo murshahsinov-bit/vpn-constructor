@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from billing_bot import core
+from billing_bot import core, payments
 from billing_bot.handler import BillingBot, TelegramError
 from billing_bot.worker_client import WorkerError
 
@@ -161,7 +161,7 @@ def _activation(plan: str, device: str) -> dict:
 
 
 class RecordingBot(BillingBot):
-    def __init__(self, worker: FakeWorker, tmp_path) -> None:
+    def __init__(self, worker: FakeWorker, tmp_path, **kwargs) -> None:
         apk = tmp_path / "TaskoVPN.apk"
         apk.write_bytes(b"fake-apk")
         super().__init__(
@@ -172,9 +172,12 @@ class RecordingBot(BillingBot):
             happ_url="https://happ.su",
             incy_url="https://incy.app",
             processed_path=tmp_path / "payments.json",
+            **kwargs,
         )
         self.sent: list[tuple[int, str, dict | None]] = []
         self.documents: list[tuple[int, str, dict | None]] = []
+        self.document_types: list[str | None] = []
+        self.file_id_sends: list[tuple[int, str, str]] = []
         self.photo_sends: list[tuple[int, str, str, dict | None]] = []
         self.other: list[tuple[str, dict]] = []
         self.member_checks: list[dict] = []
@@ -201,6 +204,12 @@ class RecordingBot(BillingBot):
 
     def api_document(self, chat_id, path, caption, keyboard=None, content_type=None):
         self.documents.append((chat_id, caption, keyboard))
+        self.document_types.append(content_type)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+        return f"fileid-{digest}"
+
+    def api_document_file_id(self, chat_id, file_id, caption, keyboard=None):
+        self.file_id_sends.append((chat_id, file_id, caption))
         return None
 
     def api_photo(self, chat_id, path, caption, keyboard=None):
@@ -506,8 +515,8 @@ def test_help_and_unknown_commands(tmp_path):
 
 
 class StoredBot(RecordingBot):
-    def __init__(self, worker: FakeWorker, tmp_path) -> None:
-        super().__init__(worker, tmp_path)
+    def __init__(self, worker: FakeWorker, tmp_path, **kwargs) -> None:
+        super().__init__(worker, tmp_path, **kwargs)
         self.licenses_path = tmp_path / "licenses.json"
         self.pending_path = tmp_path / "pending.json"
         self.admin_telegram_id = 42
@@ -1563,4 +1572,90 @@ def test_wata_sbp_requires_device_data_and_ip(tmp_path):
     )
     with pytest.raises(RuntimeError, match="WATA_SBP_DEVICE_DATA"):
         provider.create_payment(PLANS[0], "android", 7, 42)
+
+
+# ------------------------------------------------------- backup / file_id / INCY
+
+
+def test_incy_platform_text_exposes_backup_channel():
+    text = core.platform_text(
+        "incy", TOKEN, "https://example.test", "https://incy.app"
+    )
+
+    assert core.INCY_BACKUP_URL in text
+    assert "Резервный канал INCY" in text
+    assert "не гарантия" in text
+
+
+def test_apk_uses_cached_telegram_file_id(tmp_path):
+    data_dir = tmp_path / "data"
+    bot = StoredBot(FakeWorker(), tmp_path, data_dir=data_dir)
+
+    bot.handle_update(callback_update("trial:android"))
+    bot.handle_update(callback_update("platform:apk"))
+    bot.handle_update(callback_update("platform:apk"))
+
+    assert len(bot.documents) == 1  # второй раз файл не загружаем
+    assert len(bot.file_id_sends) == 1
+    assert bot.file_id_sends[0][1].startswith("fileid-")
+    cache = json.loads((data_dir / "file_ids.json").read_text(encoding="utf-8"))
+    assert len(cache) == 1
+
+
+def test_successful_payment_sends_autobackup_archive(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "state.json").write_text("{}", encoding="utf-8")
+    invoice = "invoice-auto-1"
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_chat_id=99,
+        backup_interval_hours=6,
+    )
+    bot.store.create("stars", invoice, "m12", "android", 7, 42, "680", "XTR")
+
+    bot.handle_update(_stars_payment(invoice))
+
+    assert bot.store.find_by_external("stars", f"charge-{invoice}")["status"] == "paid"
+    backups = [doc for doc in bot.documents if doc[0] == 99]
+    assert len(backups) == 1
+    assert "#autobackup" in backups[0][1]
+    assert bot.document_types[bot.documents.index(backups[0])] == "application/gzip"
+    assert bot.store.get_setting("last_autobackup_at").isdigit()
+
+    # Повторный вызов в пределах интервала не шлёт архив, force — шлёт.
+    bot._auto_backup()
+    assert len([doc for doc in bot.documents if doc[0] == 99]) == 1
+    bot._auto_backup(force=True)
+    assert len([doc for doc in bot.documents if doc[0] == 99]) == 2
+
+
+def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "licenses.json").write_text("{}", encoding="utf-8")
+    archive = payments.create_data_archive(source, tmp_path)
+    blob = archive.read_bytes()
+    uploads: list[bytes] = []
+
+    monkeypatch.setattr(payments.GistBackup, "download", lambda self: blob)
+    monkeypatch.setattr(
+        payments.GistBackup, "upload", lambda self, data: uploads.append(data)
+    )
+
+    data_dir = tmp_path / "restored"
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_gist_id="gist-id",
+        backup_gist_token="test-token",
+    )
+
+    assert (data_dir / "licenses.json").is_file()
+    assert bot._restored_data is True
+    bot._auto_backup(force=True)
+    assert uploads and len(uploads[0]) > 0
 

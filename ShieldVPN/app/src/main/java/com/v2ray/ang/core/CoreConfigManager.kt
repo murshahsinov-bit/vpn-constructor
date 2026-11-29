@@ -243,6 +243,10 @@ object CoreConfigManager {
             }
         }
 
+        // ShieldVPN: enforce WHITE_RUSSIA split for every built config.
+        runCatching { com.v2ray.ang.shield.ShieldRuSplitRouting.apply(v2rayConfig) }
+            .onFailure { LogUtil.w(AppConfig.TAG, "RU split routing injection failed: ${it.message}") }
+
         applyObservability(v2rayConfig, balancerStrategies)
         applySpeedDisabled(v2rayConfig)
         resolveOutboundDomainsToHosts(v2rayConfig)

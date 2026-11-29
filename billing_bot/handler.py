@@ -109,6 +109,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
     )
     from .payments import (
         CryptoProvider,
+        FileIdCache,
+        GistBackup,
         PaymentProvider,
         PaymentStore,
         SBPProvider,
@@ -117,6 +119,11 @@ try:  # запуск как пакет: python -m billing_bot.handler
         WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
+        FILE_ID_CACHE_NAME,
+        archive_sha256,
+        create_data_archive,
+        data_dir_has_state,
+        extract_data_archive,
         make_webhook_server,
     )
     from .worker_client import WorkerClient, WorkerError
@@ -191,6 +198,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
     )
     from payments import (  # type: ignore[no-redef]
         CryptoProvider,
+        FileIdCache,
+        GistBackup,
         PaymentProvider,
         PaymentStore,
         SBPProvider,
@@ -199,6 +208,11 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
+        FILE_ID_CACHE_NAME,
+        archive_sha256,
+        create_data_archive,
+        data_dir_has_state,
+        extract_data_archive,
         make_webhook_server,
     )
     from worker_client import WorkerClient, WorkerError  # type: ignore[no-redef]
@@ -317,6 +331,11 @@ class BillingBot:
         payments_db_path: Path | str | None = None,
         webhook_config: dict[str, Any] | None = None,
         required_channel_id: str = "",
+        data_dir: Path | str | None = None,
+        backup_chat_id: int = 0,
+        backup_gist_id: str = "",
+        backup_gist_token: str = "",
+        backup_interval_hours: int = 6,
     ) -> None:
         self.token = token
         self.worker = worker
@@ -330,6 +349,20 @@ class BillingBot:
         self.support_url = support_url
         self.download_links = dict(download_links or {})
         self.required_channel_id = str(required_channel_id or "").strip()
+        self.data_dir = Path(data_dir) if data_dir else None
+        self.backup_chat_id = int(backup_chat_id or 0)
+        self._file_ids = FileIdCache(
+            self.data_dir / FILE_ID_CACHE_NAME if self.data_dir is not None else None
+        )
+        self._gist = GistBackup(backup_gist_id, backup_gist_token)
+        self._backup_interval = max(1, int(backup_interval_hours or 6)) * 3600
+        self._last_auto_backup_at = 0.0
+        self._restored_data = False
+        self._empty_data_dir = (
+            self.data_dir is not None and not data_dir_has_state(self.data_dir)
+        )
+        if self._empty_data_dir:
+            self._restored_data = self._restore_data_dir_if_needed()
         self.processed_path = processed_path
         self.admin_telegram_id = admin_telegram_id
         self.licenses_path = licenses_path
@@ -353,6 +386,12 @@ class BillingBot:
             Path(db_path) if str(db_path) != ":memory:" and db_path else None
         )
         self.store = PaymentStore(db_path)
+        if self._empty_data_dir and not self._restored_data:
+            # Заметка без секретов: оператор увидит её в админке/бэкапе.
+            self.store.set_setting(
+                "restore_note",
+                "DATA_DIR был пуст: Gist не настроен, восстановите бэкап вручную.",
+            )
         self._webhook_config = dict(webhook_config or {})
         self._webhook_server = None
         self._awaiting_broadcast: set[int] = set()
@@ -410,7 +449,7 @@ class BillingBot:
         caption: str,
         keyboard: dict[str, Any] | None = None,
         timeout: int = 30,
-    ) -> None:
+    ) -> Any:
         """Отправить multipart-файл через Telegram Bot API (только stdlib)."""
         boundary = f"----shieldvpn{secrets.token_hex(12)}"
         chunks: list[bytes] = []
@@ -461,6 +500,7 @@ class BillingBot:
             raise TelegramError(f"{method}: {type(exc).__name__}") from exc
         if not body.get("ok"):
             raise TelegramError(f"{method}: {body.get('description')}")
+        return body.get("result")
 
     def api_document(
         self,
@@ -469,14 +509,34 @@ class BillingBot:
         caption: str,
         keyboard: dict[str, Any] | None = None,
         content_type: str = "application/vnd.android.package-archive",
-    ) -> None:
-        """Отправить файл (по умолчанию APK) через sendDocument."""
+    ) -> str:
+        """Отправить файл (по умолчанию APK) через sendDocument; вернуть file_id."""
         if not path.is_file():
             raise TelegramError(f"APK не найден: {path.name}")
-        self._upload(
+        result = self._upload(
             "sendDocument", "document", path.name, content_type, path.read_bytes(),
             chat_id, caption, keyboard, timeout=120,
         )
+        return str((result or {}).get("document", {}).get("file_id") or "")
+
+    def api_document_file_id(
+        self,
+        chat_id: int,
+        file_id: str,
+        caption: str,
+        keyboard: dict[str, Any] | None = None,
+    ) -> None:
+        """Отправить уже загруженный файл по Telegram file_id (без повторной загрузки)."""
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "document": file_id,
+            "caption": caption,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if keyboard:
+            payload["reply_markup"] = keyboard
+        self.api("sendDocument", payload)
 
     def api_photo(
         self,
@@ -851,6 +911,9 @@ class BillingBot:
             logger.info("платёж %s выдан (попыток: %s)", charge_id, entry.get("attempts"))
 
         self._save_pending()
+        if delivered:
+            # Сразу после выдачи сохраняем состояние, чтобы не потерять платёж.
+            self._auto_backup(force=True)
         return delivered
 
     # ---------------------------------------------------------------- polling
@@ -873,6 +936,10 @@ class BillingBot:
                 self.poll_provider_payments()
             except Exception:  # вебхук может не прийти — статус опрашиваем сами
                 logger.exception("не удалось опросить платёжные провайдеры")
+            try:
+                self._auto_backup()
+            except Exception:  # бэкап не должен мешать приёму сообщений
+                logger.exception("не удалось выполнить автобэкап")
             try:
                 result = self.api(
                     "getUpdates",
@@ -1239,6 +1306,69 @@ class BillingBot:
             text = "\n".join(lines)
         self._send(chat_id, text, admin_keyboard())
 
+    def _restore_data_dir_if_needed(self) -> bool:
+        """Восстановить пустой DATA_DIR из опционального Gist."""
+        if self.data_dir is None or not self._gist.configured:
+            return False
+        try:
+            blob = self._gist.download()
+        except Exception as exc:
+            # Токен может быть в тексте ошибки — наружу только тип.
+            logger.warning("Gist: восстановление недоступно (%s)", type(exc).__name__)
+            return False
+        if not blob:
+            return False
+        try:
+            count = extract_data_archive(blob, self.data_dir)
+        except Exception as exc:
+            logger.warning("Gist: архив не распакован (%s)", type(exc).__name__)
+            return False
+        logger.info("DATA_DIR восстановлен из Gist: файлов %s", count)
+        return count > 0
+
+    def _send_backup_archive(self, archive: Path, caption: str) -> str:
+        """Отправить архив в чат бэкапов; вернуть Telegram file_id если есть."""
+        chat_id = self.backup_chat_id or self.admin_telegram_id
+        if not chat_id:
+            return ""
+        digest = archive_sha256(archive)
+        file_id = self._file_ids.get(digest)
+        if file_id:
+            try:
+                self.api_document_file_id(chat_id, file_id, caption)
+                return file_id
+            except TelegramError as exc:
+                # Устаревший file_id перезагружаем архивом.
+                logger.warning("file_id бэкапа не сработал: %s", type(exc).__name__)
+                self._file_ids.remove(digest)
+        file_id = self.api_document(
+            chat_id, archive, caption, None, content_type="application/gzip"
+        )
+        if file_id:
+            self._file_ids.set(digest, file_id)
+        return file_id
+
+    def _auto_backup(self, force: bool = False) -> bool:
+        """Раз в 6 часов и после оплаты: архив DATA_DIR в Telegram + Gist."""
+        if self.data_dir is None:
+            return False
+        now = time.time()
+        if not force and now - self._last_auto_backup_at < self._backup_interval:
+            return False
+        self._last_auto_backup_at = now
+        try:
+            with tempfile.TemporaryDirectory(prefix="taskovpn-autobackup-") as tmp:
+                archive = create_data_archive(self.data_dir, tmp)
+                self._send_backup_archive(archive, "#autobackup TASKO VPN: DATA_DIR")
+                if self._gist.configured:
+                    self._gist.upload(archive.read_bytes())
+            self.store.set_setting("last_autobackup_at", str(int(now)))
+            return True
+        except Exception as exc:
+            # Имя файла/чат/токен в лог не попадают.
+            logger.warning("автобэкап DATA_DIR не удался: %s", type(exc).__name__)
+            return False
+
     def _admin_backup(self, chat_id: int) -> None:
         """Архив состояния бота тем же sendDocument, что и APK."""
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1359,7 +1489,24 @@ class BillingBot:
                     self.api_photo(chat_id, photo, "🤖 TASKO VPN для Android")
                 except TelegramError as exc:
                     logger.warning("не удалось отправить фото Android: %s", exc)
-            self.api_document(chat_id, self.apk_path, caption, client_keyboard())
+            digest = archive_sha256(self.apk_path)
+            cached = self._file_ids.get(digest)
+            if cached:
+                try:
+                    self.api_document_file_id(
+                        chat_id, cached, caption, client_keyboard()
+                    )
+                    return
+                except TelegramError as exc:
+                    logger.warning(
+                        "file_id APK не сработал: %s", type(exc).__name__
+                    )
+                    self._file_ids.remove(digest)
+            file_id = self.api_document(
+                chat_id, self.apk_path, caption, client_keyboard()
+            )
+            if file_id:
+                self._file_ids.set(digest, file_id)
             return
         if not token:
             self._send_visual(
@@ -2390,6 +2537,13 @@ def build_bot_from_env() -> BillingBot:
         ),
         webhook_config=webhook_config,
         required_channel_id=os.getenv("REQUIRED_CHANNEL_ID", "").strip(),
+        data_dir=data_dir,
+        backup_chat_id=int(
+            os.getenv("BACKUP_CHAT_ID", "") or os.getenv("ADMIN_TELEGRAM_ID", "0") or 0
+        ),
+        backup_gist_id=os.getenv("BACKUP_GIST_ID", "").strip(),
+        backup_gist_token=os.getenv("BACKUP_GIST_TOKEN", "").strip(),
+        backup_interval_hours=_env_int("BACKUP_INTERVAL_HOURS", 6),
     )
 
 

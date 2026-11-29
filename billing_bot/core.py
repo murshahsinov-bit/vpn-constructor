@@ -37,6 +37,12 @@ PAYMENT_TITLES = {
     PAY_WATA_SBP: "СБП — WATA",
 }
 
+#: Резервный канал для INCY. Это запасная ссылка, а не гарантия обхода блокировок.
+INCY_BACKUP_URL = (
+    "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/"
+    "main/generated/incy_backup.txt"
+)
+
 #: PLMN оператора: MCC 250 + MNC. Нормализуем "25001", "250 01", "250-01".
 PLMN_RE = re.compile(r"^250[\s-]?(\d{2})$")
 OPERATOR_LABELS = {
@@ -601,6 +607,9 @@ def platform_text(
         "Добавьте подписку:\n"
         f"<code>{subscription_url(base_url, token, DEVICE_ANDROID, 'incy', plmn)}</code>\n"
         "Нажмите на строку выше, чтобы скопировать.\n\n"
+        "Резервный канал INCY (если основная ссылка не открывается):\n"
+        f"<code>{html.escape(INCY_BACKUP_URL)}</code>\n"
+        "Доступность зависит от оператора — это запасной адрес, не гарантия.\n\n"
         f"{incy_caveat()}"
     )
 

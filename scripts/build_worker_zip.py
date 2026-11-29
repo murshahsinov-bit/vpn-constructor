@@ -115,8 +115,9 @@ def main() -> None:
     snapshot_json = build_free_snapshot()
     missing = [name for name in INCLUDE if not (SOURCE / name).exists()]
     missing += [name for name in BOT_INCLUDE if not (BOT_SOURCE / name).exists()]
+    SHARED_FILES = ("__init__.py", "constants.py", "site_auth.py", "node_filter.py")
     missing += [
-        f"shared/{name}" for name in ("__init__.py", "constants.py", "site_auth.py")
+        f"shared/{name}" for name in SHARED_FILES
         if not (ROOT / "shared" / name).is_file()
     ]
     missing += [f"site/{name}" for name in SITE_INCLUDE if not (SITE_SOURCE / name).is_file()]
@@ -132,7 +133,7 @@ def main() -> None:
         archive.writestr("free_snapshot.json", snapshot_json)
         for name in BOT_INCLUDE:
             archive.write(BOT_SOURCE / name, f"billing_bot/{name}")
-        for name in ("__init__.py", "constants.py", "site_auth.py"):
+        for name in SHARED_FILES:
             archive.write(ROOT / "shared" / name, f"shared/{name}")
         for name in SITE_INCLUDE:
             archive.write(SITE_SOURCE / name, f"site/{name}")

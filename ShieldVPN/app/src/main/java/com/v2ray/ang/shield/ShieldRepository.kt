@@ -8,10 +8,14 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.util.LogUtil
+import java.io.BufferedReader
 import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.Callable
@@ -140,8 +144,14 @@ object ShieldRepository {
                 "subscription sync: configs=${result.configCount} ok=${result.successCount} " +
                     "fail=${result.failureCount}",
             )
-            if (isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)) {
-                error("Не удалось обновить подписку. Проверьте интернет и ссылку активации.")
+            val failed = isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)
+            if (failed) {
+                val backupImported = runCatching { tryImportBackupNodes(cache.guid) }.getOrDefault(0)
+                if (backupImported > 0) {
+                    LogUtil.w(TAG, "subscription sync failed, imported $backupImported backup nodes")
+                } else if (failOnRefreshError) {
+                    error("Не удалось обновить подписку. Проверьте интернет и ссылку активации.")
+                }
             }
         }
 
@@ -168,6 +178,62 @@ object ShieldRepository {
      */
     fun refreshSubscription(): Int =
         ensureSubscription(forceRefresh = true, failOnRefreshError = true)
+
+    internal fun backupNodeCandidates(): List<String> =
+        ShieldConfig.BACKUP_NODES_MIRRORS.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+    internal fun parseBackupNodeLinks(text: String): List<String> =
+        text.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .filter { !it.startsWith("#") }
+            .filter { isSupportedBackupLink(it) }
+            .toList()
+
+    internal fun isSupportedBackupLink(line: String): Boolean {
+        val lower = line.lowercase()
+        return lower.startsWith("vless://") ||
+            lower.startsWith("vmess://") ||
+            lower.startsWith("trojan://") ||
+            lower.startsWith("ss://") ||
+            lower.startsWith("hysteria2://") ||
+            lower.startsWith("hy2://")
+    }
+
+    private fun tryImportBackupNodes(subId: String): Int {
+        val body = fetchBackupNodes() ?: return 0
+        val links = parseBackupNodeLinks(body)
+        if (links.isEmpty()) return 0
+        val payload = links.joinToString("\n")
+        val (count, _) = AngConfigManager.importBatchConfig(payload, subId, append = false)
+        return count
+    }
+
+    private fun fetchBackupNodes(): String? {
+        for (url in backupNodeCandidates()) {
+            try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5_000
+                    readTimeout = 7_000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "text/plain,*/*")
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+                conn.disconnect()
+                if (code in 200..299 && text.isNotBlank()) {
+                    LogUtil.i(TAG, "backup nodes fetched from mirror")
+                    return text
+                }
+                LogUtil.w(TAG, "backup nodes mirror returned HTTP $code")
+            } catch (t: Throwable) {
+                LogUtil.w(TAG, "backup nodes fetch failed: ${t.javaClass.simpleName}")
+            }
+        }
+        return null
+    }
 
     /**
      * Whether a subscription update round must surface an error.

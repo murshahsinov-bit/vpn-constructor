@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -25,8 +26,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.request import urlopen
 
 import requests
+
+# Канонический фильтр живёт в shared/. В деплойном ZIP он может отсутствовать,
+# поэтому импорт мягкий: при наличии используется он, иначе старая локальная
+# проверка (см. _is_importable_link).
+for _root in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
+    if (_root / "shared" / "node_filter.py").is_file() and str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+try:
+    from shared.node_filter import is_supported_link as _shared_is_supported_link
+except ImportError:  # pragma: no cover - зависит от состава деплойного архива
+    _shared_is_supported_link = None  # type: ignore[assignment]
 
 logger = logging.getLogger("reserve-nodes")
 
@@ -45,6 +58,21 @@ MAX_PER_SOURCE = max(50, int(os.getenv("RESERVE_NODES_PER_SOURCE", "200")))
 SOURCE_WORKERS = max(2, min(24, int(os.getenv("RESERVE_NODES_WORKERS", "16"))))
 # Сколько дополнительных ссылок добавлять в одну выдачу. Ноль отключает пул.
 FEED_LIMIT = max(0, int(os.getenv("RESERVE_NODES_FEED_LIMIT", "400")))
+
+# Быстрый путь: если задан готовый снимок из CI, воркер скачивает только его.
+# Ни sources, ни TCP-health-check в этом режиме не запускаются.
+REMOTE_SNAPSHOT_URL = os.getenv(
+    "FREE_SNAPSHOT_URL",
+    "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json",
+).strip()
+try:
+    REMOTE_SNAPSHOT_TIMEOUT = max(
+        1.0, min(5.0, float(os.getenv("FREE_SNAPSHOT_TIMEOUT", "2.5")))
+    )
+except ValueError:
+    REMOTE_SNAPSHOT_TIMEOUT = 2.5
+REMOTE_SNAPSHOT_TTL = max(30, int(os.getenv("FREE_SNAPSHOT_TTL", "120")))
+MAX_REMOTE_BYTES = 4 * 1024 * 1024
 
 SOURCE_FILE = Path(__file__).with_name("free_sources.txt")
 # Резерв на случай, если файл со списком источников не попал в сборку.
@@ -147,7 +175,16 @@ def _has_ss_credentials(split: Any) -> bool:
 
 
 def _is_importable_link(link: str) -> bool:
-    """Отсекает ссылки, которые ядро Xray не сможет превратить в outbound."""
+    """Отсекает ссылки, которые ядро Xray не сможет превратить в outbound.
+
+    Основной путь — канонический фильтр; legacy-режим сохраняет старые подписки
+    без явного security и обычный VMess. SSR и слабые SS-шифры не проходят.
+    """
+    if _shared_is_supported_link is not None:
+        try:
+            return bool(_shared_is_supported_link(link, legacy=True))
+        except Exception:
+            return False
     try:
         split = urlsplit(link)
     except ValueError:
@@ -173,7 +210,7 @@ def _is_importable_link(link: str) -> bool:
     return False
 
 _lock = threading.Lock()
-_cache: dict[str, Any] = {"ts": 0.0, "snapshot": None}
+_cache: dict[str, Any] = {"ts": 0.0, "snapshot": None, "remote": False}
 _refresh_lock = threading.Lock()
 _refreshing = False
 
@@ -204,9 +241,89 @@ def _snapshot_age_seconds(data: dict[str, Any]) -> float:
         return float("inf")
 
 
+def _download_remote_snapshot() -> dict[str, Any] | None:
+    """Скачивает один компактный JSON, подготовленный GitHub Actions.
+
+    URL берётся только из окружения сервера; пользовательский запрос не может
+    на него повлиять. При любой ошибке возвращается None, чтобы вызывающая
+    сторона перешла к обычному локальному сбору.
+    """
+    if not REMOTE_SNAPSHOT_URL:
+        return None
+    try:
+        response = urlopen(REMOTE_SNAPSHOT_URL, timeout=REMOTE_SNAPSHOT_TIMEOUT)
+        try:
+            raw = response.read(MAX_REMOTE_BYTES + 1)
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
+    except (OSError, ValueError, TypeError) as exc:
+        logger.warning("удалённый снимок узлов недоступен: %s", type(exc).__name__)
+        return None
+
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_REMOTE_BYTES:
+            logger.warning("удалённый снимок слишком большой")
+            return None
+        text = raw.decode("utf-8", "ignore")
+    elif isinstance(raw, str):
+        text = raw
+    else:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        logger.warning("удалённый снимок не является JSON")
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    raw_links = data.get("links")
+    if raw_links is None:
+        raw_links = data.get("nodes")
+    if not isinstance(raw_links, list):
+        return None
+
+    links: list[str] = []
+    seen: set[str] = set()
+    for link in raw_links:
+        if not isinstance(link, str):
+            continue
+        clean = _CONTROL_RE.sub("", link).strip()
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        links.append(clean)
+    if not links:
+        return None
+
+    protocols: dict[str, int] = {}
+    for link in links:
+        try:
+            scheme = (urlsplit(link).scheme or "").lower()
+        except ValueError:
+            continue
+        protocols[scheme] = protocols.get(scheme, 0) + 1
+
+    return {
+        "nodes": links,
+        "count": len(links),
+        "protocols": dict(sorted(protocols.items())),
+        "sources": [{"name": "remote", "status": "ok", "count": len(links)}],
+        "updated_at": str(data.get("updated_at") or datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        "stale": False,
+        "remote": True,
+    }
+
+
 _prebuilt = _load_prebuilt_snapshot()
 if _prebuilt is not None:
-    _cache = {"ts": time.time() - _snapshot_age_seconds(_prebuilt), "snapshot": _prebuilt}
+    _cache = {
+        "ts": time.time() - _snapshot_age_seconds(_prebuilt),
+        "snapshot": _prebuilt,
+        "remote": False,
+    }
 
 
 def _decode_body(raw: str) -> str:
@@ -272,8 +389,8 @@ def _fetch_safe(source: dict[str, str]) -> tuple[list[str], str]:
         return [], "error"
 
 
-def snapshot(force: bool = False) -> dict[str, Any]:
-    """Собирает (или возвращает из кэша) снимок резервных узлов."""
+def _local_snapshot(force: bool = False) -> dict[str, Any]:
+    """Собирает (или возвращает из кэша) снимок из локального allowlist'а."""
     with _lock:
         cached = _cache.get("snapshot")
         fresh = (
@@ -336,7 +453,29 @@ def snapshot(force: bool = False) -> dict[str, Any]:
         }
         _cache["ts"] = time.time()
         _cache["snapshot"] = result
+        _cache["remote"] = False
         return dict(result)
+
+
+def snapshot(force: bool = False) -> dict[str, Any]:
+    """Публичный API: готовый снимок из CI, при ошибке — локальный сбор."""
+    if REMOTE_SNAPSHOT_URL:
+        cached = _cache.get("snapshot")
+        if (
+            cached is not None
+            and _cache.get("remote")
+            and not force
+            and time.time() - float(_cache.get("ts") or 0) < REMOTE_SNAPSHOT_TTL
+        ):
+            return dict(cached)
+        remote = _download_remote_snapshot()
+        if remote is not None:
+            _cache["ts"] = time.time()
+            _cache["snapshot"] = remote
+            _cache["remote"] = True
+            return dict(remote)
+        _cache["remote"] = False
+    return _local_snapshot(force=force)
 
 
 def start_refresh() -> bool:
@@ -361,8 +500,8 @@ def start_refresh() -> bool:
     return True
 
 
-def cached_snapshot() -> dict[str, Any]:
-    """Возвращает кэш немедленно; просроченный кэш обновляет в фоне."""
+def _local_cached_snapshot() -> dict[str, Any]:
+    """Старый путь: кэш немедленно, просроченный обновляется в фоне."""
     cached = _cache.get("snapshot")
     if cached is None:
         start_refresh()
@@ -380,6 +519,26 @@ def cached_snapshot() -> dict[str, Any]:
         stale["stale"] = True
         return stale
     return dict(cached)
+
+
+def cached_snapshot() -> dict[str, Any]:
+    """Публичный API: быстрый снимок из CI, при ошибке — локальный кэш."""
+    if REMOTE_SNAPSHOT_URL:
+        cached = _cache.get("snapshot")
+        if (
+            cached is not None
+            and _cache.get("remote")
+            and time.time() - float(_cache.get("ts") or 0) < REMOTE_SNAPSHOT_TTL
+        ):
+            return dict(cached)
+        remote = _download_remote_snapshot()
+        if remote is not None:
+            _cache["ts"] = time.time()
+            _cache["snapshot"] = remote
+            _cache["remote"] = True
+            return dict(remote)
+        _cache["remote"] = False
+    return _local_cached_snapshot()
 
 
 _health_cache: dict[str, tuple[float, bool]] = {}
@@ -436,7 +595,7 @@ def feed_links(limit: int | None = None) -> list[str]:
         # Проверяем только то, что реально может попасть в выдачу.
         if len(candidates) >= max(amount * 3, 20):
             break
-    if HEALTH_CHECK and candidates:
+    if HEALTH_CHECK and not _cache.get("remote") and candidates:
         with ThreadPoolExecutor(max_workers=min(32, SOURCE_WORKERS * 2)) as pool:
             alive = list(pool.map(_tcp_alive, candidates))
         checked = [link for link, ok in zip(candidates, alive) if ok]
