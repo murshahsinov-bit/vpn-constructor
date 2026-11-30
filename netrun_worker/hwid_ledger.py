@@ -153,12 +153,17 @@ class DailyClientLedger:
         return True
 
 
+def _data_dir() -> Path:
+    configured = os.environ.get("DATA_DIR", "").strip()
+    return Path(configured).resolve() if configured else Path(__file__).resolve().parent / "data"
+
+
 def ledger_from_env() -> HwidLedger:
-    default = Path(__file__).resolve().parent / "data" / "hwid.json"
+    default = _data_dir() / "hwid.json"
     return HwidLedger(os.environ.get("HWID_STORE", str(default)))
 
 
 def daily_client_ledger_from_env() -> DailyClientLedger:
-    default = Path(__file__).resolve().parent / "data" / "daily_clients.json"
+    default = _data_dir() / "daily_clients.json"
     limit = int(os.environ.get("HWID_DAILY_CLIENT_LIMIT", str(DAILY_CLIENT_LIMIT)))
     return DailyClientLedger(os.environ.get("DAILY_CLIENT_STORE", str(default)), limit=limit)

@@ -102,6 +102,8 @@ FILE_ID_CACHE_NAME = "file_ids.json"
 MAX_FILE_IDS = 64
 #: Имя бинарного бэкапа в Gist: GitHub хранит текст, поэтому tar.gz в base64.
 GIST_BACKUP_FILE = "taskovpn_autobackup.tar.gz.b64"
+#: Указатель на последний #autobackup в Telegram: нужен, если Gist-архив недоступен.
+GIST_META_FILE = "taskovpn_autobackup_meta.json"
 GIST_API_URL = "https://api.github.com"
 _DB_SUFFIXES = (".sqlite3", ".sqlite", ".db")
 
@@ -339,11 +341,13 @@ class GistBackup:
             # В исключении может быть URL с токеном — наружу только тип.
             raise RuntimeError(f"Gist {type(exc).__name__}") from exc
 
-    def download(self) -> bytes | None:
+    def _load(self) -> dict[str, Any]:
         if not self.configured:
-            return None
-        payload = self._request("GET", f"/gists/{urllib.parse.quote(self.gist_id, safe='')}")
-        item = (payload.get("files") or {}).get(self.filename) or {}
+            return {}
+        return self._request("GET", f"/gists/{urllib.parse.quote(self.gist_id, safe='')}")
+
+    def _file_content(self, payload: dict[str, Any], filename: str) -> str:
+        item = (payload.get("files") or {}).get(filename) or {}
         content = str(item.get("content") or "")
         if item.get("truncated") and item.get("raw_url"):
             request = urllib.request.Request(
@@ -358,6 +362,10 @@ class GistBackup:
                     content = response.read().decode("utf-8")
             except Exception as exc:
                 raise RuntimeError(f"Gist raw {type(exc).__name__}") from exc
+        return content
+
+    def download(self) -> bytes | None:
+        content = self._file_content(self._load(), self.filename)
         if not content:
             return None
         try:
@@ -365,14 +373,34 @@ class GistBackup:
         except (binascii.Error, ValueError) as exc:
             raise RuntimeError("Gist: некорректный base64 архива") from exc
 
-    def upload(self, blob: bytes) -> None:
+    def download_meta(self) -> dict[str, Any]:
+        """Небольшой JSON с Telegram file_id последнего бэкапа."""
+        content = self._file_content(self._load(), GIST_META_FILE)
+        if not content:
+            return {}
+        try:
+            value = json.loads(content)
+        except (ValueError, TypeError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def upload(self, blob: bytes, telegram_file_id: str = "") -> None:
         if not self.configured:
             return
         encoded = base64.b64encode(blob).decode("ascii")
+        meta = json.dumps(
+            {"telegram_file_id": str(telegram_file_id or ""), "at": int(time.time())},
+            ensure_ascii=False,
+        )
         self._request(
             "PATCH",
             f"/gists/{urllib.parse.quote(self.gist_id, safe='')}",
-            {"files": {self.filename: {"content": encoded}}},
+            {
+                "files": {
+                    self.filename: {"content": encoded},
+                    GIST_META_FILE: {"content": meta},
+                }
+            },
         )
 
 
@@ -593,6 +621,15 @@ class PaymentStore:
             """SELECT * FROM payments WHERE status='pending' AND provider!='stars'
                ORDER BY id LIMIT ?""",
             (int(limit),),
+        ).fetchall()
+
+    def pending_stars(self, limit: int = 50, older_than: int = 0) -> list[sqlite3.Row]:
+        """Неподтверждённые Stars-инвойсы для ручной сверки с кабинетом бота."""
+        cutoff = int(time.time()) - max(0, int(older_than))
+        return self.conn.execute(
+            """SELECT * FROM payments WHERE status='pending' AND provider='stars'
+               AND updated_at<=? ORDER BY id LIMIT ?""",
+            (cutoff, int(limit)),
         ).fetchall()
 
     def recent(self, limit: int = 10) -> list[sqlite3.Row]:

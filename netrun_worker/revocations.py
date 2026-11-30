@@ -105,5 +105,6 @@ class RevocationLedger:
 
 
 def ledger_from_env() -> RevocationLedger:
-    default = Path(__file__).resolve().parent / "data" / "revocations.json"
-    return RevocationLedger(os.getenv("REVOCATION_STORE", str(default)))
+    configured = os.getenv("DATA_DIR", "").strip()
+    data_dir = Path(configured).resolve() if configured else Path(__file__).resolve().parent / "data"
+    return RevocationLedger(os.getenv("REVOCATION_STORE", str(data_dir / "revocations.json")))

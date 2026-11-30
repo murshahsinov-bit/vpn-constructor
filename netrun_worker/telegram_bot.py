@@ -163,11 +163,27 @@ def _run_background(bot: Any) -> None:
         ("напоминания", bot.send_expiry_reminders),
         ("очередь платежей", bot._fulfill_pending),
         ("опрос провайдеров", bot.poll_provider_payments),
+        ("сверка Stars", bot.reconcile_stars),
+        ("бэкап DATA_DIR", bot._auto_backup),
     ):
         try:
             call()
         except Exception:
             logger.exception("фоновая задача бота «%s» не выполнилась", name)
+
+
+def maybe_backup() -> None:
+    """Периодический бэкап в webhook-режиме ( вызывается health-check'ом )."""
+    if not configured():
+        return
+    with _lock:
+        bot = get_bot()
+        if bot is None:
+            return
+        try:
+            bot._auto_backup()
+        except Exception:
+            logger.exception("периодический бэкап DATA_DIR не выполнен")
 
 
 def process_update(update: dict[str, Any]) -> bool:
@@ -188,8 +204,21 @@ def process_update(update: dict[str, Any]) -> bool:
 
 
 def process_payment_webhook(path: str, headers: Any, body: bytes) -> tuple[int, str]:
+    """Провайдер повторит webhook, но короткий re-try снижает потерю платежа."""
     with _lock:
         bot = get_bot()
         if bot is None:
             return 503, '{"error":"bot not configured"}'
-        return bot.handle_webhook(path, headers, body)
+        last: tuple[int, str] = 503, '{"error":"bot busy"}'
+        for attempt in range(3):
+            try:
+                status, payload = bot.handle_webhook(path, headers, body)
+                last = int(status), str(payload)
+                if last[0] < 500:
+                    return last
+            except Exception:
+                logger.exception("webhook %s не обработан (попытка %s)", path, attempt + 1)
+                last = 503, '{"error":"handler failed"}'
+            if attempt < 2:
+                time.sleep(0.2 * (attempt + 1))
+        return last

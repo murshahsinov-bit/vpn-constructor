@@ -6,6 +6,7 @@ import pytest
 pytest.importorskip("flask")
 
 import netrun_worker.app as worker
+from netrun_worker import telegram_bot as tb
 
 
 class FakeTelegramBot:
@@ -41,6 +42,27 @@ def client(monkeypatch):
     fake = FakeTelegramBot()
     monkeypatch.setattr(worker, "telegram_bot", fake)
     return worker.app.test_client(), fake
+
+
+def test_payment_webhook_retries_failed_handler(monkeypatch):
+    class FlakyBot:
+        def __init__(self):
+            self.calls = 0
+
+        def handle_webhook(self, path, headers, body):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary")
+            return (200, '{"status":"ok"}')
+
+    flaky = FlakyBot()
+    monkeypatch.setattr(tb, "get_bot", lambda: flaky)
+    monkeypatch.setattr(tb.time, "sleep", lambda seconds: None)
+
+    status, body = tb.process_payment_webhook("/webhook/wata", {}, b"{}")
+
+    assert status == 200
+    assert flaky.calls == 2
 
 
 def test_telegram_webhook_requires_secret(client):

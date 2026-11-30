@@ -15,6 +15,23 @@ Worker **задеплоен** через Cloudflare Workers Builds и служи
 - Убирает поддельные forwarding-заголовки и выставляет `Host` origin-сервера.
 - Не хранит токены, лицензии и секреты.
 
+## Использование в клиентах
+
+`/api/plans` теперь отдельно возвращает `public_base_url` (edge/Worker) и
+`origin_base_url` (Netrun). Ссылки на APK, подписки `/sub/auto_happ.txt` и
+`/sub/incy.txt`, а также `apk_url` в `/api/version` строятся через
+`EDGE_BASE_URL`; по умолчанию это публичный Worker. Переопределить можно
+переменной окружения `EDGE_BASE_URL` на origin, если edge временно недоступен.
+
+Worker — это фильтр и резервный вход, а не полная замена origin:
+
+- админ-роуты и Telegram-webhook остаются доступны только на origin;
+- IP origin не скрывается полностью: ссылки в ответах API и 일부 системные
+  роуты всё равно ведут на `vpn-auth.de1.netrun.io`;
+- restriction по IP на уровне приложения не вводится, чтобы не отрезать
+  легальных пользователей из РФ и мобильных сетей. Для ограничения доступа
+  к админ-роутам используйте только origin + токен/secret, а не «маску» IP.
+
 ## Фактический деплой (2026-11-29)
 
 - Проект Cloudflare: `taskovpn-edge`, аккаунт `Tabasaranbusinessman@gmail.com`.

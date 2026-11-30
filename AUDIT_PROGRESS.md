@@ -158,7 +158,7 @@ cd ShieldVPN; $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.21.1000
 | 6 | Шарды nodes_backup_1..5 | **Готово:** генерация в Actions + выбор по `device_id` в Android |
 | 7 | Перестановка топ-30 по токену | **Готово:** детерминированная сортировка для text/JSON/operator feed |
 | 8 | Xray HTTP-проверка в CI | **Готово:** xray-knife `--check-preset google`, fallback на TLS-only |
-| 9 | brutalUp/brutalDown для TCP | **Готово:** brutal только для QUIC/Hysteria2 |
+| 9 | brutalUp/brutalDown для TCP | **Честно ограничено:** brutal работает только для QUIC/Hysteria2; основной VLESS+XHTTP/TCP не имеет встроенного шейпера — скорость зависит от узла и сети, обещаний «brutal на TCP» нет |
 | 10 | Watchdog hot-swap | **Готово:** `reloadCoreWithServer()` меняет узел без сноса `tun0`; полный reconnect — fallback |
 | 11 | Оператор по IP/ASN | **Готово:** `/api/operator` + `detectByNetwork()`; SIM-разрешение осталось fallback |
 | 12 | UI/instrumentation тесты | **Частично:** JVM-покрытие state/helper'ов есть; реальные UI/instrumentation-тесты отложены без устройства |

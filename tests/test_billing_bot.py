@@ -1689,6 +1689,18 @@ def test_successful_payment_sends_autobackup_archive(tmp_path, monkeypatch):
     assert len([doc for doc in bot.documents if doc[0] == 99]) == 2
 
 
+def test_stars_reconciliation_reports_pending_invoices(tmp_path):
+    bot = StoredBot(FakeWorker(), tmp_path)
+    bot.store.create("stars", "invoice-stuck", "m1", "android", 7, 42, "114", "XTR")
+
+    assert bot.store.pending() == []  # Stars не смешиваются с провайдерами API
+    assert bot.reconcile_stars(older_than=0) == 1
+
+    row = bot.store.find_by_external("stars", "invoice-stuck")
+    bot.store.mark_paid(row["id"], "charge-1")
+    assert bot.reconcile_stars(older_than=0) == 0
+
+
 def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
     source = tmp_path / "source"
     source.mkdir()
@@ -1699,10 +1711,13 @@ def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
     blob = payments.encrypt_archive(plaintext, "test-backup-secret")
     assert not payments.is_encrypted_archive(plaintext)
     uploads: list[bytes] = []
+    uploaded_file_ids: list[str] = []
 
     monkeypatch.setattr(payments.GistBackup, "download", lambda self: blob)
     monkeypatch.setattr(
-        payments.GistBackup, "upload", lambda self, data: uploads.append(data)
+        payments.GistBackup,
+        "upload",
+        lambda self, data, file_id="": (uploads.append(data), uploaded_file_ids.append(file_id)),
     )
 
     data_dir = tmp_path / "restored"
@@ -1719,6 +1734,66 @@ def test_gist_restores_empty_data_dir(tmp_path, monkeypatch):
     bot._auto_backup(force=True)
     assert uploads and payments.is_encrypted_archive(uploads[0])
     assert payments.decrypt_archive(uploads[0], "test-backup-secret") != uploads[0]
+    assert uploaded_file_ids and uploaded_file_ids[0].startswith("fileid-")
+
+
+def test_failed_autobackup_does_not_block_next_attempt(tmp_path, monkeypatch):
+    monkeypatch.setenv("LICENSE_SECRET", "test-backup-secret")
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "state.json").write_text("{}", encoding="utf-8")
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_chat_id=99,
+        backup_interval_hours=0.5,
+    )
+
+    calls = {"n": 0}
+    original = bot._send_backup_archive
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise TelegramError("sendDocument: HTTP 500")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(bot, "_send_backup_archive", flaky)
+
+    assert bot._auto_backup(force=True) is False
+    assert bot.store.get_setting("last_autobackup_at") in (None, "")
+    assert bot._auto_backup(force=True) is True
+    assert bot.store.get_setting("last_autobackup_at").isdigit()
+
+
+def test_restore_from_telegram_file_id_when_gist_blob_missing(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "licenses.json").write_text("{}", encoding="utf-8")
+    blob = payments.encrypt_archive(
+        payments.create_data_archive(source, tmp_path).read_bytes(), "test-backup-secret"
+    )
+    monkeypatch.setenv("LICENSE_SECRET", "test-backup-secret")
+    monkeypatch.setattr(payments.GistBackup, "download", lambda self: None)
+    monkeypatch.setattr(
+        payments.GistBackup,
+        "download_meta",
+        lambda self: {"telegram_file_id": "fileid-backup"},
+    )
+    monkeypatch.setattr(BillingBot, "api_download_file", lambda self, file_id: blob)
+
+    data_dir = tmp_path / "restored-telegram"
+    bot = StoredBot(
+        FakeWorker(),
+        tmp_path,
+        data_dir=data_dir,
+        backup_gist_id="gist-id",
+        backup_gist_token="test-token",
+    )
+
+    assert bot._restored_data is True
+    assert (data_dir / "licenses.json").is_file()
 
 
 def test_gist_restores_legacy_plaintext_archive(tmp_path, monkeypatch):

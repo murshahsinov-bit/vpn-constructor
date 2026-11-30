@@ -131,6 +131,16 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
 # ---------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def runtime_data_dir() -> Path:
+    """Единый каталог состояния воркера и бота (попадает в автобэкап)."""
+    configured = os.getenv("DATA_DIR", "").strip()
+    return Path(configured).resolve() if configured else BASE_DIR / "data"
+
+
+DATA_DIR_PATH = runtime_data_dir()
+
 # Сайт и APK лежат рядом с воркером в архиве Netrun; локально — в корне репо.
 SITE_DIR = Path(os.getenv("SITE_DIR", "")).resolve() if os.getenv("SITE_DIR", "").strip() else (
     BASE_DIR / "site" if (BASE_DIR / "site").is_dir() else BASE_DIR.parent / "site"
@@ -484,6 +494,11 @@ def _requested_plmn() -> str:
     return normalize_plmn(raw)
 
 
+def _requested_pin_node() -> str:
+    """Ручной выбор узла: ?node=<имя или хост> (также принимаем ?pin=)."""
+    return (request.args.get("node") or request.args.get("pin") or "").strip()
+
+
 def _is_tcp_reality_vision(pairs: list[str]) -> bool:
     """TCP (raw тоже считается), Reality и Vision — всё остальное iOS не берёт."""
     network = (
@@ -662,6 +677,30 @@ def _reorder_feed(data: bytes, token: str | None, salt: str = "text") -> bytes:
     ]
     result = comments + _reorder_top(links, token, salt)
     return ("\n".join(result) + "\n").encode("utf-8") if result else data
+
+
+def _find_feed_node(data: bytes, needle: str) -> str | None:
+    """Найти ссылку узла по подстроке имени/хоста (для ручного выбора).\n\n    Возвращает исходную строку фида, чтобы её можно было поставить первой\n    или оставить единственной. При отсутствии совпадения — None.\n    """
+    needle = (needle or "").strip().lower()
+    if not needle:
+        return None
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and needle in stripped.lower():
+            return stripped
+    return None
+
+
+def _pin_feed_node(data: bytes, needle: str) -> bytes:
+    """Оставить только выбранный вручную узел в текстовом фиде."""
+    found = _find_feed_node(data, needle)
+    if not found:
+        return data
+    comments = [
+        line for line in data.decode("utf-8", errors="replace").splitlines()
+        if line.strip().startswith("#")
+    ]
+    return ("\n".join(comments + [found]) + "\n").encode("utf-8")
 
 
 def _is_proxy_outbound(outbound: Any) -> bool:
@@ -1039,6 +1078,15 @@ PUBLIC_BASE_URL = (
     os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip().rstrip("/")
 )
 
+#: Публичный edge-адрес (Cloudflare Worker). Он проксирует только публичные
+#: роуты и закрывает /api/admin/* и /telegram/webhook. Используется в ссылках
+#: для клиентов, чтобы трафик и подписки шли через кэш/фильтр, а не напрямую
+#: на origin. При unset сохраняется старое поведение PUBLIC_BASE_URL.
+DEFAULT_EDGE_BASE_URL = "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+EDGE_BASE_URL = (
+    os.getenv("EDGE_BASE_URL", DEFAULT_EDGE_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
+)
+
 #: Старое `?user=`-поведение. По умолчанию выключено: подписка только по
 #: лицензии. Включайте на переходный период, пока не все клиенты обновились.
 ALLOW_USER_AUTH = _env_bool("ALLOW_USER_AUTH", False)
@@ -1046,12 +1094,12 @@ ALLOW_USER_AUTH = _env_bool("ALLOW_USER_AUTH", False)
 #: Ссылки для лендинга и сообщений бота.
 APK_URL = os.getenv(
     "APK_URL",
-    f"{PUBLIC_BASE_URL}/download",
+    f"{EDGE_BASE_URL}/download",
 ).strip()
 #: Прямая ссылка на APK нужна приложению для обновления «по воздуху».
 APK_DIRECT_URL = os.getenv(
     "APK_DIRECT_URL",
-    "https://vpn-auth.de1.netrun.io/download",
+    f"{EDGE_BASE_URL}/download",
 ).strip()
 APP_VERSION_NAME = os.getenv("APP_VERSION_NAME", "1.1.0").strip()
 try:
@@ -1153,7 +1201,8 @@ _TELEGRAM_PROXY_LOCK = threading.Lock()
 _TELEGRAM_PROXY_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
 
 #: Учёт выданных триалов. Путь можно переопределить в Netrun.
-TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(BASE_DIR / "data" / "trials.json")))
+TRIAL_LEDGER = TrialLedger(os.getenv("TRIAL_STORE", str(DATA_DIR_PATH / "trials.json")))
+TRIAL_IP_DAILY_LIMIT = _env_int("TRIAL_IP_DAILY_LIMIT", 2, 1)
 
 #: Отозванные лицензии: храним только fingerprint токена.
 REVOCATIONS = ledger_from_env()
@@ -1458,9 +1507,9 @@ def _activation_payload(
         "days_left": _days_left_unix(expires),
         "trial": str(payload.get("plan") or "") == PLAN_TRIAL,
         "subscription_url": (
-            f"{PUBLIC_BASE_URL}/sub/auto_happ.txt?token={quoted}{suffix}"
+            f"{EDGE_BASE_URL}/sub/auto_happ.txt?token={quoted}{suffix}"
         ),
-        "ios_url": f"{PUBLIC_BASE_URL}/sub/incy.txt?token={quoted}{suffix}",
+        "ios_url": f"{EDGE_BASE_URL}/sub/incy.txt?token={quoted}{suffix}",
     }
 
 
@@ -1519,10 +1568,28 @@ def _remote_client_address() -> str:
 
 
 def _remote_ip_key() -> str:
-    """Короткий хэш IP: нужен только для анти-абьюза триала, не для логов."""
+    """Короткий хэш подсети: нужен только для анти-абьюза триала, не для логов.
+
+    pm clear меняет device_id, а смена IP внутри той же мобильной подсети
+    раньше обходила дневной лимит. Хэшируем IPv4 /24 и IPv6 /64, чтобы такой
+    перебор упирался в один и тот же ключ. ::ffff:IPv4 приводим к IPv4, иначе
+    все mapped-адреса попали бы в одну /64.
+    """
     address = _remote_client_address()
     if not address:
         return ""
+    try:
+        ip = ipaddress.ip_address(address)
+        mapped = getattr(ip, "ipv4_mapped", None)
+        if mapped is not None:
+            ip = mapped
+        if isinstance(ip, ipaddress.IPv4Address):
+            scope = ipaddress.ip_network(f"{ip}/24", strict=False)
+        else:
+            scope = ipaddress.ip_network(f"{ip}/64", strict=False)
+        address = str(scope.network_address)
+    except ValueError:
+        pass
     return hashlib.sha256(address.encode("utf-8")).hexdigest()[:16]
 
 
@@ -1590,7 +1657,9 @@ def _with_reserve_nodes(data: bytes) -> bytes:
     return (text.rstrip("\n") + "\n" + "\n".join(links) + "\n").encode("utf-8")
 
 
-def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Response:
+def _serve_asset(
+    asset_name: str, client: dict[str, Any], token: str, pin_node: str = ""
+) -> Response:
     asset = ASSETS[asset_name]
     try:
         data, source, stale = get_asset(asset_name)
@@ -1606,6 +1675,8 @@ def _serve_asset(asset_name: str, client: dict[str, Any], token: str) -> Respons
         data = _reorder_json_outbounds(data, token)
     else:
         data = _with_reserve_nodes(data)
+        if pin_node:
+            data = _pin_feed_node(data, pin_node)
         data = _reorder_feed(data, token)
         data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
@@ -1835,6 +1906,13 @@ def api_site_promo() -> tuple[Response, int] | Response:
 
 @app.get("/healthz")
 def healthz() -> Response:
+    # Keep-alive дёргает эту ручку каждые 10 минут: в webhook-режиме это
+    # единственный надёжный повод проверить, не пора ли бэкапить DATA_DIR.
+    if telegram_bot is not None:
+        try:
+            telegram_bot.maybe_backup()
+        except Exception:
+            logger.exception("фоновый бэкап при health-check не выполнен")
     return jsonify({"status": "ok"})
 
 
@@ -1952,7 +2030,7 @@ def subscription_auto_happ_txt() -> Response:
     plmn = _requested_plmn()
     if plmn:
         return _serve_operator_feed(client, token, plmn)
-    return _serve_asset("auto_all_happ.txt", client, token)
+    return _serve_asset("auto_all_happ.txt", client, token, _requested_pin_node())
 
 
 @app.get("/sub/operator.txt")
@@ -1998,15 +2076,19 @@ def subscription_incy_txt() -> Response:
         return jsonify({"error": "subscription source unavailable"}), 503
 
     plmn = _requested_plmn()
-    preferred_links = pick_operator_links(
-        [line.strip() for line in data.decode("utf-8", errors="replace").splitlines() if line.strip()],
-        plmn,
-        limit=1,
-    ) if plmn else []
+    pinned = _requested_pin_node()
+    preferred_link = _find_feed_node(data, pinned) if pinned else None
+    if not preferred_link and plmn:
+        preferred_links = pick_operator_links(
+            [line.strip() for line in data.decode("utf-8", errors="replace").splitlines() if line.strip()],
+            plmn,
+            limit=1,
+        )
+        preferred_link = preferred_links[0] if preferred_links else None
     body = build_top5_incy_subscription(
         data,
         token=token,
-        preferred_link=preferred_links[0] if preferred_links else None,
+        preferred_link=preferred_link,
     )
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
@@ -2216,6 +2298,8 @@ def api_plans() -> Response:
     payload.update(
         {
             "license_enabled": bool(LICENSE_SECRET),
+            "public_base_url": EDGE_BASE_URL,
+            "origin_base_url": PUBLIC_BASE_URL,
             "links": {
                 "android_apk": APK_URL,
                 "ios_incy": INCY_URL,
@@ -2301,12 +2385,12 @@ def api_trial() -> tuple[Response, int] | Response:
         return jsonify({"error": "device_id is invalid"}), 400
 
     ttl = trial_days()
-    if not TRIAL_LEDGER.claim(device_id, _remote_ip_key(), ttl):
+    if not TRIAL_LEDGER.claim(device_id, _remote_ip_key(), ttl, TRIAL_IP_DAILY_LIMIT):
         return (
             jsonify(
                 {
                     "error": "trial_already_used",
-                    "message": "Пробный период уже использован на этом устройстве.",
+                    "message": "Пробный период уже использован на этом устройстве или в этой сети.",
                 }
             ),
             409,

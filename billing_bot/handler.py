@@ -341,7 +341,7 @@ class BillingBot:
         backup_chat_id: int = 0,
         backup_gist_id: str = "",
         backup_gist_token: str = "",
-        backup_interval_hours: int = 6,
+        backup_interval_hours: float = 0.5,
     ) -> None:
         self.token = token
         self.worker = worker
@@ -361,7 +361,7 @@ class BillingBot:
             self.data_dir / FILE_ID_CACHE_NAME if self.data_dir is not None else None
         )
         self._gist = GistBackup(backup_gist_id, backup_gist_token)
-        self._backup_interval = max(1, int(backup_interval_hours or 6)) * 3600
+        self._backup_interval = max(0.25, float(backup_interval_hours or 0.5)) * 3600
         self._last_auto_backup_at = 0.0
         self._restored_data = False
         self._empty_data_dir = (
@@ -544,6 +544,25 @@ class BillingBot:
         if keyboard:
             payload["reply_markup"] = keyboard
         self.api("sendDocument", payload)
+
+    def api_download_file(self, file_id: str) -> bytes:
+        """Скачать документ по Telegram file_id (для восстановления #autobackup)."""
+        file_id = str(file_id or "").strip()
+        if not file_id:
+            raise TelegramError("file_id бэкапа не задан")
+        info = self.api("getFile", {"file_id": file_id}) or {}
+        path = str((info or {}).get("file_path") or "")
+        if not path:
+            raise TelegramError("Telegram не вернул путь к файлу бэкапа")
+        request = urllib.request.Request(
+            f"{TELEGRAM_API}/file/bot{self.token}/{urllib.parse.quote(path, safe='/')}"
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read()
+        except Exception as exc:
+            # URL содержит токен — в лог только тип ошибки.
+            raise TelegramError(f"getFile: {type(exc).__name__}") from exc
 
     def api_photo(
         self,
@@ -1107,6 +1126,20 @@ class BillingBot:
                 self._handle_canceled_payment(row, raw_status)
         return accepted
 
+    def reconcile_stars(self, older_than: int = 3600) -> int:
+        """Stars не имеют статус API: сообщаем о зависших инвойсах для сверки."""
+        rows = self.store.pending_stars(limit=50, older_than=older_than)
+        if not rows:
+            return 0
+        ids = ", ".join(str(row["external_id"]) for row in rows[:10])
+        logger.warning(
+            "Неподтверждённых Stars-инвойсов старше %s ч: %s (%s)",
+            max(1, older_than // 3600),
+            len(rows),
+            ids,
+        )
+        return len(rows)
+
     def on_pay_method(
         self,
         chat_id: int,
@@ -1329,28 +1362,39 @@ class BillingBot:
         self._send(chat_id, text, admin_keyboard())
 
     def _restore_data_dir_if_needed(self) -> bool:
-        """Восстановить пустой DATA_DIR из опционального Gist."""
-        if self.data_dir is None or not self._gist.configured:
+        """Восстановить пустой DATA_DIR: сначала Gist, потом Telegram #autobackup."""
+        if self.data_dir is None:
             return False
-        try:
-            blob = self._gist.download()
-        except Exception as exc:
-            # Токен может быть в тексте ошибки — наружу только тип.
-            logger.warning("Gist: восстановление недоступно (%s)", type(exc).__name__)
-            return False
+        blob = b""
+        source = "Gist"
+        if self._gist.configured:
+            try:
+                blob = self._gist.download() or b""
+            except Exception as exc:
+                # Токен может быть в тексте ошибки — наружу только тип.
+                logger.warning("Gist: восстановление недоступно (%s)", type(exc).__name__)
+        if not blob and self._gist.configured:
+            try:
+                meta = self._gist.download_meta()
+                file_id = str(meta.get("telegram_file_id") or "").strip()
+                if file_id:
+                    blob = self.api_download_file(file_id)
+                    source = "Telegram #autobackup"
+            except Exception as exc:
+                logger.warning("Telegram: восстановление недоступно (%s)", type(exc).__name__)
         if not blob:
             return False
         try:
             plaintext = decrypt_archive(blob, self._backup_secret())
         except Exception as exc:
-            logger.warning("Gist: архив не расшифрован (%s)", type(exc).__name__)
+            logger.warning("%s: архив не расшифрован (%s)", source, type(exc).__name__)
             return False
         try:
             count = extract_data_archive(plaintext, self.data_dir)
         except Exception as exc:
-            logger.warning("Gist: архив не распакован (%s)", type(exc).__name__)
+            logger.warning("%s: архив не распакован (%s)", source, type(exc).__name__)
             return False
-        logger.info("DATA_DIR восстановлен из Gist: файлов %s", count)
+        logger.info("DATA_DIR восстановлен из %s: файлов %s", source, count)
         return count > 0
 
     def _send_backup_archive(self, archive: Path, caption: str, encrypted: bool = False) -> str:
@@ -1380,13 +1424,12 @@ class BillingBot:
         return file_id
 
     def _auto_backup(self, force: bool = False) -> bool:
-        """Раз в 6 часов и после оплаты: архив DATA_DIR в Telegram + Gist."""
+        """Каждые ~30 минут и после оплаты: архив DATA_DIR в Telegram + Gist."""
         if self.data_dir is None:
             return False
         now = time.time()
         if not force and now - self._last_auto_backup_at < self._backup_interval:
             return False
-        self._last_auto_backup_at = now
         secret = self._backup_secret()
         if not secret:
             logger.warning("автобэкап пропущен: нет ключа шифрования")
@@ -1399,11 +1442,12 @@ class BillingBot:
                     archive.name.replace(".tar.gz", "") + BACKUP_ENC_EXT
                 )
                 enc_path.write_bytes(encrypted)
-                self._send_backup_archive(
+                file_id = self._send_backup_archive(
                     enc_path, "#autobackup TASKO VPN: DATA_DIR (шифрованный)", encrypted=True
                 )
                 if self._gist.configured:
-                    self._gist.upload(encrypted)
+                    self._gist.upload(encrypted, file_id)
+            self._last_auto_backup_at = now
             self.store.set_setting("last_autobackup_at", str(int(now)))
             return True
         except Exception as exc:
@@ -2610,6 +2654,14 @@ def build_bot_from_env() -> BillingBot:
         "wata_sbp_ip": os.getenv("WATA_SBP_IP", ""),
         "wata_sbp_webhook_path": os.getenv("WATA_SBP_WEBHOOK_PATH", "/webhook/wata-sbp"),
     }
+    wata_ready = all(
+        str(config.get(key) or "").strip()
+        for key in ("wata_token", "wata_public_key", "wata_terminal_id")
+    )
+    logger.info(
+        "WATA: %s",
+        " боевые ключи загружены, карты доступны" if wata_ready else " ожидает боевые ключи — карты недоступны",
+    )
     download_links = {
         "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),
         "ios_incy": os.getenv("INCY_URL", "https://incy.app").strip(),
@@ -2652,7 +2704,11 @@ def build_bot_from_env() -> BillingBot:
         ),
         backup_gist_id=os.getenv("BACKUP_GIST_ID", "").strip(),
         backup_gist_token=os.getenv("BACKUP_GIST_TOKEN", "").strip(),
-        backup_interval_hours=_env_int("BACKUP_INTERVAL_HOURS", 6),
+        backup_interval_hours=(
+            _env_int("BACKUP_INTERVAL_HOURS", 0) / 1.0
+            if os.getenv("BACKUP_INTERVAL_HOURS", "").strip()
+            else _env_int("BACKUP_INTERVAL_MINUTES", 30) / 60.0
+        ),
     )
 
 

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("flask")
@@ -7,7 +9,13 @@ import netrun_worker.app as worker
 from netrun_worker.licensing import issue_license
 from netrun_worker.trials import TrialLedger
 from netrun_worker.revocations import RevocationLedger
-from netrun_worker.hwid_ledger import DailyClientLedger, HwidLedger
+from netrun_worker.hwid_ledger import (
+    DailyClientLedger,
+    HwidLedger,
+    daily_client_ledger_from_env,
+    ledger_from_env,
+)
+from netrun_worker.revocations import ledger_from_env as revocation_ledger_from_env
 
 SECRET = "sales-test-secret"
 DEVICE_ID = "android-abcdef0123456789"
@@ -24,14 +32,33 @@ def sales(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(worker, "HWID_ENFORCE_SUBS", False)
     monkeypatch.setattr(worker, "PUBLIC_BASE_URL", "https://example.test")
+    monkeypatch.setattr(worker, "EDGE_BASE_URL", "https://example.test")
+    monkeypatch.setattr(worker, "APK_URL", "https://example.test/download")
     monkeypatch.setattr(worker, "ALLOW_USER_AUTH", False)
     monkeypatch.setattr(worker, "TRIAL_TOTAL_BYTES", 10 * 1024**3)
+    monkeypatch.setattr(worker, "TRIAL_IP_DAILY_LIMIT", 2)
     monkeypatch.setattr(
         worker,
         "get_asset",
         lambda name: (b"vless://x@example.test:443?type=tcp#Test", f"test:{name}", False),
     )
     return worker.app.test_client()
+
+
+def test_state_ledgers_use_shared_data_dir(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("HWID_STORE", raising=False)
+    monkeypatch.delenv("DAILY_CLIENT_STORE", raising=False)
+    monkeypatch.delenv("REVOCATION_STORE", raising=False)
+
+    ledgers = (
+        ledger_from_env(),
+        daily_client_ledger_from_env(),
+        revocation_ledger_from_env(),
+    )
+
+    paths = [getattr(item, "path", None) or getattr(item, "_path") for item in ledgers]
+    assert all(Path(item).parent == tmp_path.resolve() for item in paths)
 
 
 def test_plans_are_served_in_rubles(sales):
@@ -121,6 +148,69 @@ def test_trial_ip_key_uses_forwarded_header_from_trusted_proxy(sales):
         proxy = worker._remote_ip_key()
 
     assert forwarded != proxy
+
+
+def test_trial_ip_key_normalizes_ipv4_subnet(sales):
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "95.31.18.7"}
+    ):
+        first = worker._remote_ip_key()
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "95.31.18.200"}
+    ):
+        second = worker._remote_ip_key()
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "95.31.19.7"}
+    ):
+        other = worker._remote_ip_key()
+
+    assert first == second
+    assert first != other
+
+
+def test_trial_ip_key_normalizes_ipv6_prefix_and_mapped_ipv4(sales):
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "2a02:6b8:abcd:1234::1"}
+    ):
+        first = worker._remote_ip_key()
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "2a02:6b8:abcd:1234::9"}
+    ):
+        second = worker._remote_ip_key()
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "::ffff:95.31.18.7"}
+    ):
+        mapped = worker._remote_ip_key()
+    with sales.application.test_request_context(
+        "/api/trial", environ_base={"REMOTE_ADDR": "95.31.18.7"}
+    ):
+        plain = worker._remote_ip_key()
+
+    assert first == second
+    assert mapped == plain
+
+
+def test_trial_ip_subnet_limit_blocks_new_device_from_same_network(sales):
+    first = sales.post(
+        "/api/trial",
+        json={"device": "android", "device_id": "android-0000000000000001"},
+        environ_base={"REMOTE_ADDR": "95.31.18.7"},
+    )
+    second = sales.post(
+        "/api/trial",
+        json={"device": "android", "device_id": "android-0000000000000002"},
+        environ_base={"REMOTE_ADDR": "95.31.18.99"},
+    )
+    third = sales.post(
+        "/api/trial",
+        json={"device": "android", "device_id": "android-0000000000000003"},
+        environ_base={"REMOTE_ADDR": "95.31.18.150"},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert third.status_code == 409
+    assert third.get_json()["error"] == "trial_already_used"
 
 
 def test_yandex_verification_file_is_served(sales):
@@ -599,3 +689,24 @@ def test_activation_urls_carry_device_id(sales):
     assert body["device_id"] == DEVICE_ID
     assert "device_id=" in body["subscription_url"]
     assert "device_id=" in body["ios_url"]
+
+
+def test_plans_expose_edge_and_origin_separately(sales):
+    response = sales.get("/api/plans")
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["public_base_url"] == "https://example.test"
+    assert body["origin_base_url"] == "https://example.test"
+    assert body["links"]["android_apk"] == "https://example.test/download"
+
+
+def test_manual_node_pin_keeps_selected_happ_node(sales):
+    token = issue_license(SECRET, sub="pin-node", plan="m1", device="android", days=30)
+    response = sales.get(f"/sub/auto_happ.txt?token={token}&node=Test")
+    assert response.status_code == 200
+    links = [
+        line for line in response.get_data(as_text=True).splitlines()
+        if line.strip().startswith("vless://")
+    ]
+    assert len(links) == 1
+    assert "example.test" in links[0]
