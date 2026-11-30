@@ -175,7 +175,7 @@ class RecordingBot(BillingBot):
             worker=worker,  # type: ignore[arg-type]
             public_base_url="https://example.test",
             apk_path=apk,
-            happ_url="https://happ.su",
+            happ_url="",
             incy_url="https://incy.app",
             processed_path=tmp_path / "payments.json",
             **kwargs,
@@ -699,7 +699,7 @@ def test_api_document_sends_real_multipart_file(monkeypatch, tmp_path):
         worker=FakeWorker(),  # type: ignore[arg-type]
         public_base_url="https://example.test",
         apk_path=apk,
-        happ_url="https://happ.su",
+        happ_url="",
         incy_url="https://incy.app",
     )
 
@@ -742,7 +742,7 @@ def test_api_photo_sends_real_multipart_file(monkeypatch, tmp_path):
         worker=FakeWorker(),  # type: ignore[arg-type]
         public_base_url="https://example.test",
         apk_path=tmp_path / "TaskoVPN.apk",
-        happ_url="https://happ.su",
+        happ_url="",
         incy_url="https://incy.app",
     )
 

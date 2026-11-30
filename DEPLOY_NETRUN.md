@@ -299,7 +299,7 @@ $r = Invoke-WebRequest "https://taskovpn-edge.tabasaranbusinessman.workers.dev/s
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
 | `TRIAL_STORE` | нет | Путь к `trials.json`; по умолчанию `data/trials.json` |
 | `REQUIRED_CHANNEL_ID` | нет | `@taskovpn_official` — обязательная подписка на канал перед входом в бота; пусто = проверка выключена. Бот должен быть администратором канала |
-| `APK_FILE`, `HAPP_ANDROID_URL`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. `INCY_URL` по умолчанию `https://incy.app` (не `happ.su`). Остальное — ссылки в `/api/plans` |
+| `APK_FILE`, `INCY_URL`, `BOT_URL` | нет | `APK_FILE` — путь к APK внутри контейнера; бот отправляет его файлом через `sendDocument`. `INCY_URL` по умолчанию `https://incy.app`. Остальное — ссылки в `/api/plans` |
 
 APK для бота кладётся в `assets/TaskoVPN.apk` перед публикацией (или задаётся
 через `APK_FILE`). В боте кнопка «TASKO VPN (APK)» присылает именно файл,
