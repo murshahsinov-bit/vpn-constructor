@@ -69,7 +69,7 @@ from shared.constants import FRAGMENT_KEYS, INCY_FRAGMENT_PARAMS, VISION_FLOW
 from shared.site_auth import verify_site_auth
 
 import requests
-from flask import Flask, Response, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
 
 try:  # запуск как пакет: python -m netrun_worker.app
     from .geoip import country_code
@@ -1155,11 +1155,20 @@ CF_WARP_WIREGUARD_LINK = os.getenv("CF_WARP_WIREGUARD_LINK", "").strip()
 ALLOW_USER_AUTH = _env_bool("ALLOW_USER_AUTH", False)
 
 #: Ссылки для лендинга и сообщений бота.
+GITHUB_RELEASE_APK_URL = os.getenv(
+    "GITHUB_RELEASE_APK_URL",
+    "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk",
+).strip()
+# Default empty: serve local APK if present, else fallback to GitHub Release.
+# Set APK_REDIRECT_URL to force redirect (e.g. to CDN/GitHub) and keep Netrun zip small.
+APK_REDIRECT_URL = os.getenv("APK_REDIRECT_URL", "").strip()
 APK_URL = os.getenv(
     "APK_URL",
     f"{EDGE_BASE_URL}/download",
 ).strip()
 #: Прямая ссылка на APK нужна приложению для обновления «по воздуху».
+#: По умолчанию ведёт на /download, который редиректит на GitHub Release asset,
+#: чтобы не раздувать Netrun zip и не отдавать 34MB из воркера.
 APK_DIRECT_URL = os.getenv(
     "APK_DIRECT_URL",
     f"{EDGE_BASE_URL}/download",
@@ -1879,7 +1888,12 @@ def site_yandex_verification(token: str) -> Response:
 
 @app.get("/download")
 def site_download() -> Response:
+    redirect_url = os.getenv("APK_REDIRECT_URL", APK_REDIRECT_URL).strip()
+    if redirect_url and redirect_url != request.url:
+        return redirect(redirect_url, code=302)
     if not APK_SITE_FILE.is_file():
+        if GITHUB_RELEASE_APK_URL:
+            return redirect(GITHUB_RELEASE_APK_URL, code=302)
         return jsonify({"error": "apk_not_available"}), 404
     return send_file(
         APK_SITE_FILE,

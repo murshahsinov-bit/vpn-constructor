@@ -220,6 +220,9 @@ object ShieldConfig {
     /** Consecutive failed watchdog probes before triggering failover. */
     const val WATCHDOG_FAILURES_BEFORE_FAILOVER = 2
 
+    /** How long a watchdog-failed node stays deprioritized in Auto mode. */
+    const val AUTO_QUARANTINE_MS = 5 * 60_000L
+
     // -------------------------------------------------------------- backup nodes
 
     /** Compact backup node list in the public repo; used only when panel hosts fail. */

@@ -8,6 +8,7 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.util.LogUtil
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -377,6 +378,59 @@ object ShieldRepository {
             name == "петербург"
     }
 
+    private const val QUARANTINE_PREF = "shield_auto_quarantine_v1"
+
+    private fun quarantineMap(): MutableMap<String, Long> {
+        val raw = MmkvManager.decodeSettingsString(QUARANTINE_PREF).orEmpty()
+        if (raw.isBlank()) return mutableMapOf()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val now = System.currentTimeMillis()
+            val out = mutableMapOf<String, Long>()
+            obj.keys().forEach { key ->
+                val until = obj.optLong(key, 0L)
+                if (until > now) out[key] = until
+            }
+            out
+        }.getOrDefault(mutableMapOf())
+    }
+
+    private fun saveQuarantineMap(map: Map<String, Long>) {
+        val now = System.currentTimeMillis()
+        val obj = JSONObject()
+        map.forEach { (k, v) -> if (v > now) obj.put(k, v) }
+        MmkvManager.encodeSettings(QUARANTINE_PREF, obj.toString())
+    }
+
+    fun quarantineServer(guid: String, durationMs: Long = ShieldConfig.AUTO_QUARANTINE_MS) {
+        if (guid.isBlank() || durationMs <= 0L) return
+        val map = quarantineMap()
+        val until = System.currentTimeMillis() + durationMs
+        map[guid] = maxOf(map[guid] ?: 0L, until)
+        saveQuarantineMap(map)
+    }
+
+    fun clearQuarantine(guid: String) {
+        if (guid.isBlank()) return
+        val map = quarantineMap()
+        if (map.remove(guid) != null) saveQuarantineMap(map)
+    }
+
+    fun isQuarantined(guid: String, now: Long = System.currentTimeMillis()): Boolean {
+        if (guid.isBlank()) return false
+        val raw = MmkvManager.decodeSettingsString(QUARANTINE_PREF).orEmpty()
+        if (raw.isBlank()) return false
+        val until = runCatching { JSONObject(raw).optLong(guid, 0L) }.getOrDefault(0L)
+        if (until <= now) {
+            if (until > 0L) {
+                val map = quarantineMap()
+                if (map.remove(guid) != null) saveQuarantineMap(map)
+            }
+            return false
+        }
+        return true
+    }
+
     /**
      * Country rows for the picker: one row per country with its fastest reachable
      * node. Countries whose nodes all failed the probe are hidden, so a dead list
@@ -536,6 +590,7 @@ object ShieldRepository {
         limit: Int = ShieldConfig.LATENCY_PROBE_COUNT,
         parallelism: Int = ShieldConfig.LATENCY_PARALLELISM,
         timeoutMs: Int = ShieldConfig.LATENCY_PROBE_TIMEOUT_MS,
+        excludeQuarantined: Boolean = false,
     ): List<ServerLatency> {
         val candidates = serverGuids().asSequence()
             .take(limit)
@@ -552,11 +607,16 @@ object ShieldRepository {
             val futures = candidates.map { (guid, profile) ->
                 pool.submit(Callable { ServerLatency(guid, measureReachability(profile, timeoutMs)) })
             }
+            val now = System.currentTimeMillis()
             futures.mapNotNull { future ->
                 runCatching {
                     future.get(timeoutMs + 1_500L, TimeUnit.MILLISECONDS)
                 }.getOrNull()
-            }.sortedBy { it.delayMs }
+            }.sortedWith(
+                compareBy<ServerLatency> {
+                    if (excludeQuarantined && isQuarantined(it.guid, now) && it.delayMs != Long.MAX_VALUE) 1 else 0
+                }.thenBy { it.delayMs }
+            )
         } finally {
             pool.shutdownNow()
         }

@@ -236,7 +236,7 @@ class ShieldVpnController(private val context: Context) {
             if (servers.isEmpty()) return@launch
             _state.update { it.copy(pinging = true, servers = servers) }
             val ranked = withContext(Dispatchers.IO) {
-                runCatching { ShieldRepository.rankServersByLatency() }.getOrDefault(emptyList())
+                runCatching { ShieldRepository.rankServersByLatency(excludeQuarantined = _state.value.autoMode) }.getOrDefault(emptyList())
             }
             val pings = ranked.associate { it.guid to it.delayMs }
             val sorted = _state.value.servers.sortedBy { pings[it.guid] ?: Long.MAX_VALUE }
@@ -561,12 +561,23 @@ class ShieldVpnController(private val context: Context) {
         val current = _state.value
         if (current.status != ShieldStatus.Connected) return
         val currentGuid = current.selectedGuid
+        if (current.autoMode && !currentGuid.isNullOrBlank()) {
+            ShieldRepository.quarantineServer(currentGuid)
+        }
+        val now = System.currentTimeMillis()
         val candidates = current.servers.asSequence()
             .filter { it.guid != currentGuid }
             .filterNot { current.autoMode && ShieldRepository.isRussian(it) }
-            .sortedBy { current.pings[it.guid] ?: Long.MAX_VALUE }
+            .sortedWith(
+                compareBy<ShieldServer> {
+                    if (current.autoMode && ShieldRepository.isQuarantined(it.guid, now)) 1 else 0
+                }.thenBy { current.pings[it.guid] ?: Long.MAX_VALUE }
+            )
             .toList()
-        val next = candidates.firstOrNull { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }
+        val next = candidates.firstOrNull { candidate ->
+            (current.pings[candidate.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE &&
+                !(current.autoMode && ShieldRepository.isQuarantined(candidate.guid, now))
+        } ?: candidates.firstOrNull { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }
             ?: candidates.firstOrNull()
             ?: return
 
@@ -578,6 +589,7 @@ class ShieldVpnController(private val context: Context) {
             }
             if (swapped) {
                 ShieldRepository.selectServer(next.guid)
+                ShieldRepository.clearQuarantine(next.guid)
                 _state.update {
                     it.copy(
                         selectedGuid = next.guid,
@@ -649,7 +661,7 @@ class ShieldVpnController(private val context: Context) {
                 it.copy(servers = servers, message = context.getString(R.string.shield_ranking_servers))
             }
             val ranked = withContext(Dispatchers.IO) {
-                runCatching { ShieldRepository.rankServersByLatency() }.getOrDefault(emptyList())
+                runCatching { ShieldRepository.rankServersByLatency(excludeQuarantined = auto) }.getOrDefault(emptyList())
             }
             val pings = ranked.associate { it.guid to it.delayMs }
             val groups = withContext(Dispatchers.Default) {
@@ -711,6 +723,7 @@ class ShieldVpnController(private val context: Context) {
                     if (internetOk) {
                         connected = true
                         ShieldPrefs.setServerRanked(true)
+                        ShieldRepository.clearQuarantine(server.guid)
                         LogUtil.i("ShieldVPN", "connected to ${server.title}")
                         _state.update {
                             it.copy(
