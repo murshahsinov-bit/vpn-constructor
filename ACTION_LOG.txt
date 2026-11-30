@@ -173,3 +173,11 @@
 - P2.8 (серверная часть): /sub/auto_happ.txt?node=... оставляет выбранный узел единственным, /sub/incy.txt?node=... ставит его первым (Auto 1). UI Android не менялся.
 - P2.9/P2.10: собственный iOS-клиент и разбиение монолита оставлены как отдельные задачи; в этой итерации не выполнялись.
 - Добавлен docs/HARDENING_2026_11_30.md. Тесты: pytest tests -q → 327 passed. Секреты, токены и лицензии в документы не записывались.
+
+## 2026-11-30 13:12:14: боевой деплой hardening-изменений и проверка
+- Выполнен code-only `netrun_publish` проекта `5849` без параметра `secrets` из полного staging-набора (61 файл по `scripts/build_worker_zip.py`, плюс `data/ip2country.bin.z`). Staging очищен от `__pycache__`/`*.pyc`; локальный `import app, billing_bot.handler` — ok.
+- Netrun `running`, `updated_at 2026-11-30T10:11:07Z`; 19 сохранённых секретов не перезаписывались. Логи: gunicorn стартовал, воркер готов, ошибок импорта/бота нет.
+- Проверены origin и edge: `/healthz` → 200 у обоих; `/api/plans` → 200 у обоих, 4 тарифа, `public_base_url` указывает на Worker, `origin_base_url` — на Netrun; `/api/version` → 200 у обоих, APK ссылается на edge `/download`.
+- Сайт через Worker: `/` → HTML TASKO VPN, `/styles.css?v=hardening` → 200 text/css, `/app.js?v=hardening` → 200 text/javascript, `/download` → 200 APK (HEAD). `/api/admin` → 404 (закрыто), `/sub/auto_happ.txt?token=test` → 403 (невалидная лицензия).
+- После ребейза `pytest tests -q` → 327 passed.
+- P2.9 (свой iOS-клиент) и P2.10 (разбиение монолита) оставлены отдельными задачами; UI Android не менялся.
