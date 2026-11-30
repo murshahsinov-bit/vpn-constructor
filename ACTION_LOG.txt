@@ -192,3 +192,8 @@
 
 ## 2026-11-30 13:38:03: Kotlin unit-тесты ShieldVPN после перевода на edge
 - gradlew testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" → BUILD SUCCESSFUL (32s); ShieldConfig.kt и ShieldLicenseTest.kt компилируются и проходят.
+
+## 2026-11-30 13:40:44: Hotfix NameError в billing_bot после деплоя edge
+- В логах Netrun 5849 после деплоя обнаружен `NameError: name 'config' is not defined` в `build_bot_from_env()` при проверке WATA-готовности; бот не создавался.
+- Исправлено: используется уже определённый `webhook_config`. Добавлен регрессионный тест `tests/test_billing_bot_env.py` с фиктивным токеном: сборка бота не падает и `public_base_url` = edge.
+- `pytest tests -q` → 333 passed. Секреты не записывались.

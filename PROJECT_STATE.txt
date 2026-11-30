@@ -2627,3 +2627,8 @@ Tests: edge-domain в ссылках подписки, `CF_VLESS_EMERGENCY_LINK`
 - Опциональный `CF_WARP_WIREGUARD_LINK` добавляет wireguard:// только в Android general pool, не в iOS/INCY; генератор ключей и AmneziaWG/.conf не встроены.
 - Новые тесты tests/test_edge_emergency.py: edge-ссылки, Auto 5 без порчи Auto 1–4, запрет Auto 1 для emergency, WARP только в Android. pytest tests -q → 332 passed. compileall и git diff --check — без ошибок.
 - Требуется от пользователя: обновить PUBLIC_BASE_URL в Secrets Netrun 5849 на edge и задать CF_VLESS_EMERGENCY_LINK после отдельного деплоя VLESS Worker. Секреты в файлы не записывались.
+
+## 2026-11-30 13:40:44: Hotfix NameError в billing_bot после деплоя edge
+- В логах Netrun 5849 после деплоя обнаружен `NameError: name 'config' is not defined` в `build_bot_from_env()` при проверке WATA-готовности; бот не создавался.
+- Исправлено: используется уже определённый `webhook_config`. Добавлен регрессионный тест `tests/test_billing_bot_env.py` с фиктивным токеном: сборка бота не падает и `public_base_url` = edge.
+- `pytest tests -q` → 333 passed. Секреты не записывались.

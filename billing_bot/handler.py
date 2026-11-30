@@ -2664,7 +2664,7 @@ def build_bot_from_env() -> BillingBot:
         "wata_sbp_webhook_path": os.getenv("WATA_SBP_WEBHOOK_PATH", "/webhook/wata-sbp"),
     }
     wata_ready = all(
-        str(config.get(key) or "").strip()
+        str(webhook_config.get(key) or "").strip()
         for key in ("wata_token", "wata_public_key", "wata_terminal_id")
     )
     logger.info(
