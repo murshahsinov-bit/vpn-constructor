@@ -11,6 +11,7 @@ interface Env {
 }
 
 const DEFAULT_ORIGIN = "https://vpn-auth.de1.netrun.io";
+const EDGE_BASE_URL = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
 
 const BLOCKED_PATHS: RegExp[] = [
   /^\/api\/admin(?:\/|$)/,
@@ -70,6 +71,34 @@ function forwardedHeaders(headers: Headers): Headers {
   return result;
 }
 
+function isRewritable(headers: Headers): boolean {
+  const contentType = (headers.get("content-type") || "").toLowerCase();
+  return (
+    contentType.includes("application/json") ||
+    contentType.includes("text/plain") ||
+    contentType.includes("text/html")
+  );
+}
+
+/** Публичные ответы edge всегда ссылаются на edge, даже если origin ещё отдаёт старый URL. */
+function rewritePublicUrls(body: string, origin: URL): string {
+  return body.split(origin.origin).join(EDGE_BASE_URL);
+}
+
+async function rewrittenResponse(upstream: Response, origin: URL): Promise<Response> {
+  const body = await upstream.text();
+  const headers = new Headers(upstream.headers);
+  // Длина и кодировка относятся к исходному телу — после замены они недействительны.
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  headers.delete("etag");
+  return new Response(rewritePublicUrls(body, origin), {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const incoming = new URL(request.url);
@@ -84,12 +113,20 @@ export default {
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : request.body;
 
     try {
-      return await fetch(target.toString(), {
+      const upstream = await fetch(target.toString(), {
         method: request.method,
         headers: forwardedHeaders(request.headers),
         body,
         redirect: "manual",
       });
+      if (
+        request.method === "HEAD" ||
+        !upstream.body ||
+        !isRewritable(upstream.headers)
+      ) {
+        return upstream;
+      }
+      return await rewrittenResponse(upstream, origin);
     } catch {
       return new Response("Origin unavailable", { status: 502 });
     }
