@@ -1,0 +1,37 @@
+﻿# EthioDeploy/ClawCloud Dockerfile - full TASKO worker+bot+site
+FROM python:3.12-slim
+
+EXPOSE 8080
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PORT=8080 \
+    DATA_DIR=/app/data
+
+WORKDIR /app
+
+RUN groupadd --system app && useradd --system --gid app app
+
+# Runtime deps (worker+bot)
+COPY netrun_worker/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+# App layout mirrors build_worker_zip.py
+COPY netrun_worker/ /app/
+COPY billing_bot/ /app/billing_bot/
+COPY shared/ /app/shared/
+COPY site/ /app/site/
+COPY assets/bot/ /app/assets/bot/
+COPY assets/TaskoVPN.apk /app/assets/TaskoVPN.apk
+
+# Free snapshot fallback - generated at build time if missing
+COPY generated/free_snapshot.json /app/free_snapshot.json
+
+RUN mkdir -p /app/data && chown -R app:app /app
+USER app
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '8080') + '/healthz', timeout=3)"
+
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 4 --timeout 120 --graceful-timeout 30 --access-logfile - --error-logfile - app:app"]

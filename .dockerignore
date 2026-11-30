@@ -1,11 +1,31 @@
-# Контекст сборки — корень репозитория, но образу нужен только billing_bot/.
-# Исключаем APK-проект, секреты и скачанные референсы, чтобы сборка на
-# бесплатном хостинге занимала секунды.
+﻿# Docker build context for EthioDeploy/ClawCloud (Dockerfile.ethiodeploy)
+# Keep secrets and large dev artifacts out.
 .git
 .github
-.gitignore
 .secrets
 .env
+.env.*
+*.env
+!.env.example
+__pycache__
+*.pyc
+.venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+node_modules
+.opencode
+opencode.json
+.playwright-mcp
+*.log
+run-*.log
+*.zip
+*.tar.gz
+netrun-worker.zip
+backups
+
+# Large/unneeded for runtime container
 ShieldVPN
 mtproxy-main
 telegram-proxy-collector-main
@@ -13,18 +33,8 @@ tg-ws-proxy-main
 tg-ws-proxy-android-main
 TG VPN BOT @skladmaterialov
 VPN BOT @skladmaterialov
-netrun_worker
 aggregator
 tests
 docs
 scripts
-*.log
-run-*.log
-*.zip
-*.tar.gz
-__pycache__
-*.pyc
-.venv
-venv
-.opencode
-opencode.json
+windows-client
