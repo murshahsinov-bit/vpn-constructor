@@ -8,6 +8,8 @@
 
 interface Env {
   ORIGIN_URL?: string;
+  CF_VLESS_EMERGENCY_LINK?: string;
+  CF_WARP_WIREGUARD_LINK?: string;
 }
 
 const DEFAULT_ORIGIN = "https://vpn-auth.de1.netrun.io";
@@ -85,14 +87,68 @@ function rewritePublicUrls(body: string, origin: URL): string {
   return body.split(origin.origin).join(EDGE_BASE_URL);
 }
 
-async function rewrittenResponse(upstream: Response, origin: URL): Promise<Response> {
+function validUri(value: string | undefined, scheme: "vless" | "wireguard"): string {
+  const link = (value || "").trim();
+  if (!link.startsWith(`${scheme}://`)) return "";
+  try {
+    new URL(link);
+    return link;
+  } catch {
+    return "";
+  }
+}
+
+function renameLink(link: string, name: string): string {
+  const hash = link.indexOf("#");
+  const base = hash === -1 ? link : link.slice(0, hash);
+  return `${base}#${encodeURIComponent(name)}`;
+}
+
+/** Резервные узлы добавляются только в подписки и только в конец. */
+function injectFallbacks(body: string, path: string, env: Env): string {
+  const emergency = validUri(env.CF_VLESS_EMERGENCY_LINK, "vless");
+  const warp = validUri(env.CF_WARP_WIREGUARD_LINK, "wireguard");
+  if (!emergency && !warp) return body;
+
+  const lines = body.split(/\r?\n/).filter((line) => line.trim());
+  if (!lines.length) return body;
+  const has = (link: string) => lines.some((line) => line.includes(link.split("#")[0]));
+
+  if (path === "/sub/incy.txt") {
+    if (!emergency || has(emergency)) return body;
+    if (lines.length >= 5) {
+      lines[lines.length - 1] = renameLink(emergency, "Auto 5");
+    } else {
+      lines.push(renameLink(emergency, `Auto ${lines.length + 1}`));
+    }
+    return `${lines.join("\n")}\n`;
+  }
+
+  if (path === "/sub/auto_happ.txt") {
+    if (warp && !has(warp)) lines.push(renameLink(warp, "Резерв · WARP"));
+    if (emergency && !has(emergency)) {
+      lines.push(renameLink(emergency, "Резерв · Текст/Telegram"));
+    }
+    return `${lines.join("\n")}\n`;
+  }
+
+  return body;
+}
+
+async function rewrittenResponse(
+  upstream: Response,
+  origin: URL,
+  path: string,
+  env: Env
+): Promise<Response> {
   const body = await upstream.text();
   const headers = new Headers(upstream.headers);
   // Длина и кодировка относятся к исходному телу — после замены они недействительны.
   headers.delete("content-length");
   headers.delete("content-encoding");
   headers.delete("etag");
-  return new Response(rewritePublicUrls(body, origin), {
+  const rewritten = injectFallbacks(rewritePublicUrls(body, origin), path, env);
+  return new Response(rewritten, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers,
@@ -126,7 +182,7 @@ export default {
       ) {
         return upstream;
       }
-      return await rewrittenResponse(upstream, origin);
+      return await rewrittenResponse(upstream, origin, path, env);
     } catch {
       return new Response("Origin unavailable", { status: 502 });
     }

@@ -1,17 +1,187 @@
-/*
- * Placeholder ONLY. Deploy the official open-source VLESS-over-WebSocket
- * template (for example cmliu/edgetunnel or Cloudflare_vless_trojan) as a
- * SEPARATE Worker. Do not paste real UUIDs or secret paths into this file.
+/**
+ * TASKO VPN emergency VLESS-over-WebSocket Worker.
  *
- * Use the Workers dashboard or `wrangler secret put UUID` for credentials.
- * The final vless:// link goes to CF_VLESS_EMERGENCY_LINK in the Netrun
- * worker environment, never into the repository.
+ * Separate from the public `taskovpn-edge` reverse proxy. Credentials are
+ * supplied only as Worker secrets (`UUID`, `PATH`); no secret values live in
+ * this file or in the repository. Intended for manual text/Telegram fallback,
+ * never for Auto 1 or video traffic.
+ *
+ * Protocol reference: Xray-core VLESS request header
+ *   version(1) | uuid(16) | addonsLen(1) | addons | command(1) | port(2) | addrType(1) | addr
+ * command 0x01 = TCP; addrType 0 = IPv4, 1 = IPv6, 2 = domain.
  */
+import { connect } from "cloudflare:sockets";
+
+const UUID_BYTES = 16;
+const CMD_TCP = 0x01;
+
+function uuidToBytes(value) {
+  const hex = (value || "").replace(/-/g, "").trim().toLowerCase();
+  if (hex.length !== 32 || !/^[0-9a-f]{32}$/.test(hex)) return null;
+  const out = new Uint8Array(UUID_BYTES);
+  for (let i = 0; i < UUID_BYTES; i += 1) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function equalBytes(a, b) {
+  if (!b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function parseHeader(data, expectedUuid) {
+  const view = new Uint8Array(data);
+  if (view.length < 21 || view[0] !== 0) return null;
+
+  const id = view.slice(1, 1 + UUID_BYTES);
+  if (!equalBytes(id, expectedUuid)) return null;
+
+  let offset = 1 + UUID_BYTES;
+  const addonsLen = view[offset];
+  offset += 1 + addonsLen;
+  if (offset + 4 > view.length) return null;
+
+  const command = view[offset];
+  offset += 1;
+  if (command !== CMD_TCP) return null;
+
+  const port = (view[offset] << 8) | view[offset + 1];
+  offset += 2;
+  const type = view[offset];
+  offset += 1;
+
+  let hostname;
+  if (type === 0) {
+    if (offset + 4 > view.length) return null;
+    hostname = Array.from(view.slice(offset, offset + 4)).join(".");
+    offset += 4;
+  } else if (type === 1) {
+    if (offset + 16 > view.length) return null;
+    const parts = [];
+    for (let i = 0; i < 8; i += 1) {
+      parts.push(
+        ((view[offset + i * 2] << 8) | view[offset + i * 2 + 1]).toString(16)
+      );
+    }
+    hostname = parts.join(":");
+    offset += 16;
+  } else if (type === 2) {
+    const length = view[offset];
+    offset += 1;
+    if (!length || offset + length > view.length) return null;
+    const bytes = view.slice(offset, offset + length);
+    hostname = new TextDecoder().decode(bytes);
+    offset += length;
+    if (!/^[A-Za-z0-9._-]+$/.test(hostname)) return null;
+  } else {
+    return null;
+  }
+
+  if (!port || !hostname) return null;
+  return { hostname, port, payload: view.slice(offset) };
+}
+
+async function relay(server, target, payload) {
+  const socket = connect({ hostname: target.hostname, port: target.port });
+  const writer = socket.writable.getWriter();
+
+  if (payload.byteLength) {
+    try {
+      await writer.write(payload);
+    } catch {
+      server.close();
+      socket.close();
+      return;
+    }
+  }
+
+  server.addEventListener("message", (event) => {
+    const data =
+      typeof event.data === "string"
+        ? new TextEncoder().encode(event.data)
+        : new Uint8Array(event.data);
+    if (data.byteLength) writer.write(data).catch(() => server.close());
+  });
+
+  server.addEventListener("close", () => {
+    try {
+      writer.close();
+    } catch {
+      /* already closed */
+    }
+    socket.close();
+  });
+
+  (async () => {
+    try {
+      const reader = socket.readable.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength) server.send(value);
+      }
+    } catch {
+      /* peer closed */
+    } finally {
+      try {
+        server.close();
+      } catch {
+        /* already closed */
+      }
+      try {
+        socket.close();
+      } catch {
+        /* already closed */
+      }
+    }
+  })();
+}
+
 export default {
-  async fetch() {
-    return new Response(
-      "TASKO VPN emergency VLESS worker is not configured.\nDeploy an open-source VLESS WS template here and set CF_VLESS_EMERGENCY_LINK separately.",
-      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } },
-    );
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const secretPath = env.PATH || "";
+
+    if (!secretPath || url.pathname !== secretPath) {
+      return new Response("Not found", { status: 404 });
+    }
+
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("TASKO VPN emergency endpoint", {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+    }
+
+    const expectedUuid = uuidToBytes(env.UUID);
+    if (!expectedUuid) {
+      return new Response("Worker is not configured", { status: 503 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    let started = false;
+    server.addEventListener("message", (event) => {
+      if (started) return;
+      started = true;
+      const data =
+        typeof event.data === "string"
+          ? new TextEncoder().encode(event.data)
+          : new Uint8Array(event.data);
+      const target = parseHeader(data, expectedUuid);
+      if (!target) {
+        server.close();
+        return;
+      }
+      relay(server, target, target.payload);
+    });
+
+    return new Response(null, { status: 101, webSocket: client });
   },
 };
