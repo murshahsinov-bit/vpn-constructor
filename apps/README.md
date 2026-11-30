@@ -2,7 +2,7 @@
 
 Единая семейство клиентов TASKO VPN: Android-конструктор живёт в `../ShieldVPN`,
 а desktop/mobile-источники — в `tasko-app`. Все клиенты используют один бренд,
-одну схему `taskovpn://`, один API `https://vpn-auth.de1.netrun.io` и общие тарифы
+одну схему `taskovpn://`, один API `https://taskovpn-edge.tabasaranbusinessman.workers.dev` и общие тарифы
 из `/api/plans`.
 
 ## Палитра
@@ -24,7 +24,7 @@
 ## Схема и API
 
 - Схема: `taskovpn://activate?token=<license>`
-- Кабинет/API: `https://vpn-auth.de1.netrun.io`
+- Кабинет/API: `https://taskovpn-edge.tabasaranbusinessman.workers.dev`
 - Fallback API: `https://taskovpn.duckdns.org`,
   `https://taskovpn.212-193-3-178.nip.io`,
   `https://tasko.212-193-3-178.nip.io`,

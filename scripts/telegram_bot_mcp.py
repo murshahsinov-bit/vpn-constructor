@@ -43,7 +43,9 @@ def _setting(name: str, default: str = "") -> str:
     return default
 
 
-BASE_URL = _setting("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").rstrip("/")
+BASE_URL = _setting(
+    "PUBLIC_BASE_URL", "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+).rstrip("/")
 ADMIN_TOKEN = _setting("ADMIN_TOKEN") or _setting("BOT_TOKEN")
 DEFAULT_CHAT = _setting("REQUIRED_CHANNEL_ID", "@taskovpn_official")
 

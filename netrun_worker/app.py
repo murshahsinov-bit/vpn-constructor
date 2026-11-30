@@ -644,6 +644,34 @@ def _rename_subscription(link: str, name: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, name))
 
 
+def _valid_emergency_vless(link: str) -> str:
+    """Принимаем только валидную vless://ссылку аварийного CF Worker."""
+    link = (link or "").strip()
+    if not link:
+        return ""
+    try:
+        parsed = urlsplit(link)
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() != "vless" or not parsed.hostname or not link.startswith("vless://"):
+        return ""
+    return link
+
+
+def _valid_wireguard_link(link: str) -> str:
+    """Принимаем только нативный `wireguard://` URI для Xray-core."""
+    link = (link or "").strip()
+    if not link:
+        return ""
+    try:
+        parsed = urlsplit(link)
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() != "wireguard" or not parsed.hostname or not link.startswith("wireguard://"):
+        return ""
+    return link
+
+
 _PROXY_PROTOCOLS = {
     "vless", "vmess", "trojan", "hysteria2", "hy2",
     "shadowsocks", "ss", "wireguard", "tuic", "socks", "http",
@@ -846,8 +874,14 @@ def build_top5_incy_subscription(
     token: str | None = None,
     preferred_link: str | None = None,
     limit: int = 5,
+    emergency_link: str | None = None,
 ) -> str:
-    """Ровно топ-5 рабочих узлов с именами ``Auto 1 … Auto 5``."""
+    """Ровно топ-5 рабочих узлов с именами ``Auto 1 … Auto 5``.
+
+    Аварийный Cloudflare VLESS добавляется только после обычных узлов и только
+    на последнюю позицию. Никогда не ставится на Auto 1: лимит бесплатного
+    Workers 100 000 запросов/сутки легко съедает видеопоток.
+    """
     candidates = _reorder_top(_incy_candidates(data), token, "incy")
     if not candidates:
         return ""
@@ -860,11 +894,23 @@ def build_top5_incy_subscription(
                 active = [entry] + [item for item in active if item[0] != preferred]
                 break
 
-    selected = active[:max(1, limit)]
-    return "\n".join(
+    # Резервный CF-узел может занять только последнюю позицию. Если обычных
+    # кандидатов меньше limit, он не «поднимается» выше: Auto 1 остаётся
+    # основным TCP+Reality+Vision узлом.
+    regular_limit = max(1, limit)
+    emergency = _valid_emergency_vless(emergency_link or CF_VLESS_EMERGENCY_LINK)
+    if emergency and regular_limit > 1:
+        regular_limit -= 1
+    selected = active[:regular_limit]
+    profiles = [
         _rename_subscription(entry[0], f"Auto {number}")
         for number, entry in enumerate(selected, start=1)
-    ) + "\n"
+    ]
+    if emergency:
+        profiles.append(
+            _rename_subscription(emergency, f"Auto {len(profiles) + 1}")
+        )
+    return "\n".join(profiles) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1073,19 +1119,36 @@ def _env_int(name: str, default: int, minimum: int = 0) -> int:
 #: отвечают 503, а `?user=` остаётся единственным способом получить подписку.
 LICENSE_SECRET = os.getenv("LICENSE_SECRET", "").strip()
 
-#: Адрес сервиса — из него строятся ссылки активации.
-PUBLIC_BASE_URL = (
-    os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip().rstrip("/")
-)
-
 #: Публичный edge-адрес (Cloudflare Worker). Он проксирует только публичные
 #: роуты и закрывает /api/admin/* и /telegram/webhook. Используется в ссылках
 #: для клиентов, чтобы трафик и подписки шли через кэш/фильтр, а не напрямую
-#: на origin. При unset сохраняется старое поведение PUBLIC_BASE_URL.
+#: на origin (прямой доступ из РФ часто падает по Read timed out).
 DEFAULT_EDGE_BASE_URL = "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
 EDGE_BASE_URL = (
-    os.getenv("EDGE_BASE_URL", DEFAULT_EDGE_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
+    os.getenv("EDGE_BASE_URL", DEFAULT_EDGE_BASE_URL).strip().rstrip("/")
+    or DEFAULT_EDGE_BASE_URL
 )
+
+#: Адрес сервиса — из него строятся ссылки активации. По умолчанию совпадает
+#: с edge; origin нужен только как `origin_base_url` и для внутренних вызовов.
+PUBLIC_BASE_URL = (
+    os.getenv(
+        "PUBLIC_BASE_URL",
+        EDGE_BASE_URL,
+    )
+    .strip()
+    .rstrip("/")
+)
+
+#: Аварийный VLESS-over-WebSocket узел на отдельном Cloudflare Worker.
+#: Worker разворачивается отдельно от taskovpn-edge. Ссылка вписывается сюда
+#: только после деплоя; узел добавляется строго последним и используется
+#: вручную: бесплатный Workers имеет лимит 100 000 запросов/сутки, поэтому
+#: видеопотоки через него недопустимы.
+CF_VLESS_EMERGENCY_LINK = os.getenv("CF_VLESS_EMERGENCY_LINK", "").strip()
+#: Опциональный WARP fallback для Android в нативном Xray `wireguard://` URI.
+#: Никаких AmneziaWG и отдельных .conf; в `/sub/incy.txt` не добавляется.
+CF_WARP_WIREGUARD_LINK = os.getenv("CF_WARP_WIREGUARD_LINK", "").strip()
 
 #: Старое `?user=`-поведение. По умолчанию выключено: подписка только по
 #: лицензии. Включайте на переходный период, пока не все клиенты обновились.
@@ -1129,6 +1192,7 @@ INDEXNOW_KEY = os.getenv(
 ).strip()
 ALLOWED_ORIGINS = {
     "https://vpn-auth.de1.netrun.io",
+    "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
     "https://taskovpn.duckdns.org",
     "https://taskovpn.212-193-3-178.nip.io",
     "https://tasko.212-193-3-178.nip.io",
@@ -1657,6 +1721,27 @@ def _with_reserve_nodes(data: bytes) -> bytes:
     return (text.rstrip("\n") + "\n" + "\n".join(links) + "\n").encode("utf-8")
 
 
+def _add_emergency_nodes(data: bytes) -> bytes:
+    """Добавляет ручные резервы в конец Android-фида, после reorder/prettify.
+
+    Вызывается последним: `_reorder_feed()` перемешивает первые 30 ссылок, а
+    `prettify_subscription()` переименовывает fragment. Только вызов после этих
+    шагов гарантирует, что аварийный CF VLESS останется строго последним с
+    пометкой «Резерв · Текст/Telegram». WARP (опционально) ставится перед ним.
+    """
+    extra: list[str] = []
+    warp = _valid_wireguard_link(CF_WARP_WIREGUARD_LINK)
+    if warp:
+        extra.append(_rename_subscription(warp, "Резерв · WARP"))
+    emergency = _valid_emergency_vless(CF_VLESS_EMERGENCY_LINK)
+    if emergency:
+        extra.append(_rename_subscription(emergency, "Резерв · Текст/Telegram"))
+    if not extra:
+        return data
+    text = data.decode("utf-8", errors="replace")
+    return (text.rstrip("\n") + "\n" + "\n".join(extra) + "\n").encode("utf-8")
+
+
 def _serve_asset(
     asset_name: str, client: dict[str, Any], token: str, pin_node: str = ""
 ) -> Response:
@@ -1681,6 +1766,9 @@ def _serve_asset(
         data = harden_feed(data)
         # Названия узлов приводятся к единому формату «🇩🇪 Германия · XHTTP».
         data = prettify_subscription(data, country_code).encode("utf-8")
+        # Ручные резервы добавляются последними, чтобы не попасть в shuffled
+        # head `_reorder_feed()` и не потерять пометку в `prettify_subscription()`.
+        data = _add_emergency_nodes(data)
     response = Response(data, mimetype=mimetype)
     if asset.kind == "json":
         response.headers["Content-Type"] = "application/json"
@@ -2089,6 +2177,9 @@ def subscription_incy_txt() -> Response:
         data,
         token=token,
         preferred_link=preferred_link,
+        # В INCY добавляем отдельно: общий фильтр допускает только
+        # TCP+Reality+Vision, а CF VLESS работает через WebSocket.
+        emergency_link=CF_VLESS_EMERGENCY_LINK,
     )
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")

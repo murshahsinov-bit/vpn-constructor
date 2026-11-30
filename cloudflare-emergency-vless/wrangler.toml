@@ -1,0 +1,11 @@
+# Separate emergency VLESS-over-WebSocket Worker.
+# DO NOT merge with the public reverse proxy in `cloudflare/` (taskovpn-edge).
+# No secrets, UUIDs or tokens are stored in this file.
+name = "taskovpn-emergency-vless"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+
+[vars]
+# Set to your generated UUID in the Cloudflare dashboard (secret or plain var).
+# UUID = "..."
+# PATH = "/vless-websocket-path"

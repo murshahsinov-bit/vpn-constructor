@@ -402,7 +402,7 @@ python app.py                     # http://127.0.0.1:8080
 ## Сайт-визитка и GitHub Pages
 
 Сайт TASKO VPN раздаётся воркером Netrun (проект `5849`,
-<https://vpn-auth.de1.netrun.io>); отдельного домена нет. Исходники страницы
+<https://taskovpn-edge.tabasaranbusinessman.workers.dev>); отдельного домена нет. Исходники страницы
 лежат в [`site/`](site) (HTML + CSS + JS, без сборки):
 
 - `site/index.html` — заголовок, три преимущества, большая кнопка «Скачать APK», инструкция установки;

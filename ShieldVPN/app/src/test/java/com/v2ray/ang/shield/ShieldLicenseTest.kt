@@ -24,9 +24,16 @@ class ShieldLicenseTest {
     }
 
     @Test
-    fun panelHasPublicFallbackHosts() {
-        assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.size == 4)
-        assertTrue(ShieldConfig.PANEL_API_BASE_URLS.first() == ShieldConfig.PANEL_API_BASE_URL)
+    fun panelUsesEdgeFirstAndKeepsPublicFallbackHosts() {
+        assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.size == 5)
+        assertEquals(
+            "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
+            ShieldConfig.PANEL_API_BASE_URLS.first(),
+        )
+        assertEquals(
+            ShieldConfig.PANEL_API_BASE_URL,
+            ShieldConfig.PANEL_API_BASE_URLS.first(),
+        )
         assertTrue(
             ShieldConfig.PANEL_API_BASE_URLS.containsAll(
                 ShieldConfig.PANEL_FALLBACK_HOSTS.map { "https://$it" },

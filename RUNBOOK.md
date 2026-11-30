@@ -24,7 +24,7 @@ node --check site/app.js
 Дополнительно после деплоя проверить live:
 
 ```powershell
-python -c "import requests; u='https://vpn-auth.de1.netrun.io'; print(requests.get(u+'/healthz', timeout=20).status_code); print(requests.get(u+'/api/plans', timeout=20).status_code); print(requests.get(u+'/robots.txt', timeout=20).status_code); print(requests.get(u+'/sitemap.xml', timeout=20).status_code)"
+python -c "import requests; u='https://taskovpn-edge.tabasaranbusinessman.workers.dev'; print(requests.get(u+'/healthz', timeout=20).status_code); print(requests.get(u+'/api/plans', timeout=20).status_code); print(requests.get(u+'/robots.txt', timeout=20).status_code); print(requests.get(u+'/sitemap.xml', timeout=20).status_code)"
 ```
 
 ## 2. Бэкенд (`netrun_worker/`) и общие тесты

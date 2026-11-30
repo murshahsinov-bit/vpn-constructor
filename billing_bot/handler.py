@@ -2626,7 +2626,16 @@ def build_bot_from_env() -> BillingBot:
     admin_token = os.getenv("ADMIN_TOKEN", "").strip()
     # ADMIN_TOKEN нужен только ручной админке. Без него бот подтверждает себя
     # воркеру собственным BOT_TOKEN — его подставляет платформа хостинга.
-    base_url = os.getenv("PUBLIC_BASE_URL", "https://vpn-auth.de1.netrun.io").strip()
+    base_url = (
+        os.getenv("SUBSCRIPTION_BASE_URL")
+        or os.getenv("PUBLIC_BASE_URL")
+        or "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+    ).strip().rstrip("/")
+    site_url = (
+        os.getenv("BOT_SITE_URL")
+        or os.getenv("SUBSCRIPTION_BASE_URL")
+        or base_url
+    ).strip().rstrip("/")
     # Bothost монтирует постоянный диск в DATA_DIR (/app/data): файлы рядом с
     # кодом переживают перезапуск, но не пересборку контейнера.
     data_dir = Path(os.getenv("DATA_DIR") or (Path(__file__).resolve().parent / "data"))
@@ -2678,7 +2687,7 @@ def build_bot_from_env() -> BillingBot:
             fallback_base_urls=WORKER_FALLBACK_URLS,
         ),
         download_links=download_links,
-        public_base_url=base_url,
+        public_base_url=site_url,
         apk_path=_apk_path_from_env(),
         happ_url=os.getenv("HAPP_ANDROID_URL", "https://happ.su"),
         incy_url=os.getenv("INCY_URL", "https://incy.app"),

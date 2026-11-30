@@ -13,13 +13,14 @@ import java.net.URLEncoder
 object ShieldConfig {
 
     /** Panel host. Also routed outside the tunnel when the VPN is connected. */
-    const val SUBSCRIPTION_HOST = "vpn-auth.de1.netrun.io"
+    const val SUBSCRIPTION_HOST = "taskovpn-edge.tabasaranbusinessman.workers.dev"
 
     /**
      * Public aliases of the same panel. They are used as network fallbacks and
      * are always routed outside the tunnel, just like the canonical host.
      */
     val PANEL_FALLBACK_HOSTS = listOf(
+        "vpn-auth.de1.netrun.io",
         "taskovpn.duckdns.org",
         "taskovpn.212-193-3-178.nip.io",
         "tasko.212-193-3-178.nip.io",

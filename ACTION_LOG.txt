@@ -181,3 +181,14 @@
 - Сайт через Worker: `/` → HTML TASKO VPN, `/styles.css?v=hardening` → 200 text/css, `/app.js?v=hardening` → 200 text/javascript, `/download` → 200 APK (HEAD). `/api/admin` → 404 (закрыто), `/sub/auto_happ.txt?token=test` → 403 (невалидная лицензия).
 - После ребейза `pytest tests -q` → 327 passed.
 - P2.9 (свой iOS-клиент) и P2.10 (разбиение монолита) оставлены отдельными задачами; UI Android не менялся.
+
+## 2026-11-30 13:37:07: Edge по умолчанию + аварийный CF VLESS + WARP fallback
+- Все публичные дефолты и шаблоны переведены на `https://taskovpn-edge.tabasaranbusinessman.workers.dev`: `PUBLIC_BASE_URL`, `SUBSCRIPTION_BASE_URL`, `BOT_SITE_URL` в netrun_worker/billing_bot/scripts/env/docs. Telegram webhook и upstream `cloudflare/worker.ts`/`wrangler.toml` не трогались. Админ-URL в DEPLOY_NETRUN.md оставлен на origin.
+- Android `ShieldConfig`: edge первый в `PANEL_API_BASE_URLS`; origin + duckdns/nip.io/sslip.io остались fallback; direct routing обновлён автоматически через списки.
+- Добавлен отдельный контур `cloudflare-emergency-vless/` (не смешан с taskovpn-edge) и docs/EMERGENCY_VLESS_WORKER.md. Переменная `CF_VLESS_EMERGENCY_LINK` добавляет узел строго последним: Auto 5 в /sub/incy.txt и «Резерв · Текст/Telegram» в конец /sub/auto_happ.txt. Auto 1 не используется для Cloudflare VLESS.
+- Опциональный `CF_WARP_WIREGUARD_LINK` добавляет wireguard:// только в Android general pool, не в iOS/INCY; генератор ключей и AmneziaWG/.conf не встроены.
+- Новые тесты tests/test_edge_emergency.py: edge-ссылки, Auto 5 без порчи Auto 1–4, запрет Auto 1 для emergency, WARP только в Android. pytest tests -q → 332 passed. compileall и git diff --check — без ошибок.
+- Требуется от пользователя: обновить PUBLIC_BASE_URL в Secrets Netrun 5849 на edge и задать CF_VLESS_EMERGENCY_LINK после отдельного деплоя VLESS Worker. Секреты в файлы не записывались.
+
+## 2026-11-30 13:38:03: Kotlin unit-тесты ShieldVPN после перевода на edge
+- gradlew testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" → BUILD SUCCESSFUL (32s); ShieldConfig.kt и ShieldLicenseTest.kt компилируются и проходят.

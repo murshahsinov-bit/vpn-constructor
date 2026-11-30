@@ -254,7 +254,7 @@ GET /healthz                       → 200
 Быстрая проверка одной строкой (PowerShell):
 
 ```powershell
-$r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@taskovpn.dev" -UseBasicParsing
+$r = Invoke-WebRequest "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/incy.txt?user=qa@taskovpn.dev" -UseBasicParsing
 "$($r.StatusCode) $($r.Headers['profile-title']) profiles=$((($r.Content -split "`n") | Where-Object { $_ }).Count)"
 ```
 
@@ -275,7 +275,7 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@task
 Этого достаточно для небольшого числа клиентов: воркер хранит только JSON, не держит базу и не проксирует трафик.
 
 Сайт TASKO VPN раздаётся тем же воркером (проект Netrun `5849`,
-<https://vpn-auth.de1.netrun.io>); отдельного домена у сервиса нет. Приложение —
+<https://taskovpn-edge.tabasaranbusinessman.workers.dev>); отдельного домена у сервиса нет. Приложение —
 отдельный пакет `io.netrun.taskovpn`: пользователям старого APK
 (`io.netrun.shieldvpn`) нужно удалить его и установить TASKO VPN заново.
 Поддержка: `@taskovpnbot` и `@SKPbITb`; подпись — **TASKO · Владелец и разработчик**.
@@ -293,7 +293,7 @@ $r = Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/incy.txt?user=qa@task
 | --- | --- | --- |
 | `LICENSE_SECRET` | да | Ключ подписи лицензий. Длинная случайная строка, общая с ботом |
 | `ADMIN_TOKEN` | для бота | Секрет ручной выдачи лицензий (`X-Admin-Token`) |
-| `PUBLIC_BASE_URL` | да | `https://vpn-auth.de1.netrun.io` — из него строятся ссылки |
+| `PUBLIC_BASE_URL` | да | `https://taskovpn-edge.tabasaranbusinessman.workers.dev` — из него строятся ссылки |
 | `ALLOW_USER_AUTH` | нет | `1` — временно вернуть старый доступ по `?user=` |
 | `STAR_RUB_RATE` | нет | Курс рубля к звезде Telegram, по умолчанию 1.75 |
 | `TRIAL_DAYS` | нет | Длина пробного периода, по умолчанию 3 (максимум 14) |
@@ -336,7 +336,7 @@ GET  /activate/<lic>             → HTML-страница активации и
 ### 11.3. Проверка после деплоя
 
 ```powershell
-Invoke-WebRequest "https://vpn-auth.de1.netrun.io/api/plans" -UseBasicParsing | Select-Object StatusCode
+Invoke-WebRequest "https://taskovpn-edge.tabasaranbusinessman.workers.dev/api/plans" -UseBasicParsing | Select-Object StatusCode
 # 200, в теле "currency":"RUB" и три тарифа
 ```
 
@@ -375,7 +375,7 @@ APK кладётся в `assets/TaskoVPN.apk` и выдаётся только `
 ```bash
 export BOT_TOKEN=...        # @BotFather
 export ADMIN_TOKEN=...      # тот же, что в Netrun
-export PUBLIC_BASE_URL=https://vpn-auth.de1.netrun.io
+export PUBLIC_BASE_URL=https://taskovpn-edge.tabasaranbusinessman.workers.dev
 python -m billing_bot.handler
 ```
 

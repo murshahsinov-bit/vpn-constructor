@@ -72,7 +72,7 @@ payload = {"v":1,"sub":"…","plan":"trial|m1|m3|m12","dev":"android|ios","iat":
 ### iPhone / iPad (Happ или INCY)
 
 1. Бот → «Пробный период» или «Купить» → iPhone → ссылка вида
-   `https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<лицензия>`.
+   `https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/incy.txt?token=<лицензия>`.
 2. Пользователь добавляет её в Happ/INCY как подписку.
 3. `/sub/incy.txt` отдаёт пять профилей `Auto 1..5` только на
    `VLESS + TCP + Reality + Vision` с фрагментацией
@@ -133,7 +133,7 @@ payload = {"v":1,"sub":"…","plan":"trial|m1|m3|m12","dev":"android|ios","iat":
 8. Поддержка: [@taskovpnbot](https://t.me/taskovpnbot) и
    [@SKPbITb](https://t.me/SKPbITb). Подпись: **TASKO · Владелец и разработчик**.
    Сайт раздаётся воркером Netrun (проект 5849,
-   `https://vpn-auth.de1.netrun.io`), своего домена нет.
+   `https://taskovpn-edge.tabasaranbusinessman.workers.dev`), своего домена нет.
 
 ## 8. Ограничения и риски
 

@@ -132,7 +132,7 @@
 ```bash
 export BOT_TOKEN=...            # @BotFather
 export ADMIN_TELEGRAM_ID=...    # необязательно
-export PUBLIC_BASE_URL=https://vpn-auth.de1.netrun.io
+export PUBLIC_BASE_URL=https://taskovpn-edge.tabasaranbusinessman.workers.dev
 python -m billing_bot.handler
 ```
 

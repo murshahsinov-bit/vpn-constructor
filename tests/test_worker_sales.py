@@ -519,7 +519,7 @@ def test_public_site_serves_files(sales, monkeypatch, tmp_path):
         ("app.js", b"// app"),
         ("icon.png", b"\x89PNG"),
         ("og.png", b"\x89PNG"),
-        ("robots.txt", b"User-agent: *\nSitemap: https://vpn-auth.de1.netrun.io/sitemap.xml\n"),
+        ("robots.txt", b"User-agent: *\nSitemap: https://taskovpn-edge.tabasaranbusinessman.workers.dev/sitemap.xml\n"),
         ("sitemap.xml", b"<?xml version=\"1.0\"?>"),
     ):
         (site / name).write_bytes(data)
@@ -628,7 +628,7 @@ def test_public_site_copy_is_russian():
     assert "TASKO VPN" in html
     assert "<title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>" in html
     assert 'property="og:image"' in html
-    assert 'content="https://vpn-auth.de1.netrun.io/og.png"' in html
+    assert 'content="https://taskovpn-edge.tabasaranbusinessman.workers.dev/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)
 
 

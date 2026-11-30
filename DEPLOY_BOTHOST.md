@@ -10,7 +10,7 @@
 | --- | --- |
 | `BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
 | `ADMIN_TOKEN` | `.secrets/netrun.env` (тот же, что у воркера) |
-| `PUBLIC_BASE_URL` | `https://vpn-auth.de1.netrun.io` |
+| `PUBLIC_BASE_URL` | `https://taskovpn-edge.tabasaranbusinessman.workers.dev` |
 | Архив с кодом | `python scripts/build_bot_zip.py` |
 
 Воркер уже работает в проде, поэтому боту достаточно этих трёх переменных:
@@ -45,7 +45,7 @@ Bothost: главный файл указывается как `main.py`.
    ```
    BOT_TOKEN=123456:AA...
    ADMIN_TOKEN=<из .secrets/netrun.env>
-   PUBLIC_BASE_URL=https://vpn-auth.de1.netrun.io
+   PUBLIC_BASE_URL=https://taskovpn-edge.tabasaranbusinessman.workers.dev
    DATA_DIR=/app/data
    ADMIN_TELEGRAM_ID=<свой telegram id>
    ```

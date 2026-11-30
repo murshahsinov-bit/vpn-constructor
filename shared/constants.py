@@ -39,6 +39,7 @@ TCP_FRAGMENT = {
 }
 
 PANEL_HOSTS = (
+    "taskovpn-edge.tabasaranbusinessman.workers.dev",
     "vpn-auth.de1.netrun.io",
     "taskovpn.duckdns.org",
     "185.156.73.23",

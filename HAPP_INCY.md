@@ -189,7 +189,7 @@ vless://UUID@HOST:443?security=reality&sni=example.com&type=tcp&flow=xtls-rprx-v
 3. Выберите **«Добавить подписку»**.
 4. Вставьте:
    ```text
-   https://vpn-auth.de1.netrun.io/sub/auto.json?token=<TOKEN>
+   https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto.json?token=<TOKEN>
    ```
    Это предпочтительный вариант: Happ получает полный Xray-конфиг
    с двумя профилями на сервер.
@@ -236,7 +236,7 @@ INCY на Android поддерживается только для отладк�
 3. Вставьте **только этот адрес** (для iPhone он отдаёт исключительно
    TCP + Reality + Vision):
    ```text
-   https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<ТОКЕН>
+   https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/incy.txt?token=<ТОКЕН>
    ```
 4. Разрешите добавление VPN-конфигурации (Face ID / Touch ID).
 5. В списке будет ровно пять профилей `Auto 1` … `Auto 5`. Первый —
@@ -275,9 +275,9 @@ INCY на Android поддерживается только для отладк�
 Ссылки:
 
 ```text
-https://vpn-auth.de1.netrun.io/sub/whitelist.json?token=<TOKEN>
-https://vpn-auth.de1.netrun.io/sub/whitelist.txt?token=<TOKEN>
-https://vpn-auth.de1.netrun.io/sub/whitelist_happ.txt?token=<TOKEN>
+https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/whitelist.json?token=<TOKEN>
+https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/whitelist.txt?token=<TOKEN>
+https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/whitelist_happ.txt?token=<TOKEN>
 ```
 
 Схема:
@@ -390,7 +390,7 @@ YANDEX_FUNCTIONS_SOCKS=socks5://user:password@host:1080
 Экспериментальный ручной fallback. Автоматической подписки нет.
 
 ```text
-https://vpn-auth.de1.netrun.io/sub/webrtc.txt?token=<TOKEN>
+https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/webrtc.txt?token=<TOKEN>
 ```
 
 Маршрут отдаёт инструкцию и SOCKS5-адрес из `WEBRTC_SOCKS5`:
@@ -417,7 +417,7 @@ WEBRTC_SOCKS5=socks5://user:pass@host:1080
 ### PowerShell
 
 ```powershell
-$url = "https://vpn-auth.de1.netrun.io/sub/auto.json?token=<TOKEN>"
+$url = "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto.json?token=<TOKEN>"
 $r = Invoke-WebRequest $url -UseBasicParsing
 
 $r.StatusCode
@@ -447,15 +447,15 @@ upload=0; download=0; total=107374182400; expire=1796687999
 
 ```bash
 curl -sS -D - -o /dev/null \
-  "https://vpn-auth.de1.netrun.io/sub/auto.json?token=<TOKEN>"
+  "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto.json?token=<TOKEN>"
 ```
 
 Проверка TXT:
 
 ```bash
-curl -sS "https://vpn-auth.de1.netrun.io/sub/auto.txt?token=<TOKEN>" | head -n 2
-curl -sS "https://vpn-auth.de1.netrun.io/sub/auto_happ.txt?token=<TOKEN>" | head -n 2
-curl -sS "https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<TOKEN>"
+curl -sS "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto.txt?token=<TOKEN>" | head -n 2
+curl -sS "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto_happ.txt?token=<TOKEN>" | head -n 2
+curl -sS "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/incy.txt?token=<TOKEN>"
 ```
 
 В INCY-файле должны быть `fragmentPackets=tlshello`,
@@ -468,7 +468,7 @@ curl -sS "https://vpn-auth.de1.netrun.io/sub/incy.txt?token=<TOKEN>"
 Проверка whitelist-цепочки:
 
 ```powershell
-$wl = (Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/whitelist.json?token=<TOKEN>" -UseBasicParsing).Content | ConvertFrom-Json
+$wl = (Invoke-WebRequest "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/whitelist.json?token=<TOKEN>" -UseBasicParsing).Content | ConvertFrom-Json
 
 $wl.outbounds | Select-Object -First 3 tag, protocol
 $wl.outbounds | Where-Object tag -eq 'wl-relay' |
@@ -487,7 +487,7 @@ $wl.outbounds | Where-Object { $_.streamSettings.sockopt.dialerProxy -eq 'wl-rel
 Проверка профилей:
 
 ```powershell
-$cfg = (Invoke-WebRequest "https://vpn-auth.de1.netrun.io/sub/auto.json?token=<TOKEN>" -UseBasicParsing).Content | ConvertFrom-Json
+$cfg = (Invoke-WebRequest "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/auto.json?token=<TOKEN>" -UseBasicParsing).Content | ConvertFrom-Json
 $cfg.outbounds | Where-Object protocol -eq 'vless' |
     Select-Object tag,
                   @{n='network';e={$_.streamSettings.network}},
