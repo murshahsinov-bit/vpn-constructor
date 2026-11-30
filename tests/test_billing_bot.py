@@ -974,7 +974,7 @@ def test_download_keyboard_and_text_cover_only_real_free_clients():
     links = {
         "android_apk": "https://apk.test",
         "ios_incy": "https://incy.test",
-        "desktop_v2rayn": "https://github.com/2dust/v2rayN/releases/latest",
+
         "ios_ipa": "https://ipa.test",
         "windows": "https://win.test",
     }
@@ -982,14 +982,15 @@ def test_download_keyboard_and_text_cover_only_real_free_clients():
     text = core.downloads_text(links, "https://support.test")
     urls = [button.get("url", "") for row in keyboard for button in row]
 
-    assert sum(len(row) for row in keyboard) == 5
+    # TASKO APK + INCY Android + INCY iOS + menu = 4 rows
+    assert len(keyboard) == 4
     assert "https://apk.test" in urls
     assert "https://incy.test" in urls
-    assert "https://github.com/2dust/v2rayN/releases/latest" in urls
     assert "https://ipa.test" not in urls
     assert "https://win.test" not in urls
     assert "iPhone и iPad: только INCY" in text
-    assert "v2rayN" in text
+    assert "v2rayN" not in text
+    assert "desktop_v2rayn" not in str(keyboard)
     assert "https://support.test" in text
 
 

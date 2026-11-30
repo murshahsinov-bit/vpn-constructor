@@ -74,12 +74,9 @@ def test_plans_are_served_in_rubles(sales):
     assert body["license_enabled"] is True
     assert "android_apk" in body["links"]
     assert "ios_incy" in body["links"]
-    assert "desktop_v2rayn" in body["links"]
+    assert "desktop_v2rayn" not in body["links"]
     assert body["links"]["bot"].startswith("https://t.me/")
     assert body["links"]["support"].startswith("https://t.me/")
-    assert body["links"]["desktop_v2rayn"].startswith(
-        "https://github.com/2dust/v2rayN/releases/"
-    )
     assert "ios_ipa" not in body["links"]
     assert "windows" not in body["links"]
     assert "linux" not in body["links"]
