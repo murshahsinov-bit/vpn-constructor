@@ -93,17 +93,11 @@ def subscription_url(
 ) -> str:
     """Ссылка подписки под конкретный клиент.
 
-    INCY на iOS и Android должен получать только один Auto-профиль
-    (минимальный пинг, без ручного выбора стран). Наш APK получает основной
-    поток с XHTTP и странами — `/sub/auto_happ.txt` не меняем.
-
-    `operator_plmn` добавляет `&operator=250-XX`: первым в Auto станет узел
-    под выбранного оператора (бесплатный обход белых списков).
+    TASKO APK (Android) получает /sub/auto_happ.txt (legacy filename, XHTTP+Reality).
+    INCY (Android/iOS) получает /sub/incy.txt (TCP+Reality+Vision, Auto + countries).
     """
-    if client == "incy":
+    if client == "incy" or device == DEVICE_IOS:
         path = "incy.txt"
-    elif device == DEVICE_IOS and client == "happ":
-        path = "happ_auto.txt"
     else:
         path = "auto_happ.txt"
     url = f"{base_url.rstrip('/')}/sub/{path}?token={quote(token, safe='')}"
@@ -438,28 +432,24 @@ def download_keyboard(links: Mapping[str, str]) -> dict[str, Any]:
         ("Android · TASKO VPN (APK)", "android_apk"),
         ("Android · INCY", "ios_incy"),
         ("iPhone / iPad · INCY", "ios_incy"),
-        ("Windows / macOS / Linux · v2rayN", "desktop_v2rayn"),
     )
     for label, key in pairs:
         url = str(links.get(key, "") or "").strip()
         if not url:
             continue
-        row = [{"text": label, "url": url}]
-        rows.append(row)
+        rows.append([{"text": label, "url": url}])
     rows.append([{"text": "В меню", "callback_data": "menu"}])
     return {"inline_keyboard": rows}
 
 
 def downloads_text(links: Mapping[str, str], support_url: str = "") -> str:
+    del links
     lines = [
-        "<b>Клиенты TASKO VPN — всё бесплатно</b>",
+        "<b>Клиенты TASKO VPN</b>",
         "",
         "Android: TASKO VPN (APK) или INCY.",
         "iPhone и iPad: только INCY.",
-        "Windows, macOS и Linux: бесплатный открытый клиент v2rayN "
-        "(https://github.com/2dust/v2rayN/releases/latest) — "
-        "скачайте сборку под свою систему и импортируйте подписку из бота.",
-        "Фирменных IPA и настольных сборок нет: мы не выдаём нерабочие файлы.",
+        "Другие платформы и клиенты не поддерживаются.",
     ]
     if support_url:
         lines.append(f"\nПоддержка: {html.escape(support_url)}")
@@ -834,24 +824,23 @@ def admin_issue_keyboard(plans: Iterable[Plan], device: str = "") -> dict[str, A
 
 
 def help_text(device: str, happ_url: str, incy_url: str, support_url: str = "") -> str:
+    del happ_url
     tail = f"\n\nПоддержка: {html.escape(support_url)}" if support_url else ""
     if device == DEVICE_ANDROID:
         return (
-            "<b>Android — рекомендуемый способ</b>\n\n"
-            "1. Нажмите кнопку «TASKO VPN (APK)» — бот пришлёт APK файлом.\n"
-            "2. Разрешите установку из неизвестных источников.\n"
-            "3. Откройте приложение и вставьте ссылку активации из бота.\n"
-            "4. Нажмите «Подключиться» и разрешите VPN.\n\n"
-            f"{incy_caveat()}\n"
-            f"Incy: {incy_url}{tail}"
+            "<b>Android</b>\n\n"
+            "1. Нажмите «TASKO VPN (APK)» — бот пришлёт APK файлом.\n"
+            "2. Установите приложение и вставьте ссылку активации из бота.\n"
+            "3. Нажмите «Подключиться».\n\n"
+            "Альтернатива: INCY — импортируйте подписку из бота.\n"
+            f"INCY: {incy_url}{tail}"
         )
     return (
         "<b>iPhone / iPad — только INCY</b>\n\n"
         "1. Установите INCY:\n"
         f"{incy_url}\n"
-        "2. Скопируйте ссылку подписки из бота (она уже для INCY).\n"
-        "3. В приложении выберите «Добавить подписку» и вставьте ссылку.\n"
-        "4. Подключитесь к ближайшему серверу.\n\n"
+        "2. Скопируйте ссылку подписки из бота и импортируйте её в INCY.\n"
+        "3. Подключитесь к серверу Auto.\n\n"
         "Другие клиенты для iOS не поддерживаются."
         f"{tail}"
     )

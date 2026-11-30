@@ -65,7 +65,7 @@
     setHref('bot-link', links.bot || BOT_URL);
     setHref('ios-incy-link', links.ios_incy || 'https://incy.app');
     setHref('incy-android-link', links.ios_incy || 'https://incy.app');
-    setHref('desktop-link', links.desktop_v2rayn || 'https://github.com/2dust/v2rayN/releases/latest');
+    // strict matrix: no desktop clients
     var incyHome = links.ios_incy || 'https://incy.app';
     document.querySelectorAll('[data-incy-link]').forEach(function (link) { link.href = incyHome; });
   }

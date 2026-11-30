@@ -1182,16 +1182,9 @@ APP_UPDATE_NOTES = os.getenv(
     "APP_UPDATE_NOTES",
     "Обновление оформления и улучшения подключения.",
 ).strip()
-HAPP_ANDROID_URL = os.getenv("HAPP_ANDROID_URL", "https://happ.su").strip()
-HAPP_IOS_URL = os.getenv("HAPP_IOS_URL", "https://happ.su").strip()
+# Legacy Happ envs kept ignored for compatibility with old deployments.
 INCY_URL = os.getenv("INCY_URL", "https://incy.app").strip()
-#: Десктоп: вместо несуществующих фирменных сборок ведём на бесплатный
-#: открытый v2rayN (GPL-3.0, сборки для Windows/macOS/Linux, импорт подписки).
-#: Для iOS остаётся INCY — фирменную IPA мы не выпускаем и не обещаем.
-DESKTOP_V2RAYN_URL = os.getenv(
-    "DESKTOP_V2RAYN_URL",
-    "https://github.com/2dust/v2rayN/releases/latest",
-).strip()
+# Strict client matrix: Android = TASKO APK + INCY, iOS/iPad = INCY only.
 BOT_URL = os.getenv("BOT_URL", "https://t.me/taskovpnbot").strip()
 SUPPORT_URL_DEFAULT = os.getenv("SUPPORT_URL", "https://t.me/taskovpnbot").strip()
 
@@ -2126,6 +2119,7 @@ def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
 @app.get("/sub/auto_happ.txt")
 @app.get("/sub/auto-happ.txt")
 def subscription_auto_happ_txt() -> Response:
+    """Deprecated legacy Android feed alias. Kept as silent redirect/compat; not in public API."""
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
@@ -2136,7 +2130,6 @@ def subscription_auto_happ_txt() -> Response:
 
 
 @app.get("/sub/operator.txt")
-@app.get("/sub/operator_happ.txt")
 def subscription_operator_txt() -> Response:
     token, client = _authorize_request()
     if client is None:
@@ -2155,6 +2148,7 @@ def subscription_whitelist_txt() -> Response:
 @app.get("/sub/whitelist_happ.txt")
 @app.get("/sub/whitelist-happ.txt")
 def subscription_whitelist_happ_txt() -> Response:
+    """Deprecated legacy alias. Kept silent for compatibility; not in public API."""
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
@@ -2226,35 +2220,11 @@ def subscription_incy_txt() -> Response:
 @app.get("/sub/happ_auto.txt")
 @app.get("/sub/happ-auto.txt")
 def subscription_happ_auto_txt() -> Response:
-    """Happ на iPhone: один Auto-сервер с минимальной задержкой TCP."""
+    """Deprecated Happ alias. Kept silent for compatibility, serves same INCY Auto feed."""
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
-
-    try:
-        data, source, stale = _ios_auto_data("happ")
-    except RuntimeError as exc:
-        logger.error("503: happ_auto.txt недоступен: %s", exc)
-        return jsonify({"error": "subscription source unavailable"}), 503
-
-    body = build_auto_subscription(data, "happ")
-    if not body:
-        logger.error("503: нет TCP+Reality+Vision ссылок для Happ Auto")
-        return jsonify({"error": "no compatible profiles"}), 503
-
-    response = Response(body, mimetype="text/plain")
-    response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
-    if stale:
-        response.headers["X-Config-Stale"] = "1"
-
-    logger.info(
-        "200: happ_auto.txt выдан fp=%s source=%s profiles=%d",
-        _token_fingerprint(token),
-        source,
-        body.count("\n"),
-    )
-    return response
+    return subscription_incy_txt()
 
 
 @app.get("/sub/mobile.txt")
@@ -2359,7 +2329,7 @@ def _activate_html(token: str, info: dict[str, Any]) -> str:
         "Откройте приложение TASKO VPN, вставьте эту ссылку на экране активации "
         "и нажмите «Активировать»."
         if device != DEVICE_IOS
-        else "Откройте Happ или INCY и добавьте ссылку подписки, указанную ниже."
+        else "Откройте INCY и добавьте ссылку подписки, указанную ниже."
     )
     legacy_link = f"shieldvpn://activate?token={quote(token, safe='')}"
     return f"""<!DOCTYPE html>
@@ -2408,7 +2378,6 @@ def api_plans() -> Response:
             "links": {
                 "android_apk": APK_URL,
                 "ios_incy": INCY_URL,
-                "desktop_v2rayn": DESKTOP_V2RAYN_URL,
                 "bot": BOT_URL,
                 "support": SUPPORT_URL_DEFAULT,
             },

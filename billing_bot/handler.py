@@ -242,7 +242,7 @@ WORKER_FALLBACK_URLS = (
     "https://tasko.212-193-3-178.nip.io",
     "https://taskovpn.212.193.3.178.sslip.io",
 )
-V2RAYN_RELEASES_URL = "https://github.com/2dust/v2rayN/releases/latest"
+# Strict client matrix: no desktop/v2rayN/Happ links.
 
 
 def _env_int(name: str, default: int) -> int:
@@ -350,7 +350,7 @@ class BillingBot:
         self.photos: dict[str, Path] = {
             name: _photo_path_from_env(name) for name in PHOTO_KEYS
         }
-        self.happ_url = happ_url
+        self.happ_url = ""  # legacy, strict matrix
         self.incy_url = incy_url
         self.support_url = support_url
         self.download_links = dict(download_links or {})
@@ -2674,9 +2674,6 @@ def build_bot_from_env() -> BillingBot:
     download_links = {
         "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),
         "ios_incy": os.getenv("INCY_URL", "https://incy.app").strip(),
-        "desktop_v2rayn": os.getenv(
-            "DESKTOP_V2RAYN_URL", V2RAYN_RELEASES_URL
-        ).strip(),
     }
     return BillingBot(
         token=token,
@@ -2689,7 +2686,7 @@ def build_bot_from_env() -> BillingBot:
         download_links=download_links,
         public_base_url=site_url,
         apk_path=_apk_path_from_env(),
-        happ_url=os.getenv("HAPP_ANDROID_URL", "https://happ.su"),
+        happ_url="",
         incy_url=os.getenv("INCY_URL", "https://incy.app"),
         support_url=os.getenv("SUPPORT_URL", ""),
         processed_path=Path(
