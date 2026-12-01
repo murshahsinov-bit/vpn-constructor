@@ -1,4 +1,3 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://taskovpn-edge.tabasaranbusinessman.workers.dev/sitemap.xml
+Sitemap: https://murshab0.beget.tech/sitemap.xml

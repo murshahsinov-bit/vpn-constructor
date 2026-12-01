@@ -18,13 +18,19 @@ object ShieldConfig {
     /**
      * Public aliases of the same panel. They are used as network fallbacks and
      * are always routed outside the tunnel, just like the canonical host.
+     *
+     * Free mirrors (*.pages.dev / afraid.org / desec.io) are placeholders until
+     * the operator registers them in those services and points them to the edge.
      */
     val PANEL_FALLBACK_HOSTS = listOf(
-        "vpn-auth.de1.netrun.io",
+        // legacy netrun origin removed from active failover list
         "taskovpn.duckdns.org",
         "taskovpn.212-193-3-178.nip.io",
         "tasko.212-193-3-178.nip.io",
         "taskovpn.212.193.3.178.sslip.io",
+        "taskovpn-edge.pages.dev",
+        "taskovpn.crabdance.com",
+        "taskovpn.dedyn.io",
     )
 
     /**
@@ -40,6 +46,10 @@ object ShieldConfig {
     /** Canonical panel first, then public aliases for network recovery. */
     val PANEL_API_BASE_URLS: List<String> =
         (listOf(panelBase) + PANEL_FALLBACK_HOSTS.map { "https://$it" }).distinct()
+
+    /** All panel domains (canonical + mirrors) for routing/failover checks. */
+    val PANEL_DOMAINS: List<String> =
+        (listOf(SUBSCRIPTION_HOST) + PANEL_FALLBACK_HOSTS).distinct()
 
     /** Happ/INCY share-link list root. */
     private val subscriptionBase: String get() = "$panelBase/sub"

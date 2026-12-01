@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090D16">
   <title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>
-  <meta name="description" content="TASKO VPN — быстрые узлы с автоподбором по пингу, YouTube без замедления, подключение в одно касание. Пробный период 3 дня.">
-  <link rel="canonical" href="https://taskovpn-edge.tabasaranbusinessman.workers.dev/">
+  <meta name="description" content="TASKO VPN — быстрые узлы с автоподбором по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание. Пробный период 3 дня.">
+  <link rel="canonical" href="https://murshab0.beget.tech/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TASKO VPN">
   <meta property="og:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
-  <meta property="og:description" content="Автовыбор узла по пингу, YouTube без замедления, подключение в одно касание.">
-  <meta property="og:url" content="https://taskovpn-edge.tabasaranbusinessman.workers.dev/">
-  <meta property="og:image" content="https://taskovpn-edge.tabasaranbusinessman.workers.dev/og.png">
+  <meta property="og:description" content="Автовыбор узла по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание.">
+  <meta property="og:url" content="https://murshab0.beget.tech/">
+  <meta property="og:image" content="https://murshab0.beget.tech/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@taskovpn_official">
   <meta name="twitter:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
-  <meta name="twitter:description" content="Автовыбор узла по пингу, YouTube без замедления, подключение в одно касание.">
-  <meta name="twitter:image" content="https://taskovpn-edge.tabasaranbusinessman.workers.dev/og.png">
+  <meta name="twitter:description" content="Автовыбор узла по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание.">
+  <meta name="twitter:image" content="https://murshab0.beget.tech/og.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -30,16 +30,16 @@
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Android, iOS",
         "description": "Коммерческий VPN-сервис с автоматическим выбором узла по задержке и единым личным кабинетом.",
-        "url": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/",
-        "image": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/og.png"
+        "url": "https://murshab0.beget.tech/",
+        "image": "https://murshab0.beget.tech/og.png"
       },
       {
         "@type": "WebSite",
         "name": "TASKO VPN",
-        "url": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/",
+        "url": "https://murshab0.beget.tech/",
         "potentialAction": {
           "@type": "SearchAction",
-          "target": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/?q={search_term_string}",
+          "target": "https://murshab0.beget.tech/?q={search_term_string}",
           "query-input": "required name=search_term_string"
         }
       }
@@ -74,10 +74,12 @@
   </a>
   <nav class="nav" id="site-nav" aria-label="Основная навигация">
     <a href="#plans">Тарифы</a>
+    <a href="#status">??????</a>
     <a href="#download">Клиенты</a>
     <a href="#how">Как это работает</a>
     <a href="#import">Подписка</a>
     <a href="#faq">Вопросы</a>
+    <a href="#docs">Документы</a>
     <a href="#cabinet">Кабинет</a>
   </nav>
   <a class="nav-cta" id="bot-link" href="https://t.me/taskovpnbot">Открыть бот</a>
@@ -92,7 +94,7 @@
     <div class="hero-copy">
       <div class="eyebrow"><span class="dot"></span> TASKO VPN / ONE AUTO</div>
       <h1>VPN, который<br><span class="muted">не отвлекает.</span></h1>
-      <p class="lead">Быстрые узлы с автоподбором по пингу. YouTube без замедления. Подключение в одно касание — без списков стран и лишних настроек.</p>
+      <p class="lead">Быстрые узлы с автоподбором по пингу. Стабильный доступ и шифрование трафика в одно касание. Подключение в одно касание — без списков стран и лишних настроек.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="https://t.me/taskovpnbot?start=trial">Пробный период <svg class="icon"><use href="#i-arrow"/></svg></a>
         <a class="btn btn-secondary" href="#download">Как подключиться</a>
@@ -106,13 +108,14 @@
     <div class="hero-panel" aria-hidden="true">
       <div class="mock-top"><span>TASKO / CONNECTION</span><span class="mock-pill">AUTO</span></div>
       <div class="mock-hero">
-        <div class="mock-ring"><div class="mock-core"><svg class="icon"><use href="#i-power"/></svg></div></div>
+        <div class="mock-ring" id="mock-ring"><button class="mock-core" id="mock-core" type="button" aria-label="?????????? TASKO VPN"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button></div>
       </div>
       <div class="mock-card">
         <div><strong>Auto</strong><span>Лучший сервер выбирается автоматически</span></div>
-        <div class="mock-badge">READY</div>
+        <div class="mock-badge" id="mock-badge">READY</div>
       </div>
       <div class="mock-foot"><div class="mock-line w1"></div><div class="mock-line w2"></div><div class="mock-line w3"></div></div>
+      <div class="mock-foot-status" id="mock-foot-status">?????? ? ???????????</div>
     </div>
   </section>
 
@@ -131,13 +134,34 @@
     <div id="plan-list" class="plans" aria-live="polite"><div class="skeleton">Загружаем тарифы…</div></div>
   </section>
 
+
+  <section id="status" class="section">
+    <div class="section-head">
+      <div><div class="section-index">02 / ????</div><h2>??????????? ????</h2></div>
+      <p class="section-note">?????????????? ?????? ???????? ? ??????????? ??????????? ?? ?????????? ??????????????. IP, ?????? ? ?????? ????? ?? ????????????.</p>
+    </div>
+    <div class="status-overview card" id="status-overview">
+      <div class="status-overview__main">
+        <div class="status-overview__label">????? ???????????</div>
+        <div class="status-overview__value" id="status-uptime">?</div>
+        <div class="status-overview__sub" id="status-avg">??????? ??????: ?</div>
+      </div>
+      <div class="status-overview__meta">
+        <span class="status-pill" id="status-state">?????????</span>
+        <button class="btn btn-secondary btn-sm" type="button" id="status-refresh">???????? ?????</button>
+      </div>
+    </div>
+    <div id="status-countries" class="status-grid" aria-live="polite">
+      <div class="skeleton">????????? ?????? ?????</div>
+    </div>
+  </section>
   <section id="download" class="section">
     <div class="section-head">
-      <div><div class="section-index">02 / Клиенты</div><h2>Одно касание.</h2></div>
+      <div><div class="section-index">03 / Клиенты</div><h2>Одно касание.</h2></div>
       <p class="section-note">Android — TASKO VPN или INCY. iPhone и iPad — только INCY. Другие платформы и клиенты не поддерживаются.</p>
     </div>
     <div class="client-list">
-      <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="https://taskovpn-edge.tabasaranbusinessman.workers.dev/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
       <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент: первая кнопка Auto выбирает лучший сервер по пингу, ниже — список стран с лучшим сервером в каждой. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
       <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный рабочий клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
 
@@ -146,7 +170,7 @@
 
   <section id="how" class="section">
     <div class="section-head">
-      <div><div class="section-index">03 / Поток</div><h2>Как это работает</h2></div>
+      <div><div class="section-index">04 / Поток</div><h2>Как это работает</h2></div>
       <p class="section-note">Никаких ручных конфигов и таблиц серверов.</p>
     </div>
     <div class="steps">
@@ -158,7 +182,7 @@
 
   <section id="import" class="section">
     <div class="section-head">
-      <div><div class="section-index">04 / Подписка</div><h2>Один ключ — ваш клиент</h2></div>
+      <div><div class="section-index">05 / Подписка</div><h2>Один ключ — ваш клиент</h2></div>
       <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY. Если основной домен недоступен, используйте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов для INCY</a> (бесплатный raw GitHub, обновляется автоматически).</p>
     </div>
     <div class="import-grid">
@@ -211,12 +235,12 @@
   </section>
 
   <section id="faq" class="section">
-    <div class="section-head"><div><div class="section-index">05 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
+    <div class="section-head"><div><div class="section-index">06 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
     <div class="faq">
       <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
       <details><summary>Где скачать приложение?</summary><p>Android — TASKO VPN APK в разделе «Клиенты» или файлом из бота, либо INCY. iPhone и iPad — только INCY. Другие платформы не поддерживаются.</p></details>
       <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
-      <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через WATA. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
+      <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через Platega. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
       <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Полосу бесплатных узлов выравниваем по результатам замера, чтобы они не деградировали.</p></details>
       <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
       <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>
@@ -226,7 +250,7 @@
 
   <section id="cabinet" class="section">
     <div class="section-head">
-      <div><div class="section-index">06 / Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
+      <div><div class="section-index">07 / Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
       <p class="section-note">Откройте сайт из бота командой <code>/site</code> — ссылка подписана и действует 30 дней.</p>
     </div>
     <div id="cabinet-panel" class="card cabinet">
@@ -259,14 +283,14 @@
 
   <section id="payment" class="section">
     <div class="section-head">
-      <div><div class="section-index">07 / Оплата</div><h2>Способы и промо</h2></div>
+      <div><div class="section-index">08 / Оплата</div><h2>Способы и промо</h2></div>
       <p class="section-note">Платежи проходят в боте — здесь можно проверить промокод и задать вопрос.</p>
     </div>
     <div class="payment-grid">
       <article class="card">
-        <h3>WATA — основной способ</h3>
-        <p>Картой, через СБП или криптовалюту — через WATA. Резервно доступны Telegram Stars и отдельный крипто-шлюз. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p>
-        <div class="pay-methods"><span>Карта · WATA</span><span>СБП · WATA</span><span>Звёзды Telegram</span><span>Криптовалюта</span></div>
+        <h3>Platega — основной способ</h3>
+        <p>Картой, через СБП или криптовалюту — через Platega. Резервно доступны Telegram Stars и отдельный крипто-шлюз. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p>
+        <div class="pay-methods"><span>Карта · Platega</span><span>СБП · Platega</span><span>Звёзды Telegram</span><span>Криптовалюта</span></div>
         <a class="text-link" href="https://t.me/taskovpnbot?start=buy">Выбрать тариф <svg class="icon"><use href="#i-arrow"/></svg></a>
       </article>
       <article class="card">
@@ -279,6 +303,16 @@
         </form>
         <p id="promo-result" class="result" aria-live="polite"></p>
       </article>
+    </div>
+  </section>
+
+  <section id="docs" class="section">
+    <div class="section-head"><div><div class="section-index">09 / Документы</div><h2>Документы сервиса</h2></div><p class="section-note">PlaVER · редакция 01.12.2026. Контакты: @taskovpnbot. Лимит одной транзакции — 10 000 ₽.</p></div>
+    <div class="faq">
+      <details><summary>Политика конфиденциальности</summary><p>PlaVER · редакция 01.12.2026. Сервис обрабатывает Telegram ID, выбор устройства, идентификатор подписки и сведения о платеже (сумма, статус, заказ). Для оплаты передаётся идентификатор в формате &lt;Telegram ID&gt;@telegram.org. Данные банковских карт не сохраняются в сервисе.</p></details>
+      <details><summary>Пользовательское соглашение</summary><p>PlaVER · редакция 01.12.2026. Актуальные тарифы до оплаты: 1 месяц — 199 ₽ / 114 Stars; 3 месяца — 549 ₽ / 314 Stars; 6 месяцев — 699 ₽ / 400 Stars; 12 месяцев — 1 190 ₽ / 680 Stars. Пробный период — 3 дня. Один платёж не превышает 10 000 ₽. Оплата через Platega: СБП НСПК, криптовалюта, карты.</p></details>
+      <details><summary>Поддержка</summary><p>Официальный контакт: <a href="https://t.me/taskovpnbot">@taskovpnbot</a> — личная переписка с ботом. Вопросы по оплате — с номером заказа.</p></details>
+      <details><summary>Тарифы и стоимость</summary><p>Стоимость: 199 ₽ / 114 Stars (1 месяц), 549 ₽ / 314 Stars (3 месяца), 699 ₽ / 400 Stars (6 месяцев), 1 190 ₽ / 680 Stars (12 месяцев). Пробный период — 3 дня.</p></details>
     </div>
   </section>
 </main>

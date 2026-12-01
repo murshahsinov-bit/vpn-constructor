@@ -625,7 +625,7 @@ def test_public_site_copy_is_russian():
     assert "TASKO VPN" in html
     assert "<title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>" in html
     assert 'property="og:image"' in html
-    assert 'content="https://taskovpn-edge.tabasaranbusinessman.workers.dev/og.png"' in html
+    assert 'content="https://murshab0.beget.tech/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)
 
 
@@ -664,12 +664,14 @@ def test_daily_client_soft_limit(sales, monkeypatch):
     )
     url = f"/sub/auto_happ.txt?token={token}&device_id={DEVICE_ID}"
 
-    for index in range(3):
+    for index in range(2):
         response = sales.get(url, headers={"User-Agent": f"tasko-test-{index}"})
         assert response.status_code == 200
 
-    blocked = sales.get(url, headers={"User-Agent": "tasko-test-3"})
-    assert blocked.status_code == 403
+    blocked = sales.get(url, headers={"User-Agent": "tasko-test-2"})
+    assert blocked.status_code == 429
+    body = blocked.get_json()
+    assert body["error"] == "hwid_daily_limit_exceeded"
 
     known = sales.get(url, headers={"User-Agent": "tasko-test-0"})
     assert known.status_code == 200

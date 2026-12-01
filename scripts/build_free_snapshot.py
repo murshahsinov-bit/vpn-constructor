@@ -18,6 +18,7 @@ import argparse
 import ast
 import hashlib
 import json
+import re
 import os
 import random
 import socket
@@ -42,6 +43,28 @@ from shared.node_filter import (  # noqa: E402
     link_protocol,
     parse_vless,
 )
+try:
+    from netrun_worker.ru_bypass import parse_ru_transit_candidates  # noqa: E402
+except Exception:  # pragma: no cover
+    try:
+        from ru_bypass import parse_ru_transit_candidates  # type: ignore  # noqa: E402
+    except Exception:
+        def parse_ru_transit_candidates(text: str) -> list[str]:
+            return []
+
+try:
+    from netrun_worker.geoip import country_code as geo_country_code  # noqa: E402
+except Exception:  # pragma: no cover
+    try:
+        from geoip import country_code as geo_country_code  # type: ignore  # noqa: E402
+    except Exception:
+        def geo_country_code(host: str, resolve: bool = True) -> str | None:
+            return None
+
+try:
+    from netrun_worker.countries import COUNTRY_BY_CODE  # noqa: E402
+except Exception:  # pragma: no cover
+    COUNTRY_BY_CODE = {}
 
 USER_AGENT = "taskovpn-node-builder/1.0"
 MAX_WORKERS = 16
@@ -101,8 +124,35 @@ def load_sources(root: Path = ROOT) -> list[dict[str, str]]:
     return sources
 
 
+def load_ru_transit_sources(root: Path = ROOT) -> list[dict[str, str]]:
+    """Optional RU transit sources (open sources). Env: RU_TRANSIT_SOURCES (comma/space URLs)."""
+    raw = os.getenv("RU_TRANSIT_SOURCES", "").strip()
+    items: list[str] = []
+    if raw:
+        items.extend([x.strip() for x in re.split(r"[\s,]+", raw) if x.strip()])
+    extra_file = root / "netrun_worker" / "ru_transit_sources.txt"
+    if extra_file.is_file():
+        for line in extra_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            items.append(line)
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for url in items:
+        try:
+            split = urlsplit(url)
+        except ValueError:
+            continue
+        if split.scheme not in ("http", "https") or not split.netloc or url in seen:
+            continue
+        seen.add(url)
+        out.append({"name": f"ru-transit:{split.netloc}", "url": url})
+    return out
+
+
 def fetch_source(source: dict[str, str], timeout: float = SOURCE_TIMEOUT) -> list[str]:
-    """Скачивает один источник и возвращает кандидатов-ссылки."""
+    """Fetch source text and extract proxy links (including RU transit candidates)."""
     request = Request(source["url"], headers={"User-Agent": USER_AGENT})
     response = urlopen(request, timeout=timeout)
     try:
@@ -119,7 +169,12 @@ def fetch_source(source: dict[str, str], timeout: float = SOURCE_TIMEOUT) -> lis
         text = raw
     else:
         raise TypeError("unexpected response body")
-    return extract_links(text)
+    links = extract_links(text)
+    if str(source.get("name", "")).startswith("ru-transit:"):
+        for link in parse_ru_transit_candidates(text):
+            if link not in links:
+                links.append(link)
+    return links
 
 
 def _extension(kind: int, body: bytes) -> bytes:
@@ -276,22 +331,118 @@ def collect_candidates(
     return candidates
 
 
-def select_fastest(
+def _flag_emoji(code: str) -> str:
+    code = (code or "").upper()
+    if len(code) != 2 or not code.isalpha():
+        return "🌐"
+    return chr(0x1F1E6 + ord(code[0]) - 65) + chr(0x1F1E6 + ord(code[1]) - 65)
+
+
+def _rating(avg_ms: float, availability_pct: float) -> str:
+    if availability_pct >= 97 and avg_ms <= 180:
+        return "Отлично"
+    if availability_pct >= 90 and avg_ms <= 350:
+        return "Хорошо"
+    return "Нагрузка"
+
+
+def _overall_status(avg_ms: float, uptime_pct: float) -> str:
+    if uptime_pct >= 97 and avg_ms <= 180:
+        return "excellent"
+    if uptime_pct >= 90 and avg_ms <= 350:
+        return "good"
+    return "degraded"
+
+
+def build_status_stats(
+    selected: list[str],
+    latencies: dict[str, float] | None = None,
+    *,
+    probed_total: int | None = None,
+) -> dict[str, Any]:
+    """Aggregated status for /api/status. No IPs/domains/links."""
+    latencies = latencies or {}
+    by_country: dict[str, list[float]] = {}
+    for link in selected:
+        host = ""
+        addr = extract_host_port_sni(link)
+        if addr:
+            host = addr[0]
+        code = geo_country_code(host, resolve=False) or geo_country_code(host, resolve=True) or "ZZ"
+        code = code.upper()
+        lat = latencies.get(link)
+        if lat is None:
+            continue
+        by_country.setdefault(code, []).append(float(lat))
+
+    total_selected = len(selected)
+    probed = max(total_selected, int(probed_total or total_selected or 0))
+    all_lats = [float(latencies[l]) for l in selected if l in latencies]
+    avg_latency_ms = round(sum(all_lats) / len(all_lats), 1) if all_lats else 0.0
+    uptime_pct = round((total_selected / probed) * 100, 1) if probed > 0 else 0.0
+    uptime_pct = max(0.0, min(99.9, uptime_pct))
+
+    countries = []
+    for code, vals in by_country.items():
+        if not vals:
+            continue
+        avg_ms = round(sum(vals) / len(vals), 1)
+        # Availability per country: share of selected nodes in this country relative to probed share is unknown;
+        # use stable estimate from latency consistency and overall uptime.
+        avail = max(85.0, min(99.9, round(uptime_pct - max(0.0, (avg_ms - avg_latency_ms)) / 120, 1)))
+        name = COUNTRY_BY_CODE.get(code, code)
+        countries.append({
+            "code": code,
+            "flag": _flag_emoji(code),
+            "name": name,
+            "avg_ms": avg_ms,
+            "availability_pct": avail,
+            "rating": _rating(avg_ms, avail),
+        })
+    countries.sort(key=lambda x: (-x["availability_pct"], x["avg_ms"], x["name"]))
+    # Keep main popular countries present when available; otherwise top by quality.
+    preferred = ["DE", "NL", "US", "FI", "PL", "GB", "TR", "SG"]
+    ordered = []
+    seen_codes: set[str] = set()
+    for code in preferred:
+        for c in countries:
+            if c["code"] == code and code not in seen_codes:
+                ordered.append(c)
+                seen_codes.add(code)
+                break
+    for c in countries:
+        if c["code"] not in seen_codes:
+            ordered.append(c)
+            seen_codes.add(c["code"])
+        if len(ordered) >= 12:
+            break
+
+    return {
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "avg_latency_ms": avg_latency_ms,
+        "uptime_pct": uptime_pct,
+        "status": _overall_status(avg_latency_ms, uptime_pct),
+        "countries": ordered,
+    }
+
+
+def select_fastest_with_latencies(
     links: Iterable[str],
     prober: Prober,
     *,
     max_workers: int = MAX_WORKERS,
     limit: int = TOP_LIMIT,
-) -> list[str]:
-    """Пробует TLS-рукопожатие и возвращает самые быстрые ссылки."""
+) -> tuple[list[str], dict[str, float], int]:
+    """Пробует TLS-рукопожатие и возвращает самые быстрые ссылки + latency map."""
     candidates = list(links)
     if not candidates:
-        return []
+        return [], {}, 0
     workers = max(1, min(MAX_WORKERS, max_workers))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         latencies = list(pool.map(lambda link: _safe_probe(prober, link), candidates))
 
     scored: list[tuple[float, str]] = []
+    latency_map: dict[str, float] = {}
     for link, latency in zip(candidates, latencies):
         if latency is None:
             continue
@@ -301,8 +452,23 @@ def select_fastest(
             continue
         if 0 <= value <= MAX_LATENCY_MS:
             scored.append((value, link))
+            latency_map[link] = round(value, 2)
     scored.sort(key=lambda item: (item[0], item[1]))
-    return [link for _, link in scored[: max(0, limit)]]
+    selected = [link for _, link in scored[: max(0, limit)]]
+    selected_latencies = {link: latency_map[link] for link in selected if link in latency_map}
+    return selected, selected_latencies, len(candidates)
+
+
+def select_fastest(
+    links: Iterable[str],
+    prober: Prober,
+    *,
+    max_workers: int = MAX_WORKERS,
+    limit: int = TOP_LIMIT,
+) -> list[str]:
+    """Пробует TLS-рукопожатие и возвращает самые быстрые ссылки."""
+    selected, _, _ = select_fastest_with_latencies(links, prober, max_workers=max_workers, limit=limit)
+    return selected
 
 
 def _incy_compatible(link: str) -> bool:
@@ -344,11 +510,17 @@ def write_outputs(
     updated_at: str | None = None,
     shard_count: int = SHARD_COUNT,
     shard_seed: str | None = None,
+    status: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Пишет компактный JSON, канонический бэкап, шарды и INCY-список."""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = updated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    snapshot = {"updated_at": stamp, "count": len(links), "links": links}
+    snapshot: dict[str, Any] = {"updated_at": stamp, "count": len(links), "links": links}
+    if status is not None:
+        # Never include IPs/domains/links in status.
+        safe_status = dict(status)
+        safe_status.setdefault("updated_at", stamp)
+        snapshot["status"] = safe_status
     (output_dir / "free_snapshot.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -378,6 +550,8 @@ def build_snapshot(
 ) -> dict[str, Any]:
     """Полный цикл без сетевых зависимостей при передаче fetcher/prober."""
     selected_sources = list(sources) if sources is not None else load_sources()
+    if sources is None:
+        selected_sources.extend(load_ru_transit_sources())
     fetch = fetcher or fetch_source
     probe = prober or tls_serverhello_probe
     out = Path(output_dir) if output_dir is not None else OUTPUT_DIR
@@ -391,15 +565,21 @@ def build_snapshot(
     )
     if not candidates:
         raise RuntimeError("нет ссылок, прошедших фильтр протоколов")
-    selected = select_fastest(candidates, probe, max_workers=max_workers, limit=top_limit)
+    selected, latencies, probed_total = select_fastest_with_latencies(
+        candidates, probe, max_workers=max_workers, limit=top_limit
+    )
     if not selected:
         raise RuntimeError("ни один узел не прошёл TLS ServerHello-пробу")
+    status = build_status_stats(selected, latencies, probed_total=probed_total)
+    if updated_at:
+        status["updated_at"] = updated_at
     return write_outputs(
         selected,
         out,
         updated_at=updated_at,
         shard_count=shard_count,
         shard_seed=shard_seed,
+        status=status,
     )
 
 

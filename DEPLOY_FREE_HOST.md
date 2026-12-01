@@ -10,7 +10,7 @@ Long polling не используется. Telegram присылает апде
 Free-тарифе просыпается именно тогда, когда пользователь написал боту.
 Платёжные вебхуки приходят на те же домен:
 
-- `POST /webhook/wata` — карты WATA (H2H);
+- `POST /webhook/platega/card` — карты Platega;
 - `POST /webhook/yookassa` и `/webhook/sbp` — СБП;
 - `POST /webhook/cryptobot/<sha256(token)>` — Crypto Pay.
 

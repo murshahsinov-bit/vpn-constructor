@@ -52,6 +52,14 @@ def test_callback_parsing_rejects_garbage():
     assert core.parse_callback("unknown:value") is None
 
 
+def test_callback_parsing_accepts_legal_docs():
+    assert core.parse_callback("legal:privacy") == ("legal", "privacy")
+    assert core.parse_callback("legal:terms") == ("legal", "terms")
+    assert core.parse_callback("legal:support") == ("legal", "support")
+    assert core.parse_callback("legal:tariffs") == ("legal", "tariffs")
+    assert core.parse_callback("legal:list") == ("legal", "list")
+
+
 def test_payment_payload_roundtrip_and_validation():
     payload = core.payment_payload("m3", "ios", 42)
 
@@ -368,8 +376,8 @@ def test_plan_opens_all_payment_methods(tmp_path):
     markup = bot.sent[-1][2]
     callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
     assert callbacks == [
-        "pay:wata:m3:ios",
-        "pay:wata_sbp:m3:ios",
+        "pay:platega_card:m3:ios",
+        "pay:platega_sbp:m3:ios",
         "pay:stars:m3:ios",
         "pay:crypto:m3:ios",
         "buy:pick",
@@ -1177,133 +1185,6 @@ def test_ios_delivery_mentions_only_incy():
     assert "Happ" not in core.FAQ_ITEMS["ios"][1]
 
 
-# --------------------------------------------------------------- WATA (карты)
-
-
-def _wata_test_key():
-    pytest.importorskip("cryptography")
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-
-    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    public_pem = private.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode()
-    return private, public_pem, hashes
-
-
-def test_wata_card_payment_webhook_signature_and_idempotency(tmp_path, monkeypatch):
-    from billing_bot import payments
-
-    private, public_pem, hashes = _wata_test_key()
-    from cryptography.hazmat.primitives.asymmetric import padding
-
-    calls: list[tuple[str, str, dict | None]] = []
-    state = {"status": "Paid"}
-
-    def fake_request(url, method="GET", body=None, headers=None, timeout=15.0):
-        calls.append((method, url, body))
-        if url.endswith("/links"):
-            order_id = str((body or {}).get("orderId") or "")
-            return {"id": "link-1", "url": "https://wata.test/pay/1", "orderId": order_id}
-        if "/v2/transactions" in url:
-            return {
-                "items": [
-                    {"status": state["status"], "amount": 199.0, "currency": "RUB"}
-                ]
-            }
-        return {}
-
-    monkeypatch.setattr(payments, "_json_request", fake_request)
-    bot = RecordingBot(FakeWorker(), tmp_path)
-    provider = bot.providers["wata"]
-    provider.token = "token"
-    provider.public_key = public_pem
-
-    bot.handle_update(callback_update("pay:wata:m1:android"))
-    markup = bot.sent[-1][2]
-    assert markup["inline_keyboard"][0][0]["url"] == "https://wata.test/pay/1"
-    created = [call for call in calls if call[1].endswith("/links")][0]
-    assert created[2]["amount"] == 199.0
-    assert created[2]["currency"] == "RUB"
-    order_id = str(created[2]["orderId"])
-    assert bot.store.find_by_external("wata", order_id)["status"] == "pending"
-
-    def webhook_body(status="Paid", amount=199.0) -> bytes:
-        return json.dumps(
-            {
-                "kind": "Payment",
-                "transactionStatus": status,
-                "transactionId": "tx-1",
-                "orderId": order_id,
-                "amount": amount,
-                "currency": "RUB",
-                "terminalPublicId": "term-1",
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-
-    payload = webhook_body()
-    assert bot.handle_webhook("/webhook/wata", {"X-Signature": "!!!"}, payload)[0] == 401
-    assert bot.store.find_by_external("wata", order_id)["status"] == "pending"
-
-    def sign(data: bytes) -> str:
-        return base64.b64encode(
-            private.sign(data, padding.PKCS1v15(), hashes.SHA512())
-        ).decode("ascii")
-
-    mismatch = webhook_body(amount=1.0)
-    assert (
-        bot.handle_webhook(
-            "/webhook/wata", {"X-Signature": sign(mismatch)}, mismatch
-        )[0]
-        == 200
-    )
-    assert bot.store.find_by_external("wata", order_id)["status"] == "pending"
-
-    # Устаревший ответ API не должен откатывать подписанный Paid-вебхук.
-    state["status"] = "Declined"
-    assert provider.check_status(order_id) == "canceled"
-    state["status"] = "Paid"
-    headers = {"X-Signature": sign(payload)}
-    assert bot.handle_webhook("/webhook/wata", headers, payload)[0] == 200
-    assert bot.store.find_by_external("wata", order_id)["status"] == "paid"
-    assert "/activate/" in bot.texts()
-
-    bot.sent.clear()
-    assert bot.handle_webhook("/webhook/wata", headers, payload)[0] == 200
-    assert "/activate/" not in bot.texts()
-
-
-def test_wata_status_check_maps_statuses_and_respects_rate_limit(tmp_path, monkeypatch):
-    from billing_bot import payments
-
-    store = payments.PaymentStore(tmp_path / "wata.sqlite3")
-    provider = payments.WataProvider(store, {"wata_token": "token"})
-    for index in (1, 2, 3):
-        store.create("wata", f"ord-{index}", "m1", "android", 7, 42, "199", "RUB")
-    state = {"status": "Paid"}
-    calls: list[str] = []
-
-    def fake_request(url, method="GET", body=None, headers=None, timeout=15.0):
-        calls.append(url)
-        return {
-            "items": [{"status": state["status"], "amount": 199.0, "currency": "RUB"}]
-        }
-
-    monkeypatch.setattr(payments, "_json_request", fake_request)
-
-    assert provider.check_status("ord-1") == "paid"
-    provider._last_status_call = 0.0
-    state["status"] = "Declined"
-    assert provider.check_status("ord-2") == "canceled"
-    assert provider.check_status("ord-3") == "pending"  # 1 запрос / 45 с
-    assert len(calls) == 2
-
-
-# ------------------------------------------------- «франкенштейн» из пяти ботов
-
-
 def _stars_update(charge_id: str, payload: str, amount: int, chat_id: int) -> dict:
     return {
         "message": {
@@ -1484,6 +1365,32 @@ def test_faq_catalog_and_callbacks(tmp_path):
     assert "menu" in callbacks
 
 
+def test_legal_catalog_and_callbacks(tmp_path):
+    bot = RecordingBot(FakeWorker(), tmp_path)
+
+    bot.handle_update(callback_update("legal:list"))
+    assert "документ" in bot.texts()
+    markup = bot.sent[-1][2]
+    callbacks = [b["callback_data"] for row in markup["inline_keyboard"] for b in row]
+    assert callbacks == [
+        "legal:privacy",
+        "legal:terms",
+        "legal:support",
+        "legal:tariffs",
+        "menu",
+    ]
+
+    bot.sent.clear()
+    bot.handle_update(callback_update("legal:privacy"))
+    assert "Политика конфиденциальности" in bot.texts()
+
+    bot.sent.clear()
+    bot.handle_update(callback_update("legal:tariffs"))
+    assert "Тарифы" in bot.texts()
+    assert "199 ₽" in bot.texts()
+    assert "10 000 ₽" in bot.texts()
+
+
 def test_main_menu_has_faq_and_long_plans_are_marked(tmp_path):
     bot = RecordingBot(FakeWorker(), tmp_path)
 
@@ -1523,115 +1430,6 @@ def test_back_to_menu_reuses_status_renderer(tmp_path):
     bot.handle_update(callback_update("menu"))
 
     assert "Активна до" in bot.texts()
-
-
-def test_wata_is_the_primary_payment_method():
-    rows = core.payment_method_keyboard("m1", "android")["inline_keyboard"]
-
-    assert rows[0][0]["text"] == "Карта — WATA"
-    assert rows[0][0]["callback_data"].startswith("pay:wata:")
-    assert rows[1][0]["text"] == "СБП — WATA"
-    assert rows[1][0]["callback_data"].startswith("pay:wata_sbp:")
-    callbacks = [button["callback_data"] for row in rows for button in row]
-    assert any(value.startswith("pay:stars:") for value in callbacks)
-    assert any(value.startswith("pay:crypto:") for value in callbacks)
-
-
-def test_wata_sbp_payment_uses_h2h_endpoint_and_signed_webhook(tmp_path, monkeypatch):
-    from billing_bot import payments
-
-    private, public_pem, hashes = _wata_test_key()
-    from cryptography.hazmat.primitives.asymmetric import padding
-
-    calls: list[tuple[str, str, dict | None]] = []
-    state = {"status": "Paid"}
-
-    def fake_request(url, method="GET", body=None, headers=None, timeout=15.0):
-        calls.append((method, url, body))
-        if url.endswith("/payments/sbp"):
-            return {
-                "id": "link-sbp-1",
-                "orderId": "ord-sbp-1",
-                "sbpLink": "https://wata.test/sbp/1",
-            }
-        if "/v2/transactions" in url:
-            return {
-                "items": [
-                    {"status": state["status"], "amount": 199.0, "currency": "RUB"}
-                ]
-            }
-        return {}
-
-    monkeypatch.setattr(payments, "_json_request", fake_request)
-    bot = RecordingBot(FakeWorker(), tmp_path)
-    provider = bot.providers["wata_sbp"]
-    provider.token = "token"
-    provider.public_key = public_pem
-    provider.device_data = "device-data-from-checkout-js"
-    provider.client_ip = "203.0.113.7"
-    provider.return_url = "https://tasko.test/return"
-
-    bot.handle_update(callback_update("pay:wata_sbp:m1:android"))
-    markup = bot.sent[-1][2]
-    assert markup["inline_keyboard"][0][0]["url"] == "https://wata.test/sbp/1"
-    created = [call for call in calls if call[1].endswith("/payments/sbp")][0]
-    assert created[2]["amount"] == 199.0
-    assert created[2]["currency"] == "RUB"
-    assert created[2]["deviceData"] == "device-data-from-checkout-js"
-    assert created[2]["ip"] == "203.0.113.7"
-    assert bot.store.find_by_external("wata_sbp", "ord-sbp-1")["status"] == "pending"
-
-    def webhook_body(status="Paid", amount=199.0) -> bytes:
-        return json.dumps(
-            {
-                "kind": "Payment",
-                "transactionStatus": status,
-                "transactionId": "tx-sbp-1",
-                "orderId": "ord-sbp-1",
-                "amount": amount,
-                "currency": "RUB",
-                "terminalPublicId": "term-1",
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-
-    def sign(data: bytes) -> str:
-        return base64.b64encode(
-            private.sign(data, padding.PKCS1v15(), hashes.SHA512())
-        ).decode("ascii")
-
-    bad = webhook_body(amount=1.0)
-    assert (
-        bot.handle_webhook(
-            "/webhook/wata-sbp", {"X-Signature": sign(bad)}, bad
-        )[0]
-        == 200
-    )
-    assert bot.store.find_by_external("wata_sbp", "ord-sbp-1")["status"] == "pending"
-
-    payload = webhook_body()
-    assert (
-        bot.handle_webhook(
-            "/webhook/wata-sbp", {"X-Signature": sign(payload)}, payload
-        )[0]
-        == 200
-    )
-    assert bot.store.find_by_external("wata_sbp", "ord-sbp-1")["status"] == "paid"
-    assert "/activate/" in bot.texts()
-
-
-def test_wata_sbp_requires_device_data_and_ip(tmp_path):
-    from billing_bot import payments
-
-    provider = payments.WataSbpProvider(
-        payments.PaymentStore(tmp_path / "sbp.sqlite3"),
-        {"wata_token": "token"},
-    )
-    with pytest.raises(RuntimeError, match="WATA_SBP_DEVICE_DATA"):
-        provider.create_payment(PLANS[0], "android", 7, 42)
-
-
-# ------------------------------------------------------- backup / file_id / INCY
 
 
 def test_incy_platform_text_exposes_backup_channel():

@@ -14,7 +14,7 @@ from netrun_worker.revocations import RevocationLedger
 from netrun_worker.hwid_ledger import DailyClientLedger, HwidLedger
 
 EDGE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
-ORIGIN = "https://vpn-auth.de1.netrun.io"
+ORIGIN = "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
 SECRET = "edge-emergency-test-secret"
 
 EMERGENCY = (

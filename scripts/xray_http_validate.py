@@ -177,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
             passed,
             args.snapshot.parent,
             updated_at=str(data.get("updated_at") or ""),
+            status=data.get("status") if isinstance(data.get("status"), dict) else None,
         )
     return 0
 

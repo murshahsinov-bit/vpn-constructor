@@ -96,3 +96,9 @@ remna-shop-main/
 vless-shopbot-main/
 botVPN-master/
 XRay-bot-master/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

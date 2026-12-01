@@ -127,6 +127,22 @@ object CoreConfigManager {
             }
         }
 
+        // Free-node guard: limit per-connection buffers/idle so weak public nodes
+        // are not saturated by a single client. Keep existing explicit values.
+        val policyObj = json.get("policy")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject().also {
+            json.add("policy", it)
+        }
+        val levelsObj = policyObj.get("levels")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject().also {
+            policyObj.add("levels", it)
+        }
+        val level0 = levelsObj.get("0")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject().also {
+            levelsObj.add("0", it)
+        }
+        if (!level0.has("bufferSize")) level0.addProperty("bufferSize", 512)
+        if (!level0.has("connIdle")) level0.addProperty("connIdle", 180)
+        if (!level0.has("uplinkOnly")) level0.addProperty("uplinkOnly", 2)
+        if (!level0.has("downlinkOnly")) level0.addProperty("downlinkOnly", 5)
+
         if (!needTun()) {
             return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
         }

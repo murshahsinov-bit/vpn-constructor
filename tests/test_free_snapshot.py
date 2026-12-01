@@ -153,11 +153,15 @@ def test_build_snapshot_with_injected_io_writes_all_outputs(tmp_path):
         updated_at="2026-11-29T00:00:00+00:00",
     )
 
-    assert snapshot == {
-        "updated_at": "2026-11-29T00:00:00+00:00",
-        "count": 150,
-        "links": sorted(links, key=lambda link: (latencies[link], link))[:150],
-    }
+    expected_links = sorted(links, key=lambda link: (latencies[link], link))[:150]
+    assert snapshot["updated_at"] == "2026-11-29T00:00:00+00:00"
+    assert snapshot["count"] == 150
+    assert snapshot["links"] == expected_links
+    assert isinstance(snapshot.get("status"), dict)
+    assert snapshot["status"]["avg_latency_ms"] >= 0
+    assert 0 <= snapshot["status"]["uptime_pct"] <= 100
+    assert snapshot["status"]["status"] in {"excellent", "good", "degraded"}
+    assert isinstance(snapshot["status"].get("countries"), list)
     written = json.loads((tmp_path / "free_snapshot.json").read_text(encoding="utf-8"))
     assert written == snapshot
     assert (tmp_path / "nodes_backup.txt").read_text(encoding="utf-8").splitlines() == snapshot["links"]

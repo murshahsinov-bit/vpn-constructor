@@ -3,6 +3,7 @@
   'use strict';
 
   var BOT_URL = 'https://t.me/taskovpnbot';
+  var API_BASE = 'https://taskovpn-edge.tabasaranbusinessman.workers.dev';
   var params = new URLSearchParams(window.location.search);
   var siteAuth = params.get('auth') || '';
 
@@ -25,9 +26,10 @@
   }
 
   async function api(path, options) {
-    var response = await fetch(path, options);
+    var url = /^https?:\/\//i.test(path) ? path : (API_BASE + path);
+    var response = await fetch(url, options);
     var body = await response.json().catch(function () { return {}; });
-    if (!response.ok) throw new Error(body.error || 'Не удалось выполнить запрос');
+    if (!response.ok) throw new Error(body.error || 'Request failed');
     return body;
   }
 
@@ -61,7 +63,7 @@
     });
 
     var links = data.links || {};
-    setHref('apk-link', links.android_apk || '/download');
+    setHref('apk-link', links.android_apk || (API_BASE + '/download'));
     setHref('bot-link', links.bot || BOT_URL);
     setHref('ios-incy-link', links.ios_incy || 'https://incy.app');
     setHref('incy-android-link', links.ios_incy || 'https://incy.app');
@@ -389,5 +391,125 @@
     api('/api/site/session?auth=' + encodeURIComponent(siteAuth))
       .then(renderCabinet)
       .catch(function (error) { setResult(document.getElementById('license-result'), error.message, false); });
+  }
+
+  // --- Status / availability ---
+  var statusData = null;
+  function statusRatingClass(rating) {
+    if (rating === 'Отлично') return 'good';
+    if (rating === 'Хорошо') return 'warn';
+    return 'bad';
+  }
+  function statusStateLabel(s) {
+    if (s === 'excellent') return { t: 'Отлично', c: 'good' };
+    if (s === 'good') return { t: 'Хорошо', c: 'warn' };
+    return { t: 'Нагрузка', c: 'bad' };
+  }
+  function renderStatus(data) {
+    statusData = data || null;
+    var uptimeEl = document.getElementById('status-uptime');
+    var avgEl = document.getElementById('status-avg');
+    var stateEl = document.getElementById('status-state');
+    var grid = document.getElementById('status-countries');
+    if (!uptimeEl || !avgEl || !stateEl || !grid) return;
+    var uptime = Number(data && data.uptime_pct || 0);
+    var avg = Number(data && data.avg_latency_ms || 0);
+    uptimeEl.textContent = (uptime ? uptime.toFixed(1) : '0.0') + '%';
+    avgEl.textContent = 'Средний отклик: ' + (avg ? Math.round(avg) : '—') + ' мс';
+    var st = statusStateLabel(data && data.status);
+    stateEl.textContent = st.t;
+    stateEl.className = 'status-pill ' + st.c;
+    grid.textContent = '';
+    var countries = Array.isArray(data && data.countries) ? data.countries : [];
+    if (!countries.length) {
+      grid.appendChild(el('div', 'skeleton', 'Данные статуса временно недоступны.'));
+      return;
+    }
+    countries.forEach(function (c) {
+      var card = el('article', 'status-card');
+      var head = el('div', 'status-card__head');
+      head.appendChild(el('span', 'status-card__flag', c.flag || '🌐'));
+      head.appendChild(el('span', 'status-card__name', c.name || c.code || '—'));
+      card.appendChild(head);
+      var metrics = el('div', 'status-card__metrics');
+      var m1 = el('div', 'status-metric');
+      m1.appendChild(el('div', 'status-metric__label', 'Средний пинг'));
+      m1.appendChild(el('div', 'status-metric__value', (Math.round(Number(c.avg_ms || 0))) + ' мс'));
+      var m2 = el('div', 'status-metric');
+      m2.appendChild(el('div', 'status-metric__label', 'Доступность'));
+      m2.appendChild(el('div', 'status-metric__value', (Number(c.availability_pct || 0)).toFixed(1) + '%'));
+      metrics.appendChild(m1); metrics.appendChild(m2);
+      card.appendChild(metrics);
+      var foot = el('div', 'status-card__foot');
+      var left = el('span', '', '');
+      left.style.display = 'inline-flex'; left.style.alignItems = 'center'; left.style.gap = '8px';
+      left.appendChild(el('span', 'status-dot ' + statusRatingClass(c.rating), ''));
+      left.appendChild(document.createTextNode(c.rating || '—'));
+      foot.appendChild(left);
+      foot.appendChild(el('span', 'muted', c.code || ''));
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+  }
+  function loadStatus() {
+    var btn = document.getElementById('status-refresh');
+    if (btn) { btn.disabled = true; btn.textContent = 'Обновляем…'; }
+    api('/api/status').then(function (data) {
+      renderStatus(data);
+    }).catch(function () {
+      renderStatus({ avg_latency_ms: 0, uptime_pct: 0, status: 'degraded', countries: [] });
+    }).finally(function () {
+      if (btn) { btn.disabled = false; btn.textContent = 'Обновить замер'; }
+    });
+  }
+  var statusRefresh = document.getElementById('status-refresh');
+  if (statusRefresh) statusRefresh.addEventListener('click', loadStatus);
+  loadStatus();
+
+  // --- Interactive power button ---
+  var mockCore = document.getElementById('mock-core');
+  var mockRing = document.getElementById('mock-ring');
+  var mockBadge = document.getElementById('mock-badge');
+  var mockFootStatus = document.getElementById('mock-foot-status');
+  var mockConnected = false;
+  var mockBusy = false;
+  function setMockState(connected, connecting) {
+    if (mockCore) {
+      mockCore.classList.toggle('is-connected', !!connected);
+      mockCore.classList.toggle('is-connecting', !!connecting);
+    }
+    if (mockRing) mockRing.classList.toggle('is-connected', !!connected);
+    if (mockBadge) {
+      mockBadge.textContent = connected ? 'CONNECTED' : (connecting ? 'CONNECTING…' : 'READY');
+      mockBadge.classList.toggle('is-connected', !!connected);
+    }
+    if (mockFootStatus) {
+      if (connecting) {
+        mockFootStatus.innerHTML = '<strong>Подключение…</strong> Подбираем оптимальный узел';
+      } else if (connected) {
+        var avg = statusData && Number(statusData.avg_latency_ms || 0);
+        var ms = avg ? Math.round(avg) : 42;
+        mockFootStatus.innerHTML = '<strong>Подключено</strong> · Оптимальный узел · ' + ms + ' мс';
+      } else {
+        mockFootStatus.textContent = 'Готово к подключению';
+      }
+    }
+  }
+  if (mockCore) {
+    mockCore.addEventListener('click', function () {
+      if (mockBusy) return;
+      if (mockConnected) {
+        mockConnected = false;
+        setMockState(false, false);
+        return;
+      }
+      mockBusy = true;
+      setMockState(false, true);
+      setTimeout(function () {
+        mockConnected = true;
+        mockBusy = false;
+        setMockState(true, false);
+      }, 700);
+    });
   }
 })();

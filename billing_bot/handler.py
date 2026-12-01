@@ -2,7 +2,7 @@
 """Telegram-бот продаж TASKO VPN.
 
 Работает на длинном опросе `getUpdates`. Оплата — Telegram Stars (``XTR``),
-СБП через YooKassa, карты через WATA и USDT/TON через Crypto Pay; статус
+СБП через YooKassa, карты через Platega и USDT/TON через Crypto Pay; статус
 счетов проверяется через API провайдеров, а вебхуки (при наличии домена)
 только ускоряют выдачу.
 
@@ -59,6 +59,7 @@ try:  # запуск как пакет: python -m billing_bot.handler
         downloads_text,
         help_text,
         license_text,
+        legal_keyboard,
         main_keyboard,
         admin_keyboard,
         check_keyboard,
@@ -75,8 +76,8 @@ try:  # запуск как пакет: python -m billing_bot.handler
         PAY_CRYPTO,
         PAY_SBP,
         PAY_STARS,
-        PAY_WATA,
-        PAY_WATA_SBP,
+        PAY_PLATEGA_CARD,
+        PAY_PLATEGA_SBP,
         PAYMENT_TITLES,
         PROMO_MAX_DAYS,
         REFERRAL_BONUS_DAYS,
@@ -113,10 +114,10 @@ try:  # запуск как пакет: python -m billing_bot.handler
         GistBackup,
         PaymentProvider,
         PaymentStore,
+        PlategaProvider,
+        PlategaSbpProvider,
         SBPProvider,
         StarsProvider,
-        WataProvider,
-        WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
         FILE_ID_CACHE_NAME,
@@ -151,6 +152,7 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         downloads_text,
         help_text,
         license_text,
+        legal_keyboard,
         main_keyboard,
         admin_keyboard,
         check_keyboard,
@@ -167,8 +169,8 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         PAY_CRYPTO,
         PAY_SBP,
         PAY_STARS,
-        PAY_WATA,
-        PAY_WATA_SBP,
+        PAY_PLATEGA_CARD,
+        PAY_PLATEGA_SBP,
         PAYMENT_TITLES,
         PROMO_MAX_DAYS,
         REFERRAL_BONUS_DAYS,
@@ -205,10 +207,10 @@ except ImportError:  # запуск как скрипт: python billing_bot/hand
         GistBackup,
         PaymentProvider,
         PaymentStore,
+        PlategaProvider,
+        PlategaSbpProvider,
         SBPProvider,
         StarsProvider,
-        WataProvider,
-        WataSbpProvider,
         WebhookEvent,
         WebhookRejected,
         FILE_ID_CACHE_NAME,
@@ -229,6 +231,23 @@ try:
 except ImportError:  # запуск как скрипт
     from logging_safety import safe_exception, safe_text, safe_webhook_path  # type: ignore[no-redef]
     from validators import bounded_int, promo_code, safe_html  # type: ignore[no-redef]
+
+try:
+    from .legal_texts import (
+        DOCUMENT_TITLES,
+        LEGAL_DOCS,
+        REVIEW_MARKER,
+        SUPPORT_CONTACT,
+        SUPPORT_URL,
+    )
+except ImportError:  # запуск как скрипт
+    from legal_texts import (  # type: ignore[no-redef]
+        DOCUMENT_TITLES,
+        LEGAL_DOCS,
+        REVIEW_MARKER,
+        SUPPORT_CONTACT,
+        SUPPORT_URL,
+    )
 
 logger = logging.getLogger("shieldvpn.billing_bot")
 
@@ -415,8 +434,8 @@ class BillingBot:
             ),
             PAY_SBP: SBPProvider(self.store, self._webhook_config),
             PAY_CRYPTO: CryptoProvider(self.store, self._webhook_config),
-            PAY_WATA: WataProvider(self.store, self._webhook_config),
-            PAY_WATA_SBP: WataSbpProvider(self.store, self._webhook_config),
+            PAY_PLATEGA_CARD: PlategaProvider(self.store, self._webhook_config),
+            PAY_PLATEGA_SBP: PlategaSbpProvider(self.store, self._webhook_config),
         }
 
     # ------------------------------------------------------------------ API
@@ -949,6 +968,12 @@ class BillingBot:
         self.start_webhook_server()
         offset = 0
         logger.info("бот запущен, ожидаю сообщения")
+        # h1cloud/long-polling: webhook не используется (Netrun), конфликт 409 не возникает.
+        try:
+            self.api("deleteWebhook", {"drop_pending_updates": False})
+            logger.info("Telegram webhook отключён (long polling mode)")
+        except Exception as exc:
+            logger.warning("не удалось отключить webhook: %s", safe_exception(exc))
         while True:
             try:
                 self.send_expiry_reminders()
@@ -1322,7 +1347,7 @@ class BillingBot:
             f"В очереди выдачи: {len(self._pending)}",
             "Каналы оплаты:",
         ]
-        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA, PAY_WATA_SBP):
+        for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_PLATEGA_CARD, PAY_PLATEGA_SBP):
             count = int(providers.get(name, 0))
             if count:
                 lines.append(f"• {PAYMENT_TITLES[name]}: {count}")
@@ -1334,7 +1359,7 @@ class BillingBot:
             "Провайдеры: "
             + ", ".join(
                 f"{PAYMENT_TITLES[name]}={'on' if self.providers[name].configured() else 'off'}"
-                for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_WATA)
+                for name in (PAY_STARS, PAY_SBP, PAY_CRYPTO, PAY_PLATEGA_CARD)
             )
         )
         last_backup = self.store.get_setting("last_backup_at")
@@ -1965,6 +1990,10 @@ class BillingBot:
         if device not in (DEVICE_ANDROID, DEVICE_IOS):
             device = DEVICE_ANDROID
         self._send_license(chat_id, token, info, device, user_id)
+        try:
+            self._auto_backup(force=True)
+        except Exception:
+            logger.warning("не удалось выполнить автобэкап")
 
     # --------------------------------------------------------------- account
 
@@ -2257,6 +2286,31 @@ class BillingBot:
             )
             return
 
+        if data.startswith("legal:"):
+            key = data.split(":", 1)[1]
+            if key == "list":
+                self._send(
+                    chat_id,
+                    "Выберите документ из списка:",
+                    legal_keyboard(),
+                )
+                return
+            doc = LEGAL_DOCS.get(key)
+            if not doc:
+                self._send(
+                    chat_id,
+                    "Документ не найден, откройте меню заново.",
+                    main_keyboard(self.support_url),
+                )
+                return
+            self._send_visual(
+                chat_id,
+                doc,
+                legal_keyboard(),
+                "support",
+            )
+            return
+
         if data.startswith("admin:issue"):
             self._claim_admin(user_id)
             if not self._is_admin(user_id):
@@ -2445,6 +2499,10 @@ class BillingBot:
             logger.error("trial без лицензии в ответе: %s", info)
             return
         self._send_license(chat_id, token, info, device, user_id)
+        try:
+            self._auto_backup(force=True)
+        except Exception:
+            logger.warning("не удалось выполнить автобэкап")
 
     # ------------------------------------------------------------------- plan
 
@@ -2627,7 +2685,8 @@ def build_bot_from_env() -> BillingBot:
     # ADMIN_TOKEN нужен только ручной админке. Без него бот подтверждает себя
     # воркеру собственным BOT_TOKEN — его подставляет платформа хостинга.
     base_url = (
-        os.getenv("SUBSCRIPTION_BASE_URL")
+        os.getenv("WORKER_BASE_URL")
+        or os.getenv("SUBSCRIPTION_BASE_URL")
         or os.getenv("PUBLIC_BASE_URL")
         or "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
     ).strip().rstrip("/")
@@ -2651,25 +2710,19 @@ def build_bot_from_env() -> BillingBot:
         "crypto_asset": os.getenv("CRYPTO_ASSET", "USDT"),
         "usdt_rub_rate": _env_int("USDT_RUB_RATE", 95),
         "ton_rub_rate": _env_int("TON_RUB_RATE", 350),
-        "wata_token": os.getenv("WATA_TOKEN", ""),
-        "wata_api_url": os.getenv("WATA_API_URL", "https://api.wata.pro/api/h2h"),
-        "wata_public_key": os.getenv("WATA_PUBLIC_KEY", ""),
-        "wata_currency": os.getenv("WATA_CURRENCY", "RUB"),
-        "wata_success_url": os.getenv("WATA_SUCCESS_URL", ""),
-        "wata_fail_url": os.getenv("WATA_FAIL_URL", ""),
-        "wata_terminal_id": os.getenv("WATA_TERMINAL_ID", ""),
-        "wata_webhook_path": os.getenv("WATA_WEBHOOK_PATH", "/webhook/wata"),
-        "wata_sbp_device_data": os.getenv("WATA_SBP_DEVICE_DATA", ""),
-        "wata_sbp_ip": os.getenv("WATA_SBP_IP", ""),
-        "wata_sbp_webhook_path": os.getenv("WATA_SBP_WEBHOOK_PATH", "/webhook/wata-sbp"),
+        "platega_merchant_id": os.getenv("PLATEGA_MERCHANT_ID", ""),
+        "platega_secret": os.getenv("PLATEGA_SECRET", ""),
+        "platega_api_url": os.getenv("PLATEGA_API_URL", "https://api.payplatform.cc"),
+        "platega_return_url": os.getenv("PLATEGA_RETURN_URL", os.getenv("BOT_SITE_URL", "https://t.me/taskovpnbot")),
+        "platega_failed_url": os.getenv("PLATEGA_FAILED_URL", os.getenv("PLATEGA_RETURN_URL", "https://t.me/taskovpnbot")),
     }
-    wata_ready = all(
+    platega_ready = all(
         str(webhook_config.get(key) or "").strip()
-        for key in ("wata_token", "wata_public_key", "wata_terminal_id")
+        for key in ("platega_merchant_id", "platega_secret")
     )
     logger.info(
-        "WATA: %s",
-        " боевые ключи загружены, карты доступны" if wata_ready else " ожидает боевые ключи — карты недоступны",
+        "Platega: %s",
+        " боевые ключи загружены, карты доступны" if platega_ready else " ожидает боевые ключи — карты недоступны",
     )
     download_links = {
         "android_apk": os.getenv("APK_URL", f"{base_url}/download").strip(),

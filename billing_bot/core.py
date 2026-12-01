@@ -17,6 +17,14 @@ from datetime import datetime
 from typing import Any, Iterable, Mapping
 from urllib.parse import quote
 
+try:  # запуск как пакет: python -m billing_bot.core
+    from .legal_texts import DOCUMENT_TITLES
+except ImportError:  # запуск как скрипт
+    from legal_texts import DOCUMENT_TITLES  # type: ignore[no-redef]
+
+#: Провайдер ограничивает одну транзакцию 10 000 ₽.
+MAX_PAYMENT_RUB = 10_000
+
 DEVICE_ANDROID = "android"
 DEVICE_IOS = "ios"
 DEVICES = (DEVICE_ANDROID, DEVICE_IOS)
@@ -24,20 +32,20 @@ DEVICES = (DEVICE_ANDROID, DEVICE_IOS)
 PAY_STARS = "stars"
 PAY_SBP = "sbp"
 PAY_CRYPTO = "crypto"
-PAY_WATA = "wata"
-PAY_WATA_SBP = "wata_sbp"
-#: WATA — основной шлюз: карты и СБП, затем Stars и резервная крипта.
-PAY_METHODS = (PAY_WATA, PAY_WATA_SBP, PAY_STARS, PAY_CRYPTO, PAY_SBP)
+PAY_PLATEGA_CARD = "platega_card"
+PAY_PLATEGA_SBP = "platega_sbp"
+#: Platega — основной шлюз: карты и СБП, затем Stars и резервная крипта.
+PAY_METHODS = (PAY_PLATEGA_CARD, PAY_PLATEGA_SBP, PAY_STARS, PAY_CRYPTO, PAY_SBP)
 
 PAYMENT_TITLES = {
     PAY_STARS: "Звёзды Telegram",
     PAY_SBP: "СБП (резерв)",
     PAY_CRYPTO: "Криптовалюта",
-    PAY_WATA: "Карта — WATA",
-    PAY_WATA_SBP: "СБП — WATA",
+    PAY_PLATEGA_CARD: "Карта — Platega",
+    PAY_PLATEGA_SBP: "СБП — Platega",
 }
 
-#: Резервный канал для INCY. Это запасная ссылка, а не гарантия обхода блокировок.
+#: Резервный канал для INCY: запасная ссылка на случай недоступности основного адреса.
 INCY_BACKUP_URL = (
     "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/"
     "main/generated/incy_backup.txt"
@@ -207,6 +215,38 @@ def subscribe_keyboard(channel_id: str) -> dict[str, Any]:
     return {"inline_keyboard": rows}
 
 
+def legal_keyboard() -> dict[str, Any]:
+    """Отдельные кнопки с документами — доступны без подписки."""
+    rows = [
+        [
+            {
+                "text": DOCUMENT_TITLES["privacy"],
+                "callback_data": "legal:privacy",
+            }
+        ],
+        [
+            {
+                "text": DOCUMENT_TITLES["terms"],
+                "callback_data": "legal:terms",
+            }
+        ],
+        [
+            {
+                "text": DOCUMENT_TITLES["support"],
+                "callback_data": "legal:support",
+            }
+        ],
+        [
+            {
+                "text": DOCUMENT_TITLES["tariffs"],
+                "callback_data": "legal:tariffs",
+            }
+        ],
+        [{"text": "Назад", "callback_data": "menu"}],
+    ]
+    return {"inline_keyboard": rows}
+
+
 def main_keyboard(support_url: str = "") -> dict[str, Any]:
     rows: list[list[dict[str, Any]]] = [
         [
@@ -221,7 +261,10 @@ def main_keyboard(support_url: str = "") -> dict[str, Any]:
             {"text": "Кабинет", "callback_data": "cabinet"},
             {"text": "Промокод", "callback_data": "promo:input"},
         ],
-        [{"text": "Скачать клиенты", "callback_data": "downloads"}],
+        [
+            {"text": "Скачать клиенты", "callback_data": "downloads"},
+            {"text": "Документы", "callback_data": "legal:list"},
+        ],
     ]
     faq_button = {"text": "Вопросы и ответы", "callback_data": "faq:list"}
     if support_url:
@@ -259,18 +302,18 @@ def plans_keyboard(
 
 
 def payment_method_keyboard(plan_id: str, device: str) -> dict[str, Any]:
-    """WATAFirst: карта и СБП — основные способы, остальные — запасные."""
+    """PlategaFirst: карта и СБП — основные способы, остальные — запасные."""
     rows = [
         [
             {
-                "text": "Карта — WATA",
-                "callback_data": f"pay:{PAY_WATA}:{plan_id}:{device}",
+                "text": "Карта — Platega",
+                "callback_data": f"pay:{PAY_PLATEGA_CARD}:{plan_id}:{device}",
             }
         ],
         [
             {
-                "text": "СБП — WATA",
-                "callback_data": f"pay:{PAY_WATA_SBP}:{plan_id}:{device}",
+                "text": "СБП — Platega",
+                "callback_data": f"pay:{PAY_PLATEGA_SBP}:{plan_id}:{device}",
             }
         ],
         [
@@ -326,7 +369,7 @@ def parse_callback(data: str) -> tuple[str, str] | None:
     if len(parts) != 2:
         return None
     action, value = parts
-    if action in ("trial", "buy", "help"):
+    if action in ("trial", "buy", "help", "legal"):
         return action, value
     return None
 
@@ -348,6 +391,8 @@ def parse_pay_callback(data: str) -> tuple[str, str, str] | None:
     if len(parts) != 4 or parts[0] != "pay":
         return None
     _, method, plan_id, device = parts
+    if method == "platega":
+        method = PAY_PLATEGA_CARD
     if method not in PAY_METHODS or device not in DEVICES or not plan_id:
         return None
     return method, plan_id, device
@@ -520,11 +565,10 @@ def license_text(
     activate = activation_url(base_url, token)
     plmn = normalize_plmn(operator_plmn)
     wl_note = (
-        f"\n\nБелый список: <b>{html.escape(operator_title(plmn))}</b> — "
-        "первая строка Auto в INCY уже под этого оператора."
+        f"\n\nОператор: <b>{html.escape(operator_title(plmn))}</b> — "
+        "первая строка Auto в INCY уже настроена под него."
         if plmn
-        else "\n\nХотите обход белых списков? Выберите оператора кнопкой ниже — "
-        "ссылка INCY обновится автоматически."
+        else "\n\nВыберите оператора кнопкой ниже — ссылка INCY обновится автоматически."
     )
     details = ""
     if plan or issued_on:

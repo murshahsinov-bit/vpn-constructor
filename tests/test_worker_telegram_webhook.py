@@ -59,7 +59,7 @@ def test_payment_webhook_retries_failed_handler(monkeypatch):
     monkeypatch.setattr(tb, "get_bot", lambda: flaky)
     monkeypatch.setattr(tb.time, "sleep", lambda seconds: None)
 
-    status, body = tb.process_payment_webhook("/webhook/wata", {}, b"{}")
+    status, body = tb.process_payment_webhook("/webhook/platega/card", {}, b"{}")
 
     assert status == 200
     assert flaky.calls == 2
@@ -127,8 +127,8 @@ def test_setup_webhook_uses_worker_for_telegram_api(client):
 @pytest.mark.parametrize(
     "path",
     (
-        "/webhook/wata",
-        "/webhook/wata-sbp",
+        "/webhook/platega/card",
+        "/webhook/platega/sbp",
         "/webhook/yookassa",
         "/webhook/sbp",
         "/webhook/cryptobot/abc",

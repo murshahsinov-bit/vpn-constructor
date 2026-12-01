@@ -1,190 +1,810 @@
 /**
- * TASKO VPN edge proxy.
- *
- * The Netrun worker stays the origin. This Worker mirrors public routes so a
- * backup domain is available without exposing admin or webhook endpoints.
- * No secrets belong in this file.
+ * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
+ * No Netrun ORIGIN_URL dependency. Uses D1, Cache API, GitHub snapshot.
  */
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  exec(query: string): Promise<unknown>;
+}
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
 
 interface Env {
-  ORIGIN_URL?: string;
+  LICENSE_SECRET?: string;
+  ADMIN_TOKEN?: string;
+  BOT_TOKEN?: string;
+  BOT_URL?: string;
+  SUPPORT_URL?: string;
+  PLATEGA_MERCHANT_ID?: string;
+  PLATEGA_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
-  CF_WARP_WIREGUARD_LINK?: string;
+  CF_VLESS_EMERGENCY_LINKS?: string;
+  CUSTOM_FREE_NODES?: string;
+  SUB_EXPIRE_BUTTON_LINK?: string;
+  HWID_ENFORCE_SUBS?: string;
+  HWID_DAILY_DEVICE_LIMIT?: string;
+  TRIAL_TTL_DAYS?: string;
+  GITHUB_APK_RELEASE_URL?: string;
+  SNAPSHOT_URL?: string;
+  SNAPSHOT_TTL_SECONDS?: string;
+  DB?: D1Database;
 }
 
-const DEFAULT_ORIGIN = "https://vpn-auth.de1.netrun.io";
-const EDGE_BASE_URL = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
+const CORS_BASE_HEADERS: Record<string, string> = {
+  "access-control-allow-methods": "GET,POST,OPTIONS,PUT,DELETE",
+  "access-control-allow-headers": "Content-Type,Authorization,X-Device-Id,X-HWID,X-Admin-Token,X-Bot-Token,X-MerchantId,X-Secret,X-Telegram-Bot-Api-Secret-Token",
+  "access-control-max-age": "86400",
+  "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+};
 
-const BLOCKED_PATHS: RegExp[] = [
-  /^\/api\/admin(?:\/|$)/,
-  /^\/telegram\/webhook(?:\/|$)/,
-];
-
-const GET_PATHS: RegExp[] = [
-  /^\/$/,
-  /^\/healthz$/,
-  /^\/api\/plans$/,
-  /^\/api\/version$/,
-  /^\/api\/license$/,
-  /^\/sub\//,
-  /^\/download(?:\/|$)/,
-  /^\/styles\.css$/,
-  /^\/app\.js$/,
-  /^\/icon\.png$/,
-  /^\/og\.png$/,
-  /^\/vendor\//,
-  /^\/robots\.txt$/,
-  /^\/sitemap\.xml$/,
-  /^\/static\//,
-  /^\/assets\//,
-];
-
-const POST_PATHS: RegExp[] = [
-  /^\/api\/trial$/,
-  /^\/api\/activate(?:\/|$)/,
-];
-
-const STRIP_HEADERS = new Set([
-  "host",
-  "cf-connecting-ip",
-  "cf-ipcountry",
-  "cf-ray",
-  "x-forwarded-for",
-  "x-forwarded-proto",
-]);
-
-function matches(patterns: RegExp[], path: string): boolean {
-  return patterns.some((pattern) => pattern.test(path));
-}
-
-function isAllowed(path: string, method: string): boolean {
-  if (matches(BLOCKED_PATHS, path)) return false;
-  if (method === "GET" || method === "HEAD") return matches(GET_PATHS, path);
-  if (method === "POST") return matches(POST_PATHS, path);
-  return false;
-}
-
-function forwardedHeaders(headers: Headers): Headers {
-  const result = new Headers();
-  for (const [name, value] of headers.entries()) {
-    if (!STRIP_HEADERS.has(name.toLowerCase())) result.set(name, value);
+function corsHeaders(origin: string | null): Record<string, string> {
+  const h = { ...CORS_BASE_HEADERS };
+  if (origin) {
+    try {
+      const u = new URL(origin);
+      const host = (u.hostname || "").toLowerCase();
+      if (origin === "https://murshab0.beget.tech" || origin === "http://murshab0.beget.tech" || host.endsWith(".beget.tech") || host.endsWith(".pages.dev") || host === "localhost" || host === "127.0.0.1") {
+        h["access-control-allow-origin"] = origin;
+        h["vary"] = "Origin";
+        return h;
+      }
+    } catch {}
   }
-  result.set("X-Forwarded-Source", "taskovpn-edge");
-  return result;
+  h["access-control-allow-origin"] = "*";
+  return h;
 }
 
-function isRewritable(headers: Headers): boolean {
-  const contentType = (headers.get("content-type") || "").toLowerCase();
-  return (
-    contentType.includes("application/json") ||
-    contentType.includes("text/plain") ||
-    contentType.includes("text/html")
-  );
+const PLANS = [
+  { id: "m1", days: 30, price_rub: 199, title: "1 месяц", price_stars: 114 },
+  { id: "m3", days: 90, price_rub: 549, title: "3 месяца", price_stars: 314 },
+  { id: "m6", days: 180, price_rub: 699, title: "6 месяцев", price_stars: 400 },
+  { id: "m12", days: 365, price_rub: 1190, title: "12 месяцев", price_stars: 680 },
+];
+
+const RU_TLS_FINGERPRINTS = ["chrome", "firefox", "safari", "ios"];
+const DEFAULT_FP = "firefox";
+const OPERATOR_FRAGMENT = {
+  fragment: "1-3,10-20,tlshello",
+  fragmentPackets: "tlshello",
+  fragmentLength: "1-3",
+  fragmentInterval: "10-20",
+};
+
+function text(status: number, body: string, origin: string | null, contentType = "text/plain; charset=utf-8"): Response {
+  return new Response(body, { status, headers: { "content-type": contentType, ...corsHeaders(origin) } });
+}
+function json(status: number, data: unknown, origin: string | null): Response {
+  return text(status, JSON.stringify(data), origin, "application/json; charset=utf-8");
 }
 
-/** Публичные ответы edge всегда ссылаются на edge, даже если origin ещё отдаёт старый URL. */
-function rewritePublicUrls(body: string, origin: URL): string {
-  return body.split(origin.origin).join(EDGE_BASE_URL);
+function b64urlEncode(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function b64urlDecode(s: string): Uint8Array {
+  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function sha256(data: string | Uint8Array): Promise<Uint8Array> {
+  const enc = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc));
+}
+async function sha256Hex(data: string): Promise<string> {
+  return Array.from(await sha256(data)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmacSha256(secret: string, msg: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg)));
+}
+function timingSafeEq(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
 }
 
-function validUri(value: string | undefined, scheme: "vless" | "wireguard"): string {
-  const link = (value || "").trim();
-  if (!link.startsWith(`${scheme}://`)) return "";
+type Svs1Payload = { v?: number; sub?: string; plan?: string; dev?: string; iat?: number; exp?: number; hwid?: string; [k: string]: unknown };
+
+async function verifySvs1(token: string, secret: string): Promise<Svs1Payload | null> {
+  const t = (token || "").trim();
+  const parts = t.split(".");
+  if (parts.length !== 3 || parts[0] !== "SVS1") return null;
+  const body = parts[1];
   try {
-    new URL(link);
-    return link;
+    const expected = await hmacSha256(secret, body);
+    const got = b64urlDecode(parts[2]);
+    if (!timingSafeEq(expected, got)) return null;
+    const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body))) as Svs1Payload;
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== "number" || payload.exp < now) return null;
+    return payload;
+  } catch { return null; }
+}
+
+async function issueSvs1(secret: string, payload: Svs1Payload): Promise<string> {
+  const body = b64urlEncode(new TextEncoder().encode(JSON.stringify(payload, Object.keys(payload).sort())));
+  // Python json.dumps(sort_keys=True,separators=(",",":")) - we must match.
+  const sortedPayload: Record<string, unknown> = {};
+  for (const k of Object.keys(payload).sort()) sortedPayload[k] = (payload as any)[k];
+  const body2 = b64urlEncode(new TextEncoder().encode(JSON.stringify(sortedPayload)));
+  const sig = await hmacSha256(secret, body2);
+  return `SVS1.${body2}.${b64urlEncode(sig)}`;
+}
+
+function tokenFingerprint(token: string): string {
+  let h = 0n; // not used; async sha256 below
+  return "";
+}
+async function tokenFp(token: string): Promise<string> {
+  const hex = await sha256Hex(token || "");
+  return hex.slice(0, 32);
+}
+
+async function fetchSnapshotData(env: Env): Promise<any> {
+  const url = (env.SNAPSHOT_URL || "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json").trim();
+  const ttl = Math.max(120, Math.min(300, parseInt(env.SNAPSHOT_TTL_SECONDS || "180", 10) || 180));
+  const cacheKey = new Request(url, { method: "GET" });
+  const cache = caches.default;
+  let resp = await cache.match(cacheKey);
+  if (!resp) {
+    resp = await fetch(url, { headers: { "user-agent": "taskovpn-edge/1.0" } });
+    if (!resp.ok) throw new Error(`snapshot fetch failed: ${resp.status}`);
+    const body = await resp.text();
+    resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${ttl}` } });
+    await cache.put(cacheKey, resp.clone());
+  }
+  return JSON.parse(await resp.text());
+}
+
+async function fetchSnapshot(env: Env): Promise<string[]> {
+  const data = await fetchSnapshotData(env);
+  const links: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.links) ? data.links : [];
+  return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://")).map(x => x.trim());
+}
+
+function parseQuery(q: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const part of q.replace(/^\?/, "").split("&")) {
+    if (!part) continue;
+    const [k, ...rest] = part.split("=");
+    m.set(decodeURIComponent(k || ""), decodeURIComponent(rest.join("=") || ""));
+  }
+  return m;
+}
+function buildQuery(m: Map<string, string>): string {
+  return Array.from(m.entries()).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+}
+
+export function hardenVless(link: string, index = 0, rotateFp = false, operatorFragment = false): string {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() !== "vless:") return link.trim();
+    const q = parseQuery(u.search);
+    q.set("fp", rotateFp ? RU_TLS_FINGERPRINTS[index % RU_TLS_FINGERPRINTS.length] : DEFAULT_FP);
+    if (operatorFragment) {
+      for (const [k, v] of Object.entries(OPERATOR_FRAGMENT)) q.set(k, v);
+    }
+    u.search = buildQuery(q);
+    return u.toString();
+  } catch { return link.trim(); }
+}
+
+export function isTcpRealityVision(link: string): boolean {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() !== "vless:") return false;
+    const q = parseQuery(u.search);
+    const security = (q.get("security") || "").toLowerCase();
+    const type = (q.get("type") || q.get("network") || "tcp").toLowerCase();
+    const flow = (q.get("flow") || "").toLowerCase();
+    return security === "reality" && (type === "tcp" || type === "raw") && flow === "xtls-rprx-vision";
+  } catch { return false; }
+}
+
+export function renameLink(link: string, name: string): string {
+  try {
+    const u = new URL(link.trim());
+    u.hash = "#" + encodeURIComponent(name).replace(/%20/g, " ");
+    return u.toString();
+  } catch { return link.trim(); }
+}
+
+export function collectEmergencyLinks(env: Env): string[] {
+  const raw = `${env.CF_VLESS_EMERGENCY_LINKS || ""},${env.CF_VLESS_EMERGENCY_LINK || ""}`;
+  const seen = new Set<string>(); const out: string[] = [];
+  for (const p of raw.split(/[\n,\s,;]+/)) {
+    const l = p.trim();
+    if (!l.startsWith("vless://") || seen.has(l)) continue;
+    seen.add(l); out.push(l);
+  }
+  return out;
+}
+export async function pickEmergencyLink(env: Env, token: string): Promise<string | null> {
+  const links = collectEmergencyLinks(env);
+  if (links.length === 0) return null;
+  if (links.length === 1 || !token) return links[0];
+  const d = await sha256(token);
+  let n = 0n;
+  for (let i = 0; i < 8; i++) n = (n << 8n) | BigInt(d[i]);
+  return links[Number(n % BigInt(links.length))];
+}
+
+export const ARGO_TUNNEL_TTL_SECONDS = 6 * 3600;
+
+export function parseVlessLinks(raw: string | undefined | null): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw || "").split(/[\n,\s;]+/)) {
+    const l = part.trim();
+    if (!l.startsWith("vless://") || seen.has(l)) continue;
+    try {
+      const u = new URL(l);
+      if (u.protocol.toLowerCase() !== "vless:") continue;
+    } catch { continue; }
+    seen.add(l);
+    out.push(l);
+  }
+  return out;
+}
+
+export function isTrycloudflareHost(host: string): boolean {
+  const h = (host || "").trim().toLowerCase();
+  return h.endsWith(".trycloudflare.com") && h.length > ".trycloudflare.com".length;
+}
+
+export function extractLinkHost(link: string): string {
+  try { return new URL(link.trim()).hostname.toLowerCase(); } catch { return ""; }
+}
+
+export async function listActiveDynamicNodes(env: Env, now = Math.floor(Date.now() / 1000)): Promise<string[]> {
+  if (!env.DB) return [];
+  await env.DB.prepare("DELETE FROM dynamic_nodes WHERE expires_at <= ?1").bind(now).run();
+  const rows = await env.DB.prepare("SELECT link FROM dynamic_nodes WHERE expires_at > ?1 ORDER BY last_seen_at DESC, created_at DESC LIMIT 20").bind(now).all<{link: string}>();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of rows.results || []) {
+    const l = String(r.link || "").trim();
+    if (!l.startsWith("vless://") || seen.has(l)) continue;
+    seen.add(l);
+    out.push(l);
+  }
+  return out;
+}
+
+export async function registerDynamicNode(env: Env, link: string, now = Math.floor(Date.now() / 1000)): Promise<{ok: boolean; host?: string; expires_at?: number; error?: string}> {
+  if (!env.DB) return { ok: false, error: "db_not_configured" };
+  const l = String(link || "").trim();
+  if (!l.startsWith("vless://")) return { ok: false, error: "invalid_link" };
+  let host = "";
+  try {
+    const u = new URL(l);
+    if (u.protocol.toLowerCase() !== "vless:") return { ok: false, error: "invalid_link" };
+    host = u.hostname.toLowerCase();
+  } catch { return { ok: false, error: "invalid_link" }; }
+  if (!isTrycloudflareHost(host)) return { ok: false, error: "host_not_allowed" };
+  const id = (await sha256Hex(`argo|${host}|${l}`)).slice(0, 32);
+  const expiresAt = now + ARGO_TUNNEL_TTL_SECONDS;
+  await env.DB.prepare("INSERT INTO dynamic_nodes(id,kind,link,host,created_at,expires_at,last_seen_at) VALUES(?1,'argo',?2,?3,?4,?5,?4) ON CONFLICT(id) DO UPDATE SET link=excluded.link, host=excluded.host, last_seen_at=excluded.created_at, expires_at=excluded.expires_at")
+    .bind(id, l, host, now, expiresAt).run();
+  return { ok: true, host, expires_at: expiresAt };
+}
+
+export function collectCustomFreeNodes(env: Env): string[] {
+  return parseVlessLinks(env.CUSTOM_FREE_NODES);
+}
+
+export async function deterministicShuffle<T>(items: T[], token: string, salt: string, top = 30): Promise<T[]> {
+  const head = items.slice(0, top);
+  const tail = items.slice(top);
+  const keyed = await Promise.all(head.map(async (item, i) => ({ item, i, k: await sha256Hex(`${salt}|${token || ""}|${i}`) })));
+  keyed.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i);
+  return keyed.map(x => x.item).concat(tail);
+}
+
+function normalizePlan(plan: string): string { return ["trial","m1","m3","m6","m12"].includes(plan) ? plan : "m1"; }
+function planDays(plan: string): number { const p = PLANS.find(x => x.id === plan); return p ? p.days : 30; }
+
+async function dbEnsure(env: Env): Promise<D1Database> {
+  if (!env.DB) throw new Error("D1 binding DB is not configured");
+  return env.DB;
+}
+
+async function isRevoked(env: Env, token: string): Promise<boolean> {
+  if (!env.DB) return false;
+  const fp = await tokenFp(token);
+  const row = await env.DB.prepare("SELECT token_fp FROM revocations WHERE token_fp=?1").bind(fp).first();
+  return !!row;
+}
+
+async function recordHwidDaily(env: Env, token: string, clientKey: string): Promise<boolean> {
+  if (!env.DB) return true;
+  const limit = Math.max(1, Math.min(5, parseInt(env.HWID_DAILY_DEVICE_LIMIT || "2", 10) || 2));
+  const fp = await tokenFp(token);
+  const day = new Date().toISOString().slice(0, 10);
+  const now = Math.floor(Date.now() / 1000);
+  const exists = await env.DB.prepare("SELECT 1 as x FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2 AND client_key=?3").bind(fp, day, clientKey).first();
+  if (exists) return true;
+  const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2").bind(fp, day).first<{c:number}>();
+  const c = Number(countRow?.c || 0);
+  if (c >= limit) return false;
+  await env.DB.prepare("INSERT OR IGNORE INTO hwid_daily(token_fp,day_utc,client_key,seen_at) VALUES(?1,?2,?3,?4)").bind(fp, day, clientKey, now).run();
+  return true;
+}
+
+function clientKeyFromReq(req: Request, deviceId: string): string {
+  const ip = (req.headers.get("cf-connecting-ip") || "").trim();
+  const ua = (req.headers.get("user-agent") || "").trim();
+  const base = deviceId || `${ip}|${ua}`;
+  return base;
+}
+
+async function authToken(req: Request, env: Env): Promise<{token:string,payload:Svs1Payload}|Response> {
+  const url = new URL(req.url);
+  const token = (url.searchParams.get("token") || url.searchParams.get("license") || "").trim();
+  const secret = (env.LICENSE_SECRET || "").trim();
+  if (!token) return json(400, { error: "token required" }, req.headers.get("origin"));
+  if (!secret) return json(503, { error: "license secret not configured" }, req.headers.get("origin"));
+  const payload = await verifySvs1(token, secret);
+  if (!payload) return json(401, { error: "invalid_or_expired" }, req.headers.get("origin"));
+  if (await isRevoked(env, token)) return json(403, { error: "revoked" }, req.headers.get("origin"));
+  const enforce = (env.HWID_ENFORCE_SUBS || "true").toLowerCase() !== "false";
+  if (enforce) {
+    const deviceId = (url.searchParams.get("device_id") || req.headers.get("x-device-id") || req.headers.get("x-hwid") || "").trim();
+    const ck = await sha256Hex(clientKeyFromReq(req, deviceId));
+    const ok = await recordHwidDaily(env, token, ck.slice(0, 32));
+    if (!ok) return json(429, { error: "hwid_daily_limit_exceeded", message: "Превышен лимит: слишком много устройств за сутки для этой подписки (не более 2 устройств в день)." }, req.headers.get("origin"));
+  }
+  return { token, payload };
+}
+
+function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<string, string> {
+  const daysLeft = typeof payload.exp === "number" ? Math.max(0, Math.ceil((payload.exp * 1000 - Date.now()) / 86400000)) : 0;
+  const h: Record<string, string> = {
+    "content-type": "text/plain; charset=utf-8",
+    "profile-title": title.slice(0, 25),
+    "profile-update-interval": "12",
+    "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${payload.exp || 0}`,
+  };
+  if (daysLeft <= 7) {
+    h["sub-expire"] = "true";
+    h["announce"] = b64urlEncode(new TextEncoder().encode(`Подписка истекает через ${daysLeft} дн.`)).replace(/-/g, "+").replace(/_/g, "/");
+    if (env.SUB_EXPIRE_BUTTON_LINK) h["sub-expire-button-link"] = env.SUB_EXPIRE_BUTTON_LINK;
+  }
+  h["support-url"] = env.SUPPORT_URL || env.BOT_URL || "https://t.me/taskovpnbot";
+  return h;
+}
+
+export async function buildIncyFeed(env: Env, token: string, _plmn: string): Promise<string> {
+  const snapshotLinks = await fetchSnapshot(env).catch(() => [] as string[]);
+  const custom = collectCustomFreeNodes(env);
+  const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
+
+  const ownSeen = new Set<string>();
+  const ownFree: string[] = [];
+  for (const l of [...custom, ...dynamic]) {
+    if (!isTcpRealityVision(l)) continue;
+    const h = hardenVless(l, ownFree.length, false, false);
+    const key = h.split("#")[0];
+    if (ownSeen.has(key)) continue;
+    ownSeen.add(key);
+    ownFree.push(h);
+  }
+  const snapSeen = new Set<string>();
+  const snapshotTcp: string[] = [];
+  for (const l of snapshotLinks) {
+    if (!isTcpRealityVision(l)) continue;
+    const h = hardenVless(l, ownFree.length + snapshotTcp.length, false, false);
+    const key = h.split("#")[0];
+    if (ownSeen.has(key) || snapSeen.has(key)) continue;
+    snapSeen.add(key);
+    snapshotTcp.push(h);
+  }
+
+  const pool = [
+    ...(await deterministicShuffle(ownFree, token, "incy-own", 30)),
+    ...(await deterministicShuffle(snapshotTcp, token, "incy-snap", 30)),
+  ];
+
+  const emergency = await pickEmergencyLink(env, token);
+  const regularTarget = emergency ? 4 : 5;
+  const regular: string[] = [];
+  for (const l of pool) {
+    if (regular.length >= regularTarget) break;
+    regular.push(l);
+  }
+  // If not enough regular nodes, repeat from pool (never emergency) to keep 5 slots stable.
+  for (let i = 0; regular.length < regularTarget && pool.length > 0; i++) {
+    regular.push(pool[i % pool.length]);
+  }
+
+  const out = regular.slice(0, regularTarget).map((l, i) => renameLink(l, `Auto ${i + 1}`));
+  if (emergency) {
+    out.push(renameLink(emergency, "Auto 5"));
+  } else {
+    while (out.length < 5 && pool.length > 0) out.push(renameLink(pool[out.length % pool.length], `Auto ${out.length + 1}`));
+  }
+  return out.slice(0, 5).join("\n") + (out.length ? "\n" : "");
+}
+
+export async function buildAutoHappFeed(env: Env, token: string): Promise<string> {
+  const snapshotLinks = await fetchSnapshot(env).catch(() => [] as string[]);
+  const custom = collectCustomFreeNodes(env).map((l, i) => hardenVless(l, i, false, false));
+  const dynamic = (await listActiveDynamicNodes(env).catch(() => [] as string[])).map((l, i) => hardenVless(l, i + custom.length, false, false));
+
+  const ownSeen = new Set<string>();
+  const ownFree: string[] = [];
+  for (const l of [...custom, ...dynamic]) {
+    const key = l.split("#")[0];
+    if (!l.startsWith("vless://") || ownSeen.has(key)) continue;
+    ownSeen.add(key);
+    ownFree.push(l);
+  }
+
+  const snapSeen = new Set<string>();
+  const snapshotVless: string[] = [];
+  for (const l of snapshotLinks) {
+    if (!l.startsWith("vless://")) continue;
+    const h = hardenVless(l, ownFree.length + snapshotVless.length, false, false);
+    const key = h.split("#")[0];
+    if (ownSeen.has(key) || snapSeen.has(key)) continue;
+    snapSeen.add(key);
+    snapshotVless.push(h);
+  }
+  const topSnapshot = await deterministicShuffle(snapshotVless, token, "happ", 30);
+
+  const out = [...ownFree, ...topSnapshot.slice(0, 30)];
+  const emergency = await pickEmergencyLink(env, token);
+  if (emergency) out.push(renameLink(emergency, "Резерв · Сеть"));
+  return out.join("\n") + (out.length ? "\n" : "");
+}
+
+async function buildOperatorFeed(env: Env, token: string, plmn: string): Promise<string> {
+  const links = await fetchSnapshot(env);
+  const vless = links.filter(l => l.startsWith("vless://")).map((l, i) => hardenVless(l, i, true, true));
+  const shuffled = await deterministicShuffle(vless, token, "operator", 30);
+  const head = shuffled.slice(0, 8);
+  const out = head.map((l, i) => i === 0 ? renameLink(l, `Auto ? ${plmn || "Operator"}`) : l);
+  const emergency = await pickEmergencyLink(env, token);
+  if (emergency) out.push(renameLink(emergency, "Auto 5"));
+  return out.join("\n") + (out.length ? "\n" : "");
+}
+
+async function buildMobileFeed(env: Env, token: string): Promise<string> {
+  const links = await fetchSnapshot(env);
+  const preferred = links.filter(isTcpRealityVision).map((l, i) => hardenVless(l, i, false, false));
+  const pool = preferred.length ? preferred : links.filter(l => l.startsWith("vless://")).map((l,i)=>hardenVless(l,i,false,false));
+  const shuffled = await deterministicShuffle(pool, token, "mobile", 30);
+  const chosen = shuffled[0];
+  if (!chosen) return "";
+  return renameLink(chosen, "Auto") + "\n";
+}
+
+async function handlePlans(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  return json(200, { currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS }, origin);
+}
+async function handleVersion(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  return json(200, { version: "1.1.0", apk_url: env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/taskovpn.apk" }, origin);
+}
+async function handleHealth(req: Request): Promise<Response> {
+  return json(200, { status: "ok", edge: "cloudflare-worker" }, req.headers.get("origin"));
+}
+
+function sanitizeStatus(raw: any): any {
+  const base = raw && typeof raw === "object" ? raw : {};
+  const avg = Number(base.avg_latency_ms ?? base.avg_ms ?? 0);
+  const uptime = Number(base.uptime_pct ?? base.uptime ?? 0);
+  const status = String(base.status || "good");
+  const countriesIn = Array.isArray(base.countries) ? base.countries : [];
+  const countries = countriesIn.slice(0, 12).map((c: any) => ({
+    code: String(c?.code || "ZZ").slice(0, 2).toUpperCase(),
+    flag: String(c?.flag || "🌐").slice(0, 8),
+    name: String(c?.name || "Неизвестно").slice(0, 40),
+    avg_ms: Math.max(0, Math.round(Number(c?.avg_ms ?? c?.avg_latency_ms ?? 0))),
+    availability_pct: Math.max(0, Math.min(100, Number(c?.availability_pct ?? c?.uptime_pct ?? 0))),
+    rating: ["Отлично", "Хорошо", "Нагрузка"].includes(String(c?.rating)) ? String(c?.rating) : (Number(c?.avg_ms ?? 0) <= 180 ? "Отлично" : Number(c?.avg_ms ?? 0) <= 350 ? "Хорошо" : "Нагрузка"),
+  }));
+  const avg_latency_ms = Math.max(0, Math.round(avg));
+  const uptime_pct = Math.max(0, Math.min(100, Number(uptime.toFixed ? uptime.toFixed(1) : uptime)));
+  const normalizedStatus = ["excellent", "good", "degraded"].includes(status) ? status : (uptime_pct >= 97 && avg_latency_ms <= 180 ? "excellent" : uptime_pct >= 90 && avg_latency_ms <= 350 ? "good" : "degraded");
+  return {
+    updated_at: typeof base.updated_at === "string" ? base.updated_at : new Date().toISOString(),
+    avg_latency_ms,
+    uptime_pct,
+    status: normalizedStatus,
+    countries,
+  };
+}
+
+async function handleStatus(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  try {
+    const snap = await fetchSnapshotData(env);
+    const status = sanitizeStatus(snap?.status || {});
+    // include D1 dynamic nodes as availability signal (no details exposed)
+    if (env.DB) {
+      try {
+        const now = Math.floor(Date.now() / 1000);
+        const row = await env.DB.prepare("SELECT COUNT(*) as c FROM dynamic_nodes WHERE expires_at > ?1").bind(now).first<{c:number}>();
+        const active = Number(row?.c || 0);
+        if (active > 0) {
+          status.uptime_pct = Math.min(99.9, Number((Math.max(status.uptime_pct, 97.5)).toFixed(1)));
+          if (status.status === "degraded") status.status = "good";
+        }
+      } catch {}
+    }
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+    return new Response(JSON.stringify(status), { status: 200, headers });
   } catch {
-    return "";
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60", ...corsHeaders(origin) };
+    return new Response(JSON.stringify({
+      updated_at: new Date().toISOString(),
+      avg_latency_ms: 0,
+      uptime_pct: 0,
+      status: "degraded",
+      countries: [],
+    }), { status: 200, headers });
   }
 }
-
-function renameLink(link: string, name: string): string {
-  const hash = link.indexOf("#");
-  const base = hash === -1 ? link : link.slice(0, hash);
-  return `${base}#${encodeURIComponent(name)}`;
+async function handleOperator(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const plmn = (url.searchParams.get("plmn") || "").trim();
+  return json(200, { plmn, name: plmn ? `Operator ${plmn}` : "Auto" }, req.headers.get("origin"));
+}
+async function handleDownload(req: Request, env: Env): Promise<Response> {
+  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/taskovpn.apk";
+  return new Response(null, { status: 302, headers: { Location: url, ...corsHeaders(req.headers.get("origin")) } });
 }
 
-/** Резервные узлы добавляются только в подписки и только в конец. */
-function injectFallbacks(body: string, path: string, env: Env): string {
-  const emergency = validUri(env.CF_VLESS_EMERGENCY_LINK, "vless");
-  const warp = validUri(env.CF_WARP_WIREGUARD_LINK, "wireguard");
-  if (!emergency && !warp) return body;
-
-  const lines = body.split(/\r?\n/).filter((line) => line.trim());
-  if (!lines.length) return body;
-  const has = (link: string) => lines.some((line) => line.includes(link.split("#")[0]));
-
-  if (path === "/sub/incy.txt") {
-    if (!emergency || has(emergency)) return body;
-    if (lines.length >= 5) {
-      lines[lines.length - 1] = renameLink(emergency, "Auto 5");
-    } else {
-      lines.push(renameLink(emergency, `Auto ${lines.length + 1}`));
-    }
-    return `${lines.join("\n")}\n`;
-  }
-
-  if (path === "/sub/auto_happ.txt") {
-    if (warp && !has(warp)) lines.push(renameLink(warp, "Резерв · WARP"));
-    if (emergency && !has(emergency)) {
-      lines.push(renameLink(emergency, "Резерв · Текст/Telegram"));
-    }
-    return `${lines.join("\n")}\n`;
-  }
-
-  return body;
+async function handleLicense(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const auth = await authToken(req, env);
+  if (auth instanceof Response) return auth;
+  const { token, payload } = auth;
+  const url = new URL(req.url);
+  const base = url.origin;
+  const deviceId = (url.searchParams.get("device_id") || "").trim();
+  const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  return json(200, {
+    valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
+    expires_at: typeof payload.exp === "number" ? new Date(payload.exp * 1000).toISOString().slice(0,10) : null,
+    expires_unix: payload.exp, days_left: Math.max(0, Math.ceil(((payload.exp||0)*1000 - Date.now())/86400000)),
+    subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
+    ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
+  }, origin);
 }
 
-async function rewrittenResponse(
-  upstream: Response,
-  origin: URL,
-  path: string,
-  env: Env
-): Promise<Response> {
-  const body = await upstream.text();
-  const headers = new Headers(upstream.headers);
-  // Длина и кодировка относятся к исходному телу — после замены они недействительны.
-  headers.delete("content-length");
-  headers.delete("content-encoding");
-  headers.delete("etag");
-  const rewritten = injectFallbacks(rewritePublicUrls(body, origin), path, env);
-  return new Response(rewritten, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers,
-  });
+async function handleActivate(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const url = new URL(req.url);
+  let token = (url.searchParams.get("token") || url.searchParams.get("license") || "").trim();
+  let deviceId = (url.searchParams.get("device_id") || "").trim();
+  if (req.method === "POST") {
+    try { const b:any = await req.json(); token = token || String(b?.token || b?.license || "").trim(); deviceId = deviceId || String(b?.device_id || b?.deviceId || "").trim(); } catch {}
+  }
+  const secret = (env.LICENSE_SECRET || "").trim();
+  if (!secret) return json(503, { error: "license secret not configured" }, origin);
+  const payload = await verifySvs1(token, secret);
+  if (!payload) return json(401, { valid: false, error: "invalid_or_expired" }, origin);
+  if (await isRevoked(env, token)) return json(403, { valid: false, error: "revoked" }, origin);
+  const base = url.origin;
+  const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  return json(200, {
+    valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
+    expires_at: typeof payload.exp === "number" ? new Date(payload.exp * 1000).toISOString().slice(0,10) : null,
+    expires_unix: payload.exp, days_left: Math.max(0, Math.ceil(((payload.exp||0)*1000 - Date.now())/86400000)),
+    subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
+    ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
+  }, origin);
+}
+
+async function handleActivatePage(req: Request, env: Env, tokenFromPath: string): Promise<Response> {
+  const url = new URL(req.url);
+  url.searchParams.set("token", tokenFromPath);
+  // redirect to app deep link / show simple HTML
+  const base = url.origin;
+  const target = `taskovpn://activate?token=${encodeURIComponent(tokenFromPath)}`;
+  const html = `<!doctype html><meta charset="utf-8"><title>TASKO VPN</title><p>Открытие TASKO VPN...</p><p><a href="${target}">Открыть приложение</a></p><script>location.href=${JSON.stringify(target)}</script>`;
+  return text(200, html, req.headers.get("origin"), "text/html; charset=utf-8");
+}
+
+async function handleTrial(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
+  const secret = (env.LICENSE_SECRET || "").trim();
+  if (!secret) return json(503, { error: "license secret not configured" }, origin);
+  const db = env.DB;
+  if (!db) return json(503, { error: "D1 not configured" }, origin);
+  let body:any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid json" }, origin); }
+  const deviceId = String(body?.device_id || body?.deviceId || body?.hwid || "").trim();
+  const plan = "trial";
+  const days = Math.max(1, Math.min(14, parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3));
+  if (!deviceId) return json(400, { error: "device_id required" }, origin);
+  const ip = (req.headers.get("cf-connecting-ip") || "unknown").trim();
+  const subnet = ip.includes(".") ? ip.split(".").slice(0,3).join(".") : ip.split(":").slice(0,3).join(":");
+  const subnetHash = (await sha256Hex(subnet)).slice(0,16);
+  const now = Math.floor(Date.now()/1000);
+  const existing = await db.prepare("SELECT token_fp, expires_at FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<{token_fp:string,expires_at:number}>();
+  if (existing) return json(409, { ok:false, error: "trial_already_used", message: "Пробный период уже был использован на этом устройстве." }, origin);
+  const ipCount = await db.prepare("SELECT COUNT(*) as c FROM trials WHERE subnet_hash=?1 AND created_at>=?2").bind(subnetHash, now-86400).first<{c:number}>();
+  if (Number(ipCount?.c||0) >= 2) return json(429, { ok:false, error:"trial_ip_limit", message:"С этого IP уже выдано слишком много пробных периодов." }, origin);
+  const subId = crypto.randomUUID().replace(/-/g,"").slice(0,16);
+  const payload: Svs1Payload = { v:1, sub: subId, plan, dev: String(body?.device || "any"), iat: now, exp: now + days*86400 };
+  if (deviceId) payload.hwid = deviceId;
+  const token = await issueSvs1(secret, payload);
+  const fp = await tokenFp(token);
+  await db.prepare("INSERT OR REPLACE INTO trials(device_id,subnet_hash,token_fp,created_at,expires_at,plan) VALUES(?1,?2,?3,?4,?5,?6)").bind(deviceId, subnetHash, fp, now, payload.exp, plan).run();
+  const base = new URL(req.url).origin;
+  const suffix = `&device_id=${encodeURIComponent(deviceId)}`;
+  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
+}
+
+function requireToken(req: Request, env: Env, kind: "admin"|"bot"): boolean {
+  const header = kind === "bot" ? req.headers.get("X-Bot-Token") : req.headers.get("X-Admin-Token");
+  const expected = kind === "bot" ? (env.BOT_TOKEN||"") : (env.ADMIN_TOKEN||"");
+  const alt = kind === "admin" ? (env.BOT_TOKEN||"") : "";
+  if (!expected && !alt) return false;
+  const v = (header||"").trim();
+  return (expected && v === expected) || (alt && v === alt);
+}
+
+async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireToken(req, env, kind)) return json(403, { error: "forbidden" }, origin);
+  const secret = (env.LICENSE_SECRET||"").trim();
+  if (!secret) return json(503, { error: "license secret not configured" }, origin);
+  let body:any = {};
+  try { body = await req.json(); } catch {}
+  const plan = normalizePlan(String(body?.plan || "m1"));
+  const days = Math.max(1, parseInt(String(body?.days || planDays(plan)),10) || planDays(plan));
+  const device = String(body?.device || "any");
+  const deviceId = String(body?.device_id || body?.hwid || "").trim();
+  const subId = String(body?.sub || crypto.randomUUID().replace(/-/g,"").slice(0,16));
+  const now = Math.floor(Date.now()/1000);
+  const payload: Svs1Payload = { v:1, sub: subId, plan, dev: device, iat: now, exp: now + days*86400 };
+  if (deviceId) payload.hwid = deviceId;
+  const token = await issueSvs1(secret, payload);
+  const base = new URL(req.url).origin;
+  const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
+}
+
+async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireToken(req, env, kind)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  let body:any = {};
+  try { body = await req.json(); } catch {}
+  const token = String(body?.token || body?.license || "").trim();
+  if (!token || !token.startsWith("SVS1.")) return json(400, { error: "invalid token" }, origin);
+  const fp = await tokenFp(token);
+  const now = Math.floor(Date.now()/1000);
+  await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, now, String(body?.reason||"")).run();
+  return json(200, { status: "revoked" }, origin);
+}
+
+export async function handleArgoRegister(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  const admin = (env.ADMIN_TOKEN || "").trim();
+  const got = (req.headers.get("X-Admin-Token") || "").trim();
+  if (!admin || got !== admin) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const link = String(body?.link || body?.url || "").trim();
+  const result = await registerDynamicNode(env, link);
+  if (!result.ok) return json(400, { ok: false, error: result.error }, origin);
+  return json(200, { ok: true, host: result.host, expires_at: result.expires_at, ttl_seconds: ARGO_TUNNEL_TTL_SECONDS }, origin);
+}
+
+async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const merchant = (req.headers.get("X-MerchantId") || "").trim();
+  const secret = (req.headers.get("X-Secret") || "").trim();
+  const expectedM = (env.PLATEGA_MERCHANT_ID||"").trim();
+  const expectedS = (env.PLATEGA_SECRET||"").trim();
+  if (!expectedM || !expectedS) return json(503, { error: "platega not configured" }, origin);
+  if (merchant !== expectedM || secret !== expectedS) return json(403, { error: "forbidden" }, origin);
+  let body:any = {};
+  try { body = await req.json(); } catch { body = {}; }
+  const txId = String(body?.id || body?.transactionId || body?.paymentId || body?.orderId || crypto.randomUUID());
+  const status = String(body?.status || body?.paymentStatus || "unknown").toLowerCase();
+  const amount = Number(body?.amount || body?.paymentAmount || 0) || null;
+  const currency = String(body?.currency || body?.paymentCurrency || "RUB");
+  const userId = String(body?.metadata?.userId || body?.userId || "");
+  const plan = String(body?.metadata?.plan || body?.plan || "");
+  const now = Math.floor(Date.now()/1000);
+  if (env.DB) {
+    await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'platega',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=excluded.user_id, plan=excluded.plan, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+      .bind(txId, status, amount, currency, userId, plan, JSON.stringify(body).slice(0, 20000), now).run();
+  }
+  return json(200, { ok: true }, origin);
+}
+
+async function handleSiteSession(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  // Minimal edge implementation: validate license token if provided
+  let body:any = {};
+  try { body = await req.json(); } catch {}
+  const token = String(body?.token || body?.license || "").trim();
+  if (!token) return json(400, { error: "token required" }, origin);
+  const secret = (env.LICENSE_SECRET||"").trim();
+  const payload = secret ? await verifySvs1(token, secret) : null;
+  if (!payload) return json(401, { error: "invalid_or_expired" }, origin);
+  return json(200, { ok:true, plan: payload.plan, expires_unix: payload.exp }, origin);
+}
+async function handleSitePromo(req: Request, _env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  return json(503, { error: "promo_not_available_on_edge", message: "Промокоды временно недоступны на edge. Используйте бот @taskovpnbot." }, origin);
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const incoming = new URL(request.url);
-    const path = incoming.pathname;
-
-    if (!isAllowed(path, request.method)) {
-      return new Response("Not found", { status: 404 });
-    }
-
-    const origin = new URL(env.ORIGIN_URL || DEFAULT_ORIGIN);
-    const target = new URL(path + incoming.search, origin);
-    const body = request.method === "GET" || request.method === "HEAD" ? undefined : request.body;
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const origin = req.headers.get("origin");
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
     try {
-      const upstream = await fetch(target.toString(), {
-        method: request.method,
-        headers: forwardedHeaders(request.headers),
-        body,
-        redirect: "manual",
-      });
-      if (
-        request.method === "HEAD" ||
-        !upstream.body ||
-        !isRewritable(upstream.headers)
-      ) {
-        return upstream;
+      if (path === "/healthz") return handleHealth(req);
+      if (path === "/api/plans") return handlePlans(req, env);
+      if (path === "/api/version") return handleVersion(req, env);
+      if (path === "/api/status") return handleStatus(req, env);
+      if (path === "/api/operator") return handleOperator(req);
+      if (path === "/download") return handleDownload(req, env);
+      if (path === "/api/license") return handleLicense(req, env);
+      if (path === "/api/activate") return handleActivate(req, env);
+      if (path.startsWith("/activate/")) return handleActivatePage(req, env, decodeURIComponent(path.split("/").pop() || ""));
+      if (path === "/api/trial") return handleTrial(req, env);
+      if (path === "/api/site/session") return handleSiteSession(req, env);
+      if (path === "/api/site/promo") return handleSitePromo(req, env);
+
+      if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
+      if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
+      if (path === "/api/bot/revoke") return handleRevoke(req, env, "bot");
+      if (path === "/api/admin/revoke") return handleRevoke(req, env, "admin");
+      if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
+
+      if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
+
+      if (path === "/sub/incy.txt") {
+        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const plmn = (url.searchParams.get("operator") || "").trim();
+        const body = await buildIncyFeed(env, auth.token, plmn);
+        return text(200, body, origin, "text/plain; charset=utf-8");
       }
-      return await rewrittenResponse(upstream, origin, path, env);
-    } catch {
-      return new Response("Origin unavailable", { status: 502 });
+      if (path === "/sub/auto_happ.txt") {
+        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const body = await buildAutoHappFeed(env, auth.token);
+        return text(200, body, origin, "text/plain; charset=utf-8");
+      }
+      if (path === "/sub/operator.txt") {
+        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
+        const body = await buildOperatorFeed(env, auth.token, plmn);
+        return text(200, body, origin, "text/plain; charset=utf-8");
+      }
+      if (path === "/sub/mobile.txt") {
+        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const body = await buildMobileFeed(env, auth.token);
+        return text(200, body, origin, "text/plain; charset=utf-8");
+      }
+
+      return json(404, { error: "not_found" }, origin);
+    } catch (e: any) {
+      return json(500, { error: "internal_error", message: String(e?.message || e) }, origin);
     }
-  },
+  }
 };

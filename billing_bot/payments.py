@@ -6,8 +6,8 @@
 * StarsProvider   — Telegram Stars (XTR), без внешнего эквайринга;
 * SBPProvider     — СБП/карты через YooKassa;
 * CryptoProvider  — TON/USDT через Crypto Pay (@CryptoBot);
-* WataProvider    — карты через WATA H2H (ссылка /links + вебхук RSA-SHA512);
-* WataSbpProvider — нативный СБП WATA (/payments/sbp), статус по /v2/transactions.
+* PlategaProvider    — карты/СБП через Platega (create/status, webhook auth headers).
+* PlategaSbpProvider — СБП через Platega.
 
 Всё на стандартной библиотеке: бот работает одним процессом на тарифе Free
 хосте, без aiogram/FastAPI и без отдельной БД-службы. `sqlite3` даёт
@@ -947,7 +947,7 @@ class StarsProvider(PaymentProvider):
                 "title": f"TASKO VPN — {plan['title']}",
                 "description": (
                     f"Доступ на {plan['days']} дней для {device_title(device)}. "
-                    "Обход DPI для YouTube и автовыбор серверов."
+                    "Автовыбор сервера и инструкция подключения."
                 ),
                 "payload": payload,
                 "currency": "XTR",
@@ -1303,353 +1303,118 @@ class CryptoProvider(PaymentProvider):
         return WebhookEvent(invoice_id, "paid", actual or expected_amount, str(row["currency"]))
 
 
-WATA_DEFAULT_API = "https://api.wata.pro/api/h2h"
-#: Актуальная документация H2H: GET транзакций не чаще одного раза в 45 секунд.
-WATA_STATUS_LIMIT_SECONDS = 46
-# DigestInfo для SHA-512 в EMSA-PKCS#1 v1.5 (RFC 8017).
-WATA_SHA512_PREFIX = bytes.fromhex("3051300d060960864801650304020305000440")
+PLATEGA_DEFAULT_API = "https://api.payplatform.cc"
+PLATEGA_PAYMENT_METHODS = {
+    "card": 11,  # card
+    "sbp": 2,    # SBP QR
+}
 
 
-def _der_tlv(data: bytes, offset: int = 0) -> tuple[int, bytes, int]:
-    """Минимальный читатель DER: тег, значение, смещение после значения."""
-    if offset + 2 > len(data):
-        raise ValueError("truncated DER")
-    tag = data[offset]
-    length = data[offset + 1]
-    start = offset + 2
-    if length & 0x80:
-        count = length & 0x7F
-        if not count or count > 4 or start + count > len(data):
-            raise ValueError("bad DER length")
-        length = int.from_bytes(data[start : start + count], "big")
-        start += count
-    end = start + length
-    if end > len(data):
-        raise ValueError("truncated DER value")
-    return tag, data[start:end], end
+class PlategaProvider(PaymentProvider):
+    """Platega: POST /transaction/process, GET /transaction/{id}.
 
+    Webhook is optional on worker/edge.
+    For h1cloud long polling, bot confirms via status API/polling.
 
-def _rsa_public_numbers(key: str) -> tuple[int, int]:
-    """Достаёт (n, e) из PEM/base64 SubjectPublicKeyInfo или PKCS#1."""
-    text = (key or "").strip()
-    if "-----BEGIN" in text:
-        body = "".join(
-            line.strip() for line in text.splitlines() if not line.startswith("-----")
-        )
-        der = base64.b64decode(body, validate=True)
-    else:
-        der = base64.b64decode(text, validate=True)
-    tag, top, _ = _der_tlv(der)
-    if tag != 0x30:
-        raise ValueError("not a DER sequence")
-    tag, first, position = _der_tlv(top)
-    if tag == 0x30:  # SubjectPublicKeyInfo: AlgorithmIdentifier + BIT STRING
-        tag, bit_string, _ = _der_tlv(top, position)
-        if tag != 0x03 or not bit_string:
-            raise ValueError("bad public key bit string")
-        rsa_tag, rsa_sequence, _ = _der_tlv(bit_string[1:])
-    else:  # PKCS#1: сразу sequence из двух INTEGER
-        rsa_tag, rsa_sequence = 0x30, top
-    if rsa_tag != 0x30:
-        raise ValueError("bad RSA public key")
-    tag_n, modulus, position = _der_tlv(rsa_sequence)
-    tag_e, exponent, _ = _der_tlv(rsa_sequence, position)
-    if tag_n != 0x02 or tag_e != 0x02:
-        raise ValueError("bad RSA numbers")
-    modulus_int = int.from_bytes(modulus, "big")
-    exponent_int = int.from_bytes(exponent, "big")
-    if modulus_int <= 0 or exponent_int <= 0:
-        raise ValueError("bad RSA numbers")
-    return modulus_int, exponent_int
-
-
-def verify_wata_signature(body: bytes, signature: str, public_key: str) -> bool:
-    """WATA шлёт base64(RSA-SHA512(raw body)) в заголовке X-Signature.
-
-    Проверка на стандартной библиотеке: бот работает без `cryptography` и
-    других зависимостей. Ключ и подпись никогда не попадают в логи.
-    """
-    try:
-        modulus, exponent = _rsa_public_numbers(public_key)
-        clean = signature.strip().replace("-", "+").replace("_", "/")
-        raw = base64.b64decode(clean + "=" * (-len(clean) % 4), validate=True)
-        size = (modulus.bit_length() + 7) // 8
-        if len(raw) != size:
-            return False
-        digest = hashlib.sha512(body).digest()
-        padding_length = size - len(WATA_SHA512_PREFIX) - len(digest) - 3
-        if padding_length < 8:
-            return False
-        encoded = (
-            b"\x00\x01"
-            + b"\xff" * padding_length
-            + b"\x00"
-            + WATA_SHA512_PREFIX
-            + digest
-        )
-        return pow(int.from_bytes(raw, "big"), exponent, modulus) == int.from_bytes(
-            encoded, "big"
-        )
-    except (ValueError, TypeError, binascii.Error):
-        return False
-
-
-def _amount_equal(actual: Any, expected: Any) -> bool:
-    try:
-        return abs(float(actual) - float(expected)) <= 0.01
-    except (TypeError, ValueError):
-        return False
-
-
-class WataProvider(PaymentProvider):
-    """Карты и СБП через WATA: платёжная ссылка + вебхук с RSA-подписью.
-
-    WATA создаёт ссылку `POST /api/h2h/links`, а статус транзакции ищется по
-    `orderId` через `GET /api/h2h/v2/transactions`. Идентификатор ссылки
-    временный, поэтому внешним ID счёта у нас становится `orderId`.
     """
 
-    name = "wata"
+    name = "platega_card"
+    payment_method = 11
+    method_label = "card"
 
     def __init__(self, store: PaymentStore, config: dict[str, Any]) -> None:
         super().__init__(store, config)
-        self.token = str(config.get("wata_token") or "")
-        self.api_url = str(config.get("wata_api_url") or WATA_DEFAULT_API).rstrip("/")
-        self.public_key = str(config.get("wata_public_key") or "")
-        self.currency = str(config.get("wata_currency") or "RUB").upper()
+        self.merchant_id = str(config.get("platega_merchant_id") or "").strip()
+        self.secret = str(config.get("platega_secret") or "").strip()
+        self.api_url = str(config.get("platega_api_url") or PLATEGA_DEFAULT_API).rstrip("/")
         self.return_url = str(
-            config.get("wata_success_url") or config.get("return_url") or "https://t.me/taskovpnbot"
-        )
-        self.fail_url = str(config.get("wata_fail_url") or self.return_url)
-        self.terminal_id = str(config.get("wata_terminal_id") or "")
-        self.webhook_path = str(config.get("wata_webhook_path") or "/webhook/wata")
-        self._key_value = ""
-        self._key_fetched_at = 0.0
+            config.get("platega_return_url")
+            or config.get("return_url")
+            or "https://t.me/taskovpnbot"
+        ).strip()
+        self.failed_url = str(config.get("platega_failed_url") or self.return_url).strip()
+        self.webhook_path = str(
+            config.get(f"platega_{self.method_label}_webhook_path")
+            or config.get("platega_webhook_path")
+            or f"/webhook/platega/{self.method_label}"
+        ).rstrip("/") or f"/webhook/platega/{self.method_label}"
         self._status_cache: dict[str, tuple[float, str]] = {}
         self._last_status_call = 0.0
+        self.status_limit_seconds = int(config.get("platega_status_limit_seconds") or 15)
+        self._debug_webhook = str(
+            config.get("payment_debug_webhook") or os.getenv("PAYMENT_DEBUG_WEBHOOK", "")
+        ).lower() in {"1", "true", "yes", "on"}
 
     def configured(self) -> bool:
-        return bool(self.token)
+        return bool(self.merchant_id and self.secret)
 
     def matches(self, path: str) -> bool:
-        return path.rstrip("/") == self.webhook_path.rstrip("/")
+        normalized = (path or "").rstrip("/")
+        return normalized in {
+            self.webhook_path,
+            "/webhook/platega",
+            "/webhook/platega/card",
+            "/webhook/platega/sbp",
+        }
 
     def _headers(self) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {self.token}",
+            "X-MerchantId": self.merchant_id,
+            "X-Secret": self.secret,
             "Content-Type": "application/json",
         }
 
-    def _public_key(self) -> str:
-        if self.public_key:
-            try:
-                _rsa_public_numbers(self.public_key)
-            except (ValueError, TypeError, binascii.Error) as exc:
-                raise WebhookRejected("bad configured public key") from exc
-            return self.public_key
-        now = time.time()
-        if self._key_value and now - self._key_fetched_at < 3600:
-            return self._key_value
-        try:
-            response = _json_request(
-                f"{self.api_url}/public-key", headers={"Content-Type": "application/json"}
-            )
-        except RuntimeError as exc:
-            raise WebhookRejected("public key unavailable") from exc
-        value = str(response.get("value") or "") if isinstance(response, dict) else ""
-        try:
-            _rsa_public_numbers(value)
-        except (ValueError, TypeError, binascii.Error) as exc:
-            raise WebhookRejected("bad public key") from exc
-        self._key_value = value
-        self._key_fetched_at = now
-        return value
+    def _metadata(
+        self, chat_id: int, user_id: int, order_id: str = ""
+    ) -> dict[str, str]:
+        uid = int(user_id or chat_id or 0)
+        metadata = {
+            "user_email": f"{uid}@telegram.org",
+            "userId": str(uid),
+            "userName": f"tg:{uid}",
+        }
+        if order_id:
+            metadata["orderId"] = order_id
+        return metadata
 
     def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
-        price = int(plan.get("price_rub") or 0)
-        order_id = (
-            f"sv-{int(chat_id)}-{plan['id']}-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
-        )
-        expiration = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        )
-        response = _json_request(
-            f"{self.api_url}/links",
-            method="POST",
-            headers=self._headers(),
-            body={
-                "amount": float(f"{price:.2f}"),
-                "currency": self.currency,
-                "description": f"TASKO VPN — {plan['title']}",
-                "orderId": order_id,
-                "successRedirectUrl": self.return_url,
-                "failRedirectUrl": self.fail_url,
-                "expirationDateTime": expiration,
-                "type": "OneTime",
-                "userId": str(int(user_id)),
-            },
-        )
-        url = str(response.get("url") or "")
-        if not url:
-            raise RuntimeError("WATA вернула ответ без url платёжной ссылки")
-        external_id = str(response.get("orderId") or order_id)
-        if external_id != order_id:
-            logger.warning("WATA изменила orderId: %s → %s", order_id, external_id)
-        amount = f"{price}.00"
-        link_id = str(response.get("id") or "")
-        result = self.store.create(
-            self.name,
-            external_id,
-            str(plan["id"]),
-            device,
-            chat_id,
-            user_id,
-            amount,
-            self.currency,
-            payload=str(promo or "") or link_id,
-        )
-        self.store.log(result.row_id, "created", external_id)
-        return PaymentResult(result.row_id, external_id, url, amount, self.currency, result.duplicate)
-
-    def status_details(self, external_id: str) -> tuple[str, str]:
-        """Статус по orderId и «сырой» статус WATA. Не чаще 1 запроса/45 с."""
-        now = time.time()
-        cached = self._status_cache.get(external_id)
-        previous = cached[1] if cached else "pending"
-        if cached and now - cached[0] < WATA_STATUS_LIMIT_SECONDS:
-            return previous, ""
-        if now - self._last_status_call < WATA_STATUS_LIMIT_SECONDS:
-            return previous, ""
-        self._last_status_call = now
-        query = urllib.parse.urlencode({"OrderId": external_id, "maxResultCount": 10})
         try:
-            response = _json_request(
-                f"{self.api_url}/v2/transactions?{query}", headers=self._headers()
-            )
-        except RuntimeError as exc:
-            logger.debug("WATA: статус %s недоступен: %s", external_id, exc)
-            self._status_cache[external_id] = (now, previous)
-            return previous, ""
-        items = response.get("items") if isinstance(response, dict) else None
-        rows = items if isinstance(items, list) else []
-        row = self.store.find_by_external(self.name, external_id)
-        status = previous if previous == "paid" else "pending"
-        raw_status = ""
-        for item in rows:
-            if not isinstance(item, dict):
-                continue
-            item_status = str(item.get("status") or "")
-            if item_status not in ("Paid", "Declined"):
-                continue
-            if row and (
-                not _amount_equal(item.get("amount"), row["amount"])
-                or str(item.get("currency") or "").upper() != str(row["currency"]).upper()
-            ):
-                logger.warning("WATA: сумма/валюта транзакции %s не совпала", external_id)
-                continue
-            raw_status = item_status
-            status = "paid" if item_status == "Paid" else "canceled"
-            if status == "paid":
-                break
-        self._status_cache[external_id] = (now, status)
-        return status, raw_status
+            from .core import MAX_PAYMENT_RUB, payment_payload
+        except ImportError:  # запуск как скрипт
+            from core import MAX_PAYMENT_RUB, payment_payload  # type: ignore[no-redef]
 
-    def check_status(self, external_id: str) -> str:
-        return self.status_details(external_id)[0]
-
-    def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
-        if not self.matches(path):
-            return None
-        signature = str(headers.get("X-Signature") or headers.get("x-signature") or "")
-        if not signature:
-            raise WebhookRejected("missing signature")
-        public_key = self._public_key()
-        if not verify_wata_signature(body, signature, public_key):
-            raise WebhookRejected("bad signature")
-        try:
-            notification = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
-            return None
-        if not isinstance(notification, dict):
-            return None
-        if str(notification.get("kind") or "Payment") != "Payment":
-            return None
-        status_raw = str(notification.get("transactionStatus") or "")
-        if status_raw not in ("Paid", "Declined"):
-            return None
-        order_id = str(notification.get("orderId") or "")
-        if not order_id:
-            return None
-        row = self.store.find_by_external(self.name, order_id)
-        if row is None:
-            return None  # неизвестный заказ: 200, чтобы WATA не ретраила вечно
-        terminal = str(notification.get("terminalPublicId") or "")
-        if self.terminal_id and terminal and terminal != self.terminal_id:
-            logger.warning("WATA: вебхук от чужого терминала")
-            return None
-        if (
-            str(notification.get("currency") or "").upper() != str(row["currency"]).upper()
-            or not _amount_equal(notification.get("amount"), row["amount"])
-        ):
-            logger.warning("WATA: сумма/валюта в вебхуке %s не совпала", order_id)
-            return None
-        status = "paid" if status_raw == "Paid" else "canceled"
-        # Подписанный вебхук — источник финального статуса. Опрос API может
-        # вернуть устаревший pending/canceled из-за лимита 1 запрос/45 с и
-        # не должен откатывать уже подтверждённую оплату.
-        self._status_cache[order_id] = (time.time(), status)
-        return WebhookEvent(order_id, status, str(row["amount"]), str(row["currency"]))
-
-
-class WataSbpProvider(WataProvider):
-    """Нативный СБП через `POST /api/h2h/payments/sbp`.
-
-    WATA отдаёт готовую `sbpLink` по СБП. Обязательные поля — `deviceData`,
-    `ip` и `returnUrl`: deviceData генерируется checkout.js на сайте и
-    передаётся переменной WATA_SBP_DEVICE_DATA, IP — WATA_SBP_IP.
-    Статус и подписанный вебхук обрабатываются так же, как у карт WATA.
-    """
-
-    name = "wata_sbp"
-
-    def __init__(self, store: PaymentStore, config: dict[str, Any]) -> None:
-        super().__init__(store, config)
-        self.device_data = str(config.get("wata_sbp_device_data") or "").strip()
-        self.client_ip = str(config.get("wata_sbp_ip") or "").strip()
-        self.webhook_path = str(
-            config.get("wata_sbp_webhook_path") or "/webhook/wata-sbp"
-        )
-
-    def create_payment(self, plan, device, chat_id, user_id, promo="") -> PaymentResult:
-        if not self.device_data or not self.client_ip:
-            raise RuntimeError(
-                "Для СБП WATA нужны WATA_SBP_DEVICE_DATA и WATA_SBP_IP "
-                "(deviceData от checkout.js, публичный IP клиента)"
-            )
         price = int(plan.get("price_rub") or 0)
-        order_id = (
-            f"sv-sbp-{int(chat_id)}-{plan['id']}-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+        if price <= 0 or price > MAX_PAYMENT_RUB:
+            raise ValueError(
+                f"Platega: сумма вне допустимого диапазона 1–{MAX_PAYMENT_RUB} ₽"
+            )
+        order_id = f"po-{chat_id}-{plan['id']}-{int(time.time() * 1000)}"
+        stored_payload = payment_payload(
+            str(plan["id"]), device, chat_id, promo, order_id
         )
-        response = _json_request(
-            f"{self.api_url}/payments/sbp",
-            method="POST",
-            headers=self._headers(),
-            body={
+        payload = {
+            "paymentMethod": self.payment_method,
+            "paymentDetails": {
                 "amount": float(f"{price:.2f}"),
                 "currency": "RUB",
-                "deviceData": self.device_data,
-                "ip": self.client_ip,
-                "returnUrl": self.return_url,
-                "orderId": order_id,
-                "userId": str(int(user_id)),
             },
+            "description": f"TASKO VPN — {plan['title']}",
+            "return": self.return_url,
+            "failedUrl": self.failed_url,
+            "payload": stored_payload,
+            "metadata": self._metadata(chat_id, user_id, order_id),
+        }
+        response = _json_request(
+            f"{self.api_url}/transaction/process",
+            method="POST",
+            headers=self._headers(),
+            body=payload,
         )
-        url = str(response.get("sbpLink") or response.get("url") or "")
-        if not url:
-            raise RuntimeError("WATA вернула ответ без sbpLink")
-        external_id = str(response.get("orderId") or order_id)
+        external_id = str(response.get("transactionId") or response.get("id") or "")
+        url = str(response.get("redirect") or response.get("url") or "")
+        if not external_id or not url:
+            raise RuntimeError("Platega returned no transactionId/redirect")
         amount = f"{price}.00"
-        link_id = str(response.get("id") or "")
         result = self.store.create(
             self.name,
             external_id,
@@ -1659,10 +1424,133 @@ class WataSbpProvider(WataProvider):
             user_id,
             amount,
             "RUB",
-            payload=str(promo or "") or link_id,
+            payload=stored_payload,
         )
         self.store.log(result.row_id, "created", external_id)
         return PaymentResult(result.row_id, external_id, url, amount, "RUB", result.duplicate)
+
+    def status_details(self, external_id: str) -> tuple[str, str]:
+        now = time.time()
+        cached = self._status_cache.get(external_id)
+        previous = cached[1] if cached else "pending"
+        if cached and now - cached[0] < self.status_limit_seconds:
+            return previous, ""
+        if now - self._last_status_call < self.status_limit_seconds:
+            return previous, ""
+        self._last_status_call = now
+        try:
+            response = _json_request(
+                f"{self.api_url}/transaction/{urllib.parse.quote(external_id, safe='')}",
+                headers=self._headers(),
+            )
+        except RuntimeError as exc:
+            logger.debug("Platega: status %s unavailable: %s", external_id, exc)
+            self._status_cache[external_id] = (now, previous)
+            return previous, ""
+        raw_status = str(response.get("status") or "").upper()
+        status = "pending"
+        if raw_status == "CONFIRMED":
+            status = "paid"
+        elif raw_status in {"CANCELED", "CHARGEBACKED"}:
+            status = "canceled"
+        row = self.store.find_by_external(self.name, external_id)
+        if row:
+            details = response.get("paymentDetails") if isinstance(response.get("paymentDetails"), dict) else {}
+            actual_amount = details.get("amount", response.get("amount"))
+            actual_currency = details.get("currency", response.get("currency", row["currency"]))
+            if actual_amount is not None and not _amount_equal(actual_amount, row["amount"]):
+                logger.warning("Platega: amount mismatch for %s", external_id)
+                status = "pending"
+            if str(actual_currency or "").upper() != str(row["currency"]).upper():
+                logger.warning("Platega: currency mismatch for %s", external_id)
+                status = "pending"
+        self._status_cache[external_id] = (now, status)
+        return status, raw_status
+
+    def check_status(self, external_id: str) -> str:
+        return self.status_details(external_id)[0]
+
+    def _log_webhook_debug(self, **fields: Any) -> None:
+        if not self._debug_webhook:
+            return
+        # Только структура/метаданные, без значений токенов, секретов и PII.
+        safe = {k: v for k, v in fields.items() if v is not None}
+        logger.info("Platega webhook debug: %s", json.dumps(safe, ensure_ascii=False, sort_keys=True))
+
+    def handle_webhook(self, path, headers, body) -> WebhookEvent | None:
+        if not self.matches(path):
+            return None
+        present_auth_headers = [
+            name
+            for name in ("X-MerchantId", "X-Secret")
+            if headers.get(name) or headers.get(name.lower())
+        ]
+        merchant = str(headers.get("X-MerchantId") or headers.get("x-merchantid") or "")
+        secret = str(headers.get("X-Secret") or headers.get("x-secret") or "")
+        if not merchant or not secret:
+            self._log_webhook_debug(
+                path=path, auth_header_names=present_auth_headers, verification="missing_auth", response_code=401
+            )
+            raise WebhookRejected("missing auth headers")
+        if not (hmac.compare_digest(merchant, self.merchant_id) and hmac.compare_digest(secret, self.secret)):
+            self._log_webhook_debug(
+                path=path, auth_header_names=present_auth_headers, verification="bad_auth", response_code=401
+            )
+            raise WebhookRejected("bad auth")
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._log_webhook_debug(
+                path=path, auth_header_names=present_auth_headers, verification="ok", json_parse="failed", response_code=200
+            )
+            return None
+        if not isinstance(payload, dict):
+            self._log_webhook_debug(
+                path=path, auth_header_names=present_auth_headers, verification="ok", json_type=type(payload).__name__, response_code=200
+            )
+            return None
+        self._log_webhook_debug(
+            path=path,
+            auth_header_names=present_auth_headers,
+            verification="ok",
+            json_keys=sorted(str(k) for k in payload.keys()),
+            status=str(payload.get("status") or ""),
+            response_code=200,
+        )
+        external_id = str(payload.get("id") or payload.get("transactionId") or "")
+        if not external_id:
+            return None
+        row = self.store.find_by_external(self.name, external_id)
+        if row is None:
+            # try by any platega provider name
+            for name in ("platega_card", "platega_sbp"):
+                row = self.store.find_by_external(name, external_id)
+                if row is not None:
+                    break
+        if row is None:
+            return None
+        if str(row["provider"]) != self.name:
+            return None
+        raw_status = str(payload.get("status") or "").upper()
+        if raw_status == "CONFIRMED":
+            status = "paid"
+        elif raw_status in {"CANCELED", "CHARGEBACKED"}:
+            status = "canceled"
+        else:
+            return WebhookEvent(external_id, "pending", str(row["amount"]), str(row["currency"]), raw_status)
+        amount = payload.get("amount", row["amount"])
+        currency = str(payload.get("currency") or row["currency"]).upper()
+        if not _amount_equal(amount, row["amount"]) or currency != str(row["currency"]).upper():
+            logger.warning("Platega webhook: amount/currency mismatch for %s", external_id)
+            return None
+        self._status_cache[external_id] = (time.time(), status)
+        return WebhookEvent(external_id, status, str(row["amount"]), str(row["currency"]), raw_status)
+
+
+class PlategaSbpProvider(PlategaProvider):
+    name = "platega_sbp"
+    payment_method = 2
+    method_label = "sbp"
 
 
 def hmac_equal(left: str, right: str) -> bool:

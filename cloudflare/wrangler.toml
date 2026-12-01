@@ -2,6 +2,20 @@ name = "taskovpn-edge"
 main = "worker.ts"
 compatibility_date = "2026-11-29"
 
-# Public origin only. No secrets, account IDs or zone IDs are stored here.
+# Free CF stack: Worker + D1. No Netrun origin dependency.
 [vars]
-ORIGIN_URL = "https://vpn-auth.de1.netrun.io"
+HWID_ENFORCE_SUBS = "true"
+HWID_DAILY_DEVICE_LIMIT = "2"
+TRIAL_TTL_DAYS = "3"
+GITHUB_APK_RELEASE_URL = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/taskovpn.apk"
+SNAPSHOT_URL = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json"
+SNAPSHOT_TTL_SECONDS = "180"
+
+# Cloudflare D1 (free tier). Create DB and fill database_id via:
+#   wrangler d1 create taskovpn-edge
+#   wrangler d1 migrations apply taskovpn-edge
+[[d1_databases]]
+binding = "DB"
+database_name = "taskovpn-edge"
+database_id = "b103f4d1-6f47-4ed6-a323-bc0e6d52faa5"
+migrations_dir = "migrations"

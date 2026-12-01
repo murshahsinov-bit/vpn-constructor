@@ -2,8 +2,10 @@
 
 Значения хранятся в speed_policy.json. Поле `finalmask.quicParams` с
 brutalUp/brutalDown добавляется только туда, где Xray реально применяет Brutal:
-QUIC/Hysteria2. Для VLESS TCP/XHTTP ядро не имеет встроенного лимитера, поэтому
-такие аутбаунды получают только информационные HTTP-заголовки политики.
+QUIC/Hysteria2. Для VLESS TCP/XHTTP ядро не имеет встроенного лимитера Brutal,
+поэтому вместо неработающих параметров в JSON-подписки и конфиги добавляются
+безопасные лимиты `policy.levels.0` (bufferSize/connIdle/uplinkOnly/downlinkOnly),
+чтобы снизить нагрузку на публичные узлы.
 """
 
 from __future__ import annotations
@@ -61,6 +63,14 @@ def policy_headers(policy: dict[str, Any] | None = None) -> dict[str, str]:
     return headers
 
 
+POLICY_LEVEL_DEFAULTS: dict[str, int] = {
+    "bufferSize": 512,
+    "connIdle": 180,
+    "uplinkOnly": 2,
+    "downlinkOnly": 5,
+}
+
+
 def _brutal_capable(outbound: dict[str, Any]) -> bool:
     """Brutal в Xray работает только для QUIC/Hysteria2 аутбаундов."""
     protocol = str(outbound.get("protocol", "")).lower()
@@ -72,8 +82,28 @@ def _brutal_capable(outbound: dict[str, Any]) -> bool:
     return False
 
 
+def apply_policy_limits(config: dict[str, Any]) -> dict[str, Any]:
+    """Задаёт безопасные policy.levels.0 для публичных узлов, не затирая явные значения."""
+    policy = config.get("policy")
+    if not isinstance(policy, dict):
+        policy = {}
+        config["policy"] = policy
+    levels = policy.get("levels")
+    if not isinstance(levels, dict):
+        levels = {}
+        policy["levels"] = levels
+    level0 = levels.get("0")
+    if not isinstance(level0, dict):
+        level0 = {}
+        levels["0"] = level0
+    for key, value in POLICY_LEVEL_DEFAULTS.items():
+        level0.setdefault(key, value)
+    return config
+
+
 def apply_speed_limit(config: dict[str, Any], policy: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Добавляет brutalUp/brutalDown только в QUIC/Hysteria2-аутбаунды."""
+    """Добавляет brutal только в QUIC/Hysteria2 и безопасные policy.levels.0 для всех конфигов."""
+    apply_policy_limits(config)
     data = load_policy() if policy is None else policy
     download = bandwidth_string(data.get("download_mbps", 0))
     upload = bandwidth_string(data.get("upload_mbps", 0))

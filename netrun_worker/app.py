@@ -69,7 +69,7 @@ from shared.constants import FRAGMENT_KEYS, INCY_FRAGMENT_PARAMS, VISION_FLOW
 from shared.site_auth import verify_site_auth
 
 import requests
-from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
+from flask import Flask, Response, g, jsonify, redirect, request, send_file, send_from_directory
 
 try:  # запуск как пакет: python -m netrun_worker.app
     from .geoip import country_code
@@ -82,7 +82,7 @@ try:  # запуск как пакет: python -m netrun_worker.app
         verify_license,
     )
     from . import free_nodes
-    from .ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto
+    from .ru_bypass import harden_vless_link, harden_feed, harden_operator_feed, pick_mobile_auto
     from .operator_whitelist import (
         normalize_plmn,
         operator_for_plmn,
@@ -109,7 +109,7 @@ except ImportError:  # запуск как скрипт: python netrun_worker/ap
         verify_license,
     )
     import free_nodes  # type: ignore[no-redef]
-    from ru_bypass import harden_vless_link, harden_feed, pick_mobile_auto  # type: ignore[no-redef]
+    from ru_bypass import harden_vless_link, harden_feed, harden_operator_feed, pick_mobile_auto  # type: ignore[no-redef]
     from operator_whitelist import (  # type: ignore[no-redef]
         normalize_plmn,
         operator_for_plmn,
@@ -645,7 +645,7 @@ def _rename_subscription(link: str, name: str) -> str:
 
 
 def _valid_emergency_vless(link: str) -> str:
-    """Принимаем только валидную vless://ссылку аварийного CF Worker."""
+    """Проверяет валидную vless:// ссылку аварийного CF Worker."""
     link = (link or "").strip()
     if not link:
         return ""
@@ -656,6 +656,47 @@ def _valid_emergency_vless(link: str) -> str:
     if parsed.scheme.lower() != "vless" or not parsed.hostname or not link.startswith("vless://"):
         return ""
     return link
+
+
+def _parse_emergency_vless_links(raw: str | None = None) -> list[str]:
+    """Список аварийных VLESS-ссылок из CF_VLESS_EMERGENCY_LINKS/LINK."""
+    source = CF_VLESS_EMERGENCY_LINKS if raw is None else str(raw or "")
+    parts = [p.strip() for p in re.split(r"[,\s;]+", source) if p.strip()]
+    if not parts and raw is None:
+        single = _valid_emergency_vless(CF_VLESS_EMERGENCY_LINK)
+        return [single] if single else []
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        link = _valid_emergency_vless(part)
+        if not link:
+            continue
+        key = link.split("#", 1)[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(link)
+    if raw is None:
+        single = _valid_emergency_vless(CF_VLESS_EMERGENCY_LINK)
+        if single:
+            key = single.split("#", 1)[0]
+            if key not in seen:
+                out.append(single)
+    return out
+
+
+def _pick_emergency_vless(token: str = "", raw: str | None = None) -> str:
+    """Детерминированный выбор аварийного VLESS по sha256(token) % len."""
+    links = _parse_emergency_vless_links(raw)
+    if not links:
+        return ""
+    if len(links) == 1:
+        return links[0]
+    key = (token or "").strip().encode("utf-8", errors="ignore")
+    if not key:
+        return links[0]
+    digest = hashlib.sha256(key).hexdigest()
+    return links[int(digest, 16) % len(links)]
 
 
 def _valid_wireguard_link(link: str) -> str:
@@ -898,7 +939,7 @@ def build_top5_incy_subscription(
     # кандидатов меньше limit, он не «поднимается» выше: Auto 1 остаётся
     # основным TCP+Reality+Vision узлом.
     regular_limit = max(1, limit)
-    emergency = _valid_emergency_vless(emergency_link or CF_VLESS_EMERGENCY_LINK)
+    emergency = _valid_emergency_vless(emergency_link) if emergency_link else _pick_emergency_vless(token)
     if emergency and regular_limit > 1:
         regular_limit -= 1
     selected = active[:regular_limit]
@@ -1146,6 +1187,7 @@ PUBLIC_BASE_URL = (
 #: вручную: бесплатный Workers имеет лимит 100 000 запросов/сутки, поэтому
 #: видеопотоки через него недопустимы.
 CF_VLESS_EMERGENCY_LINK = os.getenv("CF_VLESS_EMERGENCY_LINK", "").strip()
+CF_VLESS_EMERGENCY_LINKS = os.getenv("CF_VLESS_EMERGENCY_LINKS", "").strip()
 #: Опциональный WARP fallback для Android в нативном Xray `wireguard://` URI.
 #: Никаких AmneziaWG и отдельных .conf; в `/sub/incy.txt` не добавляется.
 CF_WARP_WIREGUARD_LINK = os.getenv("CF_WARP_WIREGUARD_LINK", "").strip()
@@ -1199,6 +1241,8 @@ ALLOWED_ORIGINS = {
     "https://taskovpn.212-193-3-178.nip.io",
     "https://tasko.212-193-3-178.nip.io",
     "https://taskovpn.212.193.3.178.sslip.io",
+    "http://murshab0.beget.tech",
+    "https://murshab0.beget.tech",
 }
 
 #: Ручная выдача лицензий для тестов и поддержки (заголовок X-Admin-Token).
@@ -1276,7 +1320,7 @@ REVOCATIONS = ledger_from_env()
 #: Необязательная привязка лицензии к устройству (только хэши).
 HWIDS = hwid_ledger_from_env()
 DAILY_CLIENTS = daily_client_ledger_from_env()
-HWID_ENFORCE_SUBS = os.getenv("HWID_ENFORCE_SUBS", "false").lower() in {"1", "true", "yes", "on"}
+HWID_ENFORCE_SUBS = os.getenv("HWID_ENFORCE_SUBS", "true").lower() in {"1", "true", "yes", "on"}
 
 #: Ограничение трафика по тарифам (байты). Пробный период — 10 ГиБ.
 TRIAL_TOTAL_BYTES = _env_int("TRIAL_TOTAL_BYTES", 10 * 1024**3)
@@ -1461,7 +1505,16 @@ def _token_fingerprint(token: str) -> str:
 def _allowed_request_origin() -> str:
     """Разрешаем CORS только известным доменам; неизвестный origin не получает доступ."""
     origin = request.headers.get("Origin", "").strip()
-    return origin if origin in ALLOWED_ORIGINS else ""
+    if origin in ALLOWED_ORIGINS:
+        return origin
+    try:
+        host = urlsplit(origin).hostname or ""
+    except Exception:
+        host = ""
+    if host == "murshab0.beget.tech" or host.endswith(".beget.tech"):
+        if origin.startswith("https://") or origin.startswith("http://"):
+            return origin
+    return ""
 
 
 @app.after_request
@@ -1696,6 +1749,7 @@ def _authorize_request() -> tuple[str, dict[str, Any] | None]:
                         "дневной лимит клиентов исчерпан fp=%s",
                         _token_fingerprint(token),
                     )
+                    g.hwid_daily_limit = True
                     return token, None
             return token, _license_client(payload) if payload else None
         return token, authorize_token(token)
@@ -1707,6 +1761,20 @@ def _authorize_request() -> tuple[str, dict[str, Any] | None]:
 
 
 def _forbidden(credential: str) -> tuple[Response, int]:
+    if getattr(g, "hwid_daily_limit", False):
+        logger.warning(
+            "429: дневной лимит устройств исчерпан fp=%s",
+            _token_fingerprint(credential),
+        )
+        return (
+            jsonify(
+                {
+                    "error": "hwid_daily_limit_exceeded",
+                    "message": "Превышен дневной лимит устройств для этой лицензии (не более 2 устройств в сутки).",
+                }
+            ),
+            429,
+        )
     logger.warning(
         "403: недействительный токен или аккаунт fp=%s",
         _token_fingerprint(credential),
@@ -1723,19 +1791,13 @@ def _with_reserve_nodes(data: bytes) -> bytes:
     return (text.rstrip("\n") + "\n" + "\n".join(links) + "\n").encode("utf-8")
 
 
-def _add_emergency_nodes(data: bytes) -> bytes:
-    """Добавляет ручные резервы в конец Android-фида, после reorder/prettify.
-
-    Вызывается последним: `_reorder_feed()` перемешивает первые 30 ссылок, а
-    `prettify_subscription()` переименовывает fragment. Только вызов после этих
-    шагов гарантирует, что аварийный CF VLESS останется строго последним с
-    пометкой «Резерв · Текст/Telegram». WARP (опционально) ставится перед ним.
-    """
+def _add_emergency_nodes(data: bytes, token: str = "") -> bytes:
+    """Добавляет аварийные узлы в конец Android-фида, после reorder/prettify."""
     extra: list[str] = []
     warp = _valid_wireguard_link(CF_WARP_WIREGUARD_LINK)
     if warp:
         extra.append(_rename_subscription(warp, "Резерв · WARP"))
-    emergency = _valid_emergency_vless(CF_VLESS_EMERGENCY_LINK)
+    emergency = _pick_emergency_vless(token)
     if emergency:
         extra.append(_rename_subscription(emergency, "Резерв · Текст/Telegram"))
     if not extra:
@@ -1770,7 +1832,7 @@ def _serve_asset(
         data = prettify_subscription(data, country_code).encode("utf-8")
         # Ручные резервы добавляются последними, чтобы не попасть в shuffled
         # head `_reorder_feed()` и не потерять пометку в `prettify_subscription()`.
-        data = _add_emergency_nodes(data)
+        data = _add_emergency_nodes(data, token)
     response = Response(data, mimetype=mimetype)
     if asset.kind == "json":
         response.headers["Content-Type"] = "application/json"
@@ -2046,8 +2108,9 @@ def telegram_setup(setup_key: str) -> tuple[Response, int] | Response:
     return jsonify(body), status
 
 
-@app.post("/webhook/wata")
-@app.post("/webhook/wata-sbp")
+@app.post("/webhook/platega")
+@app.post("/webhook/platega/card")
+@app.post("/webhook/platega/sbp")
 @app.post("/webhook/yookassa")
 @app.post("/webhook/sbp")
 @app.post("/webhook/cryptobot/<path:_suffix>")
@@ -2098,6 +2161,7 @@ def _serve_operator_feed(client: Any, token: str | None, plmn: str) -> Response:
     if not body:
         logger.error("503: нет ссылок для операторского фида plmn=%s", plmn or "-")
         return jsonify({"error": "no compatible profiles"}), 503
+    body = harden_operator_feed(body.encode("utf-8")).decode("utf-8", errors="replace")
 
     response = Response(body, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -2187,7 +2251,7 @@ def subscription_incy_txt() -> Response:
         preferred_link=preferred_link,
         # В INCY добавляем отдельно: общий фильтр допускает только
         # TCP+Reality+Vision, а CF VLESS работает через WebSocket.
-        emergency_link=CF_VLESS_EMERGENCY_LINK,
+        emergency_link=_pick_emergency_vless(token),
     )
     if not body:
         logger.error("503: нет TCP+Reality+Vision ссылок для Auto")
@@ -2220,11 +2284,39 @@ def subscription_incy_txt() -> Response:
 @app.get("/sub/happ_auto.txt")
 @app.get("/sub/happ-auto.txt")
 def subscription_happ_auto_txt() -> Response:
-    """Deprecated Happ alias. Kept silent for compatibility, serves same INCY Auto feed."""
+    """Deprecated Happ alias: single Auto node for legacy Happ clients."""
     token, client = _authorize_request()
     if client is None:
         return _forbidden(token)
-    return subscription_incy_txt()
+
+    try:
+        data, source, stale = get_asset("auto_all_happ.txt")
+    except RuntimeError as exc:
+        logger.error("503: happ_auto.txt недоступен: %s", exc)
+        return jsonify({"error": "subscription source unavailable"}), 503
+
+    links = data.decode("utf-8", errors="replace").splitlines()
+    links.extend(free_nodes.feed_links())
+    chosen = pick_mobile_auto(links)
+    if not chosen:
+        logger.error("503: нет совместимых профилей для happ_auto.txt")
+        return jsonify({"error": "no compatible profiles"}), 503
+
+    parsed = urlsplit(chosen)
+    body = urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "Auto")
+    ) + "\n"
+    response = Response(body, mimetype="text/plain")
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    _apply_subscription_headers(response, client, title="TASKO VPN Auto")
+    if stale:
+        response.headers["X-Config-Stale"] = "1"
+    logger.info(
+        "200: happ_auto.txt выдан fp=%s source=%s",
+        _token_fingerprint(token),
+        source,
+    )
+    return response
 
 
 @app.get("/sub/mobile.txt")

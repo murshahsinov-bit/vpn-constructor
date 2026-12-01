@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_ENTRIES = 20_000
-DAILY_CLIENT_LIMIT = 3
+DAILY_CLIENT_LIMIT = 2
 
 
 def fingerprint(token: str) -> str:
@@ -103,7 +103,7 @@ class DailyClientLedger:
     def __init__(self, path: str | Path, limit: int = DAILY_CLIENT_LIMIT) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.limit = max(2, min(3, int(limit or DAILY_CLIENT_LIMIT)))
+        self.limit = max(1, min(5, int(limit or DAILY_CLIENT_LIMIT)))
 
     def _read(self) -> dict[str, Any]:
         try:

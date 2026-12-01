@@ -78,7 +78,6 @@ private enum class RoutingMenuAction(@StringRes val labelRes: Int) {
 }
 
 private enum class RoutingPreset(val type: RoutingType, @StringRes val labelRes: Int) {
-    Global(RoutingType.GLOBAL, R.string.routing_preset_global),
     RussiaWhitelist(RoutingType.WHITE_RUSSIA, R.string.routing_preset_russia_whitelist)
 }
 

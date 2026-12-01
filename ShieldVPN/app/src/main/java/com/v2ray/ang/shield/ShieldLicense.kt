@@ -71,8 +71,32 @@ object ShieldLicense {
 
     fun active(): ShieldLicenseInfo? = cached()?.takeIf { it.isActive }
 
-    /** Стабильный идентификатор установки — только для лимита триала. */
-    fun deviceId(): String {
+    /** Стабильный идентификатор установки: переживает pm clear/reinstall. */
+    fun deviceId(context: android.content.Context? = null): String {
+        val ctx = context ?: runCatching {
+            val app = Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication")
+                .invoke(null) as? android.content.Context
+            app
+        }.getOrNull()
+        if (ctx != null) {
+            val androidId = runCatching {
+                android.provider.Settings.Secure.getString(
+                    ctx.contentResolver,
+                    android.provider.Settings.Secure.ANDROID_ID
+                ).orEmpty().trim()
+            }.getOrDefault("")
+            if (androidId.isNotEmpty() && androidId != "9774d56d682e549c") {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((androidId + "|" + ctx.packageName).toByteArray(Charsets.UTF_8))
+                val hex = digest.joinToString("") { "%02x".format(it) }
+                val stable = "android-" + hex.take(32)
+                if (ShieldPrefs.licenseDeviceId() != stable) {
+                    ShieldPrefs.setLicenseDeviceId(stable)
+                }
+                return stable
+            }
+        }
         ShieldPrefs.licenseDeviceId()?.let { return it }
         val generated = "android-" + UUID.randomUUID().toString().replace("-", "")
         ShieldPrefs.setLicenseDeviceId(generated)

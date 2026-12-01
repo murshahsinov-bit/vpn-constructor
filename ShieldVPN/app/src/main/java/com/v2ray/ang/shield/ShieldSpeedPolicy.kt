@@ -10,7 +10,8 @@ import com.v2ray.ang.util.LogUtil
  * Значения совпадают с netrun_worker/speed_policy.json: средняя пропускная
  * способность 52 серверов (5 MB / 30 s / 5 потоков, xray-knife + Cloudflare).
  * В Xray поле brutal работает только для QUIC/Hysteria2; для VLESS TCP/XHTTP
- * ядро лимитера не имеет, но политика единообразно передаётся всем профилям.
+ * ядро лимитера не имеет. Для них лимит задаётся через policy.levels.0 в
+ * CoreConfigManager, а bandwidthDown/Up здесь не выставляются.
  */
 object ShieldSpeedPolicy {
     const val DOWNLOAD_MBPS = 20.3972269158421
@@ -19,8 +20,17 @@ object ShieldSpeedPolicy {
     const val UPLOAD_BANDWIDTH = "20.674745Mbps"
     const val MEASURED_SERVERS = 52
 
+    private fun isBrutalCapable(item: ProfileItem): Boolean =
+        item.configType == com.v2ray.ang.util.AppConfig.EConfigType.HYSTERIA2
+
     /** Применяет лимит к одному профилю. @return true, если значение изменилось. */
     fun apply(item: ProfileItem): Boolean {
+        if (!isBrutalCapable(item)) {
+            val changed = !item.bandwidthDown.isNullOrBlank() || !item.bandwidthUp.isNullOrBlank()
+            item.bandwidthDown = null
+            item.bandwidthUp = null
+            return changed
+        }
         val changed = item.bandwidthDown != DOWNLOAD_BANDWIDTH || item.bandwidthUp != UPLOAD_BANDWIDTH
         item.bandwidthDown = DOWNLOAD_BANDWIDTH
         item.bandwidthUp = UPLOAD_BANDWIDTH
