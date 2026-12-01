@@ -69,7 +69,7 @@ def test_plans_are_served_in_rubles(sales):
     assert body["currency"] == "RUB"
     assert body["trial_days"] == 3
     assert [plan["id"] for plan in body["plans"]] == ["m1", "m3", "m6", "m12"]
-    assert body["plans"][0]["price_rub"] == 199
+    assert body["plans"][0]["price_rub"] == 59
     assert body["plans"][0]["price_stars"] >= 1
     assert body["license_enabled"] is True
     assert "android_apk" in body["links"]

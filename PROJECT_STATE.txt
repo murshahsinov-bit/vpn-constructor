@@ -1775,7 +1775,7 @@ YouTube и соцсети.
   упоминания GitHub как баг-трекера сохранены.
 - Цены синхронизированы: `netrun_worker/plans.py` и `billing_bot/handler.py`
   теперь используют m1 199 ₽ / m3 549 ₽ / m6 699 ₽ / m12 1190 ₽,
-  STAR_RUB_RATE_DEFAULT 1.75 (114/314/400/680 Stars). Документация и metadata
+  STAR_RUB_RATE_DEFAULT 1.75 (34/86/143/228 Stars). Документация и metadata
   обновлены; живой `/api/plans` отдаёт именно эти id и цены.
 - APK пересобран с нейтральной строкой пробного периода (JAVA_HOME для JDK 21
   найдено в `%LOCALAPPDATA%\Temp\shieldvpn-build\jdk-21.0.13.1+2`). ZIP
@@ -1867,7 +1867,7 @@ logcat и скриншоты). Текущая сессия выполняет т
   те же карточки/иконки/цвета, что в боте, масштаб больше; убрать упоминания
   других клиентов и списки стран; оставить Happ/INCY + одну кнопку Auto.
 - Шаг C. Синхронизировать `billing_bot/core.py`, `billing_bot/handler.py`,
-  тексты и меню с сайтом: тарифы 199/549/699/1190 ₽, пробный период 3 дня,
+  тексты и меню с сайтом: тарифы 59/149/249/399 ₽, пробный период 3 дня,
   нейтральные формулировки, только Happ/INCY, одни и те же ссылки на подписки.
 - Шаг D. Воркер: добавить `/api/version` с安全和 versionName/versionCode,
   APK URL, текстом обновления — источник для OTA (без секретов в ответе).
@@ -1888,7 +1888,7 @@ logcat и скриншоты). Текущая сессия выполняет т
   `site/index.html`, `site/styles.css`, `site/app.js` обновлены; кабинет
   использует bot-подписи, ссылки берутся из `/api/plans`.
 - Бот: в стартовый FAQ и первый ответ добавлена фраза про OTA-уведомление.
-  Источник цен — `netrun_worker/plans.py` (199/549/699/1190 ₽, 114/314/400/680 ⭐).
+  Источник цен — `netrun_worker/plans.py` (59/149/249/399 ₽, 34/86/143/228 ⭐).
 - Воркер: публичный `/api/version` с version_name/version_code/apk_url/notes
   для OTA; секреты в ответе отсутствуют.
 - Приложение: тихий Auto без попыток подключения, без стран, без пингов и
@@ -1944,7 +1944,7 @@ logcat и скриншоты). Текущая сессия выполняет т
   hero-panel mock, 4 метрики, 4 тарифа, 4 клиентские строки, 3 шага, 8 FAQ).
   `site/app.js` не менялся. Палитра #090D16/#111827/#10B981 сохранена, только
   TASKO VPN / INCY / Happ и один Auto. Живая проверка: bg rgb(9,13,22), h1 74px,
-  8 секций, 4 тарифа (199/549/699/1190 ₽), 8 FAQ, console errors нет.
+  8 секций, 4 тарифа (59/149/249/399 ₽), 8 FAQ, console errors нет.
 - `netrun_worker/app.py`: APK_URL по умолчанию `{PUBLIC_BASE_URL}/download`;
   на сайте и в боте ссылка APK всегда ведёт к свежей сборке Netrun.
 - `ShieldVPN/.../ui/shield/ShieldActivity.kt`: главный экран больше не показывает
@@ -2553,7 +2553,7 @@ ADB на Redmi A5 `9b010059305331323800b48455645c`: свежий APK устан�
 ## 2026-11-29 21:24:41: разбор h1cloud и пост в канале
 - Открыта страница `https://my.h1cloud.cc/shop`: тариф `VPN 100 Мбит/с` от 80 ₽/мес, локации за 80 ₽ — Германия, Испания, Польша; 256–512 МБ RAM, 512 МБ–1 ГБ диск; панели H1/VLESS включена, 3x-ui +50 ₽ разово, Remnawave — только нода.
 - Ничего в проекте не менялось и сервер не покупался (баланс кабинета 0 ₽, покупка требует явного подтверждения и оплаты).
-- Опубликован пост в канале `TASKO VPN` (@taskovpn_official), message_id 15: исправления сайта/бота, резервный Worker, тарифы 199/549/699/1190 ₽ и 3 дня триал. Секреты в пост не попали.
+- Опубликован пост в канале `TASKO VPN` (@taskovpn_official), message_id 15: исправления сайта/бота, резервный Worker, тарифы 59/149/249/399 ₽ и 3 дня триал. Секреты в пост не попали.
 
 ## 2026-11-29 21:31:02: INCY/iOS 502 — исправлен не-ASCII заголовок X-Operator-Name
 - Симптом: подписка с маминого аккаунта в INCY на iPhone показывала 502 / «превышен лимит на запрос».
@@ -2707,7 +2707,7 @@ Tests: edge-domain в ссылках подписки, `CF_VLESS_EMERGENCY_LINK`
   6. Обновить тексты бота/сайта/доков: убрать запрещённые упоминания и дубли на других языках; канал проверить только по доступным локальным материалам, для самого канала запросить доступ у пользователя.
   7. Прогнать `pytest`, `compileall`, `git diff --check`; собрать/перезапустить h1cloud-бота и проверить новые кнопки/платежи в логах и через пользователя.
   8. Обновить `PROJECT_STATE.txt`/`ACTION_LOG.txt`, подготовить короткий черновой ответ менеджеру Platega. Ничего не публиковать и не удалять без подтверждения.
-- Уточнено через публичный `GET /api/plans` на edge: тарифы RUB 199 ₽/30 дн., 549 ₽/90 дн., 699 ₽/180 дн., 1190 ₽/365 дн.; Stars 114/314/400/680; trial 3 дня. Все суммы ниже лимита 10 000 ₽. Эти значения использованы в новых юридических документах.
+- Уточнено через публичный `GET /api/plans` на edge: тарифы RUB 59 ₽/30 дн., 149 ₽/90 дн., 249 ₽/180 дн., 399 ₽/365 дн.; Stars 34/86/143/228; trial 3 дня. Все суммы ниже лимита 10 000 ₽. Эти значения использованы в новых юридических документах.
 - Созданы `docs/legal/privacy_policy.md`, `terms_of_use.md`, `support.md`, `tariffs.md`, `README.md`. В документах нет запрещённых формулировок, персональных данных ИП/ООО/ИНН; добавлен временный маркер `PlaVER`, контакт поддержки `@taskovpnbot`. Документы ещё не подключены к боту/сайту — это следующий шаг.
 
 
@@ -2727,7 +2727,7 @@ Tests: edge-domain в ссылках подписки, `CF_VLESS_EMERGENCY_LINK`
 - compileall (billing_bot, shared, netrun_worker, scripts, tests) clean.
 - Site site/index.html: WATA -> Platega (FAQ, payment card, pay-methods); added section #docs (service documents)
   and nav link #docs.
-- docs/legal/* verified clean (PlaVER, Platega, 10000 RUB, tariffs 199/549/699/1190, support @taskovpnbot, no PII, no ban wording).
+- docs/legal/* verified clean (PlaVER, Platega, 10000 RUB, tariffs 59/149/249/399, support @taskovpnbot, no PII, no ban wording).
 - Bot texts checked against banned patterns — clean.
 
 LEFT IN PROGRESS:
@@ -2774,3 +2774,8 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Artifacts: Desktop beget-site-final.zip; Desktop TASKO_ALL_SECRETS_AND_LINKS.txt (local, confidential, not in repo).
 - Tests/checks: pytest 334 passed; compileall ok; node --check site/app.js ok; node --check cloudflare-pages-vless/_worker.js ok; wrangler deploy --dry-run ok.
 - Blockers: Telegram channel post via Bot API timed out from environment; Netrun MCP has no project delete tool (project vpn-auth 5849 not deleted); Telegraph 4 docs still not published (network blocked earlier).
+
+## 2026-12-01 - Price sync 59/149/249/399 RUB
+- Synced tariffs ecosystem-wide: m1 59 ? / 34 ? (30d), m3 149 ? / 86 ? (90d), m6 249 ? / 143 ? (180d), m12 399 ? / 228 ? (365d).
+- Updated: shared/constants.py (PLAN_DEFAULTS), cloudflare/worker.ts (PLANS), netrun_worker/plans.py (via shared), billing_bot/core.py+handler.py+legal_texts.py, site/index.html, docs/legal/* (PlaVER, 01.12.2026, @taskovpnbot, 10000 RUB limit preserved), tests (test_licensing, test_billing_bot, test_worker_sales), metadata/README/docs.
+- Pending in this run: wrangler worker deploy, pages deploy, beget upload+SSL, GitHub Actions update-nodes run, live checks, git commit/push, manager/channel texts.

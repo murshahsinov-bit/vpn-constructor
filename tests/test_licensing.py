@@ -62,8 +62,8 @@ def test_plans_are_cheap_and_convert_to_stars(monkeypatch):
     assert payload["currency"] == "RUB"
     assert payload["trial_days"] == 3
     prices = [plan["price_rub"] for plan in payload["plans"]]
-    assert prices == [199, 549, 699, 1190]
-    assert payload["plans"][0]["price_stars"] == 133  # ceil(199 / 1.5)
+    assert prices == [59, 149, 249, 399]
+    assert payload["plans"][0]["price_stars"] == 40  # ceil(59 / 1.5)
     assert all(plan["days"] > 0 for plan in payload["plans"])
 
 

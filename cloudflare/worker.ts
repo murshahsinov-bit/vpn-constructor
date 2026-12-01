@@ -59,10 +59,10 @@ function corsHeaders(origin: string | null): Record<string, string> {
 }
 
 const PLANS = [
-  { id: "m1", days: 30, price_rub: 199, title: "1 месяц", price_stars: 114 },
-  { id: "m3", days: 90, price_rub: 549, title: "3 месяца", price_stars: 314 },
-  { id: "m6", days: 180, price_rub: 699, title: "6 месяцев", price_stars: 400 },
-  { id: "m12", days: 365, price_rub: 1190, title: "12 месяцев", price_stars: 680 },
+  { id: "m1", days: 30, price_rub: 59, title: "1 месяц", price_stars: 34 },
+  { id: "m3", days: 90, price_rub: 149, title: "3 месяца", price_stars: 86 },
+  { id: "m6", days: 180, price_rub: 249, title: "6 месяцев", price_stars: 143 },
+  { id: "m12", days: 365, price_rub: 399, title: "12 месяцев", price_stars: 228 },
 ];
 
 const RU_TLS_FINGERPRINTS = ["chrome", "firefox", "safari", "ios"];

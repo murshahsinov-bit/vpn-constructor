@@ -47,10 +47,10 @@ PANEL_HOSTS = (
 )
 
 PLAN_DEFAULTS = (
-    {"id": "m1", "days": 30, "price_rub": 199, "title": "1 месяц"},
-    {"id": "m3", "days": 90, "price_rub": 549, "title": "3 месяца"},
-    {"id": "m6", "days": 180, "price_rub": 699, "title": "6 месяцев"},
-    {"id": "m12", "days": 365, "price_rub": 1190, "title": "12 месяцев"},
+    {"id": "m1", "days": 30, "price_rub": 59, "title": "1 месяц"},
+    {"id": "m3", "days": 90, "price_rub": 149, "title": "3 месяца"},
+    {"id": "m6", "days": 180, "price_rub": 249, "title": "6 месяцев"},
+    {"id": "m12", "days": 365, "price_rub": 399, "title": "12 месяцев"},
 )
 
 STAR_RUB_RATE_DEFAULT = 1.75
