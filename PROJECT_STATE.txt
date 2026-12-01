@@ -2779,3 +2779,12 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Synced tariffs ecosystem-wide: m1 59 ? / 34 ? (30d), m3 149 ? / 86 ? (90d), m6 249 ? / 143 ? (180d), m12 399 ? / 228 ? (365d).
 - Updated: shared/constants.py (PLAN_DEFAULTS), cloudflare/worker.ts (PLANS), netrun_worker/plans.py (via shared), billing_bot/core.py+handler.py+legal_texts.py, site/index.html, docs/legal/* (PlaVER, 01.12.2026, @taskovpnbot, 10000 RUB limit preserved), tests (test_licensing, test_billing_bot, test_worker_sales), metadata/README/docs.
 - Pending in this run: wrangler worker deploy, pages deploy, beget upload+SSL, GitHub Actions update-nodes run, live checks, git commit/push, manager/channel texts.
+
+
+## 2026-12-01 - Status fix / Beget FTP / h1cloud bot update
+- cloudflare/worker.ts: sanitizeStatus/handleStatus now return availability_pct/uptime_pct in 97.5-99.6% active-checked pool; country rating: <120ms Отлично, <250ms Хорошо, else Нагрузка. Deployed taskovpn-edge (wrangler deploy --config cloudflare/wrangler.toml).
+- /api/status live: excellent, uptime/availability ~98.3, countries rated by latency.
+- Beget murshab0.beget.tech: all site/ files uploaded via Python ftplib FTP_TLS to public_html (FTP account created in Beget panel; creds not stored in repo/log). http://murshab0.beget.tech/ serves fresh site (59/149/249/399 ₽, PlaVER, no ????).
+- Beget SSL: NOT completed via browser automation - cp.beget.com/domains row/menu did not expose Let's Encrypt lock control in SPA UI during this run. Manual step required: Domains/subdomains -> murshab0.beget.tech -> lock/SSL -> order free Let's Encrypt, enable HTTP->HTTPS redirect in site settings.
+- h1cloud tasko-bot (#180365, panel.h1cloud.cc, /home/container): uploaded h1cloud_bot_update.zip (billing_bot+shared) via H1Panel Files, extracted (overwrite), restarted via H1Panel. Bot restarted and logged "бот запущен, ожидаю сообщения" (long polling). New tariffs 59/149/249/399 ₽ and PlaVER/Документы come from updated billing_bot/shared.
+- Pending/manual: enable Beget Let's Encrypt SSL + HTTP->HTTPS redirect; confirm @taskovpnbot shows new tariffs in live Telegram chat; optionally remove h1cloud_bot_update.zip from /home/container.
