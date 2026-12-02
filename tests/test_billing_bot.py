@@ -163,11 +163,13 @@ class FakeWorker:
 
 
 def _activation(plan: str, device: str) -> dict:
+    import time as _t
     return {
         "valid": True,
         "plan": plan,
         "device": device,
         "expires_on": "2026-12-19",
+        "expires_unix": int(_t.time()) + 30 * 86400,
         "days_left": 30,
         "subscription_url": f"https://example.test/sub/auto_happ.txt?token={TOKEN}",
         "ios_url": f"https://example.test/sub/incy.txt?token={TOKEN}",
