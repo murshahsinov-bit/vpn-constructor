@@ -10,6 +10,9 @@ TRIAL_TTL_DAYS = "3"
 GITHUB_APK_RELEASE_URL = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk"
 SNAPSHOT_URL = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json"
 SNAPSHOT_TTL_SECONDS = "180"
+BOT_SITE_URL = "https://taskovpn-sub.pages.dev"
+SUBSCRIPTION_BASE_URL = "https://taskovpn-sub.pages.dev"
+SUPPORT_URL = "https://t.me/SKPbITb"
 
 # Cloudflare D1 (free tier). Create DB and fill database_id via:
 #   wrangler d1 create taskovpn-edge

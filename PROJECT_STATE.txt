@@ -2855,3 +2855,10 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Step 3: Added static HTML tariff cards (59/149/249/399) to site/index.html and pages-mirror/index.html; app.js keeps static cards on /api/plans failure. Deployed pages-mirror https://39928021.taskovpn-sub.pages.dev.
 - Step 4: build_free_snapshot.py filters dirty remarks (tls-ws/OpenRay/VL-TCP-N/A/XX) and non-allowed/unknown country codes; ShieldActivity server picker renders clean "Страна #N" instead of raw technical node titles/subtitles. Built PlaystoreRelease arm64-v8a APK (BUILD SUCCESSFUL) and copied to assets/TaskoVPN.apk.
 - Step 5: No Android device connected (adb list empty), trial API 429 IP limit earlier; real VPN traffic test not executed. Pending commit/push done in this pass.
+## Update 2026-12-02 19:33:52 +0300 - Bot moved to Cloudflare Worker webhook
+- Added `/telegram/webhook` handler in `cloudflare/worker.ts` (MVP: /start, menu, trial->webapp, buy/plans, Platega/Stars/CryptoBot payment flows, mine, help, downloads, docs with PlaVER/02.12.2026/@SKPbITb/10000, basic admin gate).
+- `cloudflare/wrangler.toml`: added BOT_SITE_URL/SUBSCRIPTION_BASE_URL/SUPPORT_URL vars (taskovpn-sub.pages.dev, @SKPbITb).
+- Deployed taskovpn-edge (version 9d54c06c-5a46-4e2a-a299-d876cb30303f).
+- Telegram webhook set to `https://taskovpn-edge.tabasaranbusinessman.workers.dev/telegram/webhook` (allowed_updates message,callback_query, drop_pending_updates true); getWebhookInfo shows url set, pending 0, last_error empty.
+- BotFather Menu Button set via telethon to `https://taskovpn-sub.pages.dev/webapp/` / "Открыть TASKO". /start live verification via telethon was ambiguous in this env; webhook endpoint is active.
+- h1cloud bot remains down; webhook now primary.
