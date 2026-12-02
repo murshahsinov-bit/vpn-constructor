@@ -410,8 +410,11 @@
   });
 
   api('/api/plans').then(renderPlans).catch(function () {
-    document.getElementById('plan-list').textContent = '';
-    document.getElementById('plan-list').appendChild(el('p', 'skeleton', 'Не удалось загрузить тарифы. Они есть в боте @taskovpnbot.'));
+    var list = document.getElementById('plan-list');
+    if (!list || !list.querySelector('.plan')) {
+      list.textContent = '';
+      list.appendChild(el('p', 'skeleton', 'Не удалось загрузить тарифы. Они есть в боте @taskovpnbot.'));
+    }
   });
 
   if (siteAuth) {

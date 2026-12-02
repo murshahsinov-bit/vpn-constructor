@@ -1314,12 +1314,13 @@ private fun ServerPickerSheet(
                 }
             }
             if (openCountryKey != null) {
-                items(nodes, key = { it.guid }) { server ->
+                items(nodes.size, key = { nodes[it].guid }) { idx ->
+                    val server = nodes[idx]
                     ServerRow(
                         icon = null,
                         flag = server.flag,
-                        title = server.title,
-                        subtitle = server.subtitle,
+                        title = "${server.country.ifBlank { "Узел" }} #${idx + 1}",
+                        subtitle = "",
                         pingMs = pings[server.guid],
                         selected = !autoMode && server.guid == selectedGuid,
                         onClick = { onSelect(server.guid) },
@@ -1330,12 +1331,15 @@ private fun ServerPickerSheet(
                     )
                 }
             } else if (showAll) {
-                items(servers, key = { it.guid }) { server ->
+                items(servers.size, key = { servers[it].guid }) { idx ->
+                    val server = servers[idx]
+                    val cleanTitle = server.country.ifBlank { "Узел" }
+                    val sameCountryIdx = servers.take(idx + 1).count { it.country == server.country && it.country.isNotBlank() }
                     ServerRow(
                         icon = null,
                         flag = server.flag,
-                        title = server.title,
-                        subtitle = server.subtitle,
+                        title = if (server.country.isNotBlank()) "$cleanTitle #$sameCountryIdx" else cleanTitle,
+                        subtitle = "",
                         pingMs = pings[server.guid],
                         selected = !autoMode && server.guid == selectedGuid,
                         onClick = { onSelect(server.guid) },

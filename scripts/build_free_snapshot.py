@@ -319,8 +319,13 @@ def collect_candidates(
                 return candidates
             if not is_supported_link(link):
                 continue
+            if _is_dirty_link(link):
+                continue
             address = extract_host_port_sni(link)
             if address is None:
+                continue
+            code = _country_code_for_link(link)
+            if code and not _is_allowed_country(code):
                 continue
             protocol = link_protocol(link) or ""
             key = (protocol, address[0], address[1])
@@ -330,6 +335,39 @@ def collect_candidates(
             candidates.append(link)
     return candidates
 
+
+ALLOWED_COUNTRY_CODES = {
+    "AT","AU","BE","BG","BR","CA","CH","CZ","DE","DK","EE","ES","FI","FR","GB","HK","HU","ID","IE","IL","IN","IT","JP","KR","KZ","LT","LV","MD","NL","NO","PL","PT","RO","RS","SE","SG","SK","TR","UA","US","UZ","VN","ZA"
+}
+DIRTY_REMARK_RE = re.compile(r"(tls-ws_\d+|\[?openray\]?|vl-tcp-n/?a|\bxx-\d+\b|\bn/a\b)", re.I)
+
+def _remark_of(link: str) -> str:
+    try:
+        from urllib.parse import unquote
+        frag = link.split("#", 1)[1]
+        return unquote(frag).strip()
+    except Exception:
+        return ""
+
+def _is_dirty_link(link: str) -> bool:
+    remark = _remark_of(link)
+    if remark and DIRTY_REMARK_RE.search(remark):
+        return True
+    if re.search(r"(^|[\s\[\-_])XX([\s\]\-_]|$)", remark):
+        return True
+    return False
+
+def _country_code_for_link(link: str) -> str:
+    host = ""
+    addr = extract_host_port_sni(link)
+    if addr:
+        host = addr[0]
+    code = (geo_country_code(host, resolve=False) or geo_country_code(host, resolve=True) or "").upper()
+    return code
+
+def _is_allowed_country(code: str) -> bool:
+    c = (code or "").upper()
+    return c in ALLOWED_COUNTRY_CODES
 
 def _flag_emoji(code: str) -> str:
     code = (code or "").upper()
