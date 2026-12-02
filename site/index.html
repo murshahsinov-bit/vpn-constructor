@@ -161,7 +161,7 @@
       <p class="section-note">Android — TASKO VPN или INCY. iPhone и iPad — только INCY. Другие платформы и клиенты не поддерживаются.</p>
     </div>
     <div class="client-list">
-      <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="https://taskovpn-edge.tabasaranbusinessman.workers.dev/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
       <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент: первая кнопка Auto выбирает лучший сервер по пингу, ниже — список стран с лучшим сервером в каждой. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
       <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный рабочий клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
 
@@ -241,7 +241,7 @@
       <details><summary>Где скачать приложение?</summary><p>Android — TASKO VPN APK в разделе «Клиенты» или файлом из бота, либо INCY. iPhone и iPad — только INCY. Другие платформы не поддерживаются.</p></details>
       <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
       <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через Platega. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
-      <details><summary>Будет ли тормозить YouTube?</summary><p>Сервер выбирается автоматически по пингу, а маршрутизация YouTube настроена в приложении. Полосу бесплатных узлов выравниваем по результатам замера, чтобы они не деградировали.</p></details>
+      <details><summary>Будет ли стабильной скорость?</summary><p>Сервер выбирается автоматически по минимальному пингу. Скорость не ограничиваем искусственно на стороне сервиса; стабильность зависит от выбранного узла и качества сети.</p></details>
       <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
       <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>
       <details><summary>Что делать, если не подключается?</summary><p>Проверьте, что ссылка активации вставлена целиком, и перезапустите приложение. Если основной домен недоступен, откройте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов</a> и вставьте его как подписку в INCY. Если проблема осталась — напишите в поддержку через кнопку ниже или команду /help.</p></details>
@@ -307,11 +307,11 @@
   </section>
 
   <section id="docs" class="section">
-    <div class="section-head"><div><div class="section-index">09 / Документы</div><h2>Документы сервиса</h2></div><p class="section-note">PlaVER · редакция 01.12.2026. Контакты: @taskovpnbot. Лимит одной транзакции — 10 000 ₽.</p></div>
+    <div class="section-head"><div><div class="section-index">09 / Документы</div><h2>Документы сервиса</h2></div><p class="section-note">PlaVER · редакция 02.12.2026. Поддержка: <a href="https://t.me/SKPbITb">@SKPbITb</a>. Лимит одной транзакции — 10 000 ₽.</p></div>
     <div class="faq">
-      <details><summary>Политика конфиденциальности</summary><p>PlaVER · редакция 01.12.2026. Сервис обрабатывает Telegram ID, выбор устройства, идентификатор подписки и сведения о платеже (сумма, статус, заказ). Для оплаты передаётся идентификатор в формате &lt;Telegram ID&gt;@telegram.org. Данные банковских карт не сохраняются в сервисе. <a href="/legal/privacy.html">Открыть полностью</a></p></details>
-      <details><summary>Пользовательское соглашение</summary><p>PlaVER · редакция 01.12.2026. Актуальные тарифы до оплаты: 1 месяц — 59 ₽ / 34 Stars; 3 месяца — 149 ₽ / 86 Stars; 6 месяцев — 249 ₽ / 143 Stars; 12 месяцев — 399 ₽ / 228 Stars. Пробный период — 3 дня. Один платёж не превышает 10 000 ₽. Оплата через Platega: СБП НСПК, криптовалюта, карты. <a href="/legal/terms.html">Открыть полностью</a></p></details>
-      <details><summary>Поддержка</summary><p>Официальный контакт: <a href="https://t.me/taskovpnbot">@taskovpnbot</a> — личная переписка с ботом. Вопросы по оплате — с номером заказа. <a href="/legal/support.html">Открыть полностью</a></p></details>
+      <details><summary>Политика конфиденциальности</summary><p>PlaVER · редакция 02.12.2026. Сервис обрабатывает Telegram ID, обращения в поддержку, выбранное устройство, идентификатор подписки и сведения о платеже (сумма, статус, номер заказа). Для оплаты провайдеру Platega передаётся идентификатор в формате &lt;Telegram ID&gt;@telegram.org. Данные банковских карт сервис не хранит. <a href="/legal/privacy.html">Открыть полностью</a></p></details>
+      <details><summary>Пользовательское соглашение</summary><p>PlaVER · редакция 02.12.2026. Раздел 2: сервис предоставляет цифровой доступ к сервису шифрования трафика (VPN) по подписке на 30, 90, 180 или 365 дней. Тарифы: 59 ₽ / 34 Stars (1 мес.), 149 ₽ / 86 Stars (3 мес.), 249 ₽ / 143 Stars (6 мес.), 399 ₽ / 228 Stars (12 мес.). Пробный период — 3 дня. Лимит одной транзакции — 10 000 ₽. <a href="/legal/terms.html">Открыть полностью</a></p></details>
+      <details><summary>Поддержка</summary><p>Официальный контакт: <a href="https://t.me/SKPbITb">@SKPbITb</a> — личные сообщения с указанием номера заказа. <a href="/legal/support.html">Открыть полностью</a></p></details>
       <details><summary>Тарифы и стоимость</summary><p>Стоимость: 59 ₽ / 34 Stars (1 месяц), 149 ₽ / 86 Stars (3 месяца), 249 ₽ / 143 Stars (6 месяцев), 399 ₽ / 228 Stars (12 месяцев). Пробный период — 3 дня. <a href="/legal/tariffs.html">Открыть полностью</a></p></details>
     </div>
   </section>
@@ -319,7 +319,7 @@
 
 <footer class="footer">
   <div class="wordmark"><svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span></div>
-  <p>Стабильное соединение. Поддержка: <a href="https://t.me/taskovpnbot">@taskovpnbot</a> · <a href="https://t.me/SKPbITb">@SKPbITb</a></p>
+  <p>Стабильное соединение. Поддержка: <a href="https://t.me/SKPbITb">@SKPbITb</a></p>
   <p class="muted">TASKO · Владелец и разработчик</p>
 </footer>
 

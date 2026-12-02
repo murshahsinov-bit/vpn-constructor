@@ -12,18 +12,16 @@ import java.net.URLEncoder
  */
 object ShieldConfig {
 
-    /** Panel host. Also routed outside the tunnel when the VPN is connected. */
+    /** RF-accessible Beget site/proxy. Also routed outside the tunnel when VPN is connected. */
+    const val BEGET_HOST = "murshab0.beget.tech"
     const val SUBSCRIPTION_HOST = "taskovpn-edge.tabasaranbusinessman.workers.dev"
 
     /**
-     * Public aliases of the same panel. They are used as network fallbacks and
-     * are always routed outside the tunnel, just like the canonical host.
-     *
-     * Free mirrors (*.pages.dev / afraid.org / desec.io) are placeholders until
-     * the operator registers them in those services and points them to the edge.
+     * Public aliases/fallbacks. Beget is first (RF), then edge, then duckdns and mirrors.
+     * All are routed outside the tunnel.
      */
     val PANEL_FALLBACK_HOSTS = listOf(
-        // legacy netrun origin removed from active failover list
+        SUBSCRIPTION_HOST,
         "taskovpn.duckdns.org",
         "taskovpn.212-193-3-178.nip.io",
         "tasko.212-193-3-178.nip.io",
@@ -38,18 +36,26 @@ object ShieldConfig {
      * talks to a local worker instead (adb reverse + emulator/device tests).
      */
     private val panelBase: String =
-        BuildConfig.PANEL_URL.trim().ifBlank { "https://$SUBSCRIPTION_HOST" }
+        BuildConfig.PANEL_URL.trim().ifBlank { "http://$BEGET_HOST" }
 
     /** Panel API root: licences, trial and pricing. */
     val PANEL_API_BASE_URL: String get() = panelBase
 
     /** Canonical panel first, then public aliases for network recovery. */
-    val PANEL_API_BASE_URLS: List<String> =
-        (listOf(panelBase) + PANEL_FALLBACK_HOSTS.map { "https://$it" }).distinct()
+    val PANEL_API_BASE_URLS: List<String> = buildList {
+        add(panelBase)
+        if (panelBase != "http://$BEGET_HOST") add("http://$BEGET_HOST")
+        add("https://$SUBSCRIPTION_HOST")
+        add("https://taskovpn.duckdns.org")
+        PANEL_FALLBACK_HOSTS.forEach { host ->
+            val url = "https://$host"
+            if (url !in this) add(url)
+        }
+    }.distinct()
 
     /** All panel domains (canonical + mirrors) for routing/failover checks. */
     val PANEL_DOMAINS: List<String> =
-        (listOf(SUBSCRIPTION_HOST) + PANEL_FALLBACK_HOSTS).distinct()
+        (listOf(BEGET_HOST, SUBSCRIPTION_HOST) + PANEL_FALLBACK_HOSTS).distinct()
 
     /** Happ/INCY share-link list root. */
     private val subscriptionBase: String get() = "$panelBase/sub"

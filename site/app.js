@@ -3,7 +3,7 @@
   'use strict';
 
   var BOT_URL = 'https://t.me/taskovpnbot';
-  var API_BASE = 'https://taskovpn-edge.tabasaranbusinessman.workers.dev';
+  var API_BASE = window.location.origin;
   var params = new URLSearchParams(window.location.search);
   var siteAuth = params.get('auth') || '';
 

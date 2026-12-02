@@ -2686,14 +2686,18 @@ def build_bot_from_env() -> BillingBot:
     # воркеру собственным BOT_TOKEN — его подставляет платформа хостинга.
     base_url = (
         os.getenv("WORKER_BASE_URL")
-        or os.getenv("SUBSCRIPTION_BASE_URL")
         or os.getenv("PUBLIC_BASE_URL")
         or "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
     ).strip().rstrip("/")
     site_url = (
         os.getenv("BOT_SITE_URL")
-        or os.getenv("SUBSCRIPTION_BASE_URL")
-        or base_url
+        or os.getenv("PUBLIC_BASE_URL")
+        or "http://murshab0.beget.tech"
+    ).strip().rstrip("/")
+    subscription_base = (
+        os.getenv("SUBSCRIPTION_BASE_URL")
+        or os.getenv("PUBLIC_BASE_URL")
+        or "http://murshab0.beget.tech"
     ).strip().rstrip("/")
     # Bothost монтирует постоянный диск в DATA_DIR (/app/data): файлы рядом с
     # кодом переживают перезапуск, но не пересборку контейнера.
@@ -2713,8 +2717,8 @@ def build_bot_from_env() -> BillingBot:
         "platega_merchant_id": os.getenv("PLATEGA_MERCHANT_ID", ""),
         "platega_secret": os.getenv("PLATEGA_SECRET", ""),
         "platega_api_url": os.getenv("PLATEGA_API_URL", "https://api.payplatform.cc"),
-        "platega_return_url": os.getenv("PLATEGA_RETURN_URL", os.getenv("BOT_SITE_URL", "https://t.me/taskovpnbot")),
-        "platega_failed_url": os.getenv("PLATEGA_FAILED_URL", os.getenv("PLATEGA_RETURN_URL", "https://t.me/taskovpnbot")),
+        "platega_return_url": os.getenv("PLATEGA_RETURN_URL", site_url),
+        "platega_failed_url": os.getenv("PLATEGA_FAILED_URL", site_url),
     }
     platega_ready = all(
         str(webhook_config.get(key) or "").strip()
@@ -2741,7 +2745,7 @@ def build_bot_from_env() -> BillingBot:
         apk_path=_apk_path_from_env(),
         happ_url="",
         incy_url=os.getenv("INCY_URL", "https://incy.app"),
-        support_url=os.getenv("SUPPORT_URL", ""),
+        support_url=os.getenv("SUPPORT_URL", "https://t.me/SKPbITb"),
         processed_path=Path(
             os.getenv("PAYMENTS_FILE", str(data_dir / "payments.json"))
         ),

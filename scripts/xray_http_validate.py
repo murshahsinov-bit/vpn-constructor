@@ -47,8 +47,22 @@ def load_links(path: Path) -> tuple[dict[str, Any], list[str]]:
     return data, [str(link) for link in links if link]
 
 
+def _is_dirty_result(item: dict[str, Any]) -> bool:
+    """Reject dirty exits: Google captcha/sorry, 429, or unexpected landing markers."""
+    hay = " ".join(
+        str(item.get(k, "") or "")
+        for k in ("body", "content", "title", "url", "final_url", "location", "error", "reason", "message")
+    ).lower()
+    if any(m in hay for m in DIRTY_MARKERS):
+        return True
+    code = str(item.get("status_code") or item.get("http_code") or item.get("code") or "").strip()
+    if code in {"429", "403"} and any(x in hay for x in ("captcha", "sorry", "unusual", "forbidden")):
+        return True
+    return False
+
+
 def parse_results(raw: Any, links: list[str]) -> list[str]:
-    """Фильтрует прошедшие узлы; отбрасывает dirty/captcha/429 по маркерам в результате."""
+    """????????? ??????? ????; ??????????? dirty/captcha/429 ?? ???????? ? ??????????."""
     if isinstance(raw, dict):
         raw = raw.get("results", [])
     if not isinstance(raw, list):

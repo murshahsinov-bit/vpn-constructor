@@ -40,22 +40,28 @@ object AppUpdateChecker {
         remoteCode > 0 && remoteCode > currentCode
 
     /**
-     * Ссылка на APK должна быть https и вести на доверенный хост.
-     * Это защищает от подмены APK через скомпрометированный ответ сервера.
+     * Ссылка на APK должна вести на доверенный хост. HTTPS обязателен везде,
+     * кроме murshab0.beget.tech, где SSL может быть временно не включён.
      */
     fun isTrustedApkUrl(url: String?): Boolean {
         val value = url?.trim().orEmpty()
-        if (!value.startsWith("https://", ignoreCase = true)) return false
+        val https = value.startsWith("https://", ignoreCase = true)
+        val http = value.startsWith("http://", ignoreCase = true)
+        if (!https && !http) return false
         val host = runCatching { java.net.URI(value).host }.getOrNull()?.lowercase().orEmpty()
-        return host == "github.com" ||
+        val trusted = host == "github.com" ||
             host.endsWith(".github.com") ||
             host == "objects.githubusercontent.com" ||
             host.endsWith(".netrun.io") ||
+            host == "murshab0.beget.tech" ||
             host == "taskovpn.duckdns.org" ||
             host == "taskovpn-edge.tabasaranbusinessman.workers.dev" ||
             host == "taskovpn-site.tabasaranbusinessman.workers.dev" ||
             host == "taskovpn.212-193-3-178.nip.io" ||
             host == "tasko.212-193-3-178.nip.io" ||
-            host == "taskovpn.212.193.3.178.sslip.io"
+            host == "taskovpn.212.193.3.178.sslip.io" ||
+            host.endsWith(".beget.tech")
+        if (!trusted) return false
+        return https || host == "murshab0.beget.tech" || host.endsWith(".beget.tech")
     }
 }

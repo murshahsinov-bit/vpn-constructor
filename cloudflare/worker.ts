@@ -31,6 +31,8 @@ interface Env {
   GITHUB_APK_RELEASE_URL?: string;
   SNAPSHOT_URL?: string;
   SNAPSHOT_TTL_SECONDS?: string;
+  PUBLIC_BASE_URL?: string;
+  SUBSCRIPTION_BASE_URL?: string;
   DB?: D1Database;
 }
 
@@ -56,6 +58,12 @@ function corsHeaders(origin: string | null): Record<string, string> {
   }
   h["access-control-allow-origin"] = "*";
   return h;
+}
+
+function publicBase(env: Env, req: Request): string {
+  const configured = (env.SUBSCRIPTION_BASE_URL || env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+  if (configured) return configured;
+  return new URL(req.url).origin;
 }
 
 const PLANS = [
@@ -404,7 +412,7 @@ function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<strin
     h["announce"] = b64urlEncode(new TextEncoder().encode(`Подписка истекает через ${daysLeft} дн.`)).replace(/-/g, "+").replace(/_/g, "/");
     if (env.SUB_EXPIRE_BUTTON_LINK) h["sub-expire-button-link"] = env.SUB_EXPIRE_BUTTON_LINK;
   }
-  h["support-url"] = env.SUPPORT_URL || env.BOT_URL || "https://t.me/taskovpnbot";
+  h["support-url"] = env.SUPPORT_URL || "https://t.me/SKPbITb";
   return h;
 }
 
@@ -434,9 +442,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
     snapshotTcp.push(h);
   }
 
+  const snapshotDirect = snapshotTcp.filter((l) => {
+    try { const u = new URL(l); return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname); } catch { return false; }
+  });
+  const snapshotPreferred = snapshotDirect.length ? snapshotDirect : snapshotTcp;
   const pool = [
+    ...(await deterministicShuffle(snapshotPreferred, token, "incy-snap", 150)),
     ...(await deterministicShuffle(ownFree, token, "incy-own", 150)),
-    ...(await deterministicShuffle(snapshotTcp, token, "incy-snap", 150)),
   ];
 
   const emergency = await pickEmergencyLink(env, token);
@@ -653,7 +665,7 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
   if (auth instanceof Response) return auth;
   const { token, payload } = auth;
   const url = new URL(req.url);
-  const base = url.origin;
+  const base = publicBase(env, req);
   const deviceId = (url.searchParams.get("device_id") || "").trim();
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
   return json(200, {
@@ -678,7 +690,7 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
   const payload = await verifySvs1(token, secret);
   if (!payload) return json(401, { valid: false, error: "invalid_or_expired" }, origin);
   if (await isRevoked(env, token)) return json(403, { valid: false, error: "revoked" }, origin);
-  const base = url.origin;
+  const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
   return json(200, {
     valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
@@ -691,7 +703,7 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
 
 async function handleActivatePage(req: Request, env: Env, tokenFromPath: string): Promise<Response> {
   const origin = req.headers.get("origin");
-  const base = new URL(req.url).origin;
+  const base = publicBase(env, req);
   const token = tokenFromPath.trim();
   const detected = detectOperatorFromRequest(req);
   const opParam = detected.plmn ? `&operator=${encodeURIComponent(detected.plmn)}` : "";
@@ -776,7 +788,7 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   const token = await issueSvs1(secret, payload);
   const fp = await tokenFp(token);
   await db.prepare("INSERT OR REPLACE INTO trials(device_id,subnet_hash,token_fp,created_at,expires_at,plan) VALUES(?1,?2,?3,?4,?5,?6)").bind(deviceId, subnetHash, fp, now, payload.exp, plan).run();
-  const base = new URL(req.url).origin;
+  const base = publicBase(env, req);
   const suffix = `&device_id=${encodeURIComponent(deviceId)}`;
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
 }
@@ -806,7 +818,7 @@ async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<
   const payload: Svs1Payload = { v:1, sub: subId, plan, dev: device, iat: now, exp: now + days*86400 };
   if (deviceId) payload.hwid = deviceId;
   const token = await issueSvs1(secret, payload);
-  const base = new URL(req.url).origin;
+  const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
 }
@@ -904,7 +916,92 @@ async function handleSiteSession(req: Request, env: Env): Promise<Response> {
 }
 async function handleSitePromo(req: Request, _env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  return json(503, { error: "promo_not_available_on_edge", message: "Промокоды временно недоступны на edge. Используйте бот @taskovpnbot." }, origin);
+  return json(503, { error: "promo_not_available_on_edge", message: "????????? ???????? ??????????. ??????????? ??? @taskovpnbot." }, origin);
+}
+
+function requireAdminHeader(req: Request, env: Env): boolean {
+  const expected = (env.ADMIN_TOKEN || "").trim();
+  const got = (req.headers.get("X-Admin-Token") || "").trim();
+  return !!expected && got === expected;
+}
+
+async function handleBotSyncUser(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const userId = String(body?.user_id ?? body?.id ?? "").trim();
+  if (!userId) return json(400, { error: "user_id required" }, origin);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO bot_users(user_id,username,first_name,last_name,language_code,is_blocked,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) " +
+    "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_name=excluded.last_name, language_code=excluded.language_code, is_blocked=excluded.is_blocked, updated_at=excluded.updated_at, payload_json=excluded.payload_json"
+  ).bind(
+    userId, body?.username ?? null, body?.first_name ?? null, body?.last_name ?? null,
+    body?.language_code ?? null, body?.is_blocked ? 1 : 0, Number(body?.created_at || now), now,
+    JSON.stringify(body).slice(0, 20000),
+  ).run();
+  return json(200, { ok: true, user_id: userId, updated_at: now }, origin);
+}
+
+async function handleBotSyncLicense(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const licenseKey = String(body?.license_key ?? body?.token ?? body?.license ?? "").trim();
+  if (!licenseKey) return json(400, { error: "license_key required" }, origin);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO bot_licenses(license_key,user_id,plan,status,expires_at,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) " +
+    "ON CONFLICT(license_key) DO UPDATE SET user_id=excluded.user_id, plan=excluded.plan, status=excluded.status, expires_at=excluded.expires_at, updated_at=excluded.updated_at, payload_json=excluded.payload_json"
+  ).bind(
+    licenseKey, body?.user_id != null ? String(body.user_id) : null, body?.plan ?? null,
+    body?.status ?? null, body?.expires_at != null ? Number(body.expires_at) : null,
+    Number(body?.created_at || now), now, JSON.stringify(body).slice(0, 20000),
+  ).run();
+  return json(200, { ok: true, license_key: licenseKey, updated_at: now }, origin);
+}
+
+async function handleBotSyncPayment(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const txId = String(body?.tx_id ?? body?.id ?? body?.transactionId ?? body?.paymentId ?? "").trim();
+  if (!txId) return json(400, { error: "tx_id required" }, origin);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) " +
+    "ON CONFLICT(tx_id) DO UPDATE SET provider=excluded.provider, status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=excluded.user_id, plan=excluded.plan, payload_json=excluded.payload_json, updated_at=excluded.updated_at"
+  ).bind(
+    txId, String(body?.provider || "platega"), String(body?.status || "unknown"),
+    body?.amount_rub != null ? Number(body.amount_rub) : (body?.amount != null ? Number(body.amount) : null),
+    String(body?.currency || "RUB"), body?.user_id != null ? String(body.user_id) : null,
+    body?.plan != null ? String(body.plan) : null, JSON.stringify(body).slice(0, 20000),
+    Number(body?.created_at || now), now,
+  ).run();
+  return json(200, { ok: true, tx_id: txId, updated_at: now }, origin);
+}
+
+async function handleBotDeleteUser(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST" && req.method !== "DELETE") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch {}
+  const url = new URL(req.url);
+  const userId = String(body?.user_id ?? body?.id ?? url.searchParams.get("user_id") ?? "").trim();
+  if (!userId) return json(400, { error: "user_id required" }, origin);
+  await env.DB.prepare("DELETE FROM bot_users WHERE user_id=?1").bind(userId).run();
+  return json(200, { ok: true, user_id: userId, deleted: true }, origin);
 }
 
 export default {
@@ -929,6 +1026,10 @@ export default {
       if (path === "/api/site/promo") return handleSitePromo(req, env);
       if (path === "/api/telegram/proxies") return json(200, { count: 0, proxies: [] }, origin);
       if (path === "/api/bot/kv") return handleBotKv(req, env);
+      if (path === "/api/bot/sync-user") return handleBotSyncUser(req, env);
+      if (path === "/api/bot/sync-license") return handleBotSyncLicense(req, env);
+      if (path === "/api/bot/sync-payment") return handleBotSyncPayment(req, env);
+      if (path === "/api/bot/delete-user") return handleBotDeleteUser(req, env);
 
       if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
       if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
