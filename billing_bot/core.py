@@ -560,6 +560,7 @@ def license_text(
     plan: str = "",
     issued_on: str = "",
     operator_plmn: str = "",
+    expires_unix: int = 0,
 ) -> str:
     activate = activation_url(base_url, token)
     plmn = normalize_plmn(operator_plmn)
@@ -608,10 +609,15 @@ def license_text(
             f"{activate}{wl_note}"
         )
 
+    remaining = _remaining_label(days_left, expires_on, expires_unix)
+    if remaining.startswith("Активна до "):
+        rem = remaining.replace("Активна до ", "активна до <b>", 1).replace(" (", "</b> (", 1)
+    else:
+        rem = remaining
     return (
-        f"Подписка активна до <b>{expires_on}</b> (осталось {days_left} дн.).\n"
+        f"Подписка {rem}.\n"
         f"{details}\n{app_link}{extra}\n\n"
-        "Сохраните это сообщение: по нему можно восстановить доступ."
+        "????????? ??? ?????????: ?? ???? ????? ???????????? ??????."
     )
 
 
@@ -691,10 +697,23 @@ def no_subscription_text() -> str:
     )
 
 
-def subscription_status_text(days_left: int, expires_on: str) -> str:
-    if days_left > 0:
-        return f"Активна до {expires_on} (осталось {days_left} дн.)"
-    return f"Истекла{f' ({expires_on})' if expires_on else ''}"
+def _remaining_label(days_left: int, expires_on: str = "", expires_unix: int = 0) -> str:
+    import time as _time
+    if expires_unix:
+        remaining = int(expires_unix) - int(_time.time())
+    else:
+        remaining = int(days_left) * 86400
+    if remaining <= 0:
+        return f"Истекла{f' ({expires_on})' if expires_on else ''}"
+    if remaining < 86400:
+        hours = max(1, (remaining + 3599) // 3600)
+        return f"Активна до {expires_on} (меньше 1 дня, осталось {hours} ч.)"
+    days = remaining // 86400
+    return f"Активна до {expires_on} (осталось {days} дн.)"
+
+
+def subscription_status_text(days_left: int, expires_on: str, expires_unix: int = 0) -> str:
+    return _remaining_label(days_left, expires_on, expires_unix)
 
 
 def payment_history_text(rows: Iterable[Mapping[str, Any]]) -> str:

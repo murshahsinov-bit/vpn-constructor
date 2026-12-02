@@ -420,6 +420,7 @@ class BillingBot:
         self._webhook_config = dict(webhook_config or {})
         self._webhook_server = None
         self._awaiting_broadcast: set[int] = set()
+        self._user_busy: set[int] = set()
         self._awaiting_revoke: set[int] = set()
         self._awaiting_promo: set[int] = set()
         # Мастер выдачи: user_id → {"plan": …, "device": …} на втором шаге.
@@ -714,15 +715,15 @@ class BillingBot:
         if not user_id or not token or not self.licenses_path:
             return
         previous = self._licenses.get(str(user_id)) or {}
+        expires_unix = int(info.get("expires_unix") or info.get("exp") or 0)
         self._licenses[str(user_id)] = {
             "token": token,
             "device": device,
             "expires_on": str(info.get("expires_on") or ""),
+            "expires_unix": expires_unix,
             "days_left": int(info.get("days_left") or 0),
             "plan": str(info.get("plan") or ""),
             "issued_at": int(info.get("issued_at") or 0),
-            # Напоминание привязано к дате окончания: продление её меняет,
-            # поэтому новое уведомление уйдёт уже про новый срок.
             "reminded_for": str(previous.get("reminded_for") or "")
             if previous.get("token") == token
             else "",
@@ -1765,9 +1766,11 @@ class BillingBot:
         if user_id:
             stored = self._licenses.get(str(user_id)) or {}
             days_left = int(stored.get("days_left") or 0)
-            if days_left > 0:
+            expires_unix = int(stored.get("expires_unix") or 0)
+            remaining = expires_unix - int(__import__("time").time()) if expires_unix else days_left * 86400
+            if remaining > 0:
                 text += "\n\n" + subscription_status_text(
-                    days_left, str(stored.get("expires_on") or "")
+                    days_left, str(stored.get("expires_on") or ""), expires_unix
                 )
         return text
 
@@ -2656,6 +2659,7 @@ class BillingBot:
             plan=str(info.get("plan") or ""),
             issued_on=issued_on,
             operator_plmn=plmn,
+            expires_unix=int(info.get("expires_unix") or info.get("exp") or 0),
         )
         keyboard = license_keyboard(device, int(info.get("days_left") or 0), plmn)
         # Полный текст со ссылкой активации доставляется даже если фото не ушло.
