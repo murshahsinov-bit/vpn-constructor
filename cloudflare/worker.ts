@@ -668,10 +668,16 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
   const base = publicBase(env, req);
   const deviceId = (url.searchParams.get("device_id") || "").trim();
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  const exp = typeof payload.exp === "number" ? payload.exp : 0;
+  const expDate = exp ? new Date(exp * 1000).toISOString().slice(0, 10) : null;
   return json(200, {
     valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
-    expires_at: typeof payload.exp === "number" ? new Date(payload.exp * 1000).toISOString().slice(0,10) : null,
-    expires_unix: payload.exp, days_left: Math.max(0, Math.ceil(((payload.exp||0)*1000 - Date.now())/86400000)),
+    issued_at: payload.iat || 0,
+    expires_at: exp,
+    expires_on: expDate,
+    expires_unix: exp,
+    days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
+    trial: payload.plan === "trial",
     subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
     ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
   }, origin);
@@ -683,7 +689,17 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
   let token = (url.searchParams.get("token") || url.searchParams.get("license") || "").trim();
   let deviceId = (url.searchParams.get("device_id") || "").trim();
   if (req.method === "POST") {
-    try { const b:any = await req.json(); token = token || String(b?.token || b?.license || "").trim(); deviceId = deviceId || String(b?.device_id || b?.deviceId || "").trim(); } catch {}
+    try {
+      const b: any = await req.json();
+      const raw = String(b?.token || b?.license || b?.link || b?.code || "").trim();
+      const m = raw.match(/SVS1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+      token = token || (m ? m[0] : raw);
+      deviceId = deviceId || String(b?.device_id || b?.deviceId || "").trim();
+    } catch {}
+  } else {
+    const raw = token;
+    const m = raw.match(/SVS1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+    if (m) token = m[0];
   }
   const secret = (env.LICENSE_SECRET || "").trim();
   if (!secret) return json(503, { error: "license secret not configured" }, origin);
@@ -692,10 +708,16 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
   if (await isRevoked(env, token)) return json(403, { valid: false, error: "revoked" }, origin);
   const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  const exp = typeof payload.exp === "number" ? payload.exp : 0;
+  const expDate = exp ? new Date(exp * 1000).toISOString().slice(0, 10) : null;
   return json(200, {
     valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
-    expires_at: typeof payload.exp === "number" ? new Date(payload.exp * 1000).toISOString().slice(0,10) : null,
-    expires_unix: payload.exp, days_left: Math.max(0, Math.ceil(((payload.exp||0)*1000 - Date.now())/86400000)),
+    issued_at: payload.iat || 0,
+    expires_at: exp,
+    expires_on: expDate,
+    expires_unix: exp,
+    days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
+    trial: payload.plan === "trial",
     subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
     ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
   }, origin);
