@@ -9,7 +9,7 @@ OUT = ROOT / "taskovpn-h1cloud-bot.zip"
 INCLUDE = [
     "billing_bot/__init__.py","billing_bot/core.py","billing_bot/handler.py",
     "billing_bot/logging_safety.py","billing_bot/main.py","billing_bot/payments.py",
-    "billing_bot/validators.py","billing_bot/worker_client.py","billing_bot/.env.example",
+    "billing_bot/validators.py","billing_bot/worker_client.py","billing_bot/legal_texts.py","billing_bot/.env.example",
     "shared/__init__.py","shared/constants.py","shared/site_auth.py",
     "assets/TaskoVPN.apk",
     "assets/bot/welcome.png","assets/bot/plans.png","assets/bot/android.png",

@@ -106,13 +106,16 @@ jobs:
 
       - name: Rename artifacts
         # The Gradle output already carries version and ABI
-        # (TaskoVPN_1.0.0_arm64-v8a.apk), which is what the landing page links to.
+        # (TaskoVPN_1.1.0_arm64-v8a.apk). Also publish a stable TaskoVPN.apk alias
+        # for /download and Obtainium (arm64-v8a is the default target).
         run: |
           set -euo pipefail
           mkdir -p dist
           for apk in app/build/outputs/apk/playstore/release/*.apk; do
             cp "$apk" "dist/$(basename "$apk")"
           done
+          STABLE=$(ls dist/*arm64-v8a.apk | head -n 1 || true)
+          if [ -n "$STABLE" ]; then cp "$STABLE" dist/TaskoVPN.apk; fi
           ls -lh dist
 
       - name: Publish GitHub Release

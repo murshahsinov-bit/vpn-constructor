@@ -5,4 +5,8 @@
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
+  <url><loc>https://murshab0.beget.tech/legal/privacy.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://murshab0.beget.tech/legal/terms.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://murshab0.beget.tech/legal/support.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://murshab0.beget.tech/legal/tariffs.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>

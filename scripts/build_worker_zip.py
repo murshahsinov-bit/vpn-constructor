@@ -72,6 +72,7 @@ BOT_INCLUDE = [
     "worker_client.py",
     "logging_safety.py",
     "validators.py",
+    "legal_texts.py",
     "requirements.txt",
     ".env.example",
     "README.md",
@@ -87,6 +88,10 @@ SITE_INCLUDE = [
     "og.png",
     "robots.txt",
     "sitemap.xml",
+    "legal/privacy.html",
+    "legal/terms.html",
+    "legal/support.html",
+    "legal/tariffs.html",
 ]
 
 APK = ROOT / "assets" / "TaskoVPN.apk"

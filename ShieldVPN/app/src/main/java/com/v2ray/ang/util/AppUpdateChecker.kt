@@ -52,6 +52,8 @@ object AppUpdateChecker {
             host == "objects.githubusercontent.com" ||
             host.endsWith(".netrun.io") ||
             host == "taskovpn.duckdns.org" ||
+            host == "taskovpn-edge.tabasaranbusinessman.workers.dev" ||
+            host == "taskovpn-site.tabasaranbusinessman.workers.dev" ||
             host == "taskovpn.212-193-3-178.nip.io" ||
             host == "tasko.212-193-3-178.nip.io" ||
             host == "taskovpn.212.193.3.178.sslip.io"

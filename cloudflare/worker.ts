@@ -74,6 +74,31 @@ const OPERATOR_FRAGMENT = {
   fragmentInterval: "10-20",
 };
 
+const ASN_OPERATOR_HINTS: Array<[string, string, string]> = [
+  ["8359", "mts", "250-01"],
+  ["31133", "megafon", "250-02"],
+  ["28761", "beeline", "250-99"],
+  ["3243", "beeline", "250-99"],
+  ["15954", "tele2", "250-20"],
+  ["8369", "tele2", "250-20"],
+  ["3216", "sbermobile", "250-50"],
+  ["49505", "sber", "250-50"],
+  ["gazprombank", "gazprombank", "250-45"],
+];
+
+function detectOperatorFromRequest(req: Request): { plmn: string; operator: string; asn: string } {
+  const cf: any = (req as any).cf || {};
+  const asn = String(cf.asn ?? "").trim();
+  const org = String(cf.asOrganization || "").trim().toLowerCase();
+  const hay = `${asn} ${org}`.toLowerCase();
+  for (const [asnHint, orgHint, plmn] of ASN_OPERATOR_HINTS) {
+    if ((asnHint && hay.includes(asnHint.toLowerCase())) || (orgHint && hay.includes(orgHint.toLowerCase()))) {
+      return { plmn, operator: orgHint, asn };
+    }
+  }
+  return { plmn: "", operator: "", asn };
+}
+
 function text(status: number, body: string, origin: string | null, contentType = "text/plain; charset=utf-8"): Response {
   return new Response(body, { status, headers: { "content-type": contentType, ...corsHeaders(origin) } });
 }
@@ -302,7 +327,7 @@ export function collectCustomFreeNodes(env: Env): string[] {
   return parseVlessLinks(env.CUSTOM_FREE_NODES);
 }
 
-export async function deterministicShuffle<T>(items: T[], token: string, salt: string, top = 30): Promise<T[]> {
+export async function deterministicShuffle<T>(items: T[], token: string, salt: string, top = 150): Promise<T[]> {
   const head = items.slice(0, top);
   const tail = items.slice(top);
   const keyed = await Promise.all(head.map(async (item, i) => ({ item, i, k: await sha256Hex(`${salt}|${token || ""}|${i}`) })));
@@ -410,8 +435,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   }
 
   const pool = [
-    ...(await deterministicShuffle(ownFree, token, "incy-own", 30)),
-    ...(await deterministicShuffle(snapshotTcp, token, "incy-snap", 30)),
+    ...(await deterministicShuffle(ownFree, token, "incy-own", 150)),
+    ...(await deterministicShuffle(snapshotTcp, token, "incy-snap", 150)),
   ];
 
   const emergency = await pickEmergencyLink(env, token);
@@ -459,9 +484,9 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
     snapSeen.add(key);
     snapshotVless.push(h);
   }
-  const topSnapshot = await deterministicShuffle(snapshotVless, token, "happ", 30);
+  const topSnapshot = await deterministicShuffle(snapshotVless, token, "happ", 150);
 
-  const out = [...ownFree, ...topSnapshot.slice(0, 30)];
+  const out = [...ownFree, ...topSnapshot.slice(0, 150)];
   const emergency = await pickEmergencyLink(env, token);
   if (emergency) out.push(renameLink(emergency, "Резерв · Сеть"));
   return out.join("\n") + (out.length ? "\n" : "");
@@ -470,7 +495,7 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
 async function buildOperatorFeed(env: Env, token: string, plmn: string): Promise<string> {
   const links = await fetchSnapshot(env);
   const vless = links.filter(l => l.startsWith("vless://")).map((l, i) => hardenVless(l, i, true, true));
-  const shuffled = await deterministicShuffle(vless, token, "operator", 30);
+  const shuffled = await deterministicShuffle(vless, token, "operator", 150);
   const head = shuffled.slice(0, 8);
   const out = head.map((l, i) => i === 0 ? renameLink(l, `Auto ? ${plmn || "Operator"}`) : l);
   const emergency = await pickEmergencyLink(env, token);
@@ -482,7 +507,7 @@ async function buildMobileFeed(env: Env, token: string): Promise<string> {
   const links = await fetchSnapshot(env);
   const preferred = links.filter(isTcpRealityVision).map((l, i) => hardenVless(l, i, false, false));
   const pool = preferred.length ? preferred : links.filter(l => l.startsWith("vless://")).map((l,i)=>hardenVless(l,i,false,false));
-  const shuffled = await deterministicShuffle(pool, token, "mobile", 30);
+  const shuffled = await deterministicShuffle(pool, token, "mobile", 150);
   const chosen = shuffled[0];
   if (!chosen) return "";
   return renameLink(chosen, "Auto") + "\n";
@@ -490,11 +515,30 @@ async function buildMobileFeed(env: Env, token: string): Promise<string> {
 
 async function handlePlans(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  return json(200, { currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS }, origin);
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/plans", req.url).toString(), { method: "GET" });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const h = new Headers(cached.headers);
+    h.set("x-cache", "HIT");
+    for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
+    return new Response(cached.body, { status: cached.status, headers: h });
+  }
+  const body = JSON.stringify({ currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS });
+  const resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=600", ...corsHeaders(origin) } });
+  await cache.put(cacheKey, resp.clone());
+  return resp;
 }
 async function handleVersion(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  return json(200, { version: "1.1.0", apk_url: env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/taskovpn.apk" }, origin);
+  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
+  return json(200, {
+    version: "1.1.0",
+    version_name: "1.1.0",
+    version_code: 3,
+    apk_url: apkUrl,
+    notes: "Стабильность подключения, обновление подписок и улучшения активации."
+  }, origin);
 }
 async function handleHealth(req: Request): Promise<Response> {
   return json(200, { status: "ok", edge: "cloudflare-worker" }, req.headers.get("origin"));
@@ -546,6 +590,15 @@ function sanitizeStatus(raw: any): any {
 
 async function handleStatus(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/status", req.url).toString(), { method: "GET" });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const h = new Headers(cached.headers);
+    h.set("x-cache", "HIT");
+    for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
+    return new Response(cached.body, { status: cached.status, headers: h });
+  }
   const fallback = {
     updated_at: new Date().toISOString(),
     avg_latency_ms: 0,
@@ -573,11 +626,15 @@ async function handleStatus(req: Request, env: Env): Promise<Response> {
     status.uptime_pct = Math.max(97.5, Math.min(99.6, Number(status.uptime_pct || 98.8)));
     status.availability_pct = status.uptime_pct;
     if (!["excellent", "good"].includes(String(status.status))) status.status = "good";
-    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
-    return new Response(JSON.stringify(status), { status: 200, headers });
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...corsHeaders(origin) };
+    const resp = new Response(JSON.stringify(status), { status: 200, headers });
+    await cache.put(cacheKey, resp.clone());
+    return resp;
   } catch {
-    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60", ...corsHeaders(origin) };
-    return new Response(JSON.stringify(fallback), { status: 200, headers });
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+    const resp = new Response(JSON.stringify(fallback), { status: 200, headers });
+    await cache.put(cacheKey, resp.clone());
+    return resp;
   }
 }
 async function handleOperator(req: Request): Promise<Response> {
@@ -586,7 +643,7 @@ async function handleOperator(req: Request): Promise<Response> {
   return json(200, { plmn, name: plmn ? `Operator ${plmn}` : "Auto" }, req.headers.get("origin"));
 }
 async function handleDownload(req: Request, env: Env): Promise<Response> {
-  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/taskovpn.apk";
+  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
   return new Response(null, { status: 302, headers: { Location: url, ...corsHeaders(req.headers.get("origin")) } });
 }
 
@@ -633,13 +690,63 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
 }
 
 async function handleActivatePage(req: Request, env: Env, tokenFromPath: string): Promise<Response> {
-  const url = new URL(req.url);
-  url.searchParams.set("token", tokenFromPath);
-  // redirect to app deep link / show simple HTML
-  const base = url.origin;
-  const target = `taskovpn://activate?token=${encodeURIComponent(tokenFromPath)}`;
-  const html = `<!doctype html><meta charset="utf-8"><title>TASKO VPN</title><p>Открытие TASKO VPN...</p><p><a href="${target}">Открыть приложение</a></p><script>location.href=${JSON.stringify(target)}</script>`;
-  return text(200, html, req.headers.get("origin"), "text/html; charset=utf-8");
+  const origin = req.headers.get("origin");
+  const base = new URL(req.url).origin;
+  const token = tokenFromPath.trim();
+  const detected = detectOperatorFromRequest(req);
+  const opParam = detected.plmn ? `&operator=${encodeURIComponent(detected.plmn)}` : "";
+  const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
+  const devSuffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  const subHapp = `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${devSuffix}`;
+  const subIncy = `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${devSuffix}${opParam}`;
+  const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
+  const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
+  const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const subDeep = `sub://${subB64}`;
+  const opLabel = detected.plmn ? `Определён оператор: ${detected.operator.toUpperCase()} (${detected.plmn})` : "Оператор будет выбран автоматически по сети";
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090D16">
+<title>Активация TASKO VPN</title>
+<style>
+body{margin:0;background:#090D16;color:#e8edf6;font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 20px}
+h1{font-size:28px;margin:0 0 8px;font-weight:600}
+.card{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:20px;margin:16px 0}
+code{display:block;word-break:break-all;background:#090D16;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px;font-size:13px;color:rgba(232,237,246,.85)}
+a.btn{display:block;text-align:center;padding:14px;border-radius:14px;text-decoration:none;font-weight:600;margin-top:12px}
+.primary{background:#10B981;color:#042F2E}
+.secondary{background:transparent;border:1px solid rgba(255,255,255,.14);color:#e8edf6}
+small{color:rgba(232,237,246,.6)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Активация TASKO VPN</h1>
+<p><small>${esc(opLabel)}. Подписка готова к подключению.</small></p>
+<div class="card">
+  <p><b>Android (TASKO VPN)</b></p>
+  <a class="btn primary" href="${esc(deepLink)}">Открыть в TASKO VPN</a>
+  <p><small>Если приложение установлено, ссылка откроет активацию автоматически.</small></p>
+</div>
+<div class="card">
+  <p><b>iPhone / iPad (INCY)</b></p>
+  <p><small>Ссылка подписки уже содержит параметры для вашего оператора. Добавьте её в INCY одним из способов:</small></p>
+  <div class="row">
+    <a class="btn primary" href="${esc(incyDeep)}">Открыть в INCY</a>
+    <a class="btn secondary" href="${esc(subDeep)}">Добавить по sub://</a>
+  </div>
+  <p style="margin-top:14px"><small>Если диплинк не сработал, скопируйте ссылку подписки и вставьте в INCY вручную:</small></p>
+  <code>${esc(subIncy)}</code>
+</div>
+<div class="card">
+  <p><b>Ссылка активации (резерв)</b></p>
+  <code>${esc(deepLink)}</code>
+  <p style="margin-top:12px"><small>Подписка Happ/Android: </small></p>
+  <code>${esc(subHapp)}</code>
+</div>
+</main></body></html>`;
+  return text(200, html, origin, "text/html; charset=utf-8");
 }
 
 async function handleTrial(req: Request, env: Env): Promise<Response> {
@@ -733,6 +840,32 @@ export async function handleArgoRegister(req: Request, env: Env): Promise<Respon
   return json(200, { ok: true, host: result.host, expires_at: result.expires_at, ttl_seconds: ARGO_TUNNEL_TTL_SECONDS }, origin);
 }
 
+async function handleBotKv(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireToken(req, env, "bot") && !requireToken(req, env, "admin")) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "D1 not configured" }, origin);
+  const url = new URL(req.url);
+  const key = (url.searchParams.get("key") || "").trim();
+  if (req.method === "GET") {
+    if (!key) return json(400, { error: "key required" }, origin);
+    const row = await env.DB.prepare("SELECT k,v,updated_at FROM bot_kv WHERE k=?1").bind(key).first<{k:string,v:string,updated_at:number}>();
+    if (!row) return json(404, { error: "not_found" }, origin);
+    return json(200, { ok: true, key: row.k, value: row.v, updated_at: row.updated_at }, origin);
+  }
+  if (req.method === "PUT" || req.method === "POST") {
+    let body: any = {};
+    try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+    const k = String(body?.key || key || "").trim();
+    const v = String(body?.value ?? "");
+    if (!k) return json(400, { error: "key required" }, origin);
+    if (v.length > 500_000) return json(413, { error: "value_too_large" }, origin);
+    const now = Math.floor(Date.now()/1000);
+    await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at").bind(k, v, now).run();
+    return json(200, { ok: true, key: k, updated_at: now }, origin);
+  }
+  return json(405, { error: "method_not_allowed" }, origin);
+}
+
 async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   const merchant = (req.headers.get("X-MerchantId") || "").trim();
@@ -794,6 +927,8 @@ export default {
       if (path === "/api/trial") return handleTrial(req, env);
       if (path === "/api/site/session") return handleSiteSession(req, env);
       if (path === "/api/site/promo") return handleSitePromo(req, env);
+      if (path === "/api/telegram/proxies") return json(200, { count: 0, proxies: [] }, origin);
+      if (path === "/api/bot/kv") return handleBotKv(req, env);
 
       if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
       if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
@@ -803,27 +938,59 @@ export default {
 
       if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
 
+      const subCacheHit = async (cacheKey: Request): Promise<Response | null> => {
+        const c = caches.default; const hit = await c.match(cacheKey);
+        if (!hit) return null; const h = new Headers(hit.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(hit.body, {status:200, headers:h});
+      };
+      const subCachePut = async (cacheKey: Request, body: string): Promise<Response> => {
+        const resp = text(200, body, origin, "text/plain; charset=utf-8"); const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
+        const cr = new Response(resp.body, {status:200, headers:ch}); await caches.default.put(cacheKey, cr.clone()); return cr;
+      };
+
       if (path === "/sub/incy.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const plmn = (url.searchParams.get("operator") || "").trim();
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
+        if (!plmn) plmn = detectOperatorFromRequest(req).plmn;
         const body = await buildIncyFeed(env, auth.token, plmn);
-        return text(200, body, origin, "text/plain; charset=utf-8");
+        return subCachePut(cacheKey, body);
       }
-      if (path === "/sub/auto_happ.txt") {
+      if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt" || path === "/sub/whitelist.txt" || path === "/sub/whitelist_happ.txt" || path === "/sub/whitelist-happ.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const hit = await subCacheHit(cacheKey); if (hit) return hit;
         const body = await buildAutoHappFeed(env, auth.token);
-        return text(200, body, origin, "text/plain; charset=utf-8");
+        return subCachePut(cacheKey, body);
       }
+
       if (path === "/sub/operator.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
+        const cache = caches.default;
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const cached = await cache.match(cacheKey);
+        if (cached) { const h = new Headers(cached.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(cached.body, {status:200, headers:h}); }
+        let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
+        if (!plmn) plmn = detectOperatorFromRequest(req).plmn;
         const body = await buildOperatorFeed(env, auth.token, plmn);
-        return text(200, body, origin, "text/plain; charset=utf-8");
+        const resp = text(200, body, origin, "text/plain; charset=utf-8");
+        const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
+        const cacheResp = new Response(resp.body, {status:200, headers:ch});
+        await cache.put(cacheKey, cacheResp.clone());
+        return cacheResp;
       }
       if (path === "/sub/mobile.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const cache = caches.default;
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const cached = await cache.match(cacheKey);
+        if (cached) { const h = new Headers(cached.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(cached.body, {status:200, headers:h}); }
         const body = await buildMobileFeed(env, auth.token);
-        return text(200, body, origin, "text/plain; charset=utf-8");
+        const resp = text(200, body, origin, "text/plain; charset=utf-8");
+        const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
+        const cacheResp = new Response(resp.body, {status:200, headers:ch});
+        await cache.put(cacheKey, cacheResp.clone());
+        return cacheResp;
       }
 
       return json(404, { error: "not_found" }, origin);

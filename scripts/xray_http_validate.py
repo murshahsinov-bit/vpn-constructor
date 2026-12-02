@@ -29,9 +29,10 @@ if str(ROOT) not in sys.path:
 from scripts.build_free_snapshot import write_outputs  # noqa: E402
 
 PASS_STATUSES = {"passed", "semi-passed"}
-DEFAULT_PRESET = "google"
+DEFAULT_PRESETS = ["google"]
 DEFAULT_TIMEOUT_S = 240
 DEFAULT_WORKERS = 16
+DIRTY_MARKERS = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many")
 Runner = Callable[..., Any]
 
 
@@ -47,7 +48,7 @@ def load_links(path: Path) -> tuple[dict[str, Any], list[str]]:
 
 
 def parse_results(raw: Any, links: list[str]) -> list[str]:
-    """Возвращает прошедшие ссылки в исходном порядке входного снимка."""
+    """Фильтрует прошедшие узлы; отбрасывает dirty/captcha/429 по маркерам в результате."""
     if isinstance(raw, dict):
         raw = raw.get("results", [])
     if not isinstance(raw, list):
@@ -60,12 +61,9 @@ def parse_results(raw: Any, links: list[str]) -> list[str]:
         status = str(item.get("status", "")).strip().lower()
         if status not in PASS_STATUSES:
             continue
-        link = str(
-            item.get("link")
-            or item.get("configLink")
-            or item.get("config_link")
-            or ""
-        ).strip()
+        if _is_dirty_result(item):
+            continue
+        link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
         if link in allowed:
             passed.add(link)
     return [link for link in links if link in passed]
@@ -75,14 +73,16 @@ def run_validation(
     links: list[str],
     binary: str | None = None,
     *,
-    preset: str = DEFAULT_PRESET,
+    preset: str | None = None,
+    presets: list[str] | None = None,
     timeout_s: int = DEFAULT_TIMEOUT_S,
     workers: int = DEFAULT_WORKERS,
     runner: Runner | None = None,
 ) -> tuple[list[str], bool]:
-    """Прогоняет ссылки через xray-knife.
+    """Проверяет узлы через xray-knife по одному или нескольким preset'ам.
 
-    Возвращает ``(links, ok)``: при ``ok=False`` список не фильтруется.
+    Возвращает ``(links, ok)``: при ``ok=False`` нельзя считать проверку пройденной.
+    Если передано несколько preset'ов, узел должен пройти все (пересечение).
     """
     if not links:
         return [], False
@@ -90,64 +90,51 @@ def run_validation(
     if not binary:
         return list(links), False
 
+    preset_list = [p.strip() for p in (presets or ([preset] if preset else DEFAULT_PRESETS)) if p and p.strip()]
+    if not preset_list:
+        preset_list = list(DEFAULT_PRESETS)
+
     run = runner or subprocess.run
-    with tempfile.TemporaryDirectory(prefix="tasko-xray-") as tmp:
-        links_path = Path(tmp) / "links.txt"
-        results_path = Path(tmp) / "results.json"
-        links_path.write_text("\n".join(links) + "\n", encoding="utf-8")
-        cmd = [
-            binary,
-            "http",
-            "-f",
-            str(links_path),
-            "-t",
-            str(max(1, workers)),
-            "-o",
-            str(results_path),
-            "-x",
-            "json",
-            "--sort",
-            "--timeout",
-            "5000",
-            "--mdelay",
-            "1500",
-            "--prescan",
-            "--prescan-timeout",
-            "3000",
-            "--prescan-workers",
-            "64",
-            "--diagnose=false",
-            "--check-preset",
-            preset,
-        ]
-        try:
-            proc = run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-                check=False,
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-            return list(links), False
+    current = list(links)
+    any_ok = False
+    for pr in preset_list:
+        with tempfile.TemporaryDirectory(prefix="tasko-xray-") as tmp:
+            links_path = Path(tmp) / "links.txt"
+            results_path = Path(tmp) / "results.json"
+            links_path.write_text("\n".join(current) + "\n", encoding="utf-8")
+            cmd = [
+                binary, "http", "-f", str(links_path), "-t", str(max(1, workers)),
+                "-o", str(results_path), "-x", "json", "--sort",
+                "--timeout", "5000", "--mdelay", "1500",
+                "--prescan", "--prescan-timeout", "3000", "--prescan-workers", "64",
+                "--diagnose=false", "--check-preset", pr,
+            ]
+            try:
+                proc = run(cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
+            except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+                continue
+            if getattr(proc, "returncode", None) not in (0, 3, 4):
+                continue
+            if not results_path.exists():
+                continue
+            try:
+                raw = json.loads(results_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+        passed = parse_results(raw, current)
+        any_ok = True
+        current = passed
+        if not current:
+            break
 
-        # 3/4 означают «ни один узел не прошёл», а не сбой запуска.
-        if getattr(proc, "returncode", None) not in (0, 3, 4):
-            return list(links), False
-        if not results_path.exists():
-            return list(links), False
-        try:
-            raw = json.loads(results_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return list(links), False
-
-    passed = parse_results(raw, links)
-    if not passed:
-        # Чекер отработал, но не нашёл живых узлов. Оставляем снимок как есть:
-        # лучше оставить проверенные TLS-узлы, чем сломать все подписки.
-        return list(links), True
-    return passed, True
-
+    if not any_ok:
+        return list(links), False
+    if not current:
+        # Если все отфильтрованы - не возвращаем грязный пул, но и не валимся молча:
+        # оставляем исходный список только если ни одна проверка не смогла выполниться;
+        # здесь проверки выполнились, значит пул реально плохой.
+        return [], True
+    return current, True
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -157,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="путь к xray-knife (по умолчанию XRAY_KNIFE_BIN или PATH)",
     )
-    parser.add_argument("--preset", default=DEFAULT_PRESET)
+    parser.add_argument("--preset", default=None, help="single preset (legacy)")
+    parser.add_argument("--presets", default="google", help="comma-separated presets, e.g. google")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_S)
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     args = parser.parse_args(argv)
@@ -166,11 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     passed, ok = run_validation(
         links,
         args.binary,
-        preset=args.preset,
+        presets=[x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()],
         timeout_s=args.timeout,
         workers=args.workers,
     )
-    report = {"ok": ok, "total": len(links), "passed": len(passed), "preset": args.preset}
+    report = {"ok": ok, "total": len(links), "passed": len(passed), "presets": [x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()]}
     print(json.dumps(report, ensure_ascii=False))
     if ok:
         write_outputs(

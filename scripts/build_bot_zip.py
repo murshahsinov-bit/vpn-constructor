@@ -25,6 +25,7 @@ FILES = [
     "payments.py",
     "logging_safety.py",
     "validators.py",
+    "legal_texts.py",
     "requirements.txt",
     ".env.example",
     "README.md",

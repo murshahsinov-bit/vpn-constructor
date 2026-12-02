@@ -1903,6 +1903,16 @@ def site_sitemap() -> Response:
     path = SITE_DIR / "sitemap.xml"
     return Response(path.read_text(encoding="utf-8"), mimetype="application/xml")
 
+@app.get("/legal/<path:filename>")
+def site_legal(filename: str) -> Response:
+    if not filename.endswith(".html"):
+        return Response("Not found", status=404)
+    legal_dir = SITE_DIR / "legal"
+    target = (legal_dir / filename).resolve()
+    if not str(target).startswith(str(legal_dir.resolve())):
+        return Response("Not found", status=404)
+    return send_from_directory(legal_dir, filename)
+
 
 @app.get(f"/{INDEXNOW_KEY}.txt")
 def site_indexnow_key() -> Response:

@@ -182,6 +182,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
     override fun ScreenContent() {
         val state by viewModel.state.collectAsStateWithLifecycle()
         val update by viewModel.update.collectAsStateWithLifecycle()
+        val updateDownloading by viewModel.updateDownloading.collectAsStateWithLifecycle()
+        val updateReadyToInstall by viewModel.updateReadyToInstall.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) {
             viewModel.telegramPlan.collect { plan -> handleTelegramPlan(plan) }
@@ -246,13 +248,18 @@ class ShieldActivity : HelperBaseComponentActivity() {
             },
             onTelegram = viewModel::openTelegram,
             onDismissUpdate = viewModel::dismissUpdate,
-            onDownloadUpdate = ::openUpdate,
+            onDownloadUpdate = { info ->
+                if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
+                else viewModel.startUpdateDownload(info)
+            },
         )
     }
 
     private fun openUpdate(info: AppUpdateInfo) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+        if (viewModel.updateReadyToInstall.value) {
+            viewModel.installDownloadedUpdate()
+        } else {
+            viewModel.startUpdateDownload(info)
         }
     }
 
@@ -916,6 +923,8 @@ private fun ShieldScreen(
     update?.let { info ->
         UpdateDialog(
             info = info,
+            downloading = updateDownloading,
+            readyToInstall = updateReadyToInstall,
             onDismiss = onDismissUpdate,
             onDownload = { onDownloadUpdate(info) },
         )
@@ -925,9 +934,16 @@ private fun ShieldScreen(
 @Composable
 private fun UpdateDialog(
     info: AppUpdateInfo,
+    downloading: Boolean,
+    readyToInstall: Boolean,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
 ) {
+    val buttonText = when {
+        readyToInstall -> "Установить"
+        downloading -> "Загрузка..."
+        else -> stringResource(R.string.shield_update_download)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardBg,
@@ -941,7 +957,8 @@ private fun UpdateDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.shield_update_message, info.versionName),
+                text = if (downloading) "Загружается ${info.versionName}… После загрузки откроется установщик."
+                       else stringResource(R.string.shield_update_message, info.versionName),
                 color = TextMuted,
                 fontSize = 13.sp,
             )
@@ -949,12 +966,13 @@ private fun UpdateDialog(
         confirmButton = {
             Button(
                 onClick = onDownload,
+                enabled = !downloading,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Accent,
                     contentColor = AccentDeep,
                 ),
             ) {
-                Text(stringResource(R.string.shield_update_download))
+                Text(buttonText)
             }
         },
         dismissButton = {
