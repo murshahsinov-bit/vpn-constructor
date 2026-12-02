@@ -21,7 +21,7 @@ object ShieldSpeedPolicy {
     const val MEASURED_SERVERS = 52
 
     private fun isBrutalCapable(item: ProfileItem): Boolean =
-        item.configType == com.v2ray.ang.util.AppConfig.EConfigType.HYSTERIA2
+        item.configType == com.v2ray.ang.AppConfig.EConfigType.HYSTERIA2
 
     /** Применяет лимит к одному профилю. @return true, если значение изменилось. */
     fun apply(item: ProfileItem): Boolean {
