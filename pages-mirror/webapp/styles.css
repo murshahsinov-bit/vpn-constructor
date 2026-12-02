@@ -82,3 +82,24 @@ h2 { margin: 8px 0 0; font-size: 20px; line-height: 1.25; font-weight: 620; lett
   .plan-actions { justify-content: flex-start; }
   .hero h1 { font-size: 24px; }
 }
+
+
+/* modal + docs + referral stats */
+.qr-box{display:flex;align-items:center;justify-content:center;width:200px;height:200px;margin:12px auto 0;background:#fff;border-radius:12px;padding:10px}
+.qr-box svg{width:180px;height:180px;display:block}
+.qr-fallback{color:#111827;font-size:12px;text-align:center;padding:16px}
+.ref-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.ref-stat{background:#0F1626;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px;text-align:center}
+.ref-stat-val{font-size:20px;font-weight:700;color:#F3F4F6}
+.ref-stat-lbl{font-size:11px;color:#94A3B8;margin-top:2px}
+.doc-btn{width:100%;text-align:left;background:transparent;border:1px solid rgba(255,255,255,.08);color:#E5E7EB;padding:12px 14px;border-radius:12px;font:inherit;cursor:pointer}
+.doc-btn:hover{background:rgba(255,255,255,.04)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:1000;padding:16px}
+.modal.hidden{display:none}
+.modal-sheet{width:min(720px,100%);max-height:85vh;background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+.modal-title{font-size:16px;font-weight:700;color:#F3F4F6}
+.modal-body{padding:16px;overflow:auto;color:#D1D5DB;font-size:14px;line-height:1.55}
+.modal-body h4{margin:14px 0 6px;font-size:14px;color:#F3F4F6}
+.modal-body p{margin:0 0 10px}
+.modal-body a{color:#93C5FD}

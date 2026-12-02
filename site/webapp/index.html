@@ -27,7 +27,7 @@
     <main class="screen" id="screen-home">
       <section class="card hero">
         <div class="eyebrow">Подключение</div>
-        <h1 id="statusTitle">Проверяем доступ</h1>
+        <h1 id="statusTitle">Проверяю доступ</h1>
         <p class="muted" id="statusText">Подождите пару секунд.</p>
         <div class="status-row">
           <div class="status-pill" id="statusPill">Проверка</div>
@@ -48,30 +48,30 @@
         </div>
         <div class="action-grid">
           <button class="primary-btn" id="connectBtn" type="button">Подключить в INCY</button>
-          <button class="secondary-btn" id="copyBtn" type="button">Скопировать подписку</button>
+          <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
         </div>
         <div class="sub-link-box">
           <div class="sub-link-label">Ссылка подписки</div>
           <div class="sub-link" id="subLink">Сначала активируйте пробный период или оформите подписку.</div>
         </div>
         <div class="qr-wrap" id="qrWrap" hidden>
-          <img id="qrImg" alt="QR-код подписки" width="180" height="180">
+          <div id="qrBox" class="qr-box" aria-label="QR-код подписки"></div>
         </div>
         <div class="inline-actions">
           <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
           <a class="text-btn" id="openIncyLink" href="https://apps.apple.com/ru/app/incy-vpn/id6757875743" target="_blank" rel="noopener">Скачать INCY</a>
         </div>
-        <p class="hint" id="operatorHint">Определяем оператора по сети...</p>
+        <p class="hint" id="operatorHint">Определяю оператора автоматически.</p>
       </section>
 
       <section class="card">
         <div class="section-head">
           <div>
             <div class="eyebrow">Пробный период</div>
-            <h2>3 дня без оплаты</h2>
+            <h2>3 дня бесплатно</h2>
           </div>
         </div>
-        <p class="muted">Один пробный период на устройство. После активации ссылка подписки появится здесь.</p>
+        <p class="muted">Один пробный период на устройство. После активации ссылка подписки появится сразу.</p>
         <button class="secondary-btn" id="trialBtn" type="button">Активировать пробный период</button>
         <p class="hint" id="trialHint"></p>
       </section>
@@ -97,8 +97,8 @@
     <main class="screen hidden" id="screen-ref">
       <section class="card">
         <div class="eyebrow">Реферальная ссылка</div>
-        <h2>Пригласить друга</h2>
-        <p class="muted">Отправьте ссылку другу. Когда он оформит подписку, бонус зачислится по правилам бота.</p>
+        <h2>Пригласите друга</h2>
+        <p class="muted">Отправьте ссылку другу. Когда друг оплатит первую подписку, вам начислится +7 бесплатных дней.</p>
         <div class="sub-link-box">
           <div class="sub-link-label">Ваша ссылка</div>
           <div class="sub-link" id="refLink">Загрузка...</div>
@@ -107,6 +107,11 @@
           <button class="primary-btn" id="copyRefBtn" type="button">Скопировать</button>
           <button class="secondary-btn" id="shareRefBtn" type="button">Поделиться</button>
         </div>
+        <div class="ref-stats" id="refStats">
+          <div class="ref-stat"><div class="ref-stat-val" id="refInvited">0</div><div class="ref-stat-lbl">Приглашено</div></div>
+          <div class="ref-stat"><div class="ref-stat-val" id="refPaid">0</div><div class="ref-stat-lbl">Оплатили</div></div>
+          <div class="ref-stat"><div class="ref-stat-val" id="refBonus">0</div><div class="ref-stat-lbl">Бонусных дней</div></div>
+        </div>
       </section>
     </main>
 
@@ -114,30 +119,41 @@
       <section class="card">
         <div class="eyebrow">Поддержка</div>
         <h2>Нужна помощь?</h2>
-        <p class="muted">Напишите в поддержку и укажите номер заказа, если вопрос по оплате. Не отправляйте лицензию в открытые чаты.</p>
+        <p class="muted">Напишите в поддержку и укажите номер заказа, если вопрос по оплате. Мы ответим в личных сообщениях.</p>
         <a class="primary-btn link-btn" href="https://t.me/SKPbITb" target="_blank" rel="noopener">Написать @SKPbITb</a>
         <a class="secondary-btn link-btn" href="https://t.me/taskovpnbot" target="_blank" rel="noopener">Открыть бот</a>
       </section>
       <section class="card">
         <div class="eyebrow">Документы</div>
         <div class="doc-links">
-          <a class="doc-link" href="https://taskovpn-sub.pages.dev/legal/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a>
-          <a class="doc-link" href="https://taskovpn-sub.pages.dev/legal/terms.html" target="_blank" rel="noopener">Пользовательское соглашение</a>
-          <a class="doc-link" href="https://taskovpn-sub.pages.dev/legal/tariffs.html" target="_blank" rel="noopener">Тарифы и стоимость</a>
-          <a class="doc-link" href="https://taskovpn-sub.pages.dev/legal/support.html" target="_blank" rel="noopener">Поддержка</a>
+          <button class="doc-link doc-btn" type="button" data-doc="privacy">Политика конфиденциальности</button>
+          <button class="doc-link doc-btn" type="button" data-doc="terms">Пользовательское соглашение</button>
+          <button class="doc-link doc-btn" type="button" data-doc="help">Помощь и инструкция</button>
         </div>
-        <p class="hint">Идентификатор документации для проверки: PlaVER. Дата редакции: 02.12.2026.</p>
+        <p class="hint">Идентификатор документов: PlaVER. Дата редакции: 02.12.2026.</p>
       </section>
     </main>
 
     <nav class="tabbar" aria-label="Навигация">
       <button class="tab active" data-screen="home" type="button">Главная</button>
       <button class="tab" data-screen="plans" type="button">Тарифы</button>
-      <button class="tab" data-screen="ref" type="button">Рефералка</button>
+      <button class="tab" data-screen="ref" type="button">Рефералы</button>
       <button class="tab" data-screen="help" type="button">Помощь</button>
     </nav>
   </div>
+
+  <div class="modal hidden" id="docModal" aria-hidden="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" id="docModalTitle">Документ</div>
+        <button class="ghost-btn" id="docModalClose" type="button">Закрыть</button>
+      </div>
+      <div class="modal-body" id="docModalBody"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" aria-live="polite"></div>
+  <script src="./vendor/qrcode.min.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

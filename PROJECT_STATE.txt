@@ -2862,3 +2862,10 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Telegram webhook set to `https://taskovpn-edge.tabasaranbusinessman.workers.dev/telegram/webhook` (allowed_updates message,callback_query, drop_pending_updates true); getWebhookInfo shows url set, pending 0, last_error empty.
 - BotFather Menu Button set via telethon to `https://taskovpn-sub.pages.dev/webapp/` / "Открыть TASKO". /start live verification via telethon was ambiguous in this env; webhook endpoint is active.
 - h1cloud bot remains down; webhook now primary.
+
+## Update 2026-12-02 20:12:01 +0300 - Ecosystem sync & fixes (tasko_vpn_ecosystem_sync_and_fixes_prompt)
+- Webapp (site/pages-mirror synced): canonical sub URL https://taskovpn-sub.pages.dev/sub/incy.txt; local QR generator (vendor/qrcode.min.js), no external qrserver; embedded docs modal (privacy/terms/help, PlaVER 02.12.2026); referral stats/link/share; CryptoBot payment button calls /api/webapp/cryptobot.
+- Worker: /api/webapp/profile returns referral stats and binds start_param ref; /api/webapp/cryptobot added; Platega webhook issues license on paid, updates bot_licenses, rewards referrer +7 days on first paid, notifies users; CryptoBot webhook added with signature check; referrals table migration 0006 applied; bot webhook binds /start ref_, issues trial directly, adds Рефералы callback, keyboard updated.
+- Deploys: taskovpn-edge b67f2105-69b0-4bdf-8322-95b14a941317, D1 migration 0006_referrals applied, pages https://463b894e.taskovpn-sub.pages.dev.
+- Checks: pytest 335 passed, node --check webapp/site js OK, text hygiene OK.
+- Remaining risks: full bot parity (promo codes, all admin flows) still limited in worker webhook vs python bot; CryptoBot token/Platega secrets must be configured in CF for live payments; Beget SSL/FTP still manual; h1cloud bot still down (webhook primary).
