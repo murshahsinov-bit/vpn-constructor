@@ -223,6 +223,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
         ShieldScreen(
             state = state,
             update = update,
+            updateDownloading = updateDownloading,
+            updateReadyToInstall = updateReadyToInstall,
             onToggle = {
                 when (state.status) {
                     ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
@@ -634,6 +636,8 @@ private fun ShieldActivationScreen(
 private fun ShieldScreen(
     state: ShieldUiState,
     update: AppUpdateInfo?,
+    updateDownloading: Boolean,
+    updateReadyToInstall: Boolean,
     onToggle: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
