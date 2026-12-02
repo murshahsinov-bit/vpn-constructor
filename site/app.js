@@ -26,11 +26,33 @@
   }
 
   async function api(path, options) {
-    var url = /^https?:\/\//i.test(path) ? path : (API_BASE + path);
-    var response = await fetch(url, options);
-    var body = await response.json().catch(function () { return {}; });
-    if (!response.ok) throw new Error(body.error || 'Request failed');
-    return body;
+    if (/^https?:\/\//i.test(path)) {
+      var directResp = await fetch(path, options);
+      var directBody = await directResp.json().catch(function () { return {}; });
+      if (!directResp.ok) throw new Error(directBody.error || 'Request failed');
+      return directBody;
+    }
+    var bases = API_FALLBACK_BASES.slice();
+    var lastErr = null;
+    for (var i = 0; i < bases.length; i++) {
+      var base = String(bases[i] || "").replace(/\/+$/, "");
+      try {
+        var response = await fetch(base + path, options);
+        var body = await response.json().catch(function () { return {}; });
+        if (!response.ok) {
+          if (response.status >= 500 || response.status === 404) {
+            lastErr = new Error(body.error || 'Request failed');
+            continue;
+          }
+          throw new Error(body.error || 'Request failed');
+        }
+        API_BASE = base;
+        return body;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Request failed');
   }
 
   function renderPlans(data) {

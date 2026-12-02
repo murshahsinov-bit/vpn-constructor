@@ -21,6 +21,7 @@ object ShieldConfig {
      * All are routed outside the tunnel.
      */
     val PANEL_FALLBACK_HOSTS = listOf(
+        "taskovpn-sub.pages.dev",
         SUBSCRIPTION_HOST,
         "taskovpn.duckdns.org",
         "taskovpn.212-193-3-178.nip.io",
@@ -43,10 +44,12 @@ object ShieldConfig {
 
     /** Canonical panel first, then public aliases for network recovery. */
     val PANEL_API_BASE_URLS: List<String> = buildList {
-        add(panelBase)
-        if (panelBase != "http://$BEGET_HOST") add("http://$BEGET_HOST")
+        add("https://taskovpn-sub.pages.dev")
+        add("https://$BEGET_HOST")
+        add("http://$BEGET_HOST")
         add("https://$SUBSCRIPTION_HOST")
         add("https://taskovpn.duckdns.org")
+        if (panelBase.isNotBlank()) add(panelBase)
         PANEL_FALLBACK_HOSTS.forEach { host ->
             val url = "https://$host"
             if (url !in this) add(url)
@@ -55,7 +58,7 @@ object ShieldConfig {
 
     /** All panel domains (canonical + mirrors) for routing/failover checks. */
     val PANEL_DOMAINS: List<String> =
-        (listOf(BEGET_HOST, SUBSCRIPTION_HOST) + PANEL_FALLBACK_HOSTS).distinct()
+        (listOf("taskovpn-sub.pages.dev", BEGET_HOST, SUBSCRIPTION_HOST) + PANEL_FALLBACK_HOSTS).distinct()
 
     /** Happ/INCY share-link list root. */
     private val subscriptionBase: String get() = "$panelBase/sub"

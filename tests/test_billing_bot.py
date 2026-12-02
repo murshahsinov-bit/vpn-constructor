@@ -576,6 +576,32 @@ def test_admin_issue_is_gated_and_issues_without_payment(tmp_path):
     assert worker.issue_calls == [("m3", "android")]
     assert "/activate/" in bot.texts()
 
+def test_admin_issue_refreshes_stale_target_license_cache(tmp_path):
+    worker = FakeWorker()
+    bot = StoredBot(worker, tmp_path)
+    # Preload stale/expired cache for target user
+    bot._licenses["777"] = {
+        "token": "SVS1.old.token",
+        "device": "android",
+        "expires_on": "2000-01-01",
+        "expires_unix": 1,
+        "days_left": 0,
+        "plan": "m1",
+        "issued_at": 1,
+        "reminded_for": "expired:2000-01-01",
+        "operator": "",
+    }
+    bot._save_licenses()
+
+    bot.handle_update(message_update("/admin issue m1 android 777", user_id=42))
+
+    assert worker.issue_calls == [("m1", "android")]
+    saved = json.loads((tmp_path / "licenses.json").read_text(encoding="utf-8"))
+    assert "777" in saved
+    assert saved["777"]["days_left"] > 0
+    assert int(saved["777"].get("expires_unix") or 0) > 1000000000
+
+
 
 def test_admin_help_lists_plan_ids(tmp_path):
     bot = StoredBot(FakeWorker(), tmp_path)

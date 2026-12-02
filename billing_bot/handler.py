@@ -716,17 +716,20 @@ class BillingBot:
             return
         previous = self._licenses.get(str(user_id)) or {}
         expires_unix = int(info.get("expires_unix") or info.get("exp") or 0)
+        days_left = int(info.get("days_left") or 0)
+        if expires_unix and days_left <= 0:
+            import time as _time
+            rem = expires_unix - int(_time.time())
+            days_left = max(0, (rem + 86399) // 86400) if rem > 0 else 0
         self._licenses[str(user_id)] = {
             "token": token,
             "device": device,
             "expires_on": str(info.get("expires_on") or ""),
             "expires_unix": expires_unix,
-            "days_left": int(info.get("days_left") or 0),
+            "days_left": days_left,
             "plan": str(info.get("plan") or ""),
             "issued_at": int(info.get("issued_at") or 0),
-            "reminded_for": str(previous.get("reminded_for") or "")
-            if previous.get("token") == token
-            else "",
+            "reminded_for": "",
             "operator": str(previous.get("operator") or ""),
         }
         self._save_licenses()
