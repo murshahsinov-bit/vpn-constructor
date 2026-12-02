@@ -3,7 +3,8 @@
 Дата редакции: 02.12.2026
 
 Сервис: **TASKO VPN**  
-Сайт: <http://murshab0.beget.tech/>  
+Сайт: <https://taskovpn-sub.pages.dev/>  
+Запасное зеркало: <http://murshab0.beget.tech/>  
 Бот: [@taskovpnbot](https://t.me/taskovpnbot)  
 Поддержка: [@SKPbITb](https://t.me/SKPbITb)
 

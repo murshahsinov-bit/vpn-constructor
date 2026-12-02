@@ -2699,12 +2699,12 @@ def build_bot_from_env() -> BillingBot:
     site_url = (
         os.getenv("BOT_SITE_URL")
         or os.getenv("PUBLIC_BASE_URL")
-        or "http://murshab0.beget.tech"
+        or "https://taskovpn-sub.pages.dev"
     ).strip().rstrip("/")
     subscription_base = (
         os.getenv("SUBSCRIPTION_BASE_URL")
         or os.getenv("PUBLIC_BASE_URL")
-        or "http://murshab0.beget.tech"
+        or "https://taskovpn-sub.pages.dev"
     ).strip().rstrip("/")
     # Bothost монтирует постоянный диск в DATA_DIR (/app/data): файлы рядом с
     # кодом переживают перезапуск, но не пересборку контейнера.

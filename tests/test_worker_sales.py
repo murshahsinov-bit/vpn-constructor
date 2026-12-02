@@ -625,7 +625,7 @@ def test_public_site_copy_is_russian():
     assert "TASKO VPN" in html
     assert "<title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>" in html
     assert 'property="og:image"' in html
-    assert 'content="https://murshab0.beget.tech/og.png"' in html
+    assert 'content="https://taskovpn-sub.pages.dev/og.png"' in html
     assert not re.search(r"[\u4e00-\u9fff]", html)
 
 

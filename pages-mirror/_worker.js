@@ -1,7 +1,9 @@
 const DEFAULT_ORIGIN = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
 const BLOCKED_PATHS = [/^\/api\/admin(?:\/|$)/, /^\/telegram\/webhook(?:\/|$)/];
+const PROXY_PREFIXES = ["/api/", "/sub/", "/healthz", "/activate", "/download", "/telegram/"];
 const STRIP_HEADERS = new Set(["host","cf-connecting-ip","cf-ipcountry","cf-ray","x-forwarded-for","x-forwarded-proto"]);
 function blocked(pathname){ return BLOCKED_PATHS.some(re=>re.test(pathname)); }
+function shouldProxy(pathname){ return PROXY_PREFIXES.some(p=>pathname === p || pathname.startsWith(p)); }
 function forwardedHeaders(headers){
   const result = new Headers();
   for (const [name,value] of headers.entries()) {
@@ -14,6 +16,9 @@ export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
     if (blocked(incoming.pathname)) return new Response("Not found", { status: 404 });
+    if (!shouldProxy(incoming.pathname)) {
+      return env.ASSETS.fetch(request);
+    }
     const origin = new URL(env.ORIGIN_URL || DEFAULT_ORIGIN);
     const target = new URL(incoming.pathname + incoming.search, origin);
     const method = request.method.toUpperCase();

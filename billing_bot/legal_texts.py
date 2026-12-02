@@ -9,7 +9,8 @@ from __future__ import annotations
 SUPPORT_CONTACT = "@SKPbITb"
 SUPPORT_URL = "https://t.me/SKPbITb"
 SERVICE_NAME = "TASKO VPN"
-SERVICE_SITE = "http://murshab0.beget.tech/"
+SERVICE_SITE = "https://taskovpn-sub.pages.dev/"
+BACKUP_SITE = "http://murshab0.beget.tech/"
 SERVICE_BOT = "@taskovpnbot"
 REVIEW_MARKER = "PlaVER"
 DOC_DATE = "02.12.2026"
@@ -18,7 +19,7 @@ LEGAL_DOCS: dict[str, str] = {
     "privacy": (
         "<b>Политика конфиденциальности</b>\n"
         f"Редакция от {DOC_DATE}\n\n"
-        f"1. Общие положения. Сервис {SERVICE_NAME} ({SERVICE_SITE}, {SERVICE_BOT}) "
+        f"1. Общие положения. Сервис {SERVICE_NAME} ({SERVICE_SITE}, запасное зеркало: {BACKUP_SITE}, {SERVICE_BOT}) "
         "обрабатывает сведения пользователей для оформления и обслуживания цифровой подписки.\n\n"
         "2. Какие данные обрабатываются: идентификатор Telegram, публичное имя пользователя (при наличии), "
         "текст обращений в поддержку, выбранное устройство, идентификатор подписки, срок действия, "
@@ -40,7 +41,7 @@ LEGAL_DOCS: dict[str, str] = {
         "<b>Пользовательское соглашение</b>\n"
         f"Редакция от {DOC_DATE}\n\n"
         f"1. Общие положения. Настоящее соглашение регулирует использование сервиса {SERVICE_NAME} "
-        f"({SERVICE_SITE}, {SERVICE_BOT}).\n\n"
+        f"({SERVICE_SITE}, запасное зеркало: {BACKUP_SITE}, {SERVICE_BOT}).\n\n"
         "2. Характер услуг и цифровых товаров. Сервис предоставляет цифровой доступ к сервису "
         "шифрования трафика (VPN) по подписке на выбранный срок: 30, 90, 180 или 365 дней. "
         "Доступ активируется по цифровой лицензии/ссылке после подтверждения оплаты.\n\n"
@@ -66,7 +67,7 @@ LEGAL_DOCS: dict[str, str] = {
     ),
     "support": (
         "<b>Поддержка</b>\n\n"
-        f"Сервис: {SERVICE_NAME} ({SERVICE_SITE}, {SERVICE_BOT})\n"
+        f"Сервис: {SERVICE_NAME} ({SERVICE_SITE}, запасное зеркало: {BACKUP_SITE}, {SERVICE_BOT})\n"
         f"Контакт поддержки: {SUPPORT_CONTACT} — {SUPPORT_URL}\n\n"
         "Обращения принимаются в личные сообщения. При вопросе по оплате "
         "укажите номер заказа. Не передавайте идентификатор подписки в открытые чаты.\n\n"

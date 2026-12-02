@@ -9,7 +9,7 @@ import pytest
 
 from billing_bot import handler
 
-EDGE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+EDGE = "https://taskovpn-sub.pages.dev"
 
 
 def test_build_bot_from_env_uses_edge_and_survives_payment_env(

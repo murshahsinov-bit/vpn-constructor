@@ -376,7 +376,7 @@ def test_plan_opens_all_payment_methods(tmp_path):
     bot.handle_update(callback_update("plan:m3:ios"))
 
     markup = bot.sent[-1][2]
-    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row if "callback_data" in button]
     assert callbacks == [
         "pay:platega_card:m3:ios",
         "pay:platega_sbp:m3:ios",
@@ -405,7 +405,7 @@ def test_unconfigured_provider_offers_another_method(tmp_path):
 
     assert "недоступен" in bot.texts()
     markup = bot.sent[-1][2]
-    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row if "callback_data" in button]
     assert "pay:stars:m1:android" in callbacks
 
 
@@ -1176,7 +1176,7 @@ def test_android_license_offers_apk_or_incy_with_warning(tmp_path):
 
     bot.handle_update(callback_update("trial:android"))
     markup = bot.sent[-1][2]
-    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row if "callback_data" in button]
     assert "platform:apk" in callbacks
     assert "platform:incy" in callbacks
     assert "Auto + список стран" in bot.texts()
@@ -1424,7 +1424,7 @@ def test_main_menu_has_faq_and_long_plans_are_marked(tmp_path):
 
     bot.handle_update(message_update("/start"))
     markup = bot.sent[-1][2]
-    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row if "callback_data" in button]
     assert "faq:list" in callbacks
     assert "trial:pick" in callbacks
 

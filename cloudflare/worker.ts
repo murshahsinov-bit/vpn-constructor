@@ -1026,6 +1026,163 @@ async function handleBotDeleteUser(req: Request, env: Env): Promise<Response> {
   return json(200, { ok: true, user_id: userId, deleted: true }, origin);
 }
 
+
+function parseInitData(initData: string): { hash: string; data: Map<string,string>; dataCheckString: string } {
+  const params = new URLSearchParams(initData);
+  const hash = (params.get("hash") || "").trim();
+  params.delete("hash");
+  const pairs: string[] = [];
+  const data = new Map<string,string>();
+  Array.from(params.keys()).sort().forEach((k) => {
+    const v = params.get(k) ?? "";
+    data.set(k, v);
+    pairs.push(`${k}=${v}`);
+  });
+  return { hash, data, dataCheckString: pairs.join("\n") };
+}
+
+async function hmacSha256Raw(key: ArrayBuffer | Uint8Array | string, data: string): Promise<ArrayBuffer> {
+  const enc = new TextEncoder();
+  const keyData = typeof key === "string" ? enc.encode(key) : (key instanceof Uint8Array ? key : new Uint8Array(key));
+  const cryptoKey = await crypto.subtle.importKey("raw", keyData, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return await crypto.subtle.sign("HMAC", cryptoKey, enc.encode(data));
+}
+
+async function validateTelegramInitData(initData: string, botToken: string, maxAgeSec = 86400): Promise<{ ok: boolean; user?: any; auth_date?: number; error?: string }> {
+  if (!initData || !botToken) return { ok: false, error: "missing_init_data_or_bot_token" };
+  const { hash, data, dataCheckString } = parseInitData(initData);
+  if (!hash || !dataCheckString) return { ok: false, error: "invalid_init_data" };
+  const secretKey = await hmacSha256Raw("WebAppData", botToken);
+  const sig = await hmacSha256Raw(secretKey, dataCheckString);
+  const calc = hex(sig);
+  if (calc !== hash.toLowerCase()) return { ok: false, error: "invalid_hash" };
+  const authDate = parseInt(data.get("auth_date") || "0", 10) || 0;
+  const now = Math.floor(Date.now() / 1000);
+  if (maxAgeSec > 0 && authDate > 0 && Math.abs(now - authDate) > maxAgeSec) return { ok: false, error: "init_data_expired" };
+  let user: any = undefined;
+  const userRaw = data.get("user");
+  if (userRaw) { try { user = JSON.parse(userRaw); } catch {} }
+  return { ok: true, user, auth_date: authDate };
+}
+
+async function handleWebappAuth(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok) return json(401, { ok: false, error: v.error }, origin);
+  return json(200, { ok: true, user: v.user || null, auth_date: v.auth_date || null }, origin);
+}
+
+async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const userId = String(v.user.id);
+  let licenses: any[] = [];
+  let botUser: any = null;
+  if (env.DB) {
+    try {
+      const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 5").bind(userId).all();
+      licenses = (lic?.results || []).map((r: any) => ({ ...r, license_key: String(r.license_key || "") }));
+    } catch {}
+    try { botUser = await env.DB.prepare("SELECT user_id, username, first_name, updated_at FROM bot_users WHERE user_id=?1 LIMIT 1").bind(userId).first(); } catch {}
+  }
+  const base = publicBase(env, req);
+  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, plans: PLANS, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
+}
+
+
+async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const planId = String(body?.plan_id || body?.planId || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const plan = PLANS.find(p => p.id === planId);
+  if (!plan) return json(400, { error: "invalid_plan" }, origin);
+  const uid = String(v.user.id);
+  const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
+  const tgBody = {
+    title: `TASKO VPN — ${plan.title}`,
+    description: `Доступ на ${plan.days} дней. Автоподбор узлов и инструкция подключения.`,
+    payload,
+    currency: "XTR",
+    prices: [{ label: plan.title, amount: plan.price_stars }],
+  };
+  const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tgBody)
+  });
+  const tgData: any = await tgResp.json().catch(() => ({}));
+  if (!tgResp.ok || !tgData?.ok) return json(502, { ok: false, error: "telegram_invoice_failed", detail: String(tgData?.description || tgResp.status) }, origin);
+  return json(200, { ok: true, invoice_link: String(tgData.result) }, origin);
+}
+
+async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const planId = String(body?.plan_id || body?.planId || "").trim();
+  const method = String(body?.method || "card").trim().toLowerCase(); // card | sbp
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const plan = PLANS.find(p => p.id === planId);
+  if (!plan) return json(400, { error: "invalid_plan" }, origin);
+  const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
+  const secret = (env.PLATEGA_SECRET || "").trim();
+  if (!merchantId || !secret) return json(503, { error: "platega_not_configured" }, origin);
+  const uid = String(v.user.id);
+  const paymentMethod = method === "sbp" ? 10 : 11;
+  const orderId = `wa-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
+  const returnUrl = (env.BOT_URL || "https://t.me/taskovpnbot").trim();
+  const payload = {
+    paymentMethod,
+    paymentDetails: { amount: Number(plan.price_rub.toFixed(2)), currency: "RUB" },
+    description: `TASKO VPN — ${plan.title}`,
+    return: returnUrl,
+    failedUrl: returnUrl,
+    payload: `webapp|${plan.id}|${uid}|${orderId}`,
+    metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
+  };
+  const pgResp = await fetch("https://app.platega.io/transaction/process", {
+    method: "POST",
+    headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const pgData: any = await pgResp.json().catch(() => ({}));
+  const txId = String(pgData?.transactionId || pgData?.id || "");
+  const redirect = String(pgData?.redirect || pgData?.url || "");
+  if (!pgResp.ok || !txId || !redirect) return json(502, { ok: false, error: "platega_create_failed", detail: String(pgData?.error || pgResp.status) }, origin);
+  // best-effort record
+  try {
+    if (env.DB) {
+      const now = Math.floor(Date.now()/1000);
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at")
+        .bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid}), now, now).run();
+    }
+  } catch {}
+  return json(200, { ok: true, transaction_id: txId, redirect_url: redirect }, origin);
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -1052,6 +1209,10 @@ export default {
       if (path === "/api/bot/sync-license") return handleBotSyncLicense(req, env);
       if (path === "/api/bot/sync-payment") return handleBotSyncPayment(req, env);
       if (path === "/api/bot/delete-user") return handleBotDeleteUser(req, env);
+      if (path === "/api/webapp/auth") return handleWebappAuth(req, env);
+      if (path === "/api/webapp/profile") return handleWebappProfile(req, env);
+      if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
+      if (path === "/api/webapp/platega") return handleWebappPlatega(req, env);
 
       if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
       if (path === "/api/admin/issue") return handleIssue(req, env, "admin");

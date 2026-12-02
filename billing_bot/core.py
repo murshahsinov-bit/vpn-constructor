@@ -247,8 +247,12 @@ def legal_keyboard() -> dict[str, Any]:
     return {"inline_keyboard": rows}
 
 
+WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/"
+
+
 def main_keyboard(support_url: str = "") -> dict[str, Any]:
     rows: list[list[dict[str, Any]]] = [
+        [{"text": "Открыть мини-приложение", "web_app": {"url": WEBAPP_URL}}],
         [
             {"text": "Пробный период", "callback_data": "trial:pick"},
             {"text": "Купить подписку", "callback_data": "buy:pick"},

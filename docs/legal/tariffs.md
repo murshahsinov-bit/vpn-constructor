@@ -3,7 +3,8 @@
 Дата редакции: 02.12.2026
 
 Сервис: **TASKO VPN**  
-Сайт: <http://murshab0.beget.tech/>  
+Сайт: <https://taskovpn-sub.pages.dev/>  
+Запасное зеркало: <http://murshab0.beget.tech/>  
 Бот: [@taskovpnbot](https://t.me/taskovpnbot)
 
 Стоимость отображается до оплаты. Валюта расчётов — российский рубль; также доступна оплата Telegram Stars по курсу, показанному в боте.

@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090D16">
+  <title>TASKO VPN — быстрые узлы с автоподбором по пингу</title>
+  <meta name="description" content="TASKO VPN — быстрые узлы с автоподбором по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание. Пробный период 3 дня.">
+  <link rel="canonical" href="https://taskovpn-sub.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TASKO VPN">
+  <meta property="og:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
+  <meta property="og:description" content="Автовыбор узла по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание.">
+  <meta property="og:url" content="https://taskovpn-sub.pages.dev/">
+  <meta property="og:image" content="https://taskovpn-sub.pages.dev/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@taskovpn_official">
+  <meta name="twitter:title" content="TASKO VPN — быстрые узлы с автоподбором по пингу">
+  <meta name="twitter:description" content="Автовыбор узла по пингу, Стабильный доступ и шифрование трафика в одно касание, подключение в одно касание.">
+  <meta name="twitter:image" content="https://taskovpn-sub.pages.dev/og.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "TASKO VPN",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Android, iOS",
+        "description": "Коммерческий VPN-сервис с автоматическим выбором узла по задержке и единым личным кабинетом.",
+        "url": "https://taskovpn-sub.pages.dev/",
+        "image": "https://taskovpn-sub.pages.dev/og.png"
+      },
+      {
+        "@type": "WebSite",
+        "name": "TASKO VPN",
+        "url": "https://taskovpn-sub.pages.dev/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://taskovpn-sub.pages.dev/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    ]
+  }
+  </script>
+  <!-- Google Search Console: подтверждение файлом (/google<token>.html) и метатегом. -->
+  <meta name="google-site-verification" content="z1-YzKB--hCc8s8n_aeBt_JHWZNqzz68xGKnO1shEc0" />
+  <link rel="icon" href="/icon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<svg class="svg-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-4 4l3 3"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.3-1.5 2.5M12 17h.01"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5l5 5-5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="wordmark" href="#top" aria-label="TASKO VPN — на главную">
+    <svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span>
+  </a>
+  <nav class="nav" id="site-nav" aria-label="Основная навигация">
+    <a href="#plans">Тарифы</a>
+    <a href="#status">Статус</a>
+    <a href="#download">Клиенты</a>
+    <a href="#how">Как это работает</a>
+    <a href="#import">Подписка</a>
+    <a href="#faq">Вопросы</a>
+    <a href="#docs">Документы</a>
+    <a href="#cabinet">Кабинет</a>
+  </nav>
+  <a class="nav-cta" id="bot-link" href="https://t.me/taskovpnbot">Открыть бот</a>
+  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="site-nav">
+    <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"/></svg>
+    <svg class="icon icon-close" aria-hidden="true"><use href="#i-close"/></svg>
+  </button>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="eyebrow"><span class="dot"></span> TASKO VPN / ONE AUTO</div>
+      <h1>VPN, который<br><span class="muted">не отвлекает.</span></h1>
+      <p class="lead">Быстрые узлы с автоподбором по пингу. Стабильный доступ и шифрование трафика в одно касание. Подключение в одно касание — без списков стран и лишних настроек.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://t.me/taskovpnbot?start=trial">Пробный период <svg class="icon"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn-secondary" href="#download">Как подключиться</a>
+      </div>
+      <div class="hero-meta">
+        <span><svg class="icon"><use href="#i-check"/></svg> Пробный период 3 дня</span>
+        <span><svg class="icon"><use href="#i-check"/></svg> Один раз на аккаунт</span>
+        <span><svg class="icon"><use href="#i-check"/></svg> Без карты для старта</span>
+      </div>
+    </div>
+    <div class="hero-panel" aria-hidden="true">
+      <div class="mock-top"><span>TASKO / CONNECTION</span><span class="mock-pill">AUTO</span></div>
+      <div class="mock-hero">
+        <div class="mock-ring" id="mock-ring"><button class="mock-core" id="mock-core" type="button" aria-label="Подключить TASKO VPN"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button></div>
+      </div>
+      <div class="mock-card">
+        <div><strong>Auto</strong><span>Лучший сервер выбирается автоматически</span></div>
+        <div class="mock-badge" id="mock-badge">READY</div>
+      </div>
+      <div class="mock-foot"><div class="mock-line w1"></div><div class="mock-line w2"></div><div class="mock-line w3"></div></div>
+      <div class="mock-foot-status" id="mock-foot-status">Готово к подключению</div>
+    </div>
+  </section>
+
+  <section class="metrics" aria-label="Коротко о сервисе">
+    <div class="metric"><div class="metric-label">Пробный период</div><div class="metric-value">3 дня</div></div>
+    <div class="metric"><div class="metric-label">Тарифов</div><div class="metric-value">4</div></div>
+    <div class="metric"><div class="metric-label">Кнопок подключения</div><div class="metric-value">1</div></div>
+    <div class="metric"><div class="metric-label">Клиенты</div><div class="metric-value">TASKO / INCY</div></div>
+  </section>
+
+  <section id="plans" class="section">
+    <div class="section-head">
+      <div><div class="section-index">01 / Доступ</div><h2>Выберите, что нужно</h2></div>
+      <p class="section-note">Тарифы приходят из одного источника — воркера. В боте и приложении они те же.</p>
+    </div>
+    <div id="plan-list" class="plans" aria-live="polite"><div class="skeleton">Загружаем тарифы…</div></div>
+  </section>
+
+
+  <section id="status" class="section">
+    <div class="section-head">
+      <div><div class="section-index">02 / Статус</div><h2>Состояние сети</h2></div>
+      <p class="section-note">Агрегированная сводка доступности и средней задержки по активным локациям. IP, домены и ссылки узлов не публикуются.</p>
+    </div>
+    <div class="status-overview card" id="status-overview">
+      <div class="status-overview__main">
+        <div class="status-overview__label">Доступность сети</div>
+        <div class="status-overview__value" id="status-uptime">?</div>
+        <div class="status-overview__sub" id="status-avg">Средняя задержка: —</div>
+      </div>
+      <div class="status-overview__meta">
+        <span class="status-pill" id="status-state">Проверяем…</span>
+        <button class="btn btn-secondary btn-sm" type="button" id="status-refresh">Обновить статус</button>
+      </div>
+    </div>
+    <div id="status-countries" class="status-grid" aria-live="polite">
+      <div class="skeleton">Загружаем статус сети…</div>
+    </div>
+  </section>
+  <section id="download" class="section">
+    <div class="section-head">
+      <div><div class="section-index">03 / Клиенты</div><h2>Одно касание.</h2></div>
+      <p class="section-note">Android — TASKO VPN или INCY. iPhone и iPad — только INCY. Другие платформы и клиенты не поддерживаются.</p>
+    </div>
+    <div class="client-list">
+      <article class="client-row"><div class="num">01</div><div><h3>Android · TASKO VPN</h3><p>Основное приложение. Установите APK и вставьте ссылку активации из бота — дальше одна кнопка Auto.</p></div><a class="btn btn-primary btn-sm" id="apk-link" href="/download">Скачать APK <svg class="icon"><use href="#i-download"/></svg></a></article>
+      <article class="client-row"><div class="num">02</div><div><h3>Android · INCY</h3><p>Лёгкий клиент: первая кнопка Auto выбирает лучший сервер по пингу, ниже — список стран с лучшим сервером в каждой. Скопируйте подписку из раздела «Подписка» и вставьте её в приложение.</p></div><a class="btn btn-secondary btn-sm" id="incy-android-link" href="https://t.me/taskovpnbot">Подписка INCY</a></article>
+      <article class="client-row"><div class="num">03</div><div><h3>iPhone / iPad · INCY</h3><p>Единственный рабочий клиент для iOS. Бот пришлёт готовую подписку и ссылку на приложение.</p></div><a class="btn btn-secondary btn-sm" id="ios-incy-link" href="https://incy.app">Открыть INCY</a></article>
+
+    </div>
+  </section>
+
+  <section id="how" class="section">
+    <div class="section-head">
+      <div><div class="section-index">04 / Поток</div><h2>Как это работает</h2></div>
+      <p class="section-note">Никаких ручных конфигов и таблиц серверов.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="num">01</div><h3>Получите ссылку</h3><p>Пробный период или тариф — ссылка активации придёт в боте.</p></div>
+      <div class="step"><div class="num">02</div><h3>Вставьте один раз</h3><p>Приложение сохранит доступ. Повторно вводить ничего не нужно.</p></div>
+      <div class="step"><div class="num">03</div><h3>Нажмите Auto</h3><p>Лучший узел выбирается автоматически по пингу. Страны не показываются.</p></div>
+    </div>
+  </section>
+
+  <section id="import" class="section">
+    <div class="section-head">
+      <div><div class="section-index">05 / Подписка</div><h2>Один ключ — ваш клиент</h2></div>
+      <p class="section-note">Android: TASKO VPN или INCY. iPhone и iPad: только INCY. Если основной домен недоступен, используйте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов для INCY</a> (бесплатный raw GitHub, обновляется автоматически).</p>
+    </div>
+    <div class="import-grid">
+      <article class="import-card" data-app="taskovpn">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-shield"/></svg></div>
+        <h3>TASKO VPN · Android</h3><p>Основное приложение. Активирует лицензию по deep link и сразу включает Auto.</p>
+        <button class="btn btn-primary btn-sm" type="button" data-import-open="taskovpn">Открыть с ключом</button>
+      </article>
+      <article class="import-card" data-app="incy-android">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
+        <h3>INCY · Android</h3><p>Скопируйте готовую подписку и вставьте её в приложение INCY.</p>
+        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-android">Скопировать подписку</button>
+        <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
+      </article>
+      <article class="import-card" data-app="incy-ios">
+        <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
+        <h3>INCY · iPhone / iPad</h3><p>Единственный клиент для iOS. В подписке — кнопка Auto и список стран, в каждой стране выбран лучший сервер по пингу.</p>
+        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-ios">Скопировать подписку</button>
+        <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
+      </article>
+    </div>
+    <div class="import-tool">
+      <div class="guide">
+        <h3>Инструкции</h3>
+        <div class="guide__tabs" role="tablist" aria-label="Инструкции по клиентам">
+          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO APK</button>
+          <button class="guide__tab" type="button" data-guide="incy-android">INCY Android</button>
+          <button class="guide__tab" type="button" data-guide="incy-ios">INCY iPhone</button>
+        </div>
+        <pre id="guide-steps" class="guide__steps" aria-live="polite"></pre>
+      </div>
+      <div class="qr-panel" id="qr-panel" hidden>
+        <div class="qr-panel__head"><strong id="qr-title">QR-код для TASKO</strong><button class="btn btn-ghost btn-sm" type="button" id="qr-close">Закрыть</button></div>
+        <canvas id="qr-canvas" width="220" height="220" aria-label="QR-код с ссылкой для выбранного клиента"></canvas>
+        <p id="qr-note" class="muted">Наведите камеру нужного устройства, чтобы открыть ссылку.</p>
+        <code id="qr-token" class="muted"></code>
+        <div class="qr-panel__actions">
+          <button class="btn btn-secondary btn-sm" type="button" id="qr-copy">Скопировать ссылку</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="qr-download">Скачать PNG</button>
+        </div>
+      </div>
+    </div>
+    <form id="import-form" class="inline-form import-form">
+      <label class="sr-only" for="import-token">Лицензия или ссылка на подписку</label>
+      <input id="import-token" name="token" type="text" placeholder="Ссылка активации или подписки" autocomplete="off">
+      <button class="btn btn-secondary btn-sm" type="submit">Показать QR</button>
+    </form>
+    <p class="muted import-hint">QR и кнопка «Скопировать» используют выбранную вкладку инструкций.</p>
+    <p id="import-result" class="result" aria-live="polite"></p>
+  </section>
+
+  <section id="faq" class="section">
+    <div class="section-head"><div><div class="section-index">06 / Вопросы</div><h2>Коротко и по делу</h2></div></div>
+    <div class="faq">
+      <details><summary>Как начать?</summary><p>Возьмите пробный период на 3 дня или выберите тариф, укажите устройство и сохраните ссылку активации из бота. Дальше — одно касание в приложении. Если выйдет обновление, приложение само покажет уведомление.</p></details>
+      <details><summary>Где скачать приложение?</summary><p>Android — TASKO VPN APK в разделе «Клиенты» или файлом из бота, либо INCY. iPhone и iPad — только INCY. Другие платформы не поддерживаются.</p></details>
+      <details><summary>Какой клиент для iPhone?</summary><p>Только INCY: бот пришлёт готовую подписку и ссылку на приложение. Другие клиенты для iOS не поддерживаются.</p></details>
+      <details><summary>Как проходит оплата?</summary><p>Основной способ — карта или СБП через Platega. Также доступны Telegram Stars и криптовалюта как резерв. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p></details>
+      <details><summary>Будет ли стабильной скорость?</summary><p>Сервер выбирается автоматически по минимальному пингу. Скорость не ограничиваем искусственно на стороне сервиса; стабильность зависит от выбранного узла и качества сети.</p></details>
+      <details><summary>Сколько устройств можно подключить?</summary><p>Лицензия привязана к устройству: Android и iPhone — отдельные лицензии. Для второго устройства оформите доступ отдельно.</p></details>
+      <details><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» и выберите тариф. Бот пришлёт новую ссылку — замените её в приложении. Напоминание придёт за 3 дня до окончания доступа.</p></details>
+      <details><summary>Что делать, если не подключается?</summary><p>Проверьте, что ссылка активации вставлена целиком, и перезапустите приложение. Если основной домен недоступен, откройте <a href="https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/incy_backup.txt" target="_blank" rel="noopener">резервный список узлов</a> и вставьте его как подписку в INCY. Если проблема осталась — напишите в поддержку через кнопку ниже или команду /help.</p></details>
+    </div>
+  </section>
+
+  <section id="cabinet" class="section">
+    <div class="section-head">
+      <div><div class="section-index">07 / Лицензия</div><h2>Кабинет TASKO VPN</h2></div>
+      <p class="section-note">Откройте сайт из бота командой <code>/site</code> — ссылка подписана и действует 30 дней.</p>
+    </div>
+    <div id="cabinet-panel" class="card cabinet">
+      <div id="cabinet-guest">
+        <p class="muted">Проверьте лицензию по токену или откройте кабинет из бота, чтобы увидеть статус, платежи и промокод.</p>
+        <form id="license-form" class="inline-form">
+          <label class="sr-only" for="license-token">Токен лицензии</label>
+          <input id="license-token" name="token" type="text" placeholder="Ссылка или код лицензии" autocomplete="off">
+          <button class="btn btn-secondary btn-sm" type="submit">Проверить</button>
+        </form>
+        <p id="license-result" class="result" aria-live="polite"></p>
+      </div>
+      <div id="cabinet-user" hidden>
+        <div class="status-row"><span class="status-pill" id="cab-status"></span><span id="cab-id" class="muted num"></span></div>
+        <dl class="stats">
+          <div><dt>Осталось дней</dt><dd id="cab-days" class="num">—</dd></div>
+          <div><dt>Оплаченных подписок</dt><dd id="cab-payments" class="num">—</dd></div>
+          <div><dt>Приглашено друзей</dt><dd id="cab-referrals" class="num">—</dd></div>
+        </dl>
+        <div id="cab-license" class="license-box" hidden>
+          <div class="license-line"><span class="muted">Подписка</span><span id="cab-plan"></span></div>
+          <div class="license-line"><span class="muted">Действует до</span><span id="cab-expires" class="num"></span></div>
+          <div class="license-line"><span class="muted">Лицензия</span><code id="cab-token"></code></div>
+          <button class="btn btn-ghost btn-sm" id="copy-license" type="button"><svg class="icon"><use href="#i-copy"/></svg> Скопировать ссылку</button>
+        </div>
+        <div id="cab-history" class="history"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="payment" class="section">
+    <div class="section-head">
+      <div><div class="section-index">08 / Оплата</div><h2>Способы и промо</h2></div>
+      <p class="section-note">Платежи проходят в боте — здесь можно проверить промокод и задать вопрос.</p>
+    </div>
+    <div class="payment-grid">
+      <article class="card">
+        <h3>Platega — основной способ</h3>
+        <p>Картой, через СБП или криптовалюту — через Platega. Резервно доступны Telegram Stars и отдельный крипто-шлюз. Данные карты хранит платёжный провайдер — бот их не видит и не сохраняет.</p>
+        <div class="pay-methods"><span>Карта · Platega</span><span>СБП · Platega</span><span>Звёзды Telegram</span><span>Криптовалюта</span></div>
+        <a class="text-link" href="https://t.me/taskovpnbot?start=buy">Выбрать тариф <svg class="icon"><use href="#i-arrow"/></svg></a>
+      </article>
+      <article class="card">
+        <h3>Промокод</h3>
+        <p>Введите код, чтобы применить его к следующей покупке в боте.</p>
+        <form id="promo-form" class="inline-form">
+          <label class="sr-only" for="promo-code">Промокод</label>
+          <input id="promo-code" name="code" type="text" placeholder="Например, TASKO10" autocomplete="off">
+          <button class="btn btn-secondary btn-sm" type="submit">Применить</button>
+        </form>
+        <p id="promo-result" class="result" aria-live="polite"></p>
+      </article>
+    </div>
+  </section>
+
+  <section id="docs" class="section">
+    <div class="section-head"><div><div class="section-index">09 / Документы</div><h2>Документы сервиса</h2></div><p class="section-note">PlaVER · редакция 02.12.2026. Поддержка: <a href="https://t.me/SKPbITb">@SKPbITb</a>. Лимит одной транзакции — 10 000 ₽.</p></div>
+    <div class="faq">
+      <details><summary>Политика конфиденциальности</summary><p>PlaVER · редакция 02.12.2026. Сервис обрабатывает Telegram ID, обращения в поддержку, выбранное устройство, идентификатор подписки и сведения о платеже (сумма, статус, номер заказа). Для оплаты провайдеру Platega передаётся идентификатор в формате &lt;Telegram ID&gt;@telegram.org. Данные банковских карт сервис не хранит. <a href="/legal/privacy.html">Открыть полностью</a></p></details>
+      <details><summary>Пользовательское соглашение</summary><p>PlaVER · редакция 02.12.2026. Раздел 2: сервис предоставляет цифровой доступ к сервису шифрования трафика (VPN) по подписке на 30, 90, 180 или 365 дней. Тарифы: 59 ₽ / 34 Stars (1 мес.), 149 ₽ / 86 Stars (3 мес.), 249 ₽ / 143 Stars (6 мес.), 399 ₽ / 228 Stars (12 мес.). Пробный период — 3 дня. Лимит одной транзакции — 10 000 ₽. <a href="/legal/terms.html">Открыть полностью</a></p></details>
+      <details><summary>Поддержка</summary><p>Официальный контакт: <a href="https://t.me/SKPbITb">@SKPbITb</a> — личные сообщения с указанием номера заказа. <a href="/legal/support.html">Открыть полностью</a></p></details>
+      <details><summary>Тарифы и стоимость</summary><p>Стоимость: 59 ₽ / 34 Stars (1 месяц), 149 ₽ / 86 Stars (3 месяца), 249 ₽ / 143 Stars (6 месяцев), 399 ₽ / 228 Stars (12 месяцев). Пробный период — 3 дня. <a href="/legal/tariffs.html">Открыть полностью</a></p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wordmark"><svg class="icon accent"><use href="#i-shield"/></svg><span>TASKO <b>VPN</b></span></div>
+  <p>Стабильное соединение. Поддержка: <a href="https://t.me/SKPbITb">@SKPbITb</a></p>
+  <p class="muted">TASKO · Владелец и разработчик</p>
+</footer>
+
+<script src="/vendor/qrcode.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
