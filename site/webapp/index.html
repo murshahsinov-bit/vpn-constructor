@@ -117,8 +117,6 @@
             <h2>Выберите тариф</h2>
           </div>
         </div>
-<div class="step" data-step-pill="2"><span class="step-n">2</span><span>Устройство</span></div>
-          <div class="step" data-step-pill="3"><span class="step-n">3</span><span>Оплата</span></div>
         </div>
 
         <div class="wizard-pane" id="wizardStep1">
@@ -263,116 +261,20 @@
     </main>
 
 <main class="screen hidden" id="screen-account">
-      <section class="card">
-        <div class="section-head">
+            <section class="card">
+        <div class="card-head">
           <div>
-            <div class="eyebrow">Аккаунт</div>
-            <h2>Профиль</h2>
+            <div class="eyebrow">Быстрый ключ</div>
+            <h2>Импорт в INCY без VPN</h2>
           </div>
         </div>
-        <div class="account-row">
-          <div class="avatar" id="avatar">T</div>
-          <div class="account-meta">
-            <div class="account-name" id="accountName">TASKO VPN</div>
-            <div class="account-user" id="accountUser">@user</div>
-          </div>
-          <div class="status-pill" id="accountPill">Нет подписки</div>
+        <p class="muted">Если подключение не запускается, получите готовый VLESS-ключ и импортируйте его в INCY вручную.</p>
+        <div class="btn-row">
+          <button class="primary-btn" id="quickKeyBtn" type="button">Получить быстрый ключ</button>
+          <button class="ghost-btn" id="quickKeyCopyBtn" type="button">Скопировать ключ</button>
         </div>
-        <div class="id-row">
-          <div>
-            <div class="sub-link-label">ID</div>
-            <div class="id-value mono" id="accountId">—</div>
-          </div>
-          <button class="ghost-btn small" id="copyIdBtn" type="button">Копировать</button>
-        </div>
-                                <div class="card mt-12" id="quickKeyCard">
-          <div class="eyebrow">??????? ????</div>
-          <h3 class="mt-8">?????? ? INCY ??? VPN</h3>
-          <p class="muted mt-8">???? ???????? ?????? ?? ???????????, ?????????? ??????? VLESS-???? ? ???????????? ??? ? INCY ???????.</p>
-          <div class="row mt-12" style="gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" id="quickKeyBtn" type="button">???????? ??????? ????</button>
-            <button class="ghost-btn" id="quickKeyCopyBtn" type="button">??????????? ????</button>
-          </div>
-          <div class="muted mt-8 mono" id="quickKeyValue" style="word-break:break-all;font-size:12px;opacity:.85;display:none"></div>
-          <div class="hint mt-8" id="quickKeyHint">??????? ???? ??????? ?? ??????? ??????? ?????. ??? ???????? ?????? ??????????? ? INCY.</div>
-        </div>ctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090D16">
-  <title>TASKO VPN</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <!-- Splash -->
-  <div class="splash" id="splash" aria-hidden="false">
-    <div class="splash-glow"></div>
-    <div class="splash-card">
-      <div class="splash-sticker" id="splashSticker" aria-hidden="true"></div>
-      <div class="splash-brand">TASKO VPN</div>
-      <div class="splash-sub">Защищённое соединение</div>
-      <div class="splash-progress"><div class="splash-progress-bar" id="splashBar"></div></div>
-      <div class="splash-status" id="splashStatus">Инициализация...</div>
-    </div>
-  </div>
-
-  <div class="app" id="app">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke="#10B981" stroke-width="1.6"/><path d="M9 12l2 2 4-5" stroke="#10B981" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <div class="brand-meta">
-          <div class="brand-name">TASKO VPN</div>
-          <div class="brand-sub" id="userLabel">@user</div>
-        </div>
-      </div>
-      <div class="top-actions">
-        <button class="icon-btn" id="refreshBtn" type="button" aria-label="Обновить данные" title="Обновить">
-          <svg id="refreshIcon" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M20 7v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 12a8 8 0 10-2.34 5.66" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-        </button>
-        <a class="icon-btn support-btn" href="https://t.me/SKPbITb" target="_blank" rel="noopener" aria-label="Поддержка" title="Поддержка @SKPbITb">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 21a9 9 0 100-18 9 9 0 000 18z" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 9a2.6 2.6 0 014.9.8c0 1.7-2 2.2-2 3.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12.4" cy="16.2" r="0.8" fill="currentColor"/></svg>
-        </a>
-      </div>
-    </header>
-
-    <main class="screen" id="screen-home">
-      <section class="card hero-card">
-        <div class="hero-top">
-          <div>
-            <div class="eyebrow">Статус подписки</div>
-            <h1 id="statusTitle">Проверяю доступ</h1>
-            <p class="muted" id="statusText">Подождите пару секунд.</p>
-          </div>
-          <div class="status-pill" id="statusPill">Проверка</div>
-        </div>
-        <div class="status-meta" id="statusMeta"></div>
-        <div class="hero-actions">
-          <button class="primary-btn" id="connectBtn" type="button">
-            <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z" stroke="#042f1f" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
-            Подключить
-          </button>
-          <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
-        </div>
-        <div class="sub-link-box">
-          <div class="sub-link-label">Ссылка подписки</div>
-          <div class="sub-link mono" id="subLink">Сначала активируйте пробный период или оформите подписку.</div>
-          <div class="hint" id="mirrorLinkHint" style="margin-top:8px;word-break:break-all;">Если основной домен недоступен без VPN, используйте запасную ссылку (jsDelivr): <span id="bootstrapMirrorUrl">https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json</span> <button type="button" class="text-btn" id="copyMirrorBtn" style="margin-left:8px;">Скопировать</button></div>
-        </div>
-        <div class="inline-actions">
-          <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
-          <span class="dot-sep"></span>
-          <span class="hint-inline" id="operatorHint">Оператор определится автоматически.</span>
-        </div>
-        <div class="qr-wrap" id="qrWrap" hidden>
-          <div id="qrBox" class="qr-box" aria-label="QR-код подписки"></div>
-        </div>
+        <div class="sub-link sub-link-box mt-14" id="quickKeyValue">Ключ не получен. Нажмите кнопку выше.</div>
+        <p class="hint mt-10" id="quickKeyHint">Быстрый ключ нужен для первого входа в INCY. Для полной подписки используйте основную ссылку.</p>
       </section>
 
       <section class="card">
@@ -414,8 +316,6 @@
             <h2>Выберите тариф</h2>
           </div>
         </div>
-<div class="step" data-step-pill="2"><span class="step-n">2</span><span>Устройство</span></div>
-          <div class="step" data-step-pill="3"><span class="step-n">3</span><span>Оплата</span></div>
         </div>
 
         <div class="wizard-pane" id="wizardStep1">
