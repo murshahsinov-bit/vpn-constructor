@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import shutil, subprocess, tempfile
+
 import argparse
 import ast
 import base64
@@ -570,6 +572,56 @@ def _is_emergency_bridge(link: str) -> bool:
         return False
 
 
+
+def _xray_generate204_filter(links: list[str], *, timeout_ms: int = 3500) -> list[str]:
+    """Real generate_204 pass via xray-knife when available; otherwise keep TLS-only result."""
+    if not links:
+        return links
+    binary = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
+    if not binary:
+        return links
+    with tempfile.TemporaryDirectory(prefix="tasko-xray-g204-") as tmp:
+        links_path = Path(tmp) / "links.txt"
+        results_path = Path(tmp) / "results.json"
+        links_path.write_text("\n".join(links) + "\n", encoding="utf-8")
+        cmd = [
+            binary, "http", "-f", str(links_path),
+            "-t", str(min(16, max(4, len(links)))),
+            "-o", str(results_path), "-x", "json", "--sort",
+            "--timeout", str(max(1000, timeout_ms)),
+            "--mdelay", "1200",
+            "--prescan", "--prescan-timeout", "2500", "--prescan-workers", "32",
+            "--diagnose=false", "--check-preset", "google",
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30, len(links) * 5), check=False)
+        except Exception:
+            return links
+        if not results_path.exists():
+            return links
+        try:
+            raw = json.loads(results_path.read_text(encoding="utf-8"))
+        except Exception:
+            return links
+    # parse passed
+    items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+    allowed = set(links)
+    passed = set()
+    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many")
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status", "")).strip().lower()
+        if status not in {"passed", "semi-passed"}:
+            continue
+        hay = " ".join(str(item.get(k, "") or "") for k in ("body","content","title","url","final_url","location","error","reason","message")).lower()
+        if any(m in hay for m in dirty_markers):
+            continue
+        link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
+        if link in allowed:
+            passed.add(link)
+    out = [l for l in links if l in passed]
+    return out or links
 def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
     bridges: list[str] = []
     seen: set[str] = set()
@@ -668,10 +720,15 @@ def build_snapshot(
         candidates, probe, max_workers=max_workers, limit=top_limit
     )
     if not selected:
-        raise RuntimeError("ни один узел не прошёл TLS ServerHello-пробу")
+        raise RuntimeError("???????????? ???????? ?????: ????? TLS-???????? ?? ???????? ??????????")
+    # Extra real generate_204 pass when xray-knife binary is available.
+    filtered = _xray_generate204_filter(selected, timeout_ms=3500)
+    if len(filtered) >= 30:
+        selected = filtered
+        latencies = {k: v for k, v in latencies.items() if k in set(selected)}
     if len(selected) < 30:
         raise RuntimeError(
-            f"недостаточно валидных узлов: {len(selected)} < 30; существующий снимок сохранён"
+            f"недостаточно валидных узлов: найдено: {len(selected)} < 30; обновите источники перед публикацией"
         )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:

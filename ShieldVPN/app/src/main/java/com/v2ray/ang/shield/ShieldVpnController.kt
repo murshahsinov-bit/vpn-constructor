@@ -9,6 +9,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.util.LogUtil
@@ -860,5 +861,80 @@ class ShieldVpnController(private val context: Context) {
         while (events.tryReceive().isSuccess) {
             // discard stale events from a previous attempt
         }
+    }
+
+    fun forceFailover() {
+        if (_state.value.status != ShieldStatus.Connected) return
+        triggerWatchdogFailover()
+    }
+
+    suspend fun runDiagnostics(): String = withContext(Dispatchers.IO) {
+        val sb = StringBuilder()
+        val license = ShieldLicense.cached()
+        sb.appendLine("????????: " + when {
+            license == null -> "?? ????????????"
+            license.isActive && license.trial -> "???????, ???????? ????: ${license.daysLeft}"
+            license.isActive -> "???????, ???????? ????: ${license.daysLeft}"
+            else -> "???????"
+        })
+        sb.appendLine("????????/???????: " + runCatching {
+            val n = MmkvManager.decodeServerList(ShieldConfig.SUBSCRIPTION_ID).size
+            if (n > 0) "$n ??." else "??? ????????? ????????"
+        }.getOrDefault("?? ??????? ?????????"))
+
+        val directInternet = runCatching { ShieldInternetProbe.probeViaVpn(context) }.getOrDefault(false)
+        // probeViaVpn checks through current network stack; when VPN is up it goes via VPN.
+        // Also do a plain direct check by URL outside VPN is not trivial here; report practical state.
+        val vpnRunning = _state.value.status == ShieldStatus.Connected && serviceRunning
+        sb.appendLine("VPN ??????: " + when (_state.value.status) {
+            ShieldStatus.Connected -> "?????????"
+            ShieldStatus.Connecting -> "????????????"
+            ShieldStatus.Disconnecting -> "???????????"
+            ShieldStatus.Error -> "??????"
+            ShieldStatus.Idle -> "????????"
+        })
+        if (vpnRunning) {
+            val port = SettingsManager.getSocksPort()
+            val socksOk = runCatching { ShieldRepository.probeSocks(port) }.getOrDefault(false)
+            val netOk = runCatching { ShieldInternetProbe.probeViaVpn(context) }.getOrDefault(false)
+            sb.appendLine("???????? ??????? (SOCKS): " + if (socksOk) "OK" else "??? ??????")
+            sb.appendLine("???????? ??????? ? ???? ????? VPN: " + if (netOk) "OK" else "??? ??????")
+            if (!socksOk || !netOk) {
+                sb.appendLine("????????: ???? ?? ????????, ???????? ???????????? ?? ????????? ??????? ????.")
+            } else {
+                sb.appendLine("????????: ??????? ???? ????????.")
+            }
+        } else {
+            val plain = runCatching {
+                // quick direct reachability of panel API host
+                val url = java.net.URL("https://connectivitycheck.gstatic.com/generate_204")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 2500
+                    readTimeout = 2500
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                code in 200..399 || code == 204
+            }.getOrDefault(false)
+            sb.appendLine("???????? ??? VPN: " + if (plain) "????" else "?? ???????????")
+            sb.appendLine("????????: ???????? VPN ??? ??????? ???????????.")
+        }
+        sb.toString().trim()
+    }
+
+    suspend fun diagnoseAndRecover(): String {
+        val report = runDiagnostics()
+        val vpnRunning = _state.value.status == ShieldStatus.Connected && serviceRunning
+        if (vpnRunning) {
+            val port = SettingsManager.getSocksPort()
+            val socksOk = withContext(Dispatchers.IO) { runCatching { ShieldRepository.probeSocks(port) }.getOrDefault(false) }
+            val netOk = withContext(Dispatchers.IO) { runCatching { ShieldInternetProbe.probeViaVpn(context) }.getOrDefault(false) }
+            if (!socksOk || !netOk) {
+                forceFailover()
+            }
+        }
+        return report
     }
 }

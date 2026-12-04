@@ -304,7 +304,18 @@
         <p class="hint" id="promoHint"></p>
       </section>
 
-      <section class="card">
+            <section class="card">
+        <div class="eyebrow">Поддержка</div>
+        <div class="section-head compact">
+          <div>
+            <h2>Задать вопрос ИИ-помощнику</h2>
+            <p class="muted">Поможет с установкой, тарифами, оплатой и подключением.</p>
+          </div>
+        </div>
+        <button class="primary-btn" id="aiOpenBtn" type="button">Открыть TASKO AI</button>
+      </section>
+
+<section class="card">
         <div class="eyebrow">Документы сервиса</div>
         <div class="doc-links">
           <button class="doc-link doc-btn" type="button" data-doc="privacy"><span>Политика конфиденциальности</span><span class="chev">›</span></button>
@@ -338,6 +349,28 @@
         <span>Аккаунт</span>
       </button>
     </nav>
+  </div>
+
+  <div class="modal hidden" id="aiModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-head">
+        <div class="modal-title" id="aiModalTitle">TASKO AI Support</div>
+        <button class="icon-btn" id="aiModalClose" type="button" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-chat-log" id="aiChatLog">
+          <div class="ai-msg ai-msg-bot">Здравствуйте! Я помощник TASKO VPN. Подскажу по установке, тарифам, оплате, пробному периоду и подключению.</div>
+        </div>
+        <div class="ai-chat-row">
+          <input class="input" id="aiInput" type="text" placeholder="Например: как подключить iPhone?" maxlength="1000">
+          <button class="primary-btn ai-send" id="aiSendBtn" type="button">Спросить</button>
+        </div>
+        <p class="hint" id="aiHint">Ответы носят справочный характер. По возвратам и сложным сбоям — @SKPbITb.</p>
+      </div>
+    </div>
   </div>
 
   <div class="modal hidden" id="docModal" aria-hidden="true">

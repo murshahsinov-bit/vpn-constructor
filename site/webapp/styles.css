@@ -265,3 +265,14 @@ h2 { margin: 8px 0 0; font-size: 20px; line-height: 1.25; font-weight: 750; lett
 .task-btn.primary { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.24); color:#A7F3D0; }
 .task-reward { white-space:nowrap; font-size:12px; font-weight:800; color:#6EE7B7; padding:6px 10px; border-radius:999px; background: rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.18); }
 .pay-method.selected { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.07); }
+
+
+/* TASKO AI support modal */
+.ai-chat-log{display:flex;flex-direction:column;gap:10px;max-height:42vh;overflow:auto;padding:4px 2px 8px;}
+.ai-msg{max-width:92%;padding:10px 12px;border-radius:14px;line-height:1.35;font-size:14px;white-space:pre-wrap;word-break:break-word;}
+.ai-msg-bot{align-self:flex-start;background:#111827;border:1px solid rgba(255,255,255,.08);color:#E5E7EB;}
+.ai-msg-user{align-self:flex-end;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.28);color:#F8FAFC;}
+.ai-chat-row{display:flex;gap:8px;align-items:center;margin-top:10px;}
+.ai-chat-row .input{flex:1;min-width:0;}
+.ai-send{min-width:112px;padding:12px 14px;}
+@media (max-width:520px){.ai-chat-row{flex-direction:column;align-items:stretch;}.ai-send{width:100%;}}

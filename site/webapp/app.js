@@ -163,6 +163,14 @@
     $$(".doc-btn").forEach(b=>b.addEventListener("click",()=>openDoc(b.dataset.doc)));
     $("#docModalClose").addEventListener("click", closeDoc);
     $("#docModal").addEventListener("click", (e)=>{ if(e.target.id==="docModal") closeDoc(); });
+    const aiOpen=$("#aiOpenBtn"); if(aiOpen) aiOpen.addEventListener("click", openAiModal);
+    const aiClose=$("#aiModalClose"); if(aiClose) aiClose.addEventListener("click", closeAiModal);
+    const aiModal=$("#aiModal"); if(aiModal) aiModal.addEventListener("click", (e)=>{ if(e.target.id==="aiModal") closeAiModal(); });
+    const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
+    const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
+    const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
+    const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
+    const tasksOpen=$("#tasksOpenBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
   }
   async function openTasksModal(){
     const modal=$("#tasksModal"); const body=$("#tasksModalBody");
@@ -184,6 +192,42 @@
     }catch(e){ body.innerHTML='<div class="muted">Не удалось загрузить задания.</div>'; }
   }
   function closeTasksModal(){ const m=$("#tasksModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
+
+  function openAiModal(){
+    const m=$("#aiModal"); if(!m) return;
+    m.classList.remove("hidden"); m.setAttribute("aria-hidden","false");
+    setTimeout(()=>{ try{ $("#aiInput")?.focus(); }catch{} }, 50);
+  }
+  function closeAiModal(){ const m=$("#aiModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
+  function appendAiMsg(role, text){
+    const log=$("#aiChatLog"); if(!log) return;
+    const div=document.createElement("div");
+    div.className = "ai-msg " + (role==="user" ? "ai-msg-user" : "ai-msg-bot");
+    div.textContent = String(text||"");
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+  async function sendAiQuestion(){
+    const input=$("#aiInput"); const btn=$("#aiSendBtn"); const hint=$("#aiHint");
+    const q = String(input?.value||"").trim();
+    if(!q) return;
+    appendAiMsg("user", q);
+    input.value="";
+    if(btn) btn.disabled=true;
+    if(hint) hint.textContent="Думаю над ответом...";
+    try{
+      const res = await api("/api/ai/ask", {method:"POST", body:{ initData: state.initData||"", message:q, context:"webapp" }});
+      const answer = String(res?.answer || res?.error || "Не удалось получить ответ. Попробуйте позже.");
+      appendAiMsg("bot", answer);
+      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @SKPbITb." : "Если вопрос срочный, напишите @SKPbITb.";
+    }catch(e){
+      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @SKPbITb.");
+      if(hint) hint.textContent="Ошибка соединения.";
+    }finally{
+      if(btn) btn.disabled=false;
+      try{ input?.focus(); }catch{}
+    }
+  }
   async function checkTask(provider, taskId, btn){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
     const old=btn.textContent; btn.disabled=true; btn.textContent="Проверка...";

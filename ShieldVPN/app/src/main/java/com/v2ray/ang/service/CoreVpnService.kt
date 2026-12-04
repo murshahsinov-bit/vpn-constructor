@@ -256,26 +256,42 @@ class CoreVpnService : VpnService(), ServiceControl {
     /**
      * Configures per-app proxy rules for the VPN builder.
      *
-     * - If per-app proxy is not enabled, disallow the VPN service's own package.
-     * - If no apps are selected, disallow the VPN service's own package.
-     * - If bypass mode is enabled, disallow all selected apps (including self).
-     * - If proxy mode is enabled, only allow the selected apps (excluding self).
+     * - If per-app proxy is not enabled, disallow the VPN service's own package and return
+     * - If no apps are selected, disallow the VPN service's own package and return
+     * - If bypass mode is enabled, disallow all selected apps (including self)
+     * - If proxy mode is enabled, only allow the selected apps (excluding self)
      *
-     * @param builder The VPN Builder to configure.
+     * Smart RU split (when enabled): common RU/banking apps bypass VPN via addDisallowedApplication.
+     * This is applied in bypass/disabled modes; in allow-only mode we do not interfere.
      */
     private fun configurePerAppProxy(builder: Builder) {
         val selfPackageName = BuildConfig.APPLICATION_ID
+        val smartRuBypass = com.v2ray.ang.shield.ShieldPrefs.isSmartRuBypassEnabled()
 
-        // If per-app proxy is not enabled, disallow the VPN service's own package and return
+        fun disallow(pkg: String) {
+            try {
+                builder.addDisallowedApplication(pkg)
+            } catch (_: Exception) {
+                // Package may be absent on this device; ignore.
+            }
+        }
+
+        // If per-app proxy is not enabled, disallow self + smart RU packages (when enabled).
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY) == false) {
-            builder.addDisallowedApplication(selfPackageName)
+            disallow(selfPackageName)
+            if (smartRuBypass) {
+                com.v2ray.ang.shield.ShieldSmartSplitPolicy.DIRECT_PACKAGES.forEach { disallow(it) }
+            }
             return
         }
 
-        // If no apps are selected, disallow the VPN service's own package and return
+        // If no apps are selected, disallow self + smart RU packages (when enabled).
         val apps = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
         if (apps.isNullOrEmpty()) {
-            builder.addDisallowedApplication(selfPackageName)
+            disallow(selfPackageName)
+            if (smartRuBypass) {
+                com.v2ray.ang.shield.ShieldSmartSplitPolicy.DIRECT_PACKAGES.forEach { disallow(it) }
+            }
             return
         }
 
@@ -295,6 +311,11 @@ class CoreVpnService : VpnService(), ServiceControl {
             } catch (e: PackageManager.NameNotFoundException) {
                 LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
             }
+        }
+
+        // In bypass mode, also disallow smart RU packages (union). Do not touch allow-only mode.
+        if (bypassApps && smartRuBypass) {
+            com.v2ray.ang.shield.ShieldSmartSplitPolicy.DIRECT_PACKAGES.forEach { disallow(it) }
         }
     }
 

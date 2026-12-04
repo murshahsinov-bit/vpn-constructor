@@ -122,4 +122,17 @@ object ShieldPrefs {
         }
         if (!enabled) setOperatorPlmn(null)
     }
+
+    // ---------------------------------------------------------------- smart RU split
+
+    /** Default ON: common RU/banking apps bypass VPN to avoid blocks/false positives. */
+    fun isSmartRuBypassEnabled(): Boolean = runCatching {
+        MmkvManager.decodeSettingsBool(ShieldConfig.PREF_SMART_RU_BYPASS, true)
+    }.getOrDefault(true)
+
+    fun setSmartRuBypassEnabled(enabled: Boolean) {
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_SMART_RU_BYPASS, enabled)
+        }
+    }
 }

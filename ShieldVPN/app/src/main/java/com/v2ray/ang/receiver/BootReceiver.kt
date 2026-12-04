@@ -45,17 +45,26 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
-        if (!MmkvManager.decodeStartOnBoot()) {
+        val bootEnabled = MmkvManager.decodeStartOnBoot() || com.v2ray.ang.shield.ShieldPrefs.isAutoConnect()
+        if (!bootEnabled) {
             LogUtil.i(AppConfig.TAG, "BootReceiver: Auto-start on boot is disabled")
             return
         }
 
-        if (MmkvManager.getSelectServer().isNullOrEmpty()) {
+        val hasServer = !MmkvManager.getSelectServer().isNullOrEmpty()
+        if (!hasServer) {
             LogUtil.w(AppConfig.TAG, "BootReceiver: No server selected")
             return
         }
 
-        LogUtil.i(AppConfig.TAG, "BootReceiver: Starting V2Ray service")
+        val license = com.v2ray.ang.shield.ShieldLicense.cached()
+        val wasConnectedBefore = com.v2ray.ang.shield.ShieldPrefs.isBootstrapped()
+        if (!wasConnectedBefore || license?.isActive != true) {
+            LogUtil.i(AppConfig.TAG, "BootReceiver: skip auto-start (no previous connection or no valid license)")
+            return
+        }
+
+        LogUtil.i(AppConfig.TAG, "BootReceiver: Starting V2Ray service (boot auto-connect)")
         LauncherManager.startService(context)
         SubscriptionUpdater.sync(context)
     }

@@ -68,6 +68,8 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     fun reportPermissionDenied() = controller.reportPermissionDenied()
 
+    suspend fun diagnoseAndRecover(): String = controller.diagnoseAndRecover()
+
     /** Проверка обновления не блокирует запуск приложения и не трогает сервисы. */
     suspend fun checkForUpdate() {
         val info = ShieldUpdateManager.check() ?: return

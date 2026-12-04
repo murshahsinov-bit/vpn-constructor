@@ -87,6 +87,9 @@ object ShieldConfig {
     const val PREF_OPERATOR_PLMN = "shield_operator_plmn"
     const val PREF_OPERATOR_OPT_IN = "shield_operator_opt_in"
 
+    /** Smart split: keep common RU apps outside VPN by package (addDisallowedApplication). */
+    const val PREF_SMART_RU_BYPASS = "shield_smart_ru_bypass"
+
     /**
      * Domains routed through the VPN for stable media delivery.
      * Kept as technical routing rules; not exposed as user-facing marketing text.

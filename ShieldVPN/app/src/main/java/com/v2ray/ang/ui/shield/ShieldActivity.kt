@@ -5,6 +5,8 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import com.v2ray.ang.shield.ShieldAdGate
 import androidx.activity.compose.BackHandler
@@ -71,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -260,10 +263,32 @@ class ShieldActivity : HelperBaseComponentActivity() {
                     if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
                     else viewModel.startUpdateDownload(info)
                 },
+                onRunDiagnostics = { viewModel.diagnoseAndRecover() },
+                onBatteryOptimization = { openBatteryOptimizationSettings() },
             )
 
             if (showAdInterstitial.value) {
                 ShieldAdInterstitial(onFinish = { proceedAfterAd() })
+            }
+        }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        try {
+            val pm = getSystemService(PowerManager::class.java)
+            val pkg = packageName
+            val ignoring = pm?.isIgnoringBatteryOptimizations(pkg) == true
+            val intent = if (!ignoring) {
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$pkg")
+                }
+            } else {
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
         }
     }
@@ -390,18 +415,18 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
 // ---------------------------------------------------------------------- design
 
-private val ScreenTop = Color(0xFF090D16)
+internal val ScreenTop = Color(0xFF090D16)
 private val ScreenBottom = Color(0xFF0C1322)
-private val CardBg = Color(0xFF111827)
+internal val CardBg = Color(0xFF111827)
 private val CardBorder = Color.White.copy(alpha = 0.08f)
-private val BorderQuiet = Color.White.copy(alpha = 0.08f)
-private val Accent = Color(0xFF10B981)
+internal val BorderQuiet = Color.White.copy(alpha = 0.08f)
+internal val Accent = Color(0xFF10B981)
 private val AccentDeep = Color(0xFF042F2E)
 private val Neutral = Color(0xFF64748B)
-private val CtaInk = Color(0xFF042F2E)
-private val TextPrimary = Color(0xFFF8FAFC)
-private val TextMuted = Color.White.copy(alpha = 0.6f)
-private val Danger = Color(0xFFF87171)
+internal val CtaInk = Color(0xFF042F2E)
+internal val TextPrimary = Color(0xFFF8FAFC)
+internal val TextMuted = Color.White.copy(alpha = 0.6f)
+internal val Danger = Color(0xFFF87171)
 private val Warning = Color(0xFFF59E0B)
 
 /** Visible reason and the single recovery action for each typed connection error. */
@@ -674,9 +699,16 @@ private fun ShieldScreen(
     onTelegram: () -> Unit,
     onDismissUpdate: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
+    onRunDiagnostics: suspend () -> String,
+    onBatteryOptimization: () -> Unit,
 ) {
     var showCountryPicker by rememberSaveable { mutableStateOf(false) }
     var showServerPicker by rememberSaveable { mutableStateOf(false) }
+    var showAi by rememberSaveable { mutableStateOf(false) }
+    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var diagnosticsText by remember { mutableStateOf("") }
+    var diagnosticsBusy by remember { mutableStateOf(false) }
+    val diagnosticsScope = rememberCoroutineScope()
 
     val accent = when (state.status) {
         ShieldStatus.Connected -> Accent
@@ -864,6 +896,70 @@ private fun ShieldScreen(
             Spacer(Modifier.weight(1f))
 
             // Нижняя карточка: Telegram-прокси как запасной путь, без ручных настроек.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardBg,
+                    border = BorderStroke(1.dp, BorderQuiet),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(role = Role.Button) { showAi = true },
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("??-????????", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("?????? ?? ???????????", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardBg,
+                    border = BorderStroke(1.dp, BorderQuiet),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(role = Role.Button) {
+                            showDiagnostics = true
+                            diagnosticsBusy = true
+                            diagnosticsText = "???????? ???????????..."
+                            diagnosticsScope.launch {
+                                diagnosticsText = runCatching { onRunDiagnostics() }.getOrElse { "?? ??????? ????????? ???????????." }
+                                diagnosticsBusy = false
+                            }
+                        },
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("???????????", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("????????? ???????????", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, BorderQuiet),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onBatteryOptimization),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("??????????? ???????", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("????????? ???????????, ????? VPN ?????? ?????????? ??????????", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Text("???????", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = CardBg,
@@ -946,6 +1042,49 @@ private fun ShieldScreen(
                     onSelectServer(guid)
                 },
                 onTelegram = onTelegram,
+            )
+        }
+
+        if (showAi) {
+            ShieldAiSupportSheet(onDismiss = { showAi = false })
+        }
+
+        if (showDiagnostics) {
+            AlertDialog(
+                onDismissRequest = { if (!diagnosticsBusy) showDiagnostics = false },
+                containerColor = CardBg,
+                title = { Text("??????????? ???????????", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column {
+                        if (diagnosticsBusy) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("????????...", color = TextMuted, fontSize = 13.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        Text(diagnosticsText, color = TextMuted, fontSize = 13.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            diagnosticsBusy = true
+                            diagnosticsText = "???????? ???????????..."
+                            diagnosticsScope.launch {
+                                diagnosticsText = runCatching { onRunDiagnostics() }.getOrElse { "?? ??????? ????????? ???????????." }
+                                diagnosticsBusy = false
+                            }
+                        },
+                        enabled = !diagnosticsBusy,
+                    ) { Text("????????? ?????", color = Accent) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { if (!diagnosticsBusy) showDiagnostics = false }) {
+                        Text("???????", color = TextMuted)
+                    }
+                },
             )
         }
     }

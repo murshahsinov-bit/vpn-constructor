@@ -31,3 +31,7 @@ binding = "DB"
 database_name = "taskovpn-edge"
 database_id = "b103f4d1-6f47-4ed6-a323-bc0e6d52faa5"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 9 * * *"]
+

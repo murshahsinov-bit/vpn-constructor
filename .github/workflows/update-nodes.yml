@@ -26,6 +26,17 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Generate WARP keys (optional)
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WARP_COUNT: '5'
+          WARP_UPLOAD: '1'
+        run: |
+          python -m pip install --quiet cryptography
+          python scripts/generate_warp_keys.py
+
       - name: Build snapshot (stdlib only)
         run: python scripts/build_free_snapshot.py
 
