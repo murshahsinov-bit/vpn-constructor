@@ -2402,8 +2402,56 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
   let update: any = {};
   try { update = await req.json(); } catch { return json(400, { error: "invalid_json" }); }
   try {
+    const pre = update.pre_checkout_query;
+    if (pre) {
+      try { await tgApi(env, "answerPreCheckoutQuery", { pre_checkout_query_id: String(pre.id), ok: true }); } catch {}
+      return json(200, { ok: true });
+    }
     const msg = update.message || update.edited_message;
     const cb = update.callback_query;
+    if (msg && msg.successful_payment) {
+      const sp = msg.successful_payment || {};
+      const from = msg.from || {};
+      const chatId = msg.chat?.id;
+      const payload = String(sp.invoice_payload || "");
+      const parts = payload.split("|");
+      // formats: webapp|plan|userId|ts[|promo] or tg|plan|userId|ts[|promo]
+      let plan = "m1"; let userId = String(from.id || ""); let promoCode = "";
+      if ((parts[0] === "webapp" || parts[0] === "tg") && parts.length >= 3) {
+        plan = normalizePlan(parts[1] || "m1");
+        userId = String(parts[2] || from.id || "");
+        promoCode = String(parts[4] || "");
+      }
+      const txId = String(sp.telegram_payment_charge_id || sp.provider_payment_charge_id || `stars-${userId}-${Date.now()}`);
+      const amountRub = planPriceRub(plan);
+      const now = Math.floor(Date.now()/1000);
+      const paid = true;
+      if (env.DB) {
+        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'stars',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+          .bind(txId, "paid", amountRub, userId, plan, JSON.stringify({invoice_payload:payload,total_amount:sp.total_amount,currency:sp.currency}).slice(0,20000), now).run().catch(()=>null);
+        const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(()=>null);
+        let alreadyIssued = false;
+        try { const pj = JSON.parse(existing?.payload_json||"{}"); alreadyIssued = !!pj.license_issued; } catch {}
+        if (!alreadyIssued && userId) {
+          const days = planDays(plan);
+          const lic = await issueLicenseToken(env, plan, days, userId, "any");
+          try {
+            const pj = { license_issued: true, license_key: lic.token, invoice_payload: payload, total_amount: sp.total_amount, currency: sp.currency };
+            await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run().catch(()=>null);
+          } catch {}
+          try { await rewardReferrerOnFirstPaid(env, userId, plan, amountRub); } catch {}
+          try { await consumePendingPromo(env, userId); } catch {}
+          if (chatId) {
+            try {
+              const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
+              const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
+              await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки:\n${sub}`);
+            } catch {}
+          }
+        }
+      }
+      return json(200, { ok: true });
+    }
     if (msg) {
       const chatId = msg.chat?.id;
       const text = String(msg.text || "").trim();

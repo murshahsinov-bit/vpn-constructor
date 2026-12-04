@@ -2897,3 +2897,11 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Android: ShieldAdGate (trial-only, 15-min interval) wired into ShieldActivity connect flow with 3s sponsor interstitial; fixed compile issues (missing import/CardBorder/icon ref/this@ShieldActivity). Added ShieldAdGateTest. Built PlaystoreRelease arm64-v8a APK and copied to assets/TaskoVPN.apk.
 - Checks: `node --check site/webapp/app.js` OK; `python scripts/check_text_hygiene.py` OK; `pytest tests -q` 72 passed; `npx wrangler deploy --dry-run --config cloudflare/wrangler.toml` OK; `gradlew testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.*` BUILD SUCCESSFUL; `gradlew assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a` BUILD SUCCESSFUL.
 - Pending/actions outside code: apply D1 0008 remotely, deploy worker/pages if approved by runtime auth, set secrets via `wrangler secret put` (GRAMADS_TOKEN, SUBGRAM_API_KEY, FLYER_API_KEY, ADSGRAM_BLOCK_ID, ADMIN_TELEGRAM_ID/ADMIN_IDS as needed), configure AdsGram block id env, verify Stars successful_payment referral credit path if/when Stars payments are processed by worker.
+
+
+## Update 2026-12-04 14:44:38 +0300 - Stars referral cashback + final prod checks (agent)
+- Added Telegram Stars payment confirmation handling in `cloudflare/worker.ts` (`pre_checkout_query` answer + `message.successful_payment`): idempotent payment/license issuance, referral percent credit via existing `rewardReferrerOnFirstPaid(...)` (35% of tariff RUB equivalent 59/149/249/399) and first-paid +7 days rule preserved.
+- Checks: `npx wrangler deploy --dry-run --config cloudflare/wrangler.toml` OK; `pytest tests -q` 72 passed.
+- Deploy: D1 migrations remote apply -> no pending; worker `taskovpn-edge` deployed (version 667e8dba-5bc6-4df2-84c6-ed01f583d8eb); pages `taskovpn-sub` deployed (https://7da85698.taskovpn-sub.pages.dev).
+- Live checks from this env: worker `/healthz` 200 OK, `/api/plans` 200 OK (4 plans: 59/149/249/399). Pages URLs returned local TLS/schannel fetch errors from this environment (deploy itself succeeded).
+- Telegram webhook: local env could not reach api.telegram.org for getWebhookInfo (timeout); webhook URL previously set to /telegram/webhook on taskovpn-edge. Recommended to ensure allowed_updates includes pre_checkout_query.
