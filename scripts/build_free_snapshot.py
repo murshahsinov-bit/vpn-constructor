@@ -321,6 +321,7 @@ ALLOWED_COUNTRY_CODES = {
     "AT","AU","BE","BG","BR","CA","CH","CZ","DE","DK","EE","ES","FI","FR","GB","HK","HU","ID","IE","IL","IN","IT","JP","KR","KZ","LT","LV","MD","NL","NO","PL","PT","RO","RS","SE","SG","SK","TR","UA","US","UZ","VN","ZA"
 }
 DIRTY_REMARK_RE = re.compile(r"(tls-ws_\d+|\[?openray\]?|vl-tcp-n/?a|\bxx-\d+\b|\bn/a\b)", re.I)
+BAD_SNI_WORDS = ("fuck","shit","bitch","porn","xxx","rkn","gov","mil","sex","adult","gamble","casino")
 
 def _remark_of(link: str) -> str:
     try:
@@ -330,12 +331,32 @@ def _remark_of(link: str) -> str:
     except Exception:
         return ""
 
+def _has_bad_sni_word(value: str) -> bool:
+    v = (value or "").lower()
+    if not v:
+        return False
+    return any(w in v for w in BAD_SNI_WORDS)
+
 def _is_dirty_link(link: str) -> bool:
     remark = _remark_of(link)
     if remark and DIRTY_REMARK_RE.search(remark):
         return True
     if re.search(r"(^|[\s\[\-_])XX([\s\]\-_]|$)", remark):
         return True
+    addr = extract_host_port_sni(link)
+    if addr:
+        host, _port, sni = addr
+        if _has_bad_sni_word(host) or _has_bad_sni_word(sni):
+            return True
+    try:
+        from urllib.parse import parse_qsl
+        split = urlsplit(link.strip())
+        params = dict(parse_qsl(split.query, keep_blank_values=True))
+        for k in ("sni","host","peer","serverName","authority","path"):
+            if _has_bad_sni_word(str(params.get(k) or "")):
+                return True
+    except Exception:
+        pass
     return False
 
 def _country_code_for_link(link: str) -> str:

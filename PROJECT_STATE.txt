@@ -2918,3 +2918,14 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Android: ShieldConfig adds jsDelivr/GitHub Pages mirror base constants and keeps pages.dev before workers.dev; CoreOutboundBuilder enables light fragment by default for TLS/REALITY (10-20/10-20) unless explicitly disabled.
 - Tests: updated cf_worker_dynamic_nodes_check.ts for new INCY labels and AutoHapp no-emergency rule. Checks passed: python scripts/check_text_hygiene.py OK, python -m pytest tests -q (72 passed), wrangler deploy --dry-run OK, ShieldVPN shield JVM tests BUILD SUCCESSFUL, assemblePlaystoreRelease arm64-v8a BUILD SUCCESSFUL; assets/TaskoVPN.apk updated.
 - Pending: deploy worker/pages and push commit (requested). Ensure SNAPSHOT_URL points to generated/free_snapshot.json on main (already default) so snapshot emergency_bridges are available.
+
+
+## Update 2026-12-04 16:04:50 +03:00 - Spec fix (SNI filter, download route, miniapp splash, bot commands/banners) (agent)
+- Implemented spec F:\Downloads\tasko_2in1_final_clean_chat.md code changes (no deploy/push performed): scripts/build_free_snapshot.py and cloudflare/worker.ts now filter dirty SNI/host/peer words (fuck/shit/bitch/porn/xxx/rkn/gov/mil etc., label-only; gov/mil as host labels) before emitting/publishing nodes; worker.ts renameLink() uses encodeURIComponent only (Cyrillic-safe names) for VLESS/Trojan/Hysteria2 URIs.
+- APK/download: kept ssets/TaskoVPN.apk as source (31,974,733 bytes, >25MB Pages limit so not copied into site/download/). Worker /download and /download/TaskoVPN.apk return 302 to configured/fallback GitHub release APK (GITHUB_APK_RELEASE_URL or release default); /api/version returns ${base}/download/TaskoVPN.apk fallback. site/index.html already uses /download; site/_worker.js proxies /download* to edge worker.
+- Mini App (site/webapp/app.js, site/webapp/index.html, site/webapp/styles.css): added 2s splash failsafe + 	ry/finally hide on init, AbortController timeout (3500ms) for API fetches, and removed heavy Lottie script include to avoid freeze-on-splash.
+- Bot/worker: added Telegram sendPhoto with fallback to sendMessage, banner URL helper, welcome banner on /start, and command/text routing for /help,/mine,/site,/buy,/trial,/faq,/referrals,/promo,/docs,/download including @taskovpnbot and reply-keyboard text intents (no default dead-end menu for these). Generated 1200x630 PNG banners in site/banners/ (welcome.png,plans.png,ccount.png,guide.png,update_dec.png).
+- Checks passed locally: 
+px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK; 
+ode --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; pytest tests -q => 72 passed.
+- Pending (requires explicit confirmation / real-world actions + secrets via env): deploy worker+pages, update @taskovpn_official description and post site/banners/update_dec.png via Telegram Bot API using BOT_TOKEN (REDACTED), then commit/push to origin/main if requested.

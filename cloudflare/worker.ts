@@ -262,10 +262,33 @@ export function isTcpRealityVision(link: string): boolean {
   } catch { return false; }
 }
 
+const BAD_SNI_WORDS = ["fuck","shit","bitch","porn","xxx","rkn","sex","adult","gamble","casino"];
+const BAD_SNI_LABELS = ["gov","mil"];
+
+export function hasBadSniOrHost(link: string): boolean {
+  try {
+    const u = new URL(link.trim());
+    const host = (u.hostname || "").toLowerCase();
+    const q = u.searchParams;
+    const sni = (q.get("sni") || q.get("peer") || q.get("servername") || q.get("serverName") || q.get("host") || "").toLowerCase();
+    const values = [host, sni];
+    for (const v of values) {
+      if (!v) continue;
+      for (const w of BAD_SNI_WORDS) { if (v.includes(w)) return true; }
+      const labels = v.split(/[.\-_/]+/).filter(Boolean);
+      for (const w of BAD_SNI_LABELS) { if (labels.includes(w)) return true; }
+    }
+    // also check raw decoded name fragment for obvious bad markers
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function renameLink(link: string, name: string): string {
   try {
     const u = new URL(link.trim());
-    u.hash = "#" + encodeURIComponent(name).replace(/%20/g, " ");
+    u.hash = "#" + encodeURIComponent(name);
     return u.toString();
   } catch { return link.trim(); }
 }
@@ -276,6 +299,7 @@ export function collectEmergencyLinks(env: Env): string[] {
   for (const p of raw.split(/[\n,\s,;]+/)) {
     const l = p.trim();
     if (!l.startsWith("vless://") || seen.has(l)) continue;
+    if (hasBadSniOrHost(l)) continue;
     seen.add(l); out.push(l);
   }
   return out;
@@ -284,7 +308,10 @@ async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
   try {
     const data = await fetchSnapshotData(env);
     const links: unknown[] = Array.isArray(data?.emergency_bridges) ? data.emergency_bridges : [];
-    return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://")).map(x => x.trim());
+    return links
+      .filter((x): x is string => typeof x === "string" && x.trim().includes("://"))
+      .map(x => x.trim())
+      .filter((x) => !hasBadSniOrHost(x));
   } catch {
     return [];
   }
@@ -292,7 +319,7 @@ async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
 
 export async function pickEmergencyLink(env: Env, token: string): Promise<string | null> {
   const envLinks = collectEmergencyLinks(env);
-  const links = envLinks.length > 0 ? envLinks : await fetchSnapshotEmergencyBridges(env);
+  const links = (envLinks.length > 0 ? envLinks : await fetchSnapshotEmergencyBridges(env)).filter((l) => !hasBadSniOrHost(l));
   if (links.length === 0) return null;
   if (links.length === 1 || !token) return links[0];
   const d = await sha256(token);
@@ -491,6 +518,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   const ownFree: string[] = [];
   for (const l of [...custom, ...dynamic]) {
     if (!isTcpRealityVision(l)) continue;
+    if (hasBadSniOrHost(l)) continue;
     const h = hardenVless(l, ownFree.length, false, false);
     const key = h.split("#")[0];
     if (ownSeen.has(key)) continue;
@@ -501,6 +529,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   const snapshotTcp: string[] = [];
   for (const l of snapshotLinks) {
     if (!isTcpRealityVision(l)) continue;
+    if (hasBadSniOrHost(l)) continue;
     const h = hardenVless(l, ownFree.length + snapshotTcp.length, false, false);
     const key = h.split("#")[0];
     if (ownSeen.has(key) || snapSeen.has(key)) continue;
@@ -594,8 +623,8 @@ async function buildOperatorFeed(env: Env, token: string, plmn: string): Promise
 
 async function buildMobileFeed(env: Env, token: string): Promise<string> {
   const links = await fetchSnapshot(env);
-  const preferred = links.filter(isTcpRealityVision).map((l, i) => hardenVless(l, i, false, false));
-  const pool = preferred.length ? preferred : links.filter(l => l.startsWith("vless://")).map((l,i)=>hardenVless(l,i,false,false));
+  const preferred = links.filter((l) => isTcpRealityVision(l) && !hasBadSniOrHost(l)).map((l, i) => hardenVless(l, i, false, false));
+  const pool = preferred.length ? preferred : links.filter(l => l.startsWith("vless://") && !hasBadSniOrHost(l)).map((l,i)=>hardenVless(l,i,false,false));
   const shuffled = await deterministicShuffle(pool, token, "mobile", 150);
   const chosen = shuffled[0];
   if (!chosen) return "";
@@ -621,13 +650,14 @@ async function handlePlans(req: Request, env: Env): Promise<Response> {
 }
 async function handleVersion(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk";
+  const base = publicBase(env, req);
+  const apkUrl = env.GITHUB_APK_RELEASE_URL || `${base}/download/TaskoVPN.apk`;
   return json(200, {
     version: "1.1.0",
     version_name: "1.1.0",
     version_code: 3,
     apk_url: apkUrl,
-    notes: "Стабильность подключения, обновление подписок и улучшения активации."
+    notes: "???????????? ???????????, ?????????? ???????? ? ??????? ?????."
   }, origin);
 }
 async function setTelegramWebhook(env: Env, origin: string): Promise<any> {
@@ -783,8 +813,11 @@ async function handleOperator(req: Request): Promise<Response> {
   return json(200, { plmn, name: plmn ? `Operator ${plmn}` : "Auto" }, req.headers.get("origin"));
 }
 async function handleDownload(req: Request, env: Env): Promise<Response> {
-  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk";
-  return new Response(null, { status: 302, headers: { Location: url, ...corsHeaders(req.headers.get("origin")) } });
+  const origin = req.headers.get("origin");
+  const fallback = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk";
+  const configured = (env.GITHUB_APK_RELEASE_URL || "").trim();
+  const url = configured || fallback;
+  return new Response(null, { status: 302, headers: { Location: url, "cache-control": "public, max-age=300", ...corsHeaders(origin) } });
 }
 
 async function handleLicense(req: Request, env: Env): Promise<Response> {
@@ -2148,8 +2181,27 @@ function tgDocsText(env: Env) {
   ].join("\n");
 }
 
+function tgBannerUrl(name: string): string {
+  return `${TG_SITE_URL.replace(/\/+$/, "")}/banners/${name}`;
+}
+
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {
   return await tgApi(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
+}
+
+async function tgSendPhoto(env: Env, chatId: number | string, photoUrl: string, caption: string, extra: any = {}) {
+  try {
+    return await tgApi(env, "sendPhoto", {
+      chat_id: chatId,
+      photo: photoUrl,
+      caption,
+      parse_mode: "HTML",
+      ...extra,
+    });
+  } catch {
+    // fallback to text if Telegram can't fetch photo
+    return await tgSend(env, chatId, caption, extra);
+  }
 }
 async function tgAnswer(env: Env, id: string, text = "") {
   return await tgApi(env, "answerCallbackQuery", { callback_query_id: id, text: text || undefined });
@@ -2308,18 +2360,18 @@ async function takePromoWaiting(env: Env, userId: string): Promise<boolean> {
 }
 
 async function tgHandleStart(env: Env, chatId: number, from: any) {
-  const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "друг";
+  const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "????";
   const text = [
-    `Привет, ${escapeHtml(name)}.`,
+    `??????, ${escapeHtml(name)}.`,
     "",
-    "TASKO VPN — быстрый доступ к сети через подписку.",
-    "Можно начать с пробного периода на 3 дня или сразу выбрать тариф.",
+    "TASKO VPN ? ??????? ?????? ? ????????? ????? ?????????? ???????????.",
+    "????? ?????? ? ???????? ??????? ?? 3 ??? ? ??????? ?????.",
     "",
-    "Тарифы: 59 / 149 / 249 / 399 ₽.",
-    "Лимит одного платежа: 10 000 ₽.",
-    "Поддержка: @SKPbITb"
+    "??????: 59 / 149 / 249 / 399 ?.",
+    "????? ????? ??????: 10 000 ?.",
+    "?????????: @SKPbITb"
   ].join("\n");
-  await tgSend(env, chatId, text, { reply_markup: tgMainKeyboard() });
+  await tgSendPhoto(env, chatId, tgBannerUrl("welcome.png"), text, { reply_markup: tgMainKeyboard() });
 }
 
 function escapeHtml(s: string) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -2545,24 +2597,36 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         }
         return json(200, { ok: true });
       }
-      if (text.toLowerCase().startsWith("/promo")) {
-        const code = text.replace(/^\/promo\s*/i, "").trim();
-        if (!code) {
-          await setPromoWaiting(env, String(from.id));
-          await tgSend(env, chatId, "Отправьте промокод одним сообщением.");
-        } else {
-          const result = await applyPromo(env, String(from.id), code);
-          await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() });
-        }
+      const raw = text.trim();
+      const cmd = raw.split(/\s+/)[0].toLowerCase().replace(/@[\w_]+$/, "");
+      const lower = raw.toLowerCase();
+      if (cmd === "/promo" || lower === "\u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434") {
+        const code = raw.replace(/^\/promo(?:@[\w_]+)?\s*/i, "").trim();
+        if (!code || lower === "\u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434") { await setPromoWaiting(env, String(from.id)); await tgSend(env, chatId, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434 \u043e\u0434\u043d\u0438\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c."); }
+        else { const result = await applyPromo(env, String(from.id), code); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); }
         return json(200, { ok: true });
       }
-      if (!text.startsWith("/") && await takePromoWaiting(env, String(from.id))) {
-        const result = await applyPromo(env, String(from.id), text);
-        await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() });
-        return json(200, { ok: true });
-      }
-      // default
-      await tgSend(env, chatId, "Выберите действие в меню.", { reply_markup: tgMainKeyboard() });
+      if (!raw.startsWith("/") && await takePromoWaiting(env, String(from.id))) { const result = await applyPromo(env, String(from.id), raw); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
+      const isBuy = cmd === "/buy" || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(lower);
+      const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(lower);
+      const isHelp = cmd === "/help" || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(lower);
+      const isTrial = cmd === "/trial" || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(lower);
+      const isRef = cmd === "/referrals" || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(lower);
+      const isSite = cmd === "/site" || lower === "\u0441\u0430\u0439\u0442";
+      const isDocs = cmd === "/docs" || lower === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b";
+      const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
+      const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
+      if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
+      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,""); const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.license_key)}`; const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
+      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isSite) { await tgSend(env, chatId, "\u0421\u0430\u0439\u0442 TASKO VPN: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0430\u0439\u0442", url:TG_SITE_URL}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); return json(200, { ok: true }); }
+      if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
+      if (isDownload) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442:\n\u2022 Android: " + TG_SITE_URL + "download/TaskoVPN.apk\n\u2022 iPhone/iPad: INCY (App Store)\n\u2022 \u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c Android APK", url: TG_SITE_URL + "download/TaskoVPN.apk"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0430\u0439\u0442", url:TG_SITE_URL}]] } }); return json(200, { ok: true }); }
+      if (isFaq) { await tgSend(env, chatId, "\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430 TASKO VPN: @SKPbITb\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL + "\n\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b: " + TG_SITE_URL + "legal/support.html", { reply_markup: { inline_keyboard: [[{text:"\u041d\u0430\u043f\u0438\u0441\u0430\u0442\u044c \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443", url:TG_SUPPORT_URL}],[{text:"\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b", callback_data:"docs"}]] } }); return json(200, { ok: true }); }
+      // default: show menu (no dead-end)
+      await tgSend(env, chatId, "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:", { reply_markup: tgMainKeyboard() });
       return json(200, { ok: true });
     }
     if (cb) {
@@ -2704,7 +2768,7 @@ export default {
       if (path === "/api/version") return handleVersion(req, env);
       if (path === "/api/status") return handleStatus(req, env);
       if (path === "/api/operator") return handleOperator(req);
-      if (path === "/download") return handleDownload(req, env);
+      if (path === "/download" || path === "/download/TaskoVPN.apk") return handleDownload(req, env);
       if (path === "/api/license") return handleLicense(req, env);
       if (path === "/api/activate") return handleActivate(req, env);
       if (path.startsWith("/activate/")) return handleActivatePage(req, env, decodeURIComponent(path.split("/").pop() || ""));

@@ -13,7 +13,20 @@
   };
   function toast(msg) { const el = $("#toast"); el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   function setScreen(name) { $$(".screen").forEach(s=>s.classList.add("hidden")); const el=document.getElementById(`screen-${name}`); if(el) el.classList.remove("hidden"); $$(".tab").forEach(t=>t.classList.toggle("active", t.dataset.screen===name)); }
-  async function api(path, opts={}) { const res = await fetch(path, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined }); const text = await res.text(); let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};} if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data}); return data; }
+  async function api(path, opts={}) {
+    const timeoutMs = Number(opts.timeoutMs || 3500);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+    try {
+      const res = await fetch(path, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+      const text = await res.text();
+      let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+      if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   function fmtDate(exp){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
   function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }
   function getDeviceId(){ let id=localStorage.getItem("tasko_device_id"); if(!id){ id=(crypto.randomUUID?crypto.randomUUID():`dev-${Math.random().toString(16).slice(2)}${Date.now()}`); localStorage.setItem("tasko_device_id",id);} return id; }
@@ -132,6 +145,29 @@
     finally{ btn.disabled=false; btn.textContent=old; }
   }
 
-  async function init(){ if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#090D16"); tg.setBackgroundColor?.("#090D16"); } bindUI(); $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device)); renderPlans(); updateConnectUI(); renderStatus(); renderReferral(); await loadOperator(); try{ await loadProfile(); }catch(e){ console.error(e); $("#userLabel").textContent="TASKO VPN"; } updateConnectUI(); renderStatus(); renderReferral(); }
+  function hideSplash(){
+    const splash = document.getElementById("splash");
+    if(!splash || splash.dataset.hidden === "1") return;
+    splash.dataset.hidden = "1";
+    splash.classList.add("hidden");
+    splash.classList.add("hide");
+    splash.setAttribute("aria-hidden","true");
+  }
+
+  async function init(){ 
+    const splashFailsafe = setTimeout(hideSplash, 2000);
+    try {
+      if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#090D16"); tg.setBackgroundColor?.("#090D16"); }
+      bindUI();
+      $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device));
+      renderPlans(); updateConnectUI(); renderStatus(); renderReferral();
+      try { await loadOperator(); } catch(e) { console.warn("operator load failed", e); }
+      try { await loadProfile(); } catch(e) { console.error(e); $("#userLabel").textContent="TASKO VPN"; }
+      updateConnectUI(); renderStatus(); renderReferral();
+    } finally {
+      clearTimeout(splashFailsafe);
+      hideSplash();
+    }
+  }
   init();
 })();
