@@ -258,6 +258,7 @@ async function publishPersonalSub(env: Env, token: string, plmn = ""): Promise<{
     const content = await buildIncySubscriptionContent(env, token, plmn);
     const r = await githubUpsertFile(env, `sub/${subId}`, content, `chore: update personal sub ${subId.slice(0,8)}`);
     if (!r.ok) return { ok:false, subId, url: jsdelivrSubUrl(subId), error:r.error, skipped:r.skipped };
+    try { fetch(`https://purge.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${subId}`).catch(() => {}); } catch {}
     return { ok:true, subId, url: jsdelivrSubUrl(subId) };
   } catch (e:any) {
     return { ok:false, error:String(e?.message||e) };
@@ -747,14 +748,19 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
     regular.push(pool[i % pool.length]);
   }
 
-  const out = regular.slice(0, regularTarget).map((l, i) => renameLink(l, i === 0 ? "? Auto (?????? ????)" : `Auto ${i + 1}`));
-  if (emergencyNorm) out.push(emergencyNorm);
-  if (warp) out.push(normalizeWarpLink(warp, "?? ?????????? ?????? ? WARP"));
+  const out: string[] = [];
+  // RU-first: emergency WS+TLS bridge is verified reachable from RU; put it as Auto 1.
+  if (emergencyNorm) out.push(renameLink(emergencyNorm, "⚡ Auto (Лучший пинг)"));
+  for (let i = 0; i < regular.length && out.length < 5; i++) {
+    out.push(renameLink(regular[i], `Auto ${out.length + 1}`));
+  }
+  // explicit reserve copy for manual fallback
+  if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
+  if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE 3 (WARP)"));
   if (!emergencyNorm) {
     const envEmergency = collectEmergencyLinks(env)[0];
     if (envEmergency && !out.some(x => x.split('#')[0] === envEmergency.split('#')[0])) out.push(envEmergency);
   }
-  // Never return empty feed
   if (!out.length && emergencyNorm) out.push(emergencyNorm);
   return out.join("\n") + (out.length ? "\n" : "");
 }
