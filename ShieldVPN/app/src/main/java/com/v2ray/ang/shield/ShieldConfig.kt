@@ -13,6 +13,8 @@ object ShieldConfig {
 
     const val SUBSCRIPTION_HOST = "taskovpn-edge.tabasaranbusinessman.workers.dev"
     const val PAGES_HOST = "taskovpn-sub.pages.dev"
+    const val JSDELIVR_MIRROR_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated"
+    const val GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/generated"
 
     /** Public Cloudflare endpoints used by the app. */
     val PANEL_FALLBACK_HOSTS = listOf(
@@ -30,7 +32,7 @@ object ShieldConfig {
     /** Panel API root: licences, trial and pricing. */
     val PANEL_API_BASE_URL: String get() = panelBase
 
-    /** Canonical Cloudflare endpoints first, then optional local override. */
+    /** Canonical endpoints/mirrors first, workers.dev last. */
     val PANEL_API_BASE_URLS: List<String> = buildList {
         add("https://$PAGES_HOST")
         add("https://$SUBSCRIPTION_HOST")

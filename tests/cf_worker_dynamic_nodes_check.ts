@@ -113,10 +113,10 @@ async function testIncyPriority() {
     const lines = body.trim().split(/\n+/);
     assert.equal(lines.length, 5, "incy must have exactly 5 lines");
     const names = lines.map(l => decodeURIComponent(l.split("#").pop() || ""));
-    assert.deepEqual(names, ["Auto 1", "Auto 2", "Auto 3", "Auto 4", "Auto 5"]);
+    assert.deepEqual(names, ["⚡ Auto (Лучший пинг)", "Auto 2", "Auto 3", "Auto 4", "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"]);
     assert.ok(lines[0].includes("custom.example.com"), "CUSTOM_FREE_NODES should be first priority");
-    assert.ok(lines[4].includes("emergency.example.com"), "emergency must be Auto 5 / last");
-    assert.ok(!lines.slice(0,4).some(l => l.includes("emergency.example.com")), "emergency must not be in Auto 1-4");
+    assert.ok(lines[4].includes("emergency.example.com"), "emergency must be last");
+    assert.ok(!lines.slice(0,4).some(l => l.includes("emergency.example.com")), "emergency must not be in regular slots");
   });
 }
 
@@ -133,11 +133,8 @@ async function testAutoHappPriority() {
     const lines = body.trim().split(/\n+/);
     assert.ok(lines[0].includes("custom-pages.example.com"), "custom node should be first");
     assert.ok(lines.some(l => l.includes("abc1.trycloudflare.com")), "dynamic argo node should be included");
-    const last = lines[lines.length - 1];
-    assert.ok(decodeURIComponent(last).includes("Резерв · Сеть"), "emergency must be named Резерв · Сеть");
-    assert.ok(last.includes("emergency.example.com"), "emergency link should be last");
-    const emIdx = lines.findIndex(l => l.includes("emergency.example.com"));
-    assert.equal(emIdx, lines.length - 1, "emergency must be strictly last");
+    // Emergency bridge is exposed in INCY feed only; Android Auto pool must stay on regular nodes.
+    assert.ok(!lines.some(l => l.includes("emergency.example.com")), "emergency must not be in Android auto feed");
   });
 }
 

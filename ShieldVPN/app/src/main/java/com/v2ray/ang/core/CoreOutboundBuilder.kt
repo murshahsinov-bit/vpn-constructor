@@ -724,12 +724,13 @@ object CoreOutboundBuilder {
      */
     private fun updateOutboundFragment(streamSettings: OutboundBean.StreamSettingsBean): Boolean {
         try {
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false) == false) {
+            val isTlsLike = streamSettings.security == AppConfig.TLS || streamSettings.security == AppConfig.REALITY
+            if (!isTlsLike) {
                 return true
             }
-            if (streamSettings.security != AppConfig.TLS
-                && streamSettings.security != AppConfig.REALITY
-            ) {
+            // Auto-enable light fragment for TLS/REALITY by default (can still be disabled explicitly).
+            val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, true)
+            if (!fragmentEnabled) {
                 return true
             }
             if (streamSettings.sockopt?.dialerProxy.isNotNullEmpty()) {
@@ -749,7 +750,7 @@ object CoreOutboundBuilder {
                 settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
                     packets = packets,
                     length = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_LENGTH)
-                        ?: "50-100",
+                        ?: "10-20",
                     delay = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_INTERVAL)
                         ?: "10-20",
                     maxSplit = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_MAXSPLIT)

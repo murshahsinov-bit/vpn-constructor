@@ -522,6 +522,45 @@ def write_backup_shards(
     return written
 
 
+def _is_emergency_bridge(link: str) -> bool:
+    try:
+        parsed = urlsplit(link)
+        scheme = (parsed.scheme or "").lower()
+        if scheme in {"hysteria2", "hy2"}:
+            return True
+        if scheme not in {"vless", "trojan"}:
+            return False
+        q = parse_qs(parsed.query or "")
+        net = (q.get("type", [""])[0] or q.get("net", [""])[0] or "tcp").lower()
+        sec = (q.get("security", [""])[0] or "none").lower()
+        host = (parsed.hostname or "").lower()
+        # Masked transports / CDN-friendly bridges
+        if net in {"xhttp", "splithttp", "ws", "grpc", "httpupgrade"} and sec in {"tls", "reality"}:
+            return True
+        # Reality with domain SNI is more resilient than bare IP
+        if sec == "reality" and host and not re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host):
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
+    bridges: list[str] = []
+    seen: set[str] = set()
+    for link in links:
+        if not _is_emergency_bridge(link):
+            continue
+        key = link.split("#", 1)[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        bridges.append(link)
+        if len(bridges) >= limit:
+            break
+    return bridges
+
+
 def write_outputs(
     links: list[str],
     output_dir: Path = OUTPUT_DIR,
@@ -534,7 +573,13 @@ def write_outputs(
     """Пишет компактный JSON, канонический бэкап, шарды и INCY-список."""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = updated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    snapshot: dict[str, Any] = {"updated_at": stamp, "count": len(links), "links": links}
+    emergency_bridges = _select_emergency_bridges(links, limit=5)
+    snapshot: dict[str, Any] = {
+        "updated_at": stamp,
+        "count": len(links),
+        "links": links,
+        "emergency_bridges": emergency_bridges,
+    }
     if status is not None:
         # Never include IPs/domains/links in status.
         safe_status = dict(status)
@@ -548,6 +593,11 @@ def write_outputs(
     write_backup_shards(links, output_dir, count=shard_count, seed=shard_seed)
     incy = [link for link in links if _incy_compatible(link)] or list(links)
     (output_dir / "incy_backup.txt").write_text(
+        "\n".join(incy) + ("\n" if incy else ""), encoding="utf-8"
+    )
+    # Static public mirror files (no personal token) for import without per-user API.
+    (output_dir / "subscription_auto_happ.txt").write_text(plain, encoding="utf-8")
+    (output_dir / "subscription_incy.txt").write_text(
         "\n".join(incy) + ("\n" if incy else ""), encoding="utf-8"
     )
     return snapshot

@@ -2909,3 +2909,12 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 ## Update 2026-12-04 14:58:32 +0300 - Self-healing Telegram webhook (agent)
 - Worker: added setTelegramWebhook/ensureTelegramWebhook (throttled via bot_kv key webhook_configured_v2, 6h), /healthz now triggers self-check and returns webhook status; added protected /api/admin/set-webhook and /api/telegram/set-webhook (X-Admin-Token) for forced set. Webhook sets allowed_updates [message,callback_query,pre_checkout_query] to $origin/telegram/webhook.
 - Deploy: worker version 6727e15e-11d4-452a-8817-0d8652c67732. Live /healthz call returned webhook ok:true ("Webhook was set").
+
+
+## Update 2026-12-04 15:17:33  - Bypass timeout + emergency bridge (agent)
+- Worker (cloudflare/worker.ts): INCY feed now returns 5 slots as `⚡ Auto (Лучший пинг)` + regular nodes + final emergency reserve `⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)` when available; emergency picked from env links or snapshot `emergency_bridges`; hysteria2 emergency links capped (downmbps=5/upmbps=2). Android Auto feed (`buildAutoHappFeed`) no longer includes emergency bridge.
+- Snapshot builder (scripts/build_free_snapshot.py): snapshot JSON now includes `emergency_bridges`; static public mirror files generated (`generated/subscription_auto_happ.txt`, `generated/subscription_incy.txt`) for jsDelivr/GitHub raw mirror use. Workflow update-nodes commits these files.
+- Webapp: added static mirror hint (jsDelivr subscription_incy.txt) on home/devices screens.
+- Android: ShieldConfig adds jsDelivr/GitHub Pages mirror base constants and keeps pages.dev before workers.dev; CoreOutboundBuilder enables light fragment by default for TLS/REALITY (10-20/10-20) unless explicitly disabled.
+- Tests: updated cf_worker_dynamic_nodes_check.ts for new INCY labels and AutoHapp no-emergency rule. Checks passed: python scripts/check_text_hygiene.py OK, python -m pytest tests -q (72 passed), wrangler deploy --dry-run OK, ShieldVPN shield JVM tests BUILD SUCCESSFUL, assemblePlaystoreRelease arm64-v8a BUILD SUCCESSFUL; assets/TaskoVPN.apk updated.
+- Pending: deploy worker/pages and push commit (requested). Ensure SNAPSHOT_URL points to generated/free_snapshot.json on main (already default) so snapshot emergency_bridges are available.

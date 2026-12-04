@@ -280,8 +280,19 @@ export function collectEmergencyLinks(env: Env): string[] {
   }
   return out;
 }
+async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
+  try {
+    const data = await fetchSnapshotData(env);
+    const links: unknown[] = Array.isArray(data?.emergency_bridges) ? data.emergency_bridges : [];
+    return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://")).map(x => x.trim());
+  } catch {
+    return [];
+  }
+}
+
 export async function pickEmergencyLink(env: Env, token: string): Promise<string | null> {
-  const links = collectEmergencyLinks(env);
+  const envLinks = collectEmergencyLinks(env);
+  const links = envLinks.length > 0 ? envLinks : await fetchSnapshotEmergencyBridges(env);
   if (links.length === 0) return null;
   if (links.length === 1 || !token) return links[0];
   const d = await sha256(token);
@@ -518,9 +529,21 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
     regular.push(pool[i % pool.length]);
   }
 
-  const out = regular.slice(0, regularTarget).map((l, i) => renameLink(l, `Auto ${i + 1}`));
+  const out = regular.slice(0, regularTarget).map((l, i) => renameLink(l, i === 0 ? "⚡ Auto (Лучший пинг)" : `Auto ${i + 1}`));
   if (emergency) {
-    out.push(renameLink(emergency, "Auto 5"));
+    let e = emergency;
+    try {
+      const u = new URL(e.trim());
+      const proto = u.protocol.toLowerCase();
+      if (proto === "hysteria2:" || proto === "hy2:") {
+        const q = parseQuery(u.search);
+        if (!q.get("downmbps")) q.set("downmbps", "5");
+        if (!q.get("upmbps")) q.set("upmbps", "2");
+        u.search = buildQuery(q);
+        e = u.toString();
+      }
+    } catch {}
+    out.push(renameLink(e, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"));
   } else {
     while (out.length < 5 && pool.length > 0) out.push(renameLink(pool[out.length % pool.length], `Auto ${out.length + 1}`));
   }
@@ -554,8 +577,7 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
   const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
 
   const out = [...ownFree, ...topSnapshot.slice(0, 150)];
-  const emergency = await pickEmergencyLink(env, token);
-  if (emergency) out.push(renameLink(emergency, "Резерв · Сеть"));
+  // Emergency bridge is exposed in INCY feed only; Auto pool in Android stays on regular nodes.
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
