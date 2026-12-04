@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 import hashlib
 import json
 import re
@@ -521,28 +522,31 @@ def _incy_compatible(link: str) -> bool:
     )
 
 
-def write_backup_shards(
-    links: list[str],
-    output_dir: Path,
-    *,
-    count: int = SHARD_COUNT,
-    seed: str | None = None,
-) -> list[Path]:
-    """Пишет детерминированно перемешанные копии бэкапа для разных устройств."""
-    if count <= 0 or not links:
-        return []
-    base_seed = seed or hashlib.sha256("\n".join(sorted(links)).encode("utf-8")).hexdigest()
-    written: list[Path] = []
-    for index in range(1, count + 1):
-        rng = random.Random(f"{base_seed}:{index}")
-        shuffled = list(links)
-        rng.shuffle(shuffled)
-        path = output_dir / f"nodes_backup_{index}.txt"
-        path.write_text("\n".join(shuffled) + "\n", encoding="utf-8")
-        written.append(path)
-    return written
+def _xor_obfuscate(data: bytes, key: bytes = b"TASKO-BUNDLE-2026") -> bytes:
+    return bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
 
 
+def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated_at: str, emergency_bridges: list[str]) -> Path:
+    """Write a single compact obfuscated JSON bundle (no open .txt mirrors)."""
+    payload_obj = {
+        "v": 1,
+        "updated_at": updated_at,
+        "links": links,
+        "incy": incy,
+        "emergency_bridges": emergency_bridges,
+    }
+    raw = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    checksum = hashlib.sha256(raw).hexdigest()
+    obfuscated = base64.b64encode(_xor_obfuscate(raw)).decode("ascii")
+    bundle = {
+        "v": 1,
+        "alg": "xor-b64-sha256",
+        "checksum": checksum,
+        "payload": obfuscated,
+    }
+    path = output_dir / "bundle.json"
+    path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    return path
 def _is_emergency_bridge(link: str) -> bool:
     try:
         parsed = urlsplit(link)
@@ -591,10 +595,11 @@ def write_outputs(
     shard_seed: str | None = None,
     status: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Пишет компактный JSON, канонический бэкап, шарды и INCY-список."""
+    """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = updated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     emergency_bridges = _select_emergency_bridges(links, limit=5)
+    incy = [link for link in links if _incy_compatible(link)] or list(links)
     snapshot: dict[str, Any] = {
         "updated_at": stamp,
         "count": len(links),
@@ -609,18 +614,22 @@ def write_outputs(
     (output_dir / "free_snapshot.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    plain = "\n".join(links) + ("\n" if links else "")
-    (output_dir / "nodes_backup.txt").write_text(plain, encoding="utf-8")
-    write_backup_shards(links, output_dir, count=shard_count, seed=shard_seed)
-    incy = [link for link in links if _incy_compatible(link)] or list(links)
-    (output_dir / "incy_backup.txt").write_text(
-        "\n".join(incy) + ("\n" if incy else ""), encoding="utf-8"
-    )
-    # Static public mirror files (no personal token) for import without per-user API.
-    (output_dir / "subscription_auto_happ.txt").write_text(plain, encoding="utf-8")
-    (output_dir / "subscription_incy.txt").write_text(
-        "\n".join(incy) + ("\n" if incy else ""), encoding="utf-8"
-    )
+    write_bundle(links, incy, output_dir, updated_at=stamp, emergency_bridges=emergency_bridges)
+    # Remove legacy open mirrors if they exist locally.
+    for name in [
+        "nodes_backup.txt",
+        "incy_backup.txt",
+        "subscription_auto_happ.txt",
+        "subscription_incy.txt",
+    ]:
+        p = output_dir / name
+        if p.exists():
+            p.unlink()
+    for p in output_dir.glob("nodes_backup_*.txt"):
+        try:
+            p.unlink()
+        except Exception:
+            pass
     return snapshot
 
 

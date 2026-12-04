@@ -27,6 +27,8 @@ interface Env {
   PLATEGA_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
+  CF_WARP_WIREGUARD_LINK?: string;
+  CF_WARP_WIREGUARD_LINKS?: string;
   CUSTOM_FREE_NODES?: string;
   SUB_EXPIRE_BUTTON_LINK?: string;
   HWID_ENFORCE_SUBS?: string;
@@ -328,6 +330,46 @@ export async function pickEmergencyLink(env: Env, token: string): Promise<string
   return links[Number(n % BigInt(links.length))];
 }
 
+export function collectWarpLinks(env: Env): string[] {
+  const raw = `${env.CF_WARP_WIREGUARD_LINKS || ""},${env.CF_WARP_WIREGUARD_LINK || ""}`;
+  const seen = new Set<string>(); const out: string[] = [];
+  for (const p of raw.split(/[\n,\s;]+/)) {
+    const l = p.trim();
+    if (!l) continue;
+    if (!l.startsWith("wireguard://") && !l.startsWith("wg://")) continue;
+    if (seen.has(l)) continue;
+    seen.add(l); out.push(l);
+  }
+  return out;
+}
+
+export async function pickWarpLink(env: Env, token: string): Promise<string | null> {
+  const links = collectWarpLinks(env);
+  if (links.length === 0) return null;
+  if (links.length === 1 || !token) return links[0];
+  const d = await sha256(token + "|warp");
+  let n = 0n;
+  for (let i = 0; i < 8; i++) n = (n << 8n) | BigInt(d[i]);
+  return links[Number(n % BigInt(links.length))];
+}
+
+export function normalizeWarpLink(link: string, name: string): string {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() === "wg:") u.protocol = "wireguard:";
+    const q = parseQuery(u.search);
+    if (!q.get("mtu")) q.set("mtu", "1280");
+    if (!q.get("keepalive")) q.set("keepalive", "5");
+    if (!q.get("address")) q.set("address", "172.16.0.2/32,2606:4700:110:8765:4499:8968:2c6a:6f3c/128");
+    // reserved must be present for Android client to apply WARP mask; keep existing.
+    u.search = buildQuery(q);
+    u.hash = "#" + encodeURIComponent(name);
+    return u.toString();
+  } catch {
+    return renameLink(link, name);
+  }
+}
+
 export const ARGO_TUNNEL_TTL_SECONDS = 6 * 3600;
 
 export function parseVlessLinks(raw: string | undefined | null): string[] {
@@ -547,13 +589,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   ];
 
   const emergency = await pickEmergencyLink(env, token);
-  const regularTarget = emergency ? 4 : 5;
+  const warp = await pickWarpLink(env, token);
+  const reserveCount = (emergency ? 1 : 0) + (warp ? 1 : 0);
+  const regularTarget = reserveCount > 0 ? Math.max(3, 5 - reserveCount) : 5;
   const regular: string[] = [];
   for (const l of pool) {
     if (regular.length >= regularTarget) break;
     regular.push(l);
   }
-  // If not enough regular nodes, repeat from pool (never emergency) to keep 5 slots stable.
+  // If not enough regular nodes, repeat from pool (never emergency) to keep slots stable.
   for (let i = 0; regular.length < regularTarget && pool.length > 0; i++) {
     regular.push(pool[i % pool.length]);
   }
@@ -576,7 +620,10 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   } else {
     while (out.length < 5 && pool.length > 0) out.push(renameLink(pool[out.length % pool.length], `Auto ${out.length + 1}`));
   }
-  return out.slice(0, 5).join("\n") + (out.length ? "\n" : "");
+  if (warp) {
+    out.push(normalizeWarpLink(warp, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ · WARP"));
+  }
+  return out.join("\n") + (out.length ? "\n" : "");
 }
 
 export async function buildAutoHappFeed(env: Env, token: string): Promise<string> {
@@ -606,7 +653,9 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
   const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
 
   const out = [...ownFree, ...topSnapshot.slice(0, 150)];
-  // Emergency bridge is exposed in INCY feed only; Auto pool in Android stays on regular nodes.
+  const warp = await pickWarpLink(env, token);
+  if (warp) out.push(normalizeWarpLink(warp, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ · WARP"));
+  // Emergency VLESS bridge remains in INCY feed; WARP reserve is appended for manual fallback.
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
@@ -933,6 +982,10 @@ small{color:rgba(232,237,246,.6)}
   </div>
   <p style="margin-top:14px"><small>Если диплинк не сработал, скопируйте ссылку подписки и вставьте в INCY вручную:</small></p>
   <code>${esc(subIncy)}</code>
+
+  <p style="margin-top:14px"><small>Если основной домен недоступен без VPN, используйте запасную ссылку (jsDelivr):</small></p>
+  <code id="bootstrapLink">https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json</code>
+  <button class="btn secondary" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('bootstrapLink').textContent).then(()=>{this.textContent='Скопировано'; setTimeout(()=>this.textContent='Скопировать запасную ссылку',1500);})">Скопировать запасную ссылку</button>
 </div>
 <div class="card">
   <p><b>Ссылка активации (резерв)</b></p>

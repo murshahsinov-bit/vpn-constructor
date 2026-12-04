@@ -183,16 +183,15 @@ object ShieldRepository {
         ensureSubscription(forceRefresh = true, failOnRefreshError = true)
 
     internal fun backupNodeCandidates(): List<String> =
-        (listOf(ShieldConfig.BACKUP_NODES_URL) + ShieldConfig.BACKUP_NODES_MIRRORS)
+        ShieldConfig.BACKUP_NODES_MIRRORS
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
     /**
-     * Device-specific mirror order. The canonical file is always kept last so an
-     * old installation still has a working fallback before shards were published.
+     * Device-specific mirror order. jsDelivr is preferred; raw GitHub fallback remains.
      */
-    internal fun backupNodeCandidates(deviceId: String): List<String> =
+    internal fun backupNodeCandidates(@Suppress("UNUSED_PARAMETER") deviceId: String): List<String> =
         ShieldBackupNodes.select(ShieldConfig.BACKUP_NODES_MIRRORS, deviceId)
 
     internal fun parseBackupNodeLinks(text: String): List<String> =
@@ -210,40 +209,92 @@ object ShieldRepository {
             lower.startsWith("trojan://") ||
             lower.startsWith("ss://") ||
             lower.startsWith("hysteria2://") ||
-            lower.startsWith("hy2://")
+            lower.startsWith("hy2://") ||
+            lower.startsWith("wireguard://") ||
+            lower.startsWith("wg://")
+    }
+
+    internal fun decodeBootstrapBundle(body: String): List<String> {
+        val payloadB64 = extractJsonString(body, "payload")
+        if (payloadB64.isBlank()) return emptyList()
+        val obfuscated = try {
+            java.util.Base64.getDecoder().decode(payloadB64)
+        } catch (_: Throwable) {
+            android.util.Base64.decode(payloadB64, android.util.Base64.DEFAULT)
+        }
+        val key = "TASKO-BUNDLE-2026".toByteArray(Charsets.UTF_8)
+        val raw = ByteArray(obfuscated.size) { i -> (obfuscated[i].toInt() xor key[i % key.size].toInt()).toByte() }
+        val checksum = extractJsonString(body, "checksum")
+        if (checksum.isNotBlank()) {
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw)
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            if (!hex.equals(checksum, ignoreCase = true)) {
+                LogUtil.w(TAG, "bootstrap bundle checksum mismatch")
+                return emptyList()
+            }
+        }
+        val decoded = String(raw, Charsets.UTF_8)
+        val links = extractJsonStringArray(decoded, "links")
+            .ifEmpty { extractJsonStringArray(decoded, "incy") }
+        return links.filter { isSupportedBackupLink(it) }.distinct()
+    }
+
+    private fun extractJsonString(json: String, key: String): String {
+        val regex = Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\"([^\"]*)\"")
+        return regex.find(json)?.groupValues?.getOrNull(1).orEmpty()
+    }
+
+    private fun extractJsonStringArray(json: String, key: String): List<String> {
+        val arrayRegex = Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
+        val inner = arrayRegex.find(json)?.groupValues?.getOrNull(1) ?: return emptyList()
+        if (inner.isBlank()) return emptyList()
+        val itemRegex = Regex("\"((?:\\\\.|[^\"])*)\"")
+        return itemRegex.findAll(inner).map { it.groupValues[1].replace("\\\"", "\"").replace("\\\\", "\\") }.toList()
     }
 
     private fun tryImportBackupNodes(subId: String): Int {
-        val body = fetchBackupNodes() ?: return 0
-        val links = parseBackupNodeLinks(body)
+        val links = fetchBackupNodes() ?: return 0
         if (links.isEmpty()) return 0
         val payload = links.joinToString("\n")
         val (count, _) = AngConfigManager.importBatchConfig(payload, subId, append = false)
         return count
     }
 
-    private fun fetchBackupNodes(): String? {
+    private fun fetchBackupNodes(): List<String>? {
         val deviceId = runCatching { ShieldLicense.deviceId() }.getOrDefault("")
         for (url in backupNodeCandidates(deviceId)) {
             try {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 7_000
+                    connectTimeout = 2_500
+                    readTimeout = 3_500
                     instanceFollowRedirects = true
                     requestMethod = "GET"
-                    setRequestProperty("Accept", "text/plain,*/*")
+                    setRequestProperty("Accept", "application/json,text/plain,*/*")
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
                 conn.disconnect()
-                if (code in 200..299 && text.isNotBlank()) {
-                    LogUtil.i(TAG, "backup nodes fetched from mirror")
-                    return text
+                if (code !in 200..299 || text.isBlank()) {
+                    LogUtil.w(TAG, "bootstrap bundle mirror returned HTTP $code")
+                    continue
                 }
-                LogUtil.w(TAG, "backup nodes mirror returned HTTP $code")
+                val links = runCatching {
+                    if (ShieldBackupNodes.isBundleUrl(url) || text.trimStart().startsWith("{")) {
+                        decodeBootstrapBundle(text)
+                    } else {
+                        parseBackupNodeLinks(text)
+                    }
+                }.getOrElse {
+                    LogUtil.w(TAG, "bootstrap bundle decode failed: ${it.javaClass.simpleName}")
+                    emptyList()
+                }
+                if (links.isNotEmpty()) {
+                    LogUtil.i(TAG, "bootstrap nodes fetched from mirror")
+                    return links
+                }
             } catch (t: Throwable) {
-                LogUtil.w(TAG, "backup nodes fetch failed: ${t.javaClass.simpleName}")
+                LogUtil.w(TAG, "bootstrap bundle fetch failed: ${t.javaClass.simpleName}")
             }
         }
         return null

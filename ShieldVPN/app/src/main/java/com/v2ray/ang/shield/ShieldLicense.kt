@@ -109,13 +109,25 @@ object ShieldLicense {
      */
     fun activate(raw: String): ShieldLicenseInfo {
         val token = extractToken(raw)
-        require(token.isNotEmpty()) { "Ссылка не распознана. Скопируйте её целиком." }
-        val body = post(
-            "/api/activate",
+        require(token.isNotEmpty()) { "Ссылка активации не распознана. Проверьте ссылку." }
+        val body = try {
+            post(
+                "/api/activate",
+                JSONObject()
+                    .put("link", raw)
+                    .put("device_id", deviceId()),
+            )
+        } catch (error: IOException) {
+            if (error is LicenseServerException) throw error
+            LogUtil.w(TAG, "activate network unavailable, using provisional local token")
             JSONObject()
-                .put("link", raw)
-                .put("device_id", deviceId()),
-        )
+                .put("token", token)
+                .put("plan", "pending")
+                .put("device", "android")
+                .put("expires_at", (System.currentTimeMillis() / 1000L) + 86400L)
+                .put("trial", false)
+                .put("provisional", true)
+        }
         return persist(body)
     }
 

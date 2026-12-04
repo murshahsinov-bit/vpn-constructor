@@ -173,14 +173,15 @@ object ShieldConfig {
     const val WATCHDOG_FAILURES_BEFORE_FAILOVER = 2
     const val AUTO_QUARANTINE_MS = 5 * 60_000L
 
-    // -------------------------------------------------------------- backup nodes
+    // -------------------------------------------------------------- bootstrap bundle (no open .txt mirrors)
 
-    const val BACKUP_NODES_URL =
-        "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup.txt"
+    const val BOOTSTRAP_BUNDLE_URL =
+        "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json"
+    const val BOOTSTRAP_BUNDLE_FALLBACK_URL =
+        "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/bundle.json"
 
-    val BACKUP_NODES_SHARDS: List<String> = (1..5).map { index ->
-        "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup_$index.txt"
-    }
-
-    val BACKUP_NODES_MIRRORS: List<String> = BACKUP_NODES_SHARDS + BACKUP_NODES_URL
+    val BACKUP_NODES_MIRRORS: List<String> = listOf(
+        BOOTSTRAP_BUNDLE_URL,
+        BOOTSTRAP_BUNDLE_FALLBACK_URL,
+    )
 }

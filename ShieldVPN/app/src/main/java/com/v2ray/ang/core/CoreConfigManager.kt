@@ -326,17 +326,22 @@ object CoreConfigManager {
             LogUtil.w(AppConfig.TAG, "NORMAL resolved outbound '${resolvedOutbound.tag}' has empty resolvedProfiles, skipping")
             return
         }
-        val outbound = convertProfile2Outbound(p) ?: run {
+        val converted = convertProfile2Outbounds(p)
+        val outbound = converted.firstOrNull() ?: run {
             LogUtil.w(AppConfig.TAG, "Could not convert NORMAL resolved outbound '${resolvedOutbound.tag}' profile to outbound, skipping")
             return
         }
         outbound.tag = resolvedOutbound.tag
+        val companions = converted.drop(1).filter { it.tag !in existingTags }
         if (prepend) {
             v2rayConfig.outbounds.add(0, outbound)
+            companions.reversed().forEach { v2rayConfig.outbounds.add(1, it) }
         } else {
             v2rayConfig.outbounds.add(outbound)
+            companions.forEach { v2rayConfig.outbounds.add(it) }
         }
         existingTags.add(resolvedOutbound.tag)
+        companions.forEach { existingTags.add(it.tag) }
     }
 
     /**
@@ -348,8 +353,14 @@ object CoreConfigManager {
         existingTags: MutableSet<String>,
         v2rayConfig: V2rayConfig,
     ) {
+        val chainCompanions = mutableListOf<V2rayConfig.OutboundBean>()
         val chainOutbounds = resolvedOutbound.resolvedEntries
-            .mapNotNull { convertProfile2Outbound(it) }
+            .mapNotNull { entry ->
+                val converted = convertProfile2Outbounds(entry)
+                val main = converted.firstOrNull() ?: return@mapNotNull null
+                converted.drop(1).forEach { c -> if (c.tag !in existingTags && chainCompanions.none { it.tag == c.tag }) chainCompanions.add(c) }
+                main
+            }
             .toMutableList()
         if (chainOutbounds.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "PROXYCHAIN resolved outbound '${resolvedOutbound.tag}' has no valid profiles, skipping")
@@ -360,10 +371,13 @@ object CoreConfigManager {
             outbound.tag = resolvedOutbound.tag
             if (prepend) {
                 v2rayConfig.outbounds.add(0, outbound)
+                chainCompanions.reversed().forEach { v2rayConfig.outbounds.add(1, it) }
             } else {
                 v2rayConfig.outbounds.add(outbound)
+                chainCompanions.forEach { v2rayConfig.outbounds.add(it) }
             }
             existingTags.add(resolvedOutbound.tag)
+            chainCompanions.forEach { existingTags.add(it.tag) }
             return
         }
 
@@ -391,10 +405,13 @@ object CoreConfigManager {
 
         if (prepend) {
             v2rayConfig.outbounds.addAll(0, chainOutbounds)
+            chainCompanions.reversed().forEach { v2rayConfig.outbounds.add(chainOutbounds.size, it) }
         } else {
             v2rayConfig.outbounds.addAll(chainOutbounds)
+            chainCompanions.forEach { v2rayConfig.outbounds.add(it) }
         }
         chainOutbounds.forEach { existingTags.add(it.tag) }
+        chainCompanions.forEach { existingTags.add(it.tag) }
     }
 
     /**
@@ -408,8 +425,12 @@ object CoreConfigManager {
         policyGroupBalancerTags: MutableMap<String, String>,
         balancerStrategies: MutableList<BalancerStrategy>,
     ) {
-        val memberPairs = resolvedOutbound.resolvedEntries.mapNotNull {
-            convertProfile2Outbound(it)?.let { ob -> ob to it.profile }
+        val companionsToAdd = mutableListOf<V2rayConfig.OutboundBean>()
+        val memberPairs = resolvedOutbound.resolvedEntries.mapNotNull { entry ->
+            val converted = convertProfile2Outbounds(entry)
+            val main = converted.firstOrNull() ?: return@mapNotNull null
+            converted.drop(1).forEach { c -> if (c.tag !in existingTags && companionsToAdd.none { it.tag == c.tag }) companionsToAdd.add(c) }
+            main to entry.profile
         }
         if (memberPairs.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "POLICYGROUP resolved outbound '${resolvedOutbound.tag}' has no valid member outbounds, skipping")
@@ -438,9 +459,12 @@ object CoreConfigManager {
 
         if (prepend) {
             v2rayConfig.outbounds.addAll(0, membersToAdd)
+            companionsToAdd.reversed().forEach { v2rayConfig.outbounds.add(membersToAdd.size, it) }
         } else {
             v2rayConfig.outbounds.addAll(membersToAdd)
+            companionsToAdd.forEach { v2rayConfig.outbounds.add(it) }
         }
+        companionsToAdd.forEach { existingTags.add(it.tag) }
 
         val balancerTag = if (resolvedOutbound.tag == AppConfig.TAG_PROXY) {
             AppConfig.TAG_BALANCER
@@ -1170,6 +1194,13 @@ object CoreConfigManager {
 
         }
         return CoreOutboundBuilder.convert(entry.profile)
+    }
+
+    private fun convertProfile2Outbounds(entry: ProfileEntry): List<V2rayConfig.OutboundBean> {
+        val main = convertProfile2Outbound(entry) ?: return emptyList()
+        val companions = mutableListOf<V2rayConfig.OutboundBean>()
+        CoreOutboundBuilder.buildWarpNoiseOutbound(entry.profile)?.let { companions.add(it) }
+        return listOf(main) + companions
     }
 
     //endregion

@@ -8,26 +8,23 @@ import org.junit.jupiter.api.Test
 class ShieldBackupNodesTest {
 
     @Test
-    fun `backup candidates include canonical raw github url`() {
+    fun `backup candidates include jsdelivr bundle url`() {
         val candidates = ShieldRepository.backupNodeCandidates()
 
         assertTrue(candidates.isNotEmpty())
         assertEquals(
-            "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup.txt",
+            "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json",
             candidates.first(),
         )
+        assertTrue(candidates.any { it.contains("raw.githubusercontent.com") && it.endsWith("/bundle.json") })
     }
 
     @Test
-    fun `device specific candidates rotate shards and keep canonical url last`() {
+    fun `device specific candidates keep bundle mirrors`() {
         val candidates = ShieldRepository.backupNodeCandidates("android-test-device")
 
-        assertEquals(6, candidates.size)
-        assertEquals(
-            "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup.txt",
-            candidates.last(),
-        )
-        assertTrue(candidates.take(5).all { it.contains("/nodes_backup_") && it.endsWith(".txt") })
+        assertEquals(2, candidates.size)
+        assertTrue(candidates.all { ShieldBackupNodes.isBundleUrl(it) })
         assertEquals(candidates.toSet().size, candidates.size)
     }
 
@@ -49,15 +46,17 @@ class ShieldBackupNodesTest {
             https://example.com/subscription
             trojan://pass@example.com:443#B
             ss://YWVzLTI1Ni1nY206cGFzc0BleGFtcGxlLmNvbTo4Mzg4#C
+            wireguard://cHJpdmF0ZQ==@162.159.192.1:2408?publickey=abc&reserved=1,2,3#W
         """.trimIndent()
 
         val links = ShieldRepository.parseBackupNodeLinks(text)
 
-        assertEquals(4, links.size)
+        assertEquals(5, links.size)
         assertTrue(links[0].startsWith("vless://"))
         assertTrue(links[1].startsWith("vmess://"))
         assertTrue(links[2].startsWith("trojan://"))
         assertTrue(links[3].startsWith("ss://"))
+        assertTrue(links[4].startsWith("wireguard://"))
     }
 
     @Test
@@ -65,5 +64,23 @@ class ShieldBackupNodesTest {
         assertFalse(ShieldRepository.isSupportedBackupLink("https://example.com/sub.txt"))
         assertFalse(ShieldRepository.isSupportedBackupLink("clash://profile"))
         assertTrue(ShieldRepository.isSupportedBackupLink("hy2://pass@example.com:443"))
+        assertTrue(ShieldRepository.isSupportedBackupLink("wireguard://abc@1.1.1.1:2408?publickey=x"))
+    }
+
+    @Test
+    fun `decodeBootstrapBundle extracts links and validates checksum`() {
+        val payloadJson = """{"v":1,"updated_at":"2026-01-01T00:00:00Z","links":["vless://a#A","wireguard://k@1.1.1.1:2408?publickey=p&reserved=1,2,3#W"],"incy":["vless://a#A"],"emergency_bridges":[]}"""
+        val raw = payloadJson.toByteArray(Charsets.UTF_8)
+        val key = "TASKO-BUNDLE-2026".toByteArray(Charsets.UTF_8)
+        val xored = ByteArray(raw.size) { i -> (raw[i].toInt() xor key[i % key.size].toInt()).toByte() }
+        val b64 = java.util.Base64.getEncoder().encodeToString(xored)
+        val checksum = java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it) }
+        val bundle = """{"v":1,"alg":"xor-b64-sha256","checksum":"$checksum","payload":"$b64"}"""
+
+        val links = ShieldRepository.decodeBootstrapBundle(bundle)
+
+        assertEquals(2, links.size)
+        assertTrue(links[0].startsWith("vless://"))
+        assertTrue(links[1].startsWith("wireguard://"))
     }
 }

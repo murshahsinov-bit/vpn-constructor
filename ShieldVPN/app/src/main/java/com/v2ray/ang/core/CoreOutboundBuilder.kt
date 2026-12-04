@@ -21,6 +21,12 @@ import com.v2ray.ang.util.Utils
  */
 object CoreOutboundBuilder {
 
+    private const val WARP_NOISE_TAG = "warp-noise-out"
+    private const val WARP_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+    // QUIC Initial masking packet (awg-to-xray-warp donor profile, public transport mask).
+    private const val WARP_QUIC_I1_HEX =
+        "c3000000011453938af68bd38eab27e591ade12660ec03b5fd0f000044c686b0b15be5067300519f37e0010ee1e07d0f3099c977d529765fa8700d59c6820d8bd206e080342a876384b0ad79f81377104fa7a885fcd71ec4b21d77d8a5881b602f0492a26fd2f535055e657cb56e927a2a4a5ae06428d1a465e84d835a71633ce8eb6d01628ef311a28bebcd0078966ad96bd25102354da440cb8cd6eb82b064412b446d653560b7884de2fc56cfffba8999735c49fdd47fa16d605c08595a755ad30d8f327ed8824ff49e9ec84034eed4108371f9825f513bfb133f2bfd98acaf82fc0628239efca5f5fbfb2f95ae0b3e635662c73d2b05f99b601694144f70ace45d98cdb5dd9999221f1c191ccaf26b0373ae1da20de2469c68d129a3e01445d0ac008b4a1802c5c3c967b8fdddec34c5c58624ba246c0aebc6ee6c300a73d13c752f73b8ea9dcdb53d1dbafb252e0e0f757e61366a511b84246701590f12195468799cffe6e3a3a9e00b3e2cfd5ee1bdf0779739da46fef1dad4e5fa02f4e09019eec210a0644e80fafe6848fc62a18b11984ca1b04b43ac2c77ab21f6a1049f6f2cd8ac204e1bb1392e62a11fe793136cb70e0f8e37ddf82e834e4e908ae9dabd0de82e5f4f8e5ef93361fd5c5e271532247a4d0d43b2fc7bbb9ac396b7852009f1d1999428baf84a0cd1845b428e20ebfc6a91330c38bde02d409f8e634010e0353a8480cedd373e90c93df839f32f949a6ae162d9d7a1bfd0bb5adf48be785f6215d3731bc7a00a12e3565dac891f47331fb84cb514652162aa47ff2e0f5a590c96c7233330c7deefd1f6e9d176d33d1b44609a15289a916f3b14c641b1c9c816709dbf38d9a8e7b15ed13d3700e8e4b216b1efb23312f18c2792cce98e8bcff42624cef8cc14fc08a017d4bf29110e299acc5d8a6a7ff35ede6843d1fc8923ea3ad60e4baa0ee49a3f532d2647402eae3cec54161c638f8a352685d12296c336d1e20440f53dcadc8643748922366bfd3dea5503fc191306f90eadda7201d961e1df11fbc45c06ce4d593c4bb4b9e35efb7be44fb0fafbe3a3b58c10d0c1f79427cd20bce344cf007b55f25feb118b4873602fe691a1f429f74cfff29bc1af8469fb90b1ba1d8c459e4c407bef07d3881465c51c3d40b1d6a777e6f96fd6d7e9b394d9fa11ec1f2fcc9844f02a10372f7e14df44698d661f3c357994e00e56da36c48357c632cfe1e522d12793d0a4f6b832cd13ad6331b9508f4bca9367f91202103afd1f64d230eb009774b9b1ca6baa25ed6f7d311988ee784729d96ed518ea9fc17cd6f658ee68978c3f32ab4ac7c1278d48642df25affa28079c91202d2ed849acd98118e522aca9e9c680463e428fbc448f14937074b49f7689b104cdb574b14df8389a02473db64e517db77b0a36e7e67cee7296416cd13f6317997b9d026bb0881dbb608587966f7ed55790ddf99e734265fc198c5cbb8c619a007806cf074953759414ab20062e5939fbd786994d3b66dc1efc2f7108fd03ad231d6b7a121e490be970ce8b2b38663099f711d5fc4b16b07630c3fcf3632348e84440f63e4db431900a949257f3c556454d65a9d91b7229e01c4f0d8dc1c1732d3a3c525d0cbd94af498f36f913ac9e2ac0116862aea630960f62dd7874ed501dd22cc92ddaf5328729d319b55299fb7d575fe573fafb7c0110bc60726e0014e4ba241201b378e65970698ee32fa5901da423a1fe7f3b4cfb1171d8154b8c8e6c40d"
+
     /** Dispatches a profile to protocol-specific outbound builder. */
     fun convert(profileItem: ProfileItem): OutboundBean? {
         val outbound = when (profileItem.configType) {
@@ -39,7 +45,49 @@ object CoreOutboundBuilder {
         outbound ?: return null
         val ret = updateOutboundWithGlobalSettings(outbound)
         if (!ret) return null
+        applyWarpObfuscation(profileItem, outbound)
         return outbound
+    }
+
+    fun buildWarpNoiseOutbound(profileItem: ProfileItem): OutboundBean? {
+        if (!isWarpProfile(profileItem)) return null
+        return OutboundBean(
+            tag = WARP_NOISE_TAG,
+            protocol = "freedom",
+            settings = OutboundBean.OutSettingsBean(
+                domainStrategy = "AsIs",
+                noises = listOf(
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "hex", packet = WARP_QUIC_I1_HEX, delay = "1-2"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3"),
+                    OutboundBean.OutSettingsBean.NoiseBean(type = "rand", packet = "23-911", delay = "1-3")
+                )
+            )
+        )
+    }
+
+    internal fun isWarpProfile(profileItem: ProfileItem): Boolean {
+        if (profileItem.configType != EConfigType.WIREGUARD) return false
+        val endpointHost = profileItem.server?.lowercase().orEmpty()
+        if (endpointHost.contains("cloudflareclient.com")) return true
+        if (profileItem.publicKey?.trim() == WARP_PUBLIC_KEY) return true
+        return endpointHost.startsWith("162.159.192.") ||
+            endpointHost.startsWith("162.159.193.") ||
+            endpointHost.startsWith("188.114.96.") ||
+            endpointHost.startsWith("188.114.97.") ||
+            endpointHost.startsWith("162.159.195.") ||
+            endpointHost.startsWith("162.159.204.")
+    }
+
+    internal fun applyWarpObfuscation(profileItem: ProfileItem, outbound: OutboundBean) {
+        if (!isWarpProfile(profileItem)) return
+        val sockopt = outbound.ensureSockopt()
+        sockopt.dialerProxy = WARP_NOISE_TAG
     }
 
     /** Applies global outbound options (mux, protocol-specific tweaks, etc.). */
@@ -55,6 +103,7 @@ object CoreOutboundBuilder {
                 || protocol.equals(EConfigType.HYSTERIA2.name, true)
                 || protocol.equals(EConfigType.HYSTERIA.name, true)
                 || protocol.equals(EConfigType.MASQUE.name, true)
+                || protocol.equals("freedom", true)
             ) {
                 muxEnabled = false
             } else if (outbound.streamSettings?.network == NetworkType.XHTTP.type) {

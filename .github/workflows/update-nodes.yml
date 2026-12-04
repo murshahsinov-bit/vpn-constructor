@@ -62,7 +62,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add generated/free_snapshot.json generated/nodes_backup.txt generated/nodes_backup_*.txt generated/incy_backup.txt generated/subscription_auto_happ.txt generated/subscription_incy.txt
+          git add generated/free_snapshot.json generated/bundle.json
+          git rm -f --ignore-unmatch generated/nodes_backup.txt generated/nodes_backup_*.txt generated/incy_backup.txt generated/subscription_auto_happ.txt generated/subscription_incy.txt || true
           if git diff --cached --quiet; then
             echo "Snapshot unchanged"
           else
