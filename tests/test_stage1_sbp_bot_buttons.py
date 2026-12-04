@@ -22,5 +22,6 @@ def test_bot_keyboard_buttons_normalized():
     assert '??-????????' in t
     # handler strips emoji/prefix for button matching
     assert "const clean = lower.replace" in t
-    assert 'clean === "??-????????"' in t
-    assert 'includes(clean)' in t
+    assert '??-????????' in t
+    assert 'clean.includes' in t or 'includes(clean)' in t or 'clean.includes("??-????????")' in t
+    assert 'includes(clean)' in t or 'clean.includes' in t

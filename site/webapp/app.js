@@ -169,6 +169,32 @@
     const aiModal=$("#aiModal"); if(aiModal) aiModal.addEventListener("click", (e)=>{ if(e.target.id==="aiModal") closeAiModal(); });
     const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
+    const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
+      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn");
+      qkBtn.disabled=true; qkBtn.textContent="???????...";
+      try {
+        const res=await api("/api/quick-key");
+        if(res?.ok && res.key){
+          state.quickKey=res.key;
+          if(out) out.textContent=res.key;
+          if(copy) copy.disabled=false;
+          toast("???? ???????");
+          // also try to open import link on mobile
+          if(/android|iphone|ipad|ipod/i.test(navigator.userAgent)){
+            const url = res.import_url || `incy://import?url=${encodeURIComponent(res.key)}`;
+            // do not force redirect; just show key for manual import/copy
+          }
+        } else {
+          toast("?? ??????? ???????? ????");
+        }
+      } catch(e){ toast("?? ??????? ???????? ????"); }
+      finally { qkBtn.disabled=false; qkBtn.textContent="???????? ??????? ????"; }
+    });
+    const qkCopy=$("#quickKeyCopyBtn"); if(qkCopy) qkCopy.addEventListener("click", async ()=>{
+      const key=state.quickKey || $("#quickKeyValue")?.textContent || "";
+      if(!key){ toast("??????? ???????? ????"); return; }
+      try{ await navigator.clipboard.writeText(key); toast("???? ??????????"); }catch{ const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("???? ??????????"); }
+    });
     const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
     const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
     const tasksOpen=$("#tasksOpenBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
