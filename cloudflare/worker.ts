@@ -2093,36 +2093,37 @@ async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Respons
 
 async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
+  const fallback_bot_url_base = "https://t.me/taskovpnbot?start=buy_";
   let body: any = {};
-  try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
-  const initData = String(body?.initData || body?.init_data || "").trim();
-  const planId = String(body?.plan_id || body?.planId || "").trim();
-  const method = String(body?.method || "card").trim().toLowerCase(); // card | sbp
-  const plan = PLANS.find(p => p.id === planId);
-  if (!plan) return json(400, { ok:false, error: "invalid_plan" }, origin);
-  const fallback_bot_url = `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(plan.id)}`;
-  const botToken = (env.BOT_TOKEN || "").trim();
-  if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
-  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-  if (!v.ok || !v.user?.id) return json(200, { ok:false, error: v.error || "unauthorized", fallback_bot_url }, origin);
-  const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
-  const secret = (env.PLATEGA_SECRET || "").trim();
-  if (!merchantId || !secret) return json(200, { ok:false, reason:"not_configured", error: "platega_not_configured", fallback_bot_url }, origin);
-  const uid = String(v.user.id);
-  const paymentMethod = method === "sbp" ? 10 : 11;
-  const orderId = `wa-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
-  const returnUrl = (env.BOT_URL || "https://t.me/taskovpnbot").trim();
-  const payload = {
-    paymentMethod,
-    paymentDetails: { amount: Number(plan.price_rub.toFixed(2)), currency: "RUB" },
-    description: `TASKO VPN — ${plan.title}`,
-    return: returnUrl,
-    failedUrl: returnUrl,
-    payload: `webapp|${plan.id}|${uid}|${orderId}`,
-    metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
-  };
   try {
+    if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
+    const initData = String(body?.initData || body?.init_data || "").trim();
+    const planId = String(body?.plan_id || body?.planId || "").trim();
+    const method = String(body?.method || "card").trim().toLowerCase(); // card | sbp
+    const plan = PLANS.find(p => p.id === planId);
+    if (!plan) return json(400, { ok:false, error: "invalid_plan" }, origin);
+    const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(plan.id)}`;
+    const botToken = (env.BOT_TOKEN || "").trim();
+    if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
+    const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+    if (!v.ok || !v.user?.id) return json(200, { ok:false, error: v.error || "unauthorized", fallback_bot_url }, origin);
+    const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
+    const secret = (env.PLATEGA_SECRET || "").trim();
+    if (!merchantId || !secret) return json(200, { ok:false, reason:"not_configured", error: "platega_not_configured", fallback_bot_url }, origin);
+    const uid = String(v.user.id);
+    const paymentMethod = method === "sbp" ? 10 : 11;
+    const orderId = `wa-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
+    const returnUrl = (env.BOT_URL || "https://t.me/taskovpnbot").trim();
+    const payload = {
+      paymentMethod,
+      paymentDetails: { amount: Number(plan.price_rub.toFixed(2)), currency: "RUB" },
+      description: `TASKO VPN ? ${plan.title}`,
+      return: returnUrl,
+      failedUrl: returnUrl,
+      payload: `webapp|${plan.id}|${uid}|${orderId}`,
+      metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
+    };
     const pgResp = await fetch("https://app.platega.io/transaction/process", {
       method: "POST",
       headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" },
@@ -2141,6 +2142,8 @@ async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
     } catch {}
     return json(200, { ok: true, transaction_id: txId, redirect_url: redirect }, origin);
   } catch (e:any) {
+    const planId = String((body as any)?.plan_id || (body as any)?.planId || "");
+    const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(planId || "m1")}`;
     return json(200, { ok:false, error:"platega_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
   }
 }
@@ -2651,7 +2654,7 @@ function aiProviders(env: Env): Array<{name:string;url:string;key:string;model:s
 }
 export async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
   const msg = String(userMessage || "").trim().slice(0, 2000); if (!msg) return "Напишите вопрос, и я помогу.";
-  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. Не упоминай обход блокировок/ограничений и сторонние сервисы как цель. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
+  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. ?? ???????? ????????? ??????? ??? ????. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
   const user = contextInfo ? `Контекст: ${contextInfo}\n\nВопрос пользователя: ${msg}` : msg;
   const body:any = { model:"gpt-4o-mini", messages:[{role:"system",content:system},{role:"user",content:user}], temperature:0.3, max_tokens: Math.max(128, Math.min(700, Number((env as any).AI_MAX_TOKENS || 350) || 350)) };
   for (const p of aiProviders(env)) { try { const headers: Record<string,string> = { "content-type":"application/json", ...(p.extraHeaders||{}) }; if (p.key) headers["authorization"] = `Bearer ${p.key}`; const answer = await fetchAiText(p.url, { method:"POST", headers, body: JSON.stringify({ ...body, model:p.model }) }, 8000); if (answer) return answer.slice(0, 3500); } catch {} }
@@ -2761,6 +2764,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const raw = text.trim();
       const cmd = raw.split(/\s+/)[0].toLowerCase().replace(/@[\w_]+$/, "");
       const lower = raw.toLowerCase();
+      const clean = lower.replace(/^[^\p{L}\p{N}\/]+/gu, "").trim();
       if (cmd === "/promo" || lower === "\u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434") {
         const code = raw.replace(/^\/promo(?:@[\w_]+)?\s*/i, "").trim();
         if (!code || lower === "\u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434") { await setPromoWaiting(env, String(from.id)); await tgSend(env, chatId, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434 \u043e\u0434\u043d\u0438\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c."); }
@@ -2768,16 +2772,16 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       if (!raw.startsWith("/") && await takePromoWaiting(env, String(from.id))) { const result = await applyPromo(env, String(from.id), raw); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
-      const isMenu = cmd === "/menu" || lower === "\u043c\u0435\u043d\u044e" || lower === "\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043c\u0435\u043d\u044e";
-      const isBuy = cmd === "/buy" || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(lower);
-      const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(lower);
-      const isHelp = cmd === "/help" || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(lower);
-      const isTrial = cmd === "/trial" || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(lower);
-      const isRef = cmd === "/referrals" || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(lower);
-      const isSite = cmd === "/site" || lower === "\u0441\u0430\u0439\u0442";
-      const isDocs = cmd === "/docs" || lower === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b";
-      const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
-      const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
+      const isMenu = cmd === "/menu" || clean === "\u043c\u0435\u043d\u044e" || clean === "\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043c\u0435\u043d\u044e" || lower === "\u043c\u0435\u043d\u044e";
+      const isBuy = cmd === "/buy" || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(clean) || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(lower);
+      const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(clean) || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(lower);
+      const isHelp = cmd === "/help" || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(clean) || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(lower);
+      const isTrial = cmd === "/trial" || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(clean) || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(lower);
+      const isRef = cmd === "/referrals" || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(clean) || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(lower);
+      const isSite = cmd === "/site" || clean === "\u0441\u0430\u0439\u0442" || lower === "\u0441\u0430\u0439\u0442";
+      const isDocs = cmd === "/docs" || clean === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b" || lower === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b";
+      const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
+      const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(clean) || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
       if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,""); const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.license_key)}`; const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
@@ -2788,9 +2792,9 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
       if (isDownload) { await tgSendApk(env, chatId); return json(200, { ok: true }); }
       if (isFaq) { await tgSend(env, chatId, "\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430 TASKO VPN: @SKPbITb\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL + "\n\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b: " + TG_SITE_URL + "legal/support.html", { reply_markup: { inline_keyboard: [[{text:"\u041d\u0430\u043f\u0438\u0441\u0430\u0442\u044c \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443", url:TG_SUPPORT_URL}],[{text:"\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b", callback_data:"docs"}]] } }); return json(200, { ok: true }); }
-      const isAiCmd = cmd === "/ai" || lower === "?? ??-????????" || lower === "?? ????????" || lower === "??-????????";
+      const isAiCmd = cmd === "/ai" || clean === "??-????????" || clean === "?? ????????" || lower === "?? ??-????????";
       if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "?? <b>TASKO AI Support</b>\n\n??????? ?????? ?? ???????????, ???????, ??????, ???????? ??????? ??? ?????????. ? ?????? ? ???? ????.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
-      if (lower === "?? ? ????" || lower === "? ????" || lower === "????? ?? ai ??????") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
+      if (clean === "? ????" || lower === "?? ? ????" || lower === "????? ?? ai ??????") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
       // default: show menu (no dead-end)
       await tgSend(env, chatId, "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:", { reply_markup: tgMainKeyboard() });

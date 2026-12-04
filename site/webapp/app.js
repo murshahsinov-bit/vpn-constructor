@@ -103,8 +103,8 @@
         const m=method==="platega_sbp"?"sbp":"card";
         const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m}});
         if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
-        if (res?.fallback_bot_url || res?.reason==="not_configured") { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`); return; }
-        toast(res?.message||"Не удалось создать платёж");
+        // Any non-ok / not configured / gateway issue -> smooth fallback to bot (no HTTP 500 shown)
+        openBotFallback(res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
         return;
       }
       if(method==="crypto"){
@@ -117,8 +117,10 @@
       }
     } catch(e){
       const d=e?.data||{};
-      if (d.fallback_bot_url) { toast("Откроем оплату в боте"); openBotFallback(d.fallback_bot_url); return; }
-      toast(d.message||d.error||e.message||"Ошибка оплаты");
+      const fallback = d.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`;
+      // Never show raw HTTP 500 to user; smoothly continue in bot.
+      openBotFallback(fallback);
+      return;
     }
   }
   const DOCS = {
