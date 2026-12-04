@@ -2929,3 +2929,10 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK; 
 ode --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; pytest tests -q => 72 passed.
 - Pending (requires explicit confirmation / real-world actions + secrets via env): deploy worker+pages, update @taskovpn_official description and post site/banners/update_dec.png via Telegram Bot API using BOT_TOKEN (REDACTED), then commit/push to origin/main if requested.
+
+
+## Update 2026-12-04 16:12:47 +03:00 - Regenerated Telegram banners with Cyrillic fonts (agent)
+- Regenerated 5 PNG banners in site/banners/ (welcome.png,plans.png,ccount.png,guide.png,update_dec.png) via Pillow using real Cyrillic TTF fonts (Segoe UI bold/regular), fixing mojibake ?????? and layout clipping.
+- Layout per spec: 1200x630, bg #090D16, card #111827 (radius 28, border #232B3B), TASKO VPN badge #10B981, title 52px #F8FAFC, subtitle 28px #94A3B8 wrapped (max width 700px), bottom line 	askovpn-sub.pages.dev · @taskovpnbot at y=495, right shield/check icon block.
+- Verified bot banner bindings in cloudflare/worker.ts: /start->welcome, /buy->plans, /mine->account, /help->guide (via 	gSendPhoto with text fallback). Checks: wrangler dry-run OK, text hygiene OK, pytest 72 passed.
+- Deployed Pages 	askovpn-sub (https://f7b19313.taskovpn-sub.pages.dev) and Worker 	askovpn-edge (version 0d48119d-030e-42a8-9493-27323343386a). No secrets logged.
