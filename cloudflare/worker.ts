@@ -203,6 +203,67 @@ async function tokenFp(token: string): Promise<string> {
   return hex.slice(0, 32);
 }
 
+async function subFileIdForToken(token: string): Promise<string> {
+  return (await sha256Hex(String(token || "").trim())).slice(0, 32);
+}
+
+function toBase64Utf8(s: string): string {
+  const bytes = new TextEncoder().encode(String(s || ""));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""): Promise<string> {
+  const feed = await buildIncyFeed(env, token, plmn);
+  // base64 subscription content (INCY/V2Ray compatible)
+  return toBase64Utf8(feed.endsWith("\n") ? feed : (feed + "\n"));
+}
+
+function jsdelivrSubUrl(subId: string): string {
+  return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
+}
+
+async function githubUpsertFile(env: Env, path: string, contentText: string, message: string): Promise<{ok:boolean; skipped?:boolean; error?:string}> {
+  const token = String((env as any).GITHUB_TOKEN || "").trim();
+  if (!token) return { ok:false, skipped:true, error:"no_github_token" };
+  const owner = String((env as any).GITHUB_REPO_OWNER || "murshahsinov-bit").trim();
+  const repo = String((env as any).GITHUB_REPO_NAME || "vpn-constructor").trim();
+  const branch = String((env as any).GITHUB_REPO_BRANCH || "main").trim();
+  const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path.replace(/^\/+/, "")}`;
+  const headers: any = {
+    "Authorization": `Bearer ${token}`,
+    "Accept": "application/vnd.github+json",
+    "User-Agent": "taskovpn-worker",
+    "Content-Type": "application/json",
+  };
+  let sha: string | undefined;
+  try {
+    const getResp = await fetch(`${api}?ref=${encodeURIComponent(branch)}`, { headers });
+    if (getResp.status === 200) {
+      const j: any = await getResp.json().catch(() => ({}));
+      if (j && typeof j.sha === "string") sha = j.sha;
+    }
+  } catch {}
+  const body: any = { message, content: toBase64Utf8(contentText), branch };
+  if (sha) body.sha = sha;
+  const putResp = await fetch(api, { method: "PUT", headers, body: JSON.stringify(body) });
+  if (!putResp.ok) return { ok:false, error: `github_put_${putResp.status}` };
+  return { ok:true };
+}
+
+async function publishPersonalSub(env: Env, token: string, plmn = ""): Promise<{ok:boolean; subId?:string; url?:string; error?:string; skipped?:boolean}> {
+  try {
+    const subId = await subFileIdForToken(token);
+    const content = await buildIncySubscriptionContent(env, token, plmn);
+    const r = await githubUpsertFile(env, `sub/${subId}`, content, `chore: update personal sub ${subId.slice(0,8)}`);
+    if (!r.ok) return { ok:false, subId, url: jsdelivrSubUrl(subId), error:r.error, skipped:r.skipped };
+    return { ok:true, subId, url: jsdelivrSubUrl(subId) };
+  } catch (e:any) {
+    return { ok:false, error:String(e?.message||e) };
+  }
+}
+
 async function fetchSnapshotData(env: Env): Promise<any> {
   const url = (env.SNAPSHOT_URL || "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json").trim();
   const ttl = Math.max(120, Math.min(300, parseInt(env.SNAPSHOT_TTL_SECONDS || "180", 10) || 180));
@@ -910,8 +971,8 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
-    ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
+    subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)),
+    ios_url: jsdelivrSubUrl(await subFileIdForToken(token)),
   }, origin);
 }
 
@@ -950,8 +1011,8 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`,
-    ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}`,
+    subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)),
+    ios_url: jsdelivrSubUrl(await subFileIdForToken(token)),
   }, origin);
 }
 
@@ -963,8 +1024,8 @@ async function handleActivatePage(req: Request, env: Env, tokenFromPath: string)
   const opParam = detected.plmn ? `&operator=${encodeURIComponent(detected.plmn)}` : "";
   const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
   const devSuffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
-  const subHapp = `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${devSuffix}`;
-  const subIncy = `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${devSuffix}${opParam}`;
+  const subHapp = jsdelivrSubUrl(await subFileIdForToken(token));
+  const subIncy = jsdelivrSubUrl(await subFileIdForToken(token));
   const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
   const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
   const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -1050,7 +1111,9 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   const suffix = `&device_id=${encodeURIComponent(deviceId)}`;
   const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
   if (tgId) await maybeGramAds(env, tgId);
-  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
+  const subPub = await publishPersonalSub(env, token, "").catch(()=>null as any);
+  const subUrl = (subPub && (subPub as any).url) ? (subPub as any).url : jsdelivrSubUrl(await subFileIdForToken(token));
+  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: subUrl, ios_url: subUrl, android_url: subUrl, happ_url: subUrl, sub_url: subUrl }, origin);
 }
 
 function requireToken(req: Request, env: Env, kind: "admin"|"bot"): boolean {
@@ -1080,7 +1143,7 @@ async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<
   const token = await issueSvs1(secret, payload);
   const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
-  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
+  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)), ios_url: jsdelivrSubUrl(await subFileIdForToken(token)) }, origin);
 }
 
 async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
@@ -1205,7 +1268,7 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
             const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -2189,7 +2252,7 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
   }
 }
 
-const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/";
+const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=5";
 const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
 const TG_SUPPORT_URL = "https://t.me/SKPbITb";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
@@ -2355,7 +2418,7 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     return tgSend(env, chatId, [
       `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
       `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
-      `Ссылка: ${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`,
+      `Ссылка: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`,
     ].join("\n"));
   }
 
@@ -2604,7 +2667,7 @@ async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response>
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
             const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -2642,26 +2705,26 @@ function aiProviders(env: Env): Array<{name:string;url:string;key:string;model:s
 }
 export function askTaskoAiBuiltin(question: string): string {
   const q = String(question || "").toLowerCase();
-  const has = (...parts: string[]) => parts.some(p => q.includes(p));
-  if (has("?????", "????", "??????", "??? vpn", "??? ???", "vless", "incy")) {
-    return "?? ??????? ????: ? ???? ??????? ???? ??????? ? ???????? ???? (?????? ??? VPN)? ??? ??????????? ?????? ? ????-?????????? (???????). ?????????? ???? VLESS ? ???????????? ? INCY (?????? ?? ??????/?? ??????), ????? ????????????. ???? ????? ?????? ?????? ? ??????????? ????????/??????? ??????.";
+  const has = (...xs: string[]) => xs.some(x => q.includes(x));
+  if (has("??????? ????", "????", "??????", "??? vpn", "??? ???", "vless", "incy")) {
+    return "?? ??????? ????: ? ???? ??????? ???????? ????? (??? /quickkey), ???? ? ????-?????????? (???????) ??????? ????????? ??????? ????? ? ???????????? ??? ? INCY. ??? ??????? VLESS-???? ??? ??????? ??? ???????? ?? ??????.";
   }
   if (has("???????", "??? ?????", "??????", "android", "???????", "ios", "iphone", "?????", "???????")) {
-    return "???????????: 1) ???????? @taskovpnbot ? ????-??????????. 2) ??????????? ??????? ?????? (3 ???) ??? ???????? ?????. 3) ??????? ????????????? ? INCY? (Android/iOS) ??? ???????????? ????????/??????? ???? ? INCY. 4) ????????? VPN-???????????. ???? ???????? ?? ???????????, ??????????? ???????? ???? (?????? ??? VPN)?.";
+    return "???????????: 1) ???????? @taskovpnbot ? ????-??????????. 2) ??????????? ??????? ?????? (3 ???) ??? ???????? ?????. 3) ??????? ????????????? ? INCY? (Android/iOS) ??? ??????????? ??????? ????. ???? ?????? ?? ?????? ?? ???????? ? ????, ??????????? ??????? VLESS-????.";
   }
-  if (has("?????", "???", "?????", "????", "stars", "???", "????", "cryptobot", "??????", "??????")) {
-    return "?????? TASKO VPN: 59 ? / 30 ????, 149 ? / 90 ????, 249 ? / 180 ????, 399 ? / 365 ????. ??????: ???/????? (Platega), Telegram Stars (34/86/143/228 Stars), CryptoBot. ????? ????? ?????? ? 10 000 ?. ???? ?????? ? Mini App ?? ????????? ? ??? ????????? ?????? ? ???? (fallback).";
+  if (has("?????", "????", "?????", "?????", "stars", "???", "?????", "cryptobot", "???????", "???")) {
+    return "?????? TASKO VPN: 59 ? / 30 ????, 149 ? / 90 ????, 249 ? / 180 ????, 399 ? / 365 ????. ??????: ?????/??? (Platega), Telegram Stars, CryptoBot. ????? ????? ?????? ? 10 000 ?. ?????????: @SKPbITb.";
   }
   if (has("????", "trial", "???????", "3 ???")) {
-    return "??????? ??????: 3 ???, ???? ??? ?? ??????????/???????. ??????????? ? ???? ??????? ??? ??????? ??????? ??? ? ????-?????????? ??????? ????????????? ??????? ???????. ????? ????????? ???????? ?????? ???????? ? ?????? ???????????.";
+    return "??????? ??????: 3 ???, ???? ??? ?? ??????????/???????. ??????????? ? ???? ??????? ???????? ??????? ??? ? ????-?????????? ??????? ????????????? ??????? ???????.";
   }
   if (has("???????", "?????", "???????")) {
-    return "??????????? ?????????: ? ???? ??????? ??????????? ??? ???????? ??????? ?????????? ? ????-??????????. ?????????? ??????? ? ?????? ??????????? ?? ???????? ???????. ??????????? ? ????/????-??????????.";
+    return "??????????? ?????????: ? ???? ??????? ??????????? ??? ???????? ?????? ???????? ? ????-??????????. ?????????? ?????? ? ?????????? ??. ?????? ??????????? ?? ???????? ???????.";
   }
-  if (has("?? ????????", "????", "?? ???????", "????", "???????", "?????")) {
-    return "???????????: 1) ?????????, ??? ???????? ??????? (??? ??????). 2) ???????? ????????/???????????? ??????? ???? ??????. 3) ??????????? ???? (Wi?Fi/?????????). 4) ????????????? INCY/TASKO VPN. ???? ?? ??????? ? ???????? ? ????????? @SKPbITb ? ??????? ?????? ?????????? ? ??? ?????? ?? ??????????.";
+  if (has("?? ??????", "????", "?? ?????", "?????", "??????", "???????")) {
+    return "???????????: 1) ?????????, ??? ???????? ??????? (??? ? ??? ??????). 2) ???????? ????????/???????????????? ??????? ????. 3) ????????? ????? ? ???????? ?? ??????????. 4) ???? ?????? ???????? ? ???????? @SKPbITb ? ??????? ?????? ?????????? ? ??? ?????? ?? ????????.";
   }
-  return "? ?????? ? TASKO VPN: ??????????? (Android/iOS/INCY), ?????? 59/149/249/399 ?, ?????? (???/?????/Stars/CryptoBot), ??????? ?????? 3 ???, ??????? ???? (?????? ??? VPN), ???????? ? ???????????. ???????? ??? ?????? ?????????. ?????????: @SKPbITb.";
+  return "? ?????? ? TASKO VPN: ??????????? (Android/iOS/INCY), ?????? 59/149/249/399 ?, ?????? (?????/???/Stars/CryptoBot), ??????? ?????? 3 ???, ??????? ???? (?????? ??? VPN), ????????. ???????? ??? ?????? ?????????. ?????????: @SKPbITb.";
 }
 
 async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
@@ -2716,7 +2779,7 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
 function makeComebackPromo(userId: string): string { const ymd = new Date().toISOString().slice(0,10).replace(/-/g, ""); const suffix = String(userId || "").replace(/\D/g, "").slice(-4).padStart(4, "0"); return `BACK20-${ymd}-${suffix}`.toUpperCase(); }
 async function retentionAlreadySent(env: Env, userId: string, kind: string, periodKey: string): Promise<boolean> { try { if (!env.DB) return false; await env.DB.prepare("CREATE TABLE IF NOT EXISTS retention_sent (tg_id TEXT NOT NULL, kind TEXT NOT NULL, period_key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tg_id, kind, period_key))").run(); const row = await env.DB.prepare("SELECT 1 as x FROM retention_sent WHERE tg_id=?1 AND kind=?2 AND period_key=?3 LIMIT 1").bind(userId, kind, periodKey).first<{x:number}>(); return !!(row as any)?.x; } catch { return false; } }
 async function markRetentionSent(env: Env, userId: string, kind: string, periodKey: string): Promise<void> { try { if (!env.DB) return; await env.DB.prepare("INSERT OR IGNORE INTO retention_sent(tg_id,kind,period_key,created_at) VALUES(?1,?2,?3,unixepoch())").bind(userId, kind, periodKey).run(); } catch {} }
-async function handleScheduledRetention(env: Env): Promise<void> { if (!env.DB || !(env.BOT_TOKEN || "").trim()) return; const now = Math.floor(Date.now() / 1000); const day = 86400; try { const fromTs = now + (2 * day); const toTs = now + (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at ASC LIMIT 200").bind(fromTs, toTs).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const periodKey = `exp:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "before_expiry_2d", periodKey)) continue; const daysLeft = Math.max(1, Math.ceil((Number((r as any).expires_at||0) - now) / day)); const text = `⏳ <b>Подписка TASKO VPN скоро закончится</b>\n\nДо окончания доступа осталось: <b>${daysLeft} дн.</b>\nПродлите доступ заранее, чтобы защищённое подключение продолжало работать без пауз.`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Продлить доступ", url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/") }], [{text:"Тарифы", callback_data:"buy"}]] } }); await markRetentionSent(env, uid, "before_expiry_2d", periodKey); } } catch {} try { const fromExp = now - (4 * day); const toExp = now - (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at DESC LIMIT 200").bind(fromExp, toExp).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const hasActive = await env.DB.prepare("SELECT 1 as x FROM bot_licenses WHERE user_id=?1 AND status='active' AND expires_at > ?2 LIMIT 1").bind(uid, now).first<{x:number}>(); if ((hasActive as any)?.x) continue; const periodKey = `expired:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "after_expiry_3d", periodKey)) continue; const code = makeComebackPromo(uid); try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL DEFAULT 0, bonus_days INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)").run(); await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, active=1").bind(code, 20, 0, 1).run(); } catch {} const text = `🎁 <b>Возвращайтесь в TASKO VPN</b>\n\nВаша подписка закончилась. Для вас доступен персональный промокод: <code>${code}</code>\nСкидка 20% на следующий платёж (одно использование).`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Открыть тарифы", callback_data:"buy" }], [{text:"Открыть мини-приложение", web_app:{url:(env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/")}}]] } }); await markRetentionSent(env, uid, "after_expiry_3d", periodKey); } } catch {} }
+async function handleScheduledRetention(env: Env): Promise<void> { if (!env.DB || !(env.BOT_TOKEN || "").trim()) return; const now = Math.floor(Date.now() / 1000); const day = 86400; try { const fromTs = now + (2 * day); const toTs = now + (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at ASC LIMIT 200").bind(fromTs, toTs).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const periodKey = `exp:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "before_expiry_2d", periodKey)) continue; const daysLeft = Math.max(1, Math.ceil((Number((r as any).expires_at||0) - now) / day)); const text = `⏳ <b>Подписка TASKO VPN скоро закончится</b>\n\nДо окончания доступа осталось: <b>${daysLeft} дн.</b>\nПродлите доступ заранее, чтобы защищённое подключение продолжало работать без пауз.`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Продлить доступ", url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=5") }], [{text:"Тарифы", callback_data:"buy"}]] } }); await markRetentionSent(env, uid, "before_expiry_2d", periodKey); } } catch {} try { const fromExp = now - (4 * day); const toExp = now - (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at DESC LIMIT 200").bind(fromExp, toExp).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const hasActive = await env.DB.prepare("SELECT 1 as x FROM bot_licenses WHERE user_id=?1 AND status='active' AND expires_at > ?2 LIMIT 1").bind(uid, now).first<{x:number}>(); if ((hasActive as any)?.x) continue; const periodKey = `expired:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "after_expiry_3d", periodKey)) continue; const code = makeComebackPromo(uid); try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL DEFAULT 0, bonus_days INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)").run(); await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, active=1").bind(code, 20, 0, 1).run(); } catch {} const text = `🎁 <b>Возвращайтесь в TASKO VPN</b>\n\nВаша подписка закончилась. Для вас доступен персональный промокод: <code>${code}</code>\nСкидка 20% на следующий платёж (одно использование).`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Открыть тарифы", callback_data:"buy" }], [{text:"Открыть мини-приложение", web_app:{url:(env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=5")}}]] } }); await markRetentionSent(env, uid, "after_expiry_3d", periodKey); } } catch {} }
 async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   let update: any = {};
@@ -2763,8 +2826,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           try { await consumePendingPromo(env, userId); } catch {}
           if (chatId) {
             try {
-              const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
-              const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
+              const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.token||""))); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
               await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки:\n${sub}`);
             } catch {}
           }
@@ -2828,10 +2890,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
       const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(clean) || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
 
-      const isQuickKey = cmd === "/quickkey" || clean === "??????? ????" || clean === "??????? ???? ?????? ??? vpn" || lower.includes("??????? ????");
+      const isQuickKey = cmd === "/quickkey" || clean === "??????? ????" || lower.includes("??????? ????") || lower.includes("quick key");
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
-      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,""); const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.license_key)}`; const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"?? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}]] } }); } return json(200, { ok: true }); }
+      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); await publishPersonalSub(env, String(lic.license_key||""), "").catch(()=>null); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"?? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}]] } }); } return json(200, { ok: true }); }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
       if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"?? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
@@ -2842,10 +2904,16 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isQuickKey) {
         const q = await fetchQuickVlessKey(env);
         if (q?.key) {
-          const msg = `?? <b>??????? ???? (?????? ??? VPN)</b>\n\n?????????? ???? ???? ? ???????????? ? INCY (Android/iOS) ??? ?????? VLESS-??????.\n\n<code>${escapeHtml(q.key)}</code>\n\n??? ?????????????:\n1) ?????????? ???? ???????\n2) ???????? INCY ? ?????? ?? ?????? / ?? ??????\n3) ??????? ????????????\n\n???? ???? ?? ????????, ???????? ????-?????????? ? ??????????? ????????/?????? ????.`;
-          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"?? ??????? ????-??????????", web_app:{url:TG_WEBAPP_URL}}],[{text:"?? ??? ??????", callback_data:"mine"}]] } });
+          const msg = `?? <b>??????? ???? (?????? ??? VPN)</b>
+
+?????????? ???? ???? ? ???????????? ? INCY (Android/iOS) ??? ??????? VLESS-????:
+
+<code>${escapeHtml(q.key)}</code>
+
+??? ?????????????: ???????? INCY ? + ? ?????? ?? ?????? (??? ???????? ????). ???? ???? ?? ?????????, ??????????? ?????? ???????? ????-??????????? ? ???????? ????????.`;
+          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"??????? ????-??????????", web_app:{url:TG_WEBAPP_URL}}],[{text:"??? ??????", callback_data:"mine"}]] } });
         } else {
-          await tgSend(env, chatId, "?? ??????? ???????? ??????? ???? ??????. ???????? ????-?????????? ??? ?????????? ?????.", { reply_markup: tgMainKeyboard() });
+          await tgSend(env, chatId, "?? ??????? ???????? ??????? ???? ??????. ???????? ????-?????????? ??? ????????? ?????.", { reply_markup: tgMainKeyboard() });
         }
         return json(200, { ok: true });
       }
@@ -2917,14 +2985,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           let existing: any = null;
           if (env.DB) existing = await env.DB.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
           if (existing?.license_key) {
-            const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
-            const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(existing.license_key)}`;
+            const sub = jsdelivrSubUrl(await subFileIdForToken(String(existing.license_key||""))); await publishPersonalSub(env, String(existing.license_key||""), "").catch(()=>null);
             await tgEdit(env, chatId, msgId, `Пробный период уже активирован.\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть ссылку подписки", url:sub}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           } else {
             const lic = await issueLicenseToken(env, "trial", 3, uid, "any");
-            const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
-            const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
-            await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:`${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+            const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.token||""))); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
+            await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
             await maybeGramAds(env, uid);
           }
         } catch (e:any) {
@@ -2937,7 +3003,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic) {
           const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toLocaleDateString("ru-RU") : "—";
           const token = String(lic.license_key || "");
-          const sub = token ? `${baseMine}/sub/incy.txt?token=${encodeURIComponent(token)}` : baseMine;
+          const sub = token ? jsdelivrSubUrl(await subFileIdForToken(token)) : baseMine; if (token) await publishPersonalSub(env, token, "").catch(()=>null);
           await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           await maybeGramAds(env, uidMine);
         } else {
