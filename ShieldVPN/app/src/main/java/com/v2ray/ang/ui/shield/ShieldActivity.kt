@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import com.v2ray.ang.shield.ShieldAdGate
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -67,6 +68,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -117,6 +119,7 @@ import com.v2ray.ang.util.AppUpdateInfo
 import com.v2ray.ang.ui.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -134,8 +137,10 @@ class ShieldActivity : HelperBaseComponentActivity() {
     private val viewModel: ShieldViewModel by viewModels()
 
     private var pendingGuid: String? = null
+    private var adPendingGuid: String? = null
     private var autoConnectHandled = false
     private var autoConnectAllowed = true
+    private val showAdInterstitial = androidx.compose.runtime.mutableStateOf(false)
 
     private val vpnPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -220,41 +225,47 @@ class ShieldActivity : HelperBaseComponentActivity() {
             return
         }
 
-        ShieldScreen(
-            state = state,
-            update = update,
-            updateDownloading = updateDownloading,
-            updateReadyToInstall = updateReadyToInstall,
-            onToggle = {
-                when (state.status) {
-                    ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
-                    else -> requestConnect(null)
-                }
-            },
-            onOpenSettings = {
-                startActivity(Intent(this, SettingsActivity::class.java))
-            },
-            onRetry = { requestConnect(null) },
-            onOpenBot = ::openBot,
-            onSelectAuto = {
-                viewModel.setAutoMode(true)
-                requestConnect(null)
-            },
-            onSelectCountry = { country ->
-                if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
-            },
-            onSelectServer = { guid ->
-                // Ручный «спасательный» узел, но без выхода из Auto: следующий
-                // запуск всё равно выберет самый быстрый доступный сервер.
-                viewModel.connect(guid, keepAuto = true)
-            },
-            onTelegram = viewModel::openTelegram,
-            onDismissUpdate = viewModel::dismissUpdate,
-            onDownloadUpdate = { info ->
-                if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
-                else viewModel.startUpdateDownload(info)
-            },
-        )
+        Box(Modifier.fillMaxSize()) {
+            ShieldScreen(
+                state = state,
+                update = update,
+                updateDownloading = updateDownloading,
+                updateReadyToInstall = updateReadyToInstall,
+                onToggle = {
+                    when (state.status) {
+                        ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
+                        else -> requestConnect(null, gateAd = true)
+                    }
+                },
+                onOpenSettings = {
+                    startActivity(Intent(this@ShieldActivity, SettingsActivity::class.java))
+                },
+                onRetry = { requestConnect(null, gateAd = true) },
+                onOpenBot = ::openBot,
+                onSelectAuto = {
+                    viewModel.setAutoMode(true)
+                    requestConnect(null, gateAd = true)
+                },
+                onSelectCountry = { country ->
+                    if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
+                },
+                onSelectServer = { guid ->
+                    // Ручный «спасательный» узел, но без выхода из Auto: следующий
+                    // запуск всё равно выберет самый быстрый доступный сервер.
+                    viewModel.connect(guid, keepAuto = true)
+                },
+                onTelegram = viewModel::openTelegram,
+                onDismissUpdate = viewModel::dismissUpdate,
+                onDownloadUpdate = { info ->
+                    if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
+                    else viewModel.startUpdateDownload(info)
+                },
+            )
+
+            if (showAdInterstitial.value) {
+                ShieldAdInterstitial(onFinish = { proceedAfterAd() })
+            }
+        }
     }
 
     private fun openUpdate(info: AppUpdateInfo) {
@@ -283,7 +294,13 @@ class ShieldActivity : HelperBaseComponentActivity() {
         }
     }
 
-    private fun requestConnect(preferredGuid: String?) {
+    private fun requestConnect(preferredGuid: String?, gateAd: Boolean = false) {
+        val isTrial = viewModel.state.value.license?.trial == true
+        if (gateAd && ShieldAdGate.shouldShow(isTrial = isTrial)) {
+            adPendingGuid = preferredGuid
+            showAdInterstitial.value = true
+            return
+        }
         pendingGuid = preferredGuid
         val consent = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
         if (consent != null) {
@@ -291,6 +308,14 @@ class ShieldActivity : HelperBaseComponentActivity() {
             return
         }
         startConnect(preferredGuid)
+    }
+
+    private fun proceedAfterAd() {
+        ShieldAdGate.markShown()
+        showAdInterstitial.value = false
+        val guid = adPendingGuid
+        adPendingGuid = null
+        requestConnect(guid, gateAd = false)
     }
 
     private fun startConnect(preferredGuid: String?) {
@@ -368,6 +393,7 @@ class ShieldActivity : HelperBaseComponentActivity() {
 private val ScreenTop = Color(0xFF090D16)
 private val ScreenBottom = Color(0xFF0C1322)
 private val CardBg = Color(0xFF111827)
+private val CardBorder = Color.White.copy(alpha = 0.08f)
 private val BorderQuiet = Color.White.copy(alpha = 0.08f)
 private val Accent = Color(0xFF10B981)
 private val AccentDeep = Color(0xFF042F2E)
@@ -1633,6 +1659,136 @@ private fun CountryRow(
                     .clip(CircleShape)
                     .background(Accent),
             )
+        }
+    }
+}
+
+
+@Composable
+private fun ShieldAdInterstitial(
+    onFinish: () -> Unit,
+) {
+    var secondsLeft by remember { mutableIntStateOf(ShieldAdGate.COUNTDOWN_SEC) }
+    var finished by remember { mutableStateOf(false) }
+    val done = {
+        if (!finished) {
+            finished = true
+            onFinish()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        var left = ShieldAdGate.COUNTDOWN_SEC
+        while (left > 0) {
+            delay(1000)
+            left -= 1
+            secondsLeft = left
+        }
+        done()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xF2090D16))
+            .clickable(enabled = false) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Спонсорская пауза",
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                )
+                TextButton(onClick = { done() }) {
+                    Text(
+                        text = if (secondsLeft > 0) "Закрыть · ${secondsLeft}с" else "Закрыть",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(CardBg)
+                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(28.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(ShieldIcons.Zap),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(44.dp),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "TASKO VPN",
+                color = TextPrimary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Пробный доступ поддерживается спонсорским показом.\nПодключение начнётся автоматически.",
+                color = TextMuted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(28.dp))
+
+            // Ad SDK placement slot (Appodeal / Start.io / other crypto-friendly SDK).
+            // Keep this container for SDK-rendered creative; no IP/SZ required.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF111827))
+                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Реклама",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Место для рекламного блока",
+                        color = TextPrimary.copy(alpha = 0.72f),
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Text(
+                text = "Подключение начнётся через ${secondsLeft} сек.",
+                color = Accent,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

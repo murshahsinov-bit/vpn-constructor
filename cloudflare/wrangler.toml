@@ -15,6 +15,13 @@ SNAPSHOT_TTL_SECONDS = "180"
 BOT_SITE_URL = "https://taskovpn-sub.pages.dev"
 SUBSCRIPTION_BASE_URL = "https://taskovpn-sub.pages.dev"
 SUPPORT_URL = "https://t.me/SKPbITb"
+# Monetization / ads (set real values via `wrangler secret put ...` or dashboard)
+# GRAMADS_TOKEN = ""
+# SUBGRAM_API_KEY = ""
+# FLYER_API_KEY = ""
+# ADSGRAM_BLOCK_ID = ""
+REFERRAL_PERCENT = "35"
+MIN_PAYOUT_RUB = "500"
 
 # Cloudflare D1 (free tier). Create DB and fill database_id via:
 #   wrangler d1 create taskovpn-edge

@@ -37,6 +37,12 @@ interface Env {
   SNAPSHOT_TTL_SECONDS?: string;
   PUBLIC_BASE_URL?: string;
   SUBSCRIPTION_BASE_URL?: string;
+  GRAMADS_TOKEN?: string;
+  SUBGRAM_API_KEY?: string;
+  FLYER_API_KEY?: string;
+  ADSGRAM_BLOCK_ID?: string;
+  REFERRAL_PERCENT?: string;
+  MIN_PAYOUT_RUB?: string;
   DB?: D1Database;
 }
 
@@ -862,6 +868,8 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   await db.prepare("INSERT OR REPLACE INTO trials(device_id,subnet_hash,token_fp,created_at,expires_at,plan) VALUES(?1,?2,?3,?4,?5,?6)").bind(deviceId, subnetHash, fp, now, payload.exp, plan).run();
   const base = publicBase(env, req);
   const suffix = `&device_id=${encodeURIComponent(deviceId)}`;
+  const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
+  if (tgId) await maybeGramAds(env, tgId);
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: `${base}/sub/auto_happ.txt?token=${encodeURIComponent(token)}${suffix}`, ios_url: `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${suffix}` }, origin);
 }
 
@@ -1010,7 +1018,7 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
         // referral reward (only for plans of 90 days or more)
-        try { await rewardReferrerOnFirstPaid(env, userId, plan); } catch {}
+        try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
         try { await consumePendingPromo(env, userId); } catch {}
         // notify user
         try {
@@ -1529,44 +1537,316 @@ async function issueLicenseToken(env: Env, plan: string, days: number, userId: s
   return { token, payload };
 }
 
-export async function rewardReferrerOnFirstPaid(env: Env, paidUserId: string, plan: string) {
+export async function rewardReferrerOnFirstPaid(env: Env, paidUserId: string, plan: string, amountRub = 0) {
   if (!env.DB) return;
-  // The referral bonus applies only to the first paid plan of 90 days or more.
-  if (planDays(normalizePlan(plan)) < 90) return;
-  await ensureReferralsTable(env);
-  const uid = String(paidUserId||"").trim();
+  const uid = String(paidUserId || "").trim();
   if (!uid) return;
   try {
+    await ensureReferralsTable(env);
     const ref = await env.DB.prepare("SELECT inviter_id, invited_id, rewarded FROM referrals WHERE invited_id=?1 LIMIT 1").bind(uid).first<any>();
-    if (!ref || Number(ref.rewarded) === 1) return;
-    // check if this is first paid payment for this user
-    const payCount = await env.DB.prepare("SELECT COUNT(*) as c FROM payments WHERE user_id=?1 AND (lower(status) IN ('confirmed','paid','success','succeeded','completed'))").bind(uid).first<any>();
-    // The current payment may already be recorded as confirmed; treat <=1 as first confirmed
-    if (Number(payCount?.c || 0) > 1) return;
-    const inviterId = String(ref.inviter_id||"").trim();
+    if (!ref) return;
+    const inviterId = String(ref.inviter_id || "").trim();
     if (!inviterId) return;
-    const now = Math.floor(Date.now()/1000);
-    // extend inviter license by 7 days or create new
+    const now = Math.floor(Date.now() / 1000);
+
+    const percent = Math.max(0, Math.min(100, parseInt(String(env.REFERRAL_PERCENT || "35"), 10) || 35));
+    const rub = Number(amountRub || 0);
+    if (rub > 0 && percent > 0) {
+      const commission = Math.max(1, Math.floor((rub * percent) / 100));
+      try {
+        await env.DB.prepare(
+          "INSERT INTO partner_balances(tg_id,balance_rub,total_earned_rub,updated_at) VALUES(?1,?2,?2,?3) " +
+          "ON CONFLICT(tg_id) DO UPDATE SET balance_rub=partner_balances.balance_rub+excluded.balance_rub, total_earned_rub=partner_balances.total_earned_rub+excluded.total_earned_rub, updated_at=excluded.updated_at"
+        ).bind(inviterId, commission, now).run();
+      } catch {}
+    }
+
+    if (Number(ref.rewarded) === 1) return;
+    if (planDays(normalizePlan(plan)) < 90) return;
+    const payCount = await env.DB.prepare("SELECT COUNT(*) as c FROM payments WHERE user_id=?1 AND (lower(status) IN ('confirmed','paid','success','succeeded','completed'))").bind(uid).first<any>();
+    if (Number(payCount?.c || 0) > 1) return;
+
     let lic: any = null;
     try { lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') ORDER BY updated_at DESC LIMIT 1").bind(inviterId).first<any>(); } catch {}
     const bonusDays = 7;
     if (lic?.license_key) {
       const baseExp = Math.max(now, Number(lic.expires_at || now));
-      const newExp = baseExp + bonusDays*86400;
+      const newExp = baseExp + bonusDays * 86400;
       try { await env.DB.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(newExp, now, String(lic.license_key)).run(); } catch {}
     } else {
       try { await issueLicenseToken(env, "m1", bonusDays, inviterId, "any"); } catch {}
     }
     try { await env.DB.prepare("UPDATE referrals SET rewarded=1, rewarded_at=?1, reward_days=?2 WHERE invited_id=?3 AND rewarded=0").bind(now, bonusDays, uid).run(); } catch {}
-    // notify inviter
+
     try {
-      const botToken = (env.BOT_TOKEN||"").trim();
+      const botToken = (env.BOT_TOKEN || "").trim();
       if (botToken) {
-        const msg = "Ваш друг оплатил подписку TASKO VPN. Вам начислено +7 бесплатных дней. Спасибо, что приглашаете друзей.";
-        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: inviterId, text: msg }) });
+        const msg = "Ваш друг оплатил подписку TASKO VPN. Вам начислено +7 дней к доступу. Спасибо, что рекомендуете сервис.";
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: inviterId, text: msg }) });
       }
     } catch {}
   } catch {}
+}
+
+
+// --- Monetization hub helpers ---
+const gramAdsLast = new Map<string, number>();
+const GRAMADS_INTERVAL_MS = 10 * 60 * 1000;
+
+async function ensureMonetizationTables(env: Env) {
+  if (!env.DB) return;
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_balances (tg_id TEXT PRIMARY KEY, balance_rub INTEGER NOT NULL DEFAULT 0, total_earned_rub INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, method TEXT NOT NULL, requisites TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS offerwall_claims (tg_id TEXT NOT NULL, provider TEXT NOT NULL, task_id TEXT NOT NULL, days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, provider, task_id))`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_payout_requests_tg ON payout_requests(tg_id)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_offerwall_claims_tg ON offerwall_claims(tg_id)`).run(); } catch {}
+}
+
+function planPriceRub(plan: string): number {
+  const p = PLANS.find(x => x.id === normalizePlan(plan));
+  return p ? Number(p.price_rub || 0) : 0;
+}
+
+async function hasActivePaidLicense(env: Env, userId: string): Promise<boolean> {
+  if (!env.DB) return false;
+  const uid = String(userId || "").trim();
+  if (!uid) return false;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const row = await env.DB.prepare(
+      "SELECT 1 as ok FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') AND expires_at>?2 AND lower(coalesce(plan,''))!='trial' LIMIT 1"
+    ).bind(uid, now).first<any>();
+    return !!row?.ok;
+  } catch { return false; }
+}
+
+async function showGramAds(env: Env, chatId: string | number, ctx?: ExecutionContext) {
+  const token = String(env.GRAMADS_TOKEN || "").trim();
+  const cid = String(chatId || "").trim();
+  if (!token || !cid) return;
+  const now = Date.now();
+  const last = gramAdsLast.get(cid) || 0;
+  if (now - last < GRAMADS_INTERVAL_MS) return;
+  gramAdsLast.set(cid, now);
+  const task = fetch("https://api.gramads.net/ad/SendPost", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ SendToChatId: cid })
+  }).catch(() => null);
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+  else await task;
+}
+
+async function maybeGramAds(env: Env, chatId: string | number, ctx?: ExecutionContext) {
+  try {
+    if (await hasActivePaidLicense(env, String(chatId))) return;
+    await showGramAds(env, chatId, ctx);
+  } catch {}
+}
+
+async function getPartnerProfile(env: Env, userId: string) {
+  const uid = String(userId || "").trim();
+  const percent = Math.max(0, Math.min(100, parseInt(String(env.REFERRAL_PERCENT || "35"), 10) || 35));
+  const minPayout = Math.max(1, parseInt(String(env.MIN_PAYOUT_RUB || "500"), 10) || 500);
+  const out: any = { balance_rub: 0, total_earned_rub: 0, referral_percent: percent, min_payout_rub: minPayout, adsgram_block_id: String(env.ADSGRAM_BLOCK_ID || "").trim(), payout_requests: [] };
+  if (!env.DB || !uid) return out;
+  await ensureMonetizationTables(env);
+  try {
+    const bal = await env.DB.prepare("SELECT balance_rub, total_earned_rub FROM partner_balances WHERE tg_id=?1 LIMIT 1").bind(uid).first<any>();
+    out.balance_rub = Number(bal?.balance_rub || 0);
+    out.total_earned_rub = Number(bal?.total_earned_rub || 0);
+  } catch {}
+  try {
+    const reqs = await env.DB.prepare("SELECT id, amount_rub, method, requisites, status, created_at FROM payout_requests WHERE tg_id=?1 ORDER BY id DESC LIMIT 10").bind(uid).all<any>();
+    out.payout_requests = (reqs?.results || []).map((r: any) => ({ id: r.id, amount_rub: Number(r.amount_rub||0), method: String(r.method||""), requisites: String(r.requisites||""), status: String(r.status||"pending"), created_at: r.created_at }));
+  } catch {}
+  return out;
+}
+
+async function extendUserLicenseDays(env: Env, userId: string, days: number, reason: string) {
+  if (!env.DB) return { ok: false, error: "db_unavailable" };
+  const uid = String(userId || "").trim();
+  const addDays = Math.max(1, Math.min(365, Math.floor(days || 0)));
+  const now = Math.floor(Date.now() / 1000);
+  let lic: any = null;
+  try { lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>(); } catch {}
+  if (lic?.license_key) {
+    const baseExp = Math.max(now, Number(lic.expires_at || now));
+    const newExp = baseExp + addDays * 86400;
+    try { await env.DB.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(newExp, now, String(lic.license_key)).run(); } catch {}
+    return { ok: true, expires_at: newExp, license_key: String(lic.license_key) };
+  }
+  const issued = await issueLicenseToken(env, "m1", addDays, uid, "any");
+  try { await env.DB.prepare("UPDATE bot_licenses SET payload_json=?1 WHERE license_key=?2").bind(JSON.stringify({ source: reason, days: addDays }).slice(0, 10000), issued.token).run(); } catch {}
+  return { ok: true, expires_at: Number(issued.payload.exp || 0), license_key: issued.token };
+}
+
+function offerwallTasksFallback(env: Env) {
+  return [
+    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Будьте в курсе обновлений сервиса.", reward_days: 3, action_url: "https://t.me/taskovpn", check: "manual" },
+    { id: "bot_start", provider: "manual", title: "Открыть бота TASKO VPN", description: "Запустите бота и проверьте доступ.", reward_days: 3, action_url: String(env.BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
+  ];
+}
+
+async function fetchOfferwallTasks(env: Env) {
+  const tasks: any[] = [];
+  const subgram = String(env.SUBGRAM_API_KEY || "").trim();
+  if (subgram) {
+    try {
+      const r = await fetch("https://api.subgram.org/get-sponsors", { method: "POST", headers: { "Auth": subgram, "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const d: any = await r.json().catch(() => ({}));
+      const arr = Array.isArray(d?.sponsors) ? d.sponsors : Array.isArray(d?.data) ? d.data : [];
+      for (const s of arr.slice(0, 10)) {
+        tasks.push({ id: String(s?.id || s?.channel_id || s?.link || Math.random()), provider: "subgram", title: String(s?.title || s?.name || "Задание SubGram"), description: String(s?.description || "Выполните задание спонсора."), reward_days: 3, action_url: String(s?.link || s?.url || ""), check: "subgram" });
+      }
+    } catch {}
+  }
+  const flyer = String(env.FLYER_API_KEY || "").trim();
+  if (flyer) {
+    try {
+      const r = await fetch(`https://api.flyerservice.io/tasks/list?key=${encodeURIComponent(flyer)}`);
+      const d: any = await r.json().catch(() => ({}));
+      const arr = Array.isArray(d?.result) ? d.result : Array.isArray(d?.tasks) ? d.tasks : [];
+      for (const s of arr.slice(0, 10)) {
+        tasks.push({ id: String(s?.id || s?.task_id || Math.random()), provider: "flyer", title: String(s?.title || "Задание Flyer"), description: String(s?.description || "Выполните задание спонсора."), reward_days: 3, action_url: String(s?.link || s?.url || ""), check: "flyer" });
+      }
+    } catch {}
+  }
+  if (!tasks.length) tasks.push(...offerwallTasksFallback(env));
+  const seen = new Set<string>();
+  return tasks.filter(t => { const k = `${t.provider}:${t.id}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 20);
+}
+
+async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const tasks = await fetchOfferwallTasks(env);
+  return json(200, { ok: true, tasks }, origin);
+}
+
+async function verifySubgramTask(env: Env, userId: string, taskId: string): Promise<boolean> {
+  const key = String(env.SUBGRAM_API_KEY || "").trim();
+  if (!key) return false;
+  try {
+    const r = await fetch("https://api.subgram.org/get-sponsors", { method: "POST", headers: { "Auth": key, "Content-Type": "application/json" }, body: JSON.stringify({ user_id: Number(userId) }) });
+    const d: any = await r.json().catch(() => ({}));
+    const arr = Array.isArray(d?.sponsors) ? d.sponsors : Array.isArray(d?.data) ? d.data : [];
+    const found = arr.find((s: any) => String(s?.id || s?.channel_id || "") === String(taskId));
+    return !!found && (found?.status === "subscribed" || found?.available === false || found?.completed === true);
+  } catch { return false; }
+}
+
+async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const provider = String(body?.provider || "manual").trim().toLowerCase();
+  const taskId = String(body?.task_id || body?.taskId || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  if (!taskId) return json(400, { ok: false, error: "task_id_required" }, origin);
+  const uid = String(v.user.id);
+  await ensureMonetizationTables(env);
+  try {
+    const exists = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider=?2 AND task_id=?3 LIMIT 1").bind(uid, provider, taskId).first<any>();
+    if (exists?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
+  } catch {}
+
+  let completed = provider === "manual";
+  if (provider === "subgram") completed = await verifySubgramTask(env, uid, taskId);
+  if (provider === "flyer") completed = false; // conservative: requires provider-specific check key flow; avoid false credit
+  if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено." }, origin);
+
+  const days = 3;
+  const ext = await extendUserLicenseDays(env, uid, days, "offerwall");
+  try {
+    await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)").bind(uid, provider, taskId, days, new Date().toISOString()).run();
+  } catch {}
+  return json(200, { ok: true, days_added: days, expires_at: ext.expires_at || null }, origin);
+}
+
+async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const uid = String(v.user.id);
+  await ensureMonetizationTables(env);
+  const today = new Date().toISOString().slice(0, 10);
+  const taskPrefix = `adsgram:${today}:`;
+  try {
+    const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id LIKE ?2").bind(uid, `${taskPrefix}%`).first<any>();
+    if (Number(cnt?.c || 0) >= 2) return json(429, { ok: false, error: "daily_limit", message: "Лимит на сегодня исчерпан: не более 2 просмотров в сутки." }, origin);
+  } catch {}
+  const slot = `${taskPrefix}${Date.now()}`;
+  const ext = await extendUserLicenseDays(env, uid, 1, "adsgram");
+  try { await env.DB!.prepare("INSERT INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'adsgram',?2,1,?3)").bind(uid, slot, new Date().toISOString()).run(); } catch {}
+  return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null }, origin);
+}
+
+async function handleWebappPayout(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const initData = String(body?.initData || body?.init_data || "").trim();
+  const method = String(body?.method || "").trim().toLowerCase();
+  const requisites = String(body?.requisites || body?.details || "").trim().slice(0, 300);
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  const uid = String(v.user.id);
+  if (!["card", "sbp", "usdt"].includes(method)) return json(400, { ok: false, error: "invalid_method" }, origin);
+  if (requisites.length < 4) return json(400, { ok: false, error: "invalid_requisites" }, origin);
+  await ensureMonetizationTables(env);
+  const minPayout = Math.max(1, parseInt(String(env.MIN_PAYOUT_RUB || "500"), 10) || 500);
+  const bal = await env.DB!.prepare("SELECT balance_rub, total_earned_rub FROM partner_balances WHERE tg_id=?1 LIMIT 1").bind(uid).first<any>();
+  const balance = Number(bal?.balance_rub || 0);
+  if (balance < minPayout) return json(400, { ok: false, error: "min_payout", message: `Минимальная сумма вывода: ${minPayout} ₽` }, origin);
+
+  const amount = Math.floor(balance); // withdraw full available balance
+  const nowIso = new Date().toISOString();
+  let deducted = false;
+  try {
+    const upd = await env.DB!.prepare("UPDATE partner_balances SET balance_rub=balance_rub-?2, updated_at=?3 WHERE tg_id=?1 AND balance_rub>=?2").bind(uid, amount, nowIso).run();
+    const changes = Number((upd as any)?.meta?.changes ?? 0);
+    deducted = changes > 0;
+  } catch { return json(500, { ok: false, error: "balance_update_failed" }, origin); }
+  if (!deducted) return json(409, { ok: false, error: "balance_conflict" }, origin);
+  let reqId = 0;
+  try {
+    const ins = await env.DB!.prepare("INSERT INTO payout_requests(tg_id,amount_rub,method,requisites,status,created_at) VALUES(?1,?2,?3,?4,'pending',?5)").bind(uid, amount, method, requisites, nowIso).run();
+    reqId = Number((ins as any)?.meta?.last_row_id || 0);
+  } catch {
+    // refund on insert failure
+    try { await env.DB!.prepare("UPDATE partner_balances SET balance_rub=balance_rub+?2, updated_at=?3 WHERE tg_id=?1").bind(uid, amount, nowIso).run(); } catch {}
+    return json(500, { ok: false, error: "payout_create_failed" }, origin);
+  }
+
+  const adminId = String(env.ADMIN_IDS || env.ADMIN_TELEGRAM_ID || "").split(/[,\s]+/).filter(Boolean)[0] || "";
+  if (adminId) {
+    try {
+      const msg = `Запрос на вывод #${reqId}\nПользователь: ${uid}\nСумма: ${amount} ₽\nМетод: ${method.toUpperCase()}\nРеквизиты: ${requisites}`;
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: adminId, text: msg, reply_markup: { inline_keyboard: [[{ text: "Выплачено", callback_data: `payout:paid:${reqId}` }, { text: "Отклонить", callback_data: `payout:reject:${reqId}` }]] } })
+      });
+    } catch {}
+  }
+  return json(200, { ok: true, request_id: reqId, amount_rub: amount, status: "pending" }, origin);
 }
 
 async function handleWebappAuth(req: Request, env: Env): Promise<Response> {
@@ -1613,7 +1893,8 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
   const startParam = String(body?.start_param || body?.startParam || "").trim();
   const refMatch = startParam.match(/^(?:ref_|ref)(\d+)$/i);
   if (refMatch) { try { await bindReferral(env, refMatch[1], userId); } catch {} }
-  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, plans: PLANS, referral, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
+  const partner = await getPartnerProfile(env, userId);
+  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
 }
 
 
@@ -2098,7 +2379,7 @@ async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response>
           const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
-        try { await rewardReferrerOnFirstPaid(env, userId, plan); } catch {}
+        try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
         try { await consumePendingPromo(env, userId); } catch {}
         try {
           const botToken = (env.BOT_TOKEN||"").trim();
@@ -2225,17 +2506,23 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             const base = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
             const sub = `${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`;
             await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:`${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+            await maybeGramAds(env, uid);
           }
         } catch (e:any) {
           await tgEdit(env, chatId, msgId, "Не удалось активировать пробный период. Попробуйте через мини-приложение.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
         }
       } else if (data === "mine") {
-        const lic = await tgGetUserLicense(env, String(from.id));
+        const uidMine = String(from.id);
+        const lic = await tgGetUserLicense(env, uidMine);
+        const baseMine = (env.SUBSCRIPTION_BASE_URL||TG_SITE_URL.replace(/\/$/,"")).replace(/\/+$/,"");
         if (lic) {
           const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toLocaleDateString("ru-RU") : "—";
-          await tgEdit(env, chatId, msgId, `Ваша подписка:\nПлан: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}`, { reply_markup: tgMainKeyboard() });
+          const token = String(lic.license_key || "");
+          const sub = token ? `${baseMine}/sub/incy.txt?token=${encodeURIComponent(token)}` : baseMine;
+          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          await maybeGramAds(env, uidMine);
         } else {
-          await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Можно активировать пробный период или выбрать тариф.", { reply_markup: tgMainKeyboard() });
+          await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });
         }
       } else if (data === "help") {
         await tgEdit(env, chatId, msgId, "Как подключиться:\n1. Откройте мини-приложение.\n2. Активируйте пробный период или оформите подписку.\n3. Нажмите «Подключить в INCY» на iPhone или Android.\n\nСсылка подписки: " + TG_SITE_URL, { reply_markup: tgMainKeyboard() });
@@ -2247,6 +2534,25 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         const uid = String(from.id);
         const ref = await getReferralStats(env, uid);
         await tgEdit(env, chatId, msgId, `Реферальная программа\n\nВаша ссылка: ${ref.link}\nПриглашено: ${ref.invited}\nОплатили: ${ref.paid}\nБонусных дней: ${ref.bonus_days}\n\nЗа первую оплату друга вам начисляется +7 дней.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+      } else if (data.startsWith("payout:")) {
+        if (!await isAdminUser(env, from.id)) { await tgEdit(env, chatId, msgId, "Недостаточно прав."); }
+        else {
+          const [, action, idStr] = data.split(":");
+          const reqId = parseInt(String(idStr||"0"), 10) || 0;
+          if (env.DB && reqId > 0) {
+            if (action === "paid") {
+              await env.DB.prepare("UPDATE payout_requests SET status='paid' WHERE id=?1").bind(reqId).run().catch(()=>null);
+              await tgEdit(env, chatId, msgId, `Заявка #${reqId}: отмечена как выплаченная.`);
+            } else if (action === "reject") {
+              const row = await env.DB.prepare("SELECT tg_id, amount_rub, status FROM payout_requests WHERE id=?1 LIMIT 1").bind(reqId).first<any>().catch(()=>null);
+              if (row && String(row.status) === "pending") {
+                await env.DB.prepare("UPDATE payout_requests SET status='rejected' WHERE id=?1").bind(reqId).run().catch(()=>null);
+                await env.DB.prepare("UPDATE partner_balances SET balance_rub=balance_rub+?2, updated_at=?3 WHERE tg_id=?1").bind(String(row.tg_id), Number(row.amount_rub||0), new Date().toISOString()).run().catch(()=>null);
+              }
+              await tgEdit(env, chatId, msgId, `Заявка #${reqId}: отклонена, средства возвращены на баланс.`);
+            }
+          }
+        }
       } else {
         await tgEdit(env, chatId, msgId, "Главное меню TASKO VPN.", { reply_markup: tgMainKeyboard() });
       }
@@ -2287,6 +2593,10 @@ export default {
       if (path === "/api/bot/delete-user") return handleBotDeleteUser(req, env);
       if (path === "/api/webapp/auth") return handleWebappAuth(req, env);
       if (path === "/api/webapp/profile") return handleWebappProfile(req, env);
+      if (path === "/api/webapp/tasks") return handleWebappTasks(req, env);
+      if (path === "/api/webapp/tasks/check") return handleWebappTasksCheck(req, env);
+      if (path === "/api/webapp/adsgram/reward") return handleWebappAdsgramReward(req, env);
+      if (path === "/api/webapp/payout") return handleWebappPayout(req, env);
       if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
       if (path === "/api/webapp/platega") return handleWebappPlatega(req, env);
       if (path === "/api/webapp/cryptobot") return handleWebappCryptobot(req, env);
