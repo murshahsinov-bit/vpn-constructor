@@ -172,7 +172,7 @@
     const aiModal=$("#aiModal"); if(aiModal) aiModal.addEventListener("click", (e)=>{ if(e.target.id==="aiModal") closeAiModal(); });
     const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
-        const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
+            const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
       const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn");
       qkBtn.disabled=true; qkBtn.textContent="????????...";
       try {
