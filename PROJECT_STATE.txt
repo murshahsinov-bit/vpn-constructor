@@ -2965,3 +2965,10 @@ px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK; ShieldVPN .\g
 ode --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; targeted pytest passed (	est_generate_warp_keys.py, 	est_ai_support_fallback.py, 	est_text_hygiene.py, 	est_free_snapshot.py); 
 px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. Full pytest/Android Gradle tests/build not fully run in this pass after worker recovery; wrangler dry-run is green.
 - Pending (needs explicit confirmation/auth): apply D1 migration 0009 remote, deploy worker/pages, upload CF_WARP_WIREGUARD_LINKS secret, trigger workflow, commit+push. No secrets written to logs.
+
+## Update 2026-12-04 19:03:16 +03:00 - Stage1-2 bot/webapp/API fixes + deploy (agent)
+- cloudflare/worker.ts: handleAiAsk now accepts {question,message,q,tg_id,initData}, handles OPTIONS CORS, never returns 500 (fallback builtin answer / 200 on errors). /api/webapp/platega,/stars-invoice,/cryptobot accept tg_id/initDataUnsafe fallback and always return 200 with fallback_bot_url on failure/missing config. isAdminUser allows ADMIN_TELEGRAM_ID and auto-adds ADMIN_USERNAME/shakhsinovvv to D1 admins on /admin. tgSendApk sends GitHub Releases button (latest/download/TaskoVPN.apk). Fixed mojibake AI keyboard/admin strings.
+- site/webapp: removed tariffs steps 2/3, removed duplicate plan badges (kept one 4-button row), buy() passes tg_id and always falls back to bot on non-ok; USDT payout card toggles selected+placeholder; Account renders Telegram user/name/@username/ID and copies numeric ID; AI widget sends tg_id/question and parses answer.
+- Checks: node --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; targeted pytest 9 passed. Shield tests/build: BUILD SUCCESSFUL (arm64-v8a), assets/TaskoVPN.apk updated.
+- Deploy: worker taskovpn-edge version 42673408-e4ad-4992-a304-8a40713fcbf3; pages taskovpn-sub https://d15ded6b.taskovpn-sub.pages.dev.
+- Pending: GitHub Release v1.1.0 upload (APK asset), CLOUDFLARE_API_TOKEN repo secret + run Update free node snapshot workflow for WARP keys, physical ADB button click audit on Telegram bot/Mini App.

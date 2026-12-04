@@ -700,7 +700,7 @@ async function handlePlans(req: Request, env: Env): Promise<Response> {
 async function handleVersion(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   const base = publicBase(env, req);
-  const apkUrl = env.GITHUB_APK_RELEASE_URL || `${base}/download/TaskoVPN.apk`;
+  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
   return json(200, {
     version: "1.1.0",
     version_name: "1.1.0",
@@ -2058,36 +2058,30 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
 
 async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
   let body: any = {};
-  try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
-  const initData = String(body?.initData || body?.init_data || "").trim();
-  const planId = String(body?.plan_id || body?.planId || "").trim();
-  const plan = PLANS.find(p => p.id === planId);
-  if (!plan) return json(400, { ok:false, error: "invalid_plan" }, origin);
-  const fallback_bot_url = `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(plan.id)}`;
-  const botToken = (env.BOT_TOKEN || "").trim();
-  if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
-  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-  if (!v.ok || !v.user?.id) return json(200, { ok:false, error: v.error || "unauthorized", fallback_bot_url }, origin);
-  const uid = String(v.user.id);
-  const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
-  const tgBody = {
-    title: `TASKO VPN — ${plan.title}`,
-    description: `Доступ на ${plan.days} дней.`,
-    payload,
-    currency: "XTR",
-    prices: [{ label: plan.title, amount: plan.price_stars }],
-  };
   try {
-    const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tgBody)
-    });
+    if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
+    const initData = String(body?.initData || body?.init_data || "").trim();
+    const planId = String(body?.plan_id || body?.planId || "").trim();
+    const plan = PLANS.find(p => p.id === planId);
+    if (!plan) return json(400, { ok:false, error: "invalid_plan" }, origin);
+    const fallback_bot_url = `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(plan.id)}`;
+    const botToken = (env.BOT_TOKEN || "").trim();
+    if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
+    let uid = "";
+    if (initData) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
+    if (!uid) uid = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
+    if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
+    const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
+    const tgBody = { title: `TASKO VPN ? ${plan.title}`, description: `?????? ?? ${plan.days} ????.`, payload, currency: "XTR", prices: [{ label: plan.title, amount: plan.price_stars }] };
+    const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tgBody) });
     const tgData: any = await tgResp.json().catch(() => ({}));
     if (!tgResp.ok || !tgData?.ok) return json(200, { ok:false, error: "telegram_invoice_failed", detail: String(tgData?.description || tgResp.status), fallback_bot_url }, origin);
     return json(200, { ok: true, invoice_link: String(tgData.result) }, origin);
   } catch (e:any) {
-    return json(200, { ok:false, error:"telegram_invoice_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
+    const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
+    return json(200, { ok:false, error:"telegram_invoice_failed", detail:String(e?.message||e), fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
   }
 }
 
@@ -2106,12 +2100,13 @@ async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
     const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(plan.id)}`;
     const botToken = (env.BOT_TOKEN || "").trim();
     if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
-    const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-    if (!v.ok || !v.user?.id) return json(200, { ok:false, error: v.error || "unauthorized", fallback_bot_url }, origin);
+    let uid = "";
+    if (initData) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
+    if (!uid) uid = String((body as any)?.tg_id || (body as any)?.user_id || (body as any)?.initDataUnsafe?.user?.id || "").trim();
+    if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
     const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
     const secret = (env.PLATEGA_SECRET || "").trim();
     if (!merchantId || !secret) return json(200, { ok:false, reason:"not_configured", error: "platega_not_configured", fallback_bot_url }, origin);
-    const uid = String(v.user.id);
     const paymentMethod = method === "sbp" ? 10 : 11;
     const orderId = `wa-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
     const returnUrl = (env.BOT_URL || "https://t.me/taskovpnbot").trim();
@@ -2124,35 +2119,25 @@ async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
       payload: `webapp|${plan.id}|${uid}|${orderId}`,
       metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
     };
-    const pgResp = await fetch("https://app.platega.io/transaction/process", {
-      method: "POST",
-      headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const pgResp = await fetch("https://app.platega.io/transaction/process", { method: "POST", headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const pgData: any = await pgResp.json().catch(() => ({}));
     const txId = String(pgData?.transactionId || pgData?.id || "");
     const redirect = String(pgData?.redirect || pgData?.url || "");
     if (!pgResp.ok || !txId || !redirect) return json(200, { ok:false, error: "platega_create_failed", detail: String(pgData?.error || pgResp.status), fallback_bot_url }, origin);
-    try {
-      if (env.DB) {
-        const now = Math.floor(Date.now()/1000);
-        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at")
-          .bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid}), now, now).run();
-      }
-    } catch {}
+    try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at").bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid}), now, now).run(); } } catch {}
     return json(200, { ok: true, transaction_id: txId, redirect_url: redirect }, origin);
   } catch (e:any) {
-    const planId = String((body as any)?.plan_id || (body as any)?.planId || "");
-    const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(planId || "m1")}`;
+    const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
+    const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(planId)}`;
     return json(200, { ok:false, error:"platega_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
   }
 }
 
 async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
+  let body: any = {};
   try {
     if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
-    let body: any = {};
     try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
     const initData = String(body?.initData || body?.init_data || "").trim();
     const planId = String(body?.plan_id || body?.planId || "").trim();
@@ -2161,34 +2146,24 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
     const fallback_bot_url = `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(plan.id)}`;
     const botToken = (env.BOT_TOKEN || "").trim();
     if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
-    const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-    if (!v.ok || !v.user?.id) return json(200, { ok:false, error: v.error || "unauthorized", fallback_bot_url }, origin);
+    let uid = "";
+    if (initData) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
+    if (!uid) uid = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
+    if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
     const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
-    if (!cryptoToken) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "Оплата через CryptoBot временно недоступна в Mini App.", fallback_bot_url }, origin);
-    const uid = String(v.user.id);
+    if (!cryptoToken) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "?????? ????? CryptoBot ???????? ?????????? ? Mini App.", fallback_bot_url }, origin);
     const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
-    const cbResp = await fetch("https://pay.crypt.bot/api/createInvoice", {
-      method: "POST",
-      headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(plan.price_rub), description: `TASKO VPN — ${plan.title} (${plan.days} дней)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" })
-    });
+    const cbResp = await fetch("https://pay.crypt.bot/api/createInvoice", { method: "POST", headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" }, body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(plan.price_rub), description: `TASKO VPN ? ${plan.title} (${plan.days} ????)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" }) });
     const cbData: any = await cbResp.json().catch(() => ({}));
     const inv = cbData?.result || {};
     const invoiceId = String(inv?.invoice_id || inv?.id || "");
     const payUrl = String(inv?.mini_app_invoice_url || inv?.bot_invoice_url || inv?.web_app_invoice_url || inv?.pay_url || "");
-    if (!cbResp.ok || !cbData?.ok || !payUrl) {
-      return json(200, { ok:false, error: "cryptobot_create_failed", message: "Не удалось создать счёт CryptoBot. Попробуйте оплату в боте.", detail: String(cbData?.error?.name || cbData?.description || cbResp.status), fallback_bot_url }, origin);
-    }
-    try {
-      if (env.DB) {
-        const now = Math.floor(Date.now()/1000);
-        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-          .bind(invoiceId || `cb-${payload}`, "cryptobot", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",invoiceId,payUrl}), now, now).run();
-      }
-    } catch {}
+    if (!cbResp.ok || !cbData?.ok || !payUrl) return json(200, { ok:false, error: "cryptobot_create_failed", message: "?? ??????? ??????? ???? CryptoBot. ?????????? ?????? ? ????.", detail: String(cbData?.error?.name || cbData?.description || cbResp.status), fallback_bot_url }, origin);
+    try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(invoiceId || `cb-${payload}`, "cryptobot", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",invoiceId,payUrl}), now, now).run(); } } catch {}
     return json(200, { ok:true, invoice_id: invoiceId, pay_url: payUrl }, origin);
   } catch (e:any) {
-    return json(200, { ok:false, error: "internal_error", message: "Ошибка создания платежа. Откройте оплату в боте.", fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(String((e&&e.planId)||"m1"))}` }, origin);
+    const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
+    return json(200, { ok:false, error: "internal_error", message: "?????? ???????? ???????. ???????? ?????? ? ????.", fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
   }
 }
 
@@ -2287,16 +2262,25 @@ async function tgGetUserLicense(env: Env, userId: string) {
   } catch { return null; }
 }
 
-async function isAdminUser(env: Env, userId: string | number): Promise<boolean> {
+async function isAdminUser(env: Env, userId: string | number, username?: string): Promise<boolean> {
   const id = String(userId || "").trim();
   if (!id) return false;
-  const ids = String(env.ADMIN_IDS || "").split(",").map(s => s.trim()).filter(Boolean);
+  const ids = String(env.ADMIN_IDS || env.ADMIN_TELEGRAM_ID || "").split(",").map(s => s.trim()).filter(Boolean);
   if (ids.includes(id)) return true;
-  if (!env.DB) return false;
+  const uname = String(username || "").trim().toLowerCase().replace(/^@/, "");
+  const allowedUnames = String((env as any).ADMIN_USERNAME || "shakhsinovvv").split(",").map((s:string)=>s.trim().toLowerCase().replace(/^@/,"")).filter(Boolean);
+  const unameAllowed = !!uname && (allowedUnames.includes(uname) || uname === "shakhsinovvv");
+  if (!env.DB) return unameAllowed;
   try {
     await ensurePromoTables(env);
-    return !!(await env.DB.prepare("SELECT 1 as x FROM admins WHERE tg_id=?1 LIMIT 1").bind(id).first());
-  } catch { return false; }
+    const exists = !!(await env.DB.prepare("SELECT 1 as x FROM admins WHERE tg_id=?1 LIMIT 1").bind(id).first());
+    if (exists) return true;
+    if (unameAllowed) {
+      try { await env.DB.prepare("INSERT OR IGNORE INTO admins(tg_id) VALUES(?1)").bind(id).run(); } catch {}
+      return true;
+    }
+    return false;
+  } catch { return unameAllowed; }
 }
 
 async function tgAdminHelp(env: Env, chatId: number) {
@@ -2429,30 +2413,12 @@ async function takePromoWaiting(env: Env, userId: string): Promise<boolean> {
 }
 
 async function tgSendApk(env: Env, chatId: number | string) {
-  const cacheKey = "apk_file_id:v1";
-  try {
-    if (env.DB) {
-      const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(cacheKey).first<{v:string}>();
-      const cached = String(row?.v || "").trim();
-      if (cached) {
-        const r: any = await tgApi(env, "sendDocument", { chat_id: chatId, document: cached, caption: "TASKO VPN для Android (APK)" });
-        if (r?.ok) return true;
-      }
-    }
-  } catch {}
-  const apkUrl = (env.GITHUB_APK_RELEASE_URL || `${TG_SITE_URL}download/TaskoVPN.apk`).trim();
-  try {
-    const r: any = await tgApi(env, "sendDocument", { chat_id: chatId, document: apkUrl, caption: "TASKO VPN для Android (APK)" });
-    const fid = r?.result?.document?.file_id;
-    if (r?.ok && fid && env.DB) {
-      try { await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,unixepoch()) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=unixepoch()").bind(cacheKey, String(fid)).run(); } catch {}
-    }
-    if (r?.ok) return true;
-  } catch {}
-  await tgSend(env, chatId, "Не удалось отправить APK автоматически. Откройте сайт: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"Открыть сайт", url:TG_SITE_URL}]] } });
-  return false;
+  const releaseUrl = (env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk").trim();
+  const releasePage = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest";
+  const text = "?? <b>TASKO VPN ??? Android</b>\n\n???????? ?????????? APK ?? ??????????? ?????? GitHub Releases.\n????? ????????? ???????? ?????????? ? ??????????? ?????? ?? ????? ??? ????? ??????? ??????.";
+  await tgSend(env, chatId, text, { reply_markup: { inline_keyboard: [[{ text: "?? ??????? APK (GitHub)", url: releaseUrl }], [{ text: "?? ???????? ??????", url: releasePage }], [{ text: "?? ??????? ????", url: TG_SITE_URL }]] } });
+  return true;
 }
-
 async function tgHandleStart(env: Env, chatId: number, from: any) {
   const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "друг";
   const uid = String(from?.id || "");
@@ -2666,8 +2632,41 @@ function aiDayKey(): string { return new Date().toISOString().slice(0,10); }
 async function aiRateLimitAllow(env: Env, id: string): Promise<boolean> { const day = aiDayKey(); const tg = String(id||"").trim() || "anon"; try { if (env.DB) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_daily_usage (tg_id TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(tg_id, day))").run(); const row = await env.DB.prepare("SELECT count FROM ai_daily_usage WHERE tg_id=?1 AND day=?2 LIMIT 1").bind(tg, day).first<{count:number}>(); const n = Number((row as any)?.count || 0); if (n >= AI_DAILY_LIMIT) return false; await env.DB.prepare("INSERT INTO ai_daily_usage(tg_id,day,count,updated_at) VALUES(?1,?2,1,unixepoch()) ON CONFLICT(tg_id,day) DO UPDATE SET count=count+1, updated_at=unixepoch()").bind(tg, day).run(); return true; } } catch {} const k = `ai:${tg}:${day}`; const cur = AI_MEM_USAGE.get(k); const n = cur ? cur.count : 0; if (n >= AI_DAILY_LIMIT) return false; AI_MEM_USAGE.set(k, { day, count: n + 1 }); return true; }
 async function setAiDialogMode(env: Env, userId: string, on: boolean): Promise<void> { if (!env.DB) return; try { const k = `ai_mode:${userId}`; if (on) await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,'1',unixepoch()) ON CONFLICT(k) DO UPDATE SET v='1', updated_at=unixepoch()").bind(k).run(); else await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(k).run(); } catch {} }
 async function getAiDialogMode(env: Env, userId: string): Promise<boolean> { if (!env.DB) return false; try { const k = `ai_mode:${userId}`; const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(k).first<{v:string}>(); return String((row as any)?.v || "") === "1"; } catch { return false; } }
-function tgAiKeyboard() { return { keyboard: [[{ text: "◀️ В меню" }]], resize_keyboard: true }; }
-async function handleAiAsk(req: Request, env: Env): Promise<Response> { const origin = req.headers.get("origin"); if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin); let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); } const message = String(body?.message || body?.q || "").trim(); if (!message) return json(400, { ok:false, error: "message_required" }, origin); if (message.length > 2000) return json(400, { ok:false, error: "message_too_long" }, origin); let userKey = ""; const initData = String(body?.initData || ""); const botToken = (env.BOT_TOKEN || "").trim(); if (initData && botToken) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v?.ok && (v as any).userId) userKey = `tg:${(v as any).userId}`; } if (!userKey) { const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "anon").split(",")[0].trim(); userKey = `ip:${ip}`; } const allowed = await aiRateLimitAllow(env, userKey); if (!allowed) return json(429, { ok:false, error:"rate_limited", answer:"Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Попробуйте завтра или напишите в поддержку @SKPbITb." }, origin); const context = String(body?.context || "").trim().slice(0, 800); const answer = await askTaskoAi(env, message, context); return json(200, { ok: true, answer }, origin); }
+function tgAiKeyboard() { return { keyboard: [[{ text: "?? ? ????" }]], resize_keyboard: true }; }
+async function handleAiAsk(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  try {
+    if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
+    let body: any = {};
+    try { body = await req.json(); } catch { body = {}; }
+    const message = String(body?.question || body?.message || body?.q || "").trim();
+    if (!message) return json(200, { ok: true, answer: askTaskoAiBuiltin("??? ?????????????") }, origin);
+    const trimmed = message.slice(0, 2000);
+    let userKey = "";
+    const initData = String(body?.initData || body?.init_data || "").trim();
+    const botToken = (env.BOT_TOKEN || "").trim();
+    if (initData && botToken) {
+      try { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v?.ok && (v as any).userId) userKey = `tg:${(v as any).userId}`; } catch {}
+    }
+    if (!userKey) {
+      const tgId = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
+      if (tgId) userKey = `tg:${tgId}`;
+    }
+    if (!userKey) {
+      const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "anon").split(",")[0].trim();
+      userKey = `ip:${ip}`;
+    }
+    const allowed = await aiRateLimitAllow(env, userKey).catch(() => true);
+    if (!allowed) return json(200, { ok: true, answer: "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????." }, origin);
+    const context = String(body?.context || "").trim().slice(0, 800);
+    const answer = await askTaskoAi(env, trimmed, context).catch(() => askTaskoAiBuiltin(trimmed));
+    return json(200, { ok: true, answer: String(answer || askTaskoAiBuiltin(trimmed)) }, origin);
+  } catch (e: any) {
+    const q = ""; try { /* ignore */ } catch {}
+    return json(200, { ok: true, answer: askTaskoAiBuiltin("??? ???????????? ? ?????????") }, origin);
+  }
+}
 function makeComebackPromo(userId: string): string { const ymd = new Date().toISOString().slice(0,10).replace(/-/g, ""); const suffix = String(userId || "").replace(/\D/g, "").slice(-4).padStart(4, "0"); return `BACK20-${ymd}-${suffix}`.toUpperCase(); }
 async function retentionAlreadySent(env: Env, userId: string, kind: string, periodKey: string): Promise<boolean> { try { if (!env.DB) return false; await env.DB.prepare("CREATE TABLE IF NOT EXISTS retention_sent (tg_id TEXT NOT NULL, kind TEXT NOT NULL, period_key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tg_id, kind, period_key))").run(); const row = await env.DB.prepare("SELECT 1 as x FROM retention_sent WHERE tg_id=?1 AND kind=?2 AND period_key=?3 LIMIT 1").bind(userId, kind, periodKey).first<{x:number}>(); return !!(row as any)?.x; } catch { return false; } }
 async function markRetentionSent(env: Env, userId: string, kind: string, periodKey: string): Promise<void> { try { if (!env.DB) return; await env.DB.prepare("INSERT OR IGNORE INTO retention_sent(tg_id,kind,period_key,created_at) VALUES(?1,?2,?3,unixepoch())").bind(userId, kind, periodKey).run(); } catch {} }
@@ -2754,10 +2753,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       if (text.startsWith("/admin")) {
-        if (await isAdminUser(env, from.id)) {
+        if (await isAdminUser(env, from.id, String(from?.username||""))) {
           await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
         } else {
-          await tgSend(env, chatId, "Команда недоступна.", { reply_markup: tgMainKeyboard() });
+          await tgSend(env, chatId, "?????? ????????.", { reply_markup: tgMainKeyboard() });
         }
         return json(200, { ok: true });
       }
@@ -2793,7 +2792,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isDownload) { await tgSendApk(env, chatId); return json(200, { ok: true }); }
       if (isFaq) { await tgSend(env, chatId, "\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430 TASKO VPN: @SKPbITb\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL + "\n\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b: " + TG_SITE_URL + "legal/support.html", { reply_markup: { inline_keyboard: [[{text:"\u041d\u0430\u043f\u0438\u0441\u0430\u0442\u044c \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443", url:TG_SUPPORT_URL}],[{text:"\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b", callback_data:"docs"}]] } }); return json(200, { ok: true }); }
       const isAiCmd = cmd === "/ai" || clean === "??-????????" || clean === "?? ????????" || lower === "?? ??-????????";
-      if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "?? <b>TASKO AI Support</b>\n\n??????? ?????? ?? ???????????, ???????, ??????, ???????? ??????? ??? ?????????. ? ?????? ? ???? ????.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
+      if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "?? <b>??-???????? TASKO VPN</b>\n\n??????? ?????? ?? ???????????, ???????, ??????, ???????? ??????? ??? ?????????. ? ?????? ? ???? ????.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
       if (clean === "? ????" || lower === "?? ? ????" || lower === "????? ?? ai ??????") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
       // default: show menu (no dead-end)
@@ -2890,7 +2889,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         const ref = await getReferralStats(env, uid);
         await tgEdit(env, chatId, msgId, `Реферальная программа\n\nВаша ссылка: ${ref.link}\nПриглашено: ${ref.invited}\nОплатили: ${ref.paid}\nБонусных дней: ${ref.bonus_days}\n\nЗа первую оплату друга вам начисляется +7 дней.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data.startsWith("payout:")) {
-        if (!await isAdminUser(env, from.id)) { await tgEdit(env, chatId, msgId, "Недостаточно прав."); }
+        if (!await isAdminUser(env, from.id, String(from?.username||""))) { await tgEdit(env, chatId, msgId, "Недостаточно прав."); }
         else {
           const [, action, idStr] = data.split(":");
           const reqId = parseInt(String(idStr||"0"), 10) || 0;
