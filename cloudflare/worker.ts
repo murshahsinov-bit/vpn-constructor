@@ -608,8 +608,58 @@ async function handleVersion(req: Request, env: Env): Promise<Response> {
     notes: "Стабильность подключения, обновление подписок и улучшения активации."
   }, origin);
 }
-async function handleHealth(req: Request): Promise<Response> {
-  return json(200, { status: "ok", edge: "cloudflare-worker" }, req.headers.get("origin"));
+async function setTelegramWebhook(env: Env, origin: string): Promise<any> {
+  const token = (env.BOT_TOKEN || "").trim();
+  if (!token) return { ok: false, error: "bot_token_not_configured" };
+  const webhookUrl = `${origin.replace(/\/+$/, "")}/telegram/webhook`;
+  const body = {
+    url: webhookUrl,
+    allowed_updates: ["message", "callback_query", "pre_checkout_query"],
+    drop_pending_updates: false,
+  };
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    return { ok: !!data?.ok, result: data?.result, description: data?.description, error_code: data?.error_code, url: webhookUrl };
+  } catch (e: any) {
+    return { ok: false, error: String(e?.message || e || "telegram_request_failed"), url: webhookUrl };
+  }
+}
+
+async function ensureTelegramWebhook(env: Env, origin: string, force = false): Promise<any> {
+  const token = (env.BOT_TOKEN || "").trim();
+  if (!token) return { ok: false, skipped: true, reason: "bot_token_not_configured" };
+  const webhookUrl = `${origin.replace(/\/+$/, "")}/telegram/webhook`;
+  const key = "webhook_configured_v2";
+  const now = Math.floor(Date.now() / 1000);
+  if (!force && env.DB) {
+    try {
+      const row = await env.DB.prepare("SELECT v,updated_at FROM bot_kv WHERE k=?1 LIMIT 1").bind(key).first<any>();
+      const v = row?.v ? JSON.parse(String(row.v)) : null;
+      const age = now - Number(row?.updated_at || 0);
+      if (v?.url === webhookUrl && v?.ok === true && age >= 0 && age < 6 * 3600) {
+        return { ok: true, skipped: true, url: webhookUrl, age_seconds: age };
+      }
+    } catch {}
+  }
+  const res = await setTelegramWebhook(env, origin);
+  if (env.DB) {
+    try {
+      await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+        .bind(key, JSON.stringify({ ok: !!res?.ok, url: webhookUrl, description: res?.description || res?.error || null }), now).run();
+    } catch {}
+  }
+  return res;
+}
+
+async function handleHealth(req: Request, env: Env): Promise<Response> {
+  const origin = new URL(req.url).origin;
+  const webhook = await ensureTelegramWebhook(env, origin, false).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+  return json(200, { status: "ok", edge: "cloudflare-worker", webhook }, req.headers.get("origin"));
 }
 
 function availabilityFromPool(index: number, avgMs: number): number {
@@ -2620,7 +2670,14 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
     try {
-      if (path === "/healthz") return handleHealth(req);
+      if (path === "/healthz") return handleHealth(req, env);
+  if (path === "/api/admin/set-webhook" || path === "/api/telegram/set-webhook") {
+    const origin = req.headers.get("origin");
+    if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+    const urlOrigin = new URL(req.url).origin;
+    const result = await ensureTelegramWebhook(env, urlOrigin, true);
+    return json(result?.ok ? 200 : 502, result, origin);
+  }
       if (path === "/api/plans") return handlePlans(req, env);
       if (path === "/api/version") return handleVersion(req, env);
       if (path === "/api/status") return handleStatus(req, env);

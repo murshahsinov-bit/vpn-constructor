@@ -2905,3 +2905,7 @@ Verification: python -m compileall -q billing_bot shared netrun_worker scripts t
 - Deploy: D1 migrations remote apply -> no pending; worker `taskovpn-edge` deployed (version 667e8dba-5bc6-4df2-84c6-ed01f583d8eb); pages `taskovpn-sub` deployed (https://7da85698.taskovpn-sub.pages.dev).
 - Live checks from this env: worker `/healthz` 200 OK, `/api/plans` 200 OK (4 plans: 59/149/249/399). Pages URLs returned local TLS/schannel fetch errors from this environment (deploy itself succeeded).
 - Telegram webhook: local env could not reach api.telegram.org for getWebhookInfo (timeout); webhook URL previously set to /telegram/webhook on taskovpn-edge. Recommended to ensure allowed_updates includes pre_checkout_query.
+
+## Update 2026-12-04 14:58:32 +0300 - Self-healing Telegram webhook (agent)
+- Worker: added setTelegramWebhook/ensureTelegramWebhook (throttled via bot_kv key webhook_configured_v2, 6h), /healthz now triggers self-check and returns webhook status; added protected /api/admin/set-webhook and /api/telegram/set-webhook (X-Admin-Token) for forced set. Webhook sets allowed_updates [message,callback_query,pre_checkout_query] to $origin/telegram/webhook.
+- Deploy: worker version 6727e15e-11d4-452a-8817-0d8652c67732. Live /healthz call returned webhook ok:true ("Webhook was set").
