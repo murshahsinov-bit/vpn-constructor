@@ -2252,7 +2252,7 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
   }
 }
 
-const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=5";
+const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=6";
 const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
 const TG_SUPPORT_URL = "https://t.me/SKPbITb";
 const TG_BOT_URL = "https://t.me/taskovpnbot";

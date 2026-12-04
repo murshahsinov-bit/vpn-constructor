@@ -1,0 +1,13 @@
+{
+  "outputDirectory": "site",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/api/:path*"
+    },
+    {
+      "source": "/sub/:path*",
+      "destination": "https://taskovpn-edge.tabasaranbusinessman.workers.dev/sub/:path*"
+    }
+  ]
+}

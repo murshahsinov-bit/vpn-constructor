@@ -18,7 +18,10 @@
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
     try {
-      const res = await fetch(path, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+      const host = String(location.hostname || "").toLowerCase();
+      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : "";
+      const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
+      const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
       const text = await res.text();
       let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
       if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
