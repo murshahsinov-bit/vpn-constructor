@@ -34,15 +34,93 @@
   function renderQr(text){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
   function updateConnectUI(){ const lic=getActiveLicense(); const token=state.token||lic?.license_key||""; if(token){ state.token=token; localStorage.setItem("tasko_token",token); state.subUrl=buildSubUrl(token); $("#subLink").textContent=state.subUrl; $("#connectBtn").disabled=false; $("#copyBtn").disabled=false; $("#qrToggleBtn").disabled=false; } else { state.subUrl=""; $("#subLink").textContent="Сначала активируйте пробный период или оформите подписку."; $("#connectBtn").disabled=false; $("#copyBtn").disabled=true; $("#qrToggleBtn").disabled=true; const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR"; } }
   function renderStatus(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Срок истёк"; $("#statusText").textContent=active?"Можно подключаться и пользоваться подпиской.":"Оформите новый тариф, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) parts.push(`до ${fmtDate(exp)}`); meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня или выберите тариф."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
-  function renderPlans(){ const plans=state.plans.length?state.plans:[{id:"m1",days:30,price_rub:59,price_stars:34,title:"1 месяц"},{id:"m3",days:90,price_rub:149,price_stars:86,title:"3 месяца"},{id:"m6",days:180,price_rub:249,price_stars:143,title:"6 месяцев"},{id:"m12",days:365,price_rub:399,price_stars:228,title:"12 месяцев"}]; const root=$("#plansList"); root.innerHTML=""; plans.forEach(p=>{ const el=document.createElement("div"); el.className="plan"; el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дней · ${p.price_rub} ₽ · ${p.price_stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="platega_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="platega_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`; root.appendChild(el); }); }
+  function renderPlans(){ const plans=state.plans.length?state.plans:[{id:"m1",days:30,price_rub:59,price_stars:34,title:"1 месяц"},{id:"m3",days:90,price_rub:149,price_stars:86,title:"3 месяца"},{id:"m6",days:180,price_rub:249,price_stars:143,title:"6 месяцев"},{id:"m12",days:365,price_rub:399,price_stars:228,title:"12 месяцев"}]; const root=$("#plansList"); root.innerHTML=""; plans.forEach(p=>{ const el=document.createElement("div"); el.className="plan"; el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дней · ${p.price_rub} ₽ · ${p.price_stars} Stars</div><div class="plan-methods"><span class="pm-badge">Карта</span><span class="pm-dot">·</span><span class="pm-badge">СБП</span><span class="pm-dot">·</span><span class="pm-badge">Stars</span><span class="pm-dot">·</span><span class="pm-badge">CryptoBot</span></div></div><div class="plan-actions"><button class="small-btn primary" data-buy="platega_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="platega_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`; root.appendChild(el); }); }
   async function loadOperator(){ try{ const op=await api("/api/operator"); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
   function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
   function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id||""); }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
-  async function loadProfile(){ if(!state.initData){ $("#userLabel").textContent="Откройте в Telegram"; renderStatus(); renderPlans(); updateConnectUI(); renderReferral(); return; } const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData}}); state.user=auth.user; const name=[auth.user?.first_name,auth.user?.last_name].filter(Boolean).join(" ")||auth.user?.username||"Пользователь"; $("#userLabel").textContent=name; const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam}}); state.profile=prof; state.plans=prof.plans||[]; const lic=getActiveLicense(); if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); } renderStatus(); renderPlans(); updateConnectUI(); renderReferral(); }
+  function localUserFallback(){
+    const u = tg?.initDataUnsafe?.user || null;
+    if (!u) return null;
+    return { id: u.id, username: u.username || "", first_name: u.first_name || "", last_name: u.last_name || "" };
+  }
+  function setUserLabel(u){
+    const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь";
+    const uname = u?.username ? `@${u.username}` : "";
+    const id = u?.id ? `ID ${u.id}` : "";
+    const parts=[name, uname, id].filter(Boolean);
+    $("#userLabel").textContent = parts.join(" · ") || "Откройте в Telegram";
+  }
+  async function loadProfile(){
+    const local = localUserFallback();
+    if (local) { state.user = local; setUserLabel(local); }
+    if(!state.initData){
+      if (local) { setUserLabel(local); } else { $("#userLabel").textContent="Откройте в Telegram"; }
+      renderStatus(); renderPlans(); updateConnectUI(); renderReferral(); return;
+    }
+    try {
+      const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData}});
+      state.user=auth.user || local || state.user;
+      setUserLabel(state.user);
+      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam}});
+      state.profile=prof; state.plans=prof.plans||[];
+      const lic=getActiveLicense(); if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); }
+    } catch(e) {
+      if (local) { state.user = local; setUserLabel(local); }
+      console.warn("profile load failed", e);
+      // keep local fallback visible; server data unavailable
+    }
+    renderStatus(); renderPlans(); updateConnectUI(); renderReferral();
+  }
   async function activateTrial(){ const btn=$("#trialBtn"); btn.disabled=true; $("#trialHint").textContent="Активация..."; try{ const res=await api("/api/trial",{method:"POST",body:{device_id:getDeviceId(),device:state.device}}); if(res.token){ state.token=res.token; localStorage.setItem("tasko_token",res.token); $("#trialHint").textContent="Пробный период активирован. Ссылка подписки готова."; toast("Пробный период активирован"); updateConnectUI(); if(state.initData){ try{ await loadProfile(); }catch{} } renderStatus(); } else { $("#trialHint").textContent="Пробный период активирован."; } } catch(e){ const msg=e.data?.message||e.data?.error||"Не удалось активировать пробный период."; $("#trialHint").textContent=msg; toast(msg); } finally{ btn.disabled=false; } }
-  async function buy(planId, method){ if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; } try{ if(method==="stars"){ const res=await api("/api/webapp/stars-invoice",{method:"POST",body:{initData:state.initData,plan_id:planId}}); if(res.invoice_link){ if(tg?.openInvoice){ tg.openInvoice(res.invoice_link,(status)=>{ if(status==="paid"){ toast("Оплата прошла"); loadProfile().catch(()=>{}); } else if(status==="cancelled"){ toast("Оплата отменена"); } else { toast("Статус оплаты: "+status); } }); } else { window.open(res.invoice_link,"_blank"); } } return; } if(method==="platega_card"||method==="platega_sbp"){ const m=method==="platega_sbp"?"sbp":"card"; const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m}}); if(res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); } else { toast(res.message||res.error||"Не удалось создать платёж"); } return; } if(method==="crypto"){ const res=await api("/api/webapp/cryptobot",{method:"POST",body:{initData:state.initData,plan_id:planId}}); const url=res.pay_url||res.bot_invoice_url||res.mini_app_invoice_url; if(url){ if(tg?.openLink) tg.openLink(url); else window.open(url,"_blank"); } else { toast(res.message||res.error||"Не удалось создать счёт CryptoBot"); } return; } } catch(e){ toast(e.data?.message||e.data?.error||e.message||"Ошибка оплаты"); } }
+  function openBotFallback(url){
+    const u = url || "https://t.me/taskovpnbot";
+    try {
+      if (tg?.openTelegramLink) { tg.openTelegramLink(u); return; }
+      if (tg?.openLink) { tg.openLink(u); return; }
+    } catch {}
+    window.open(u, "_blank");
+  }
+  async function buy(planId, method){
+    if(!state.initData){
+      openBotFallback(`https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
+      return;
+    }
+    try{
+      if(method==="stars"){
+        const res=await api("/api/webapp/stars-invoice",{method:"POST",body:{initData:state.initData,plan_id:planId}});
+        if(res?.ok && res.invoice_link){
+          if(tg?.openInvoice){ tg.openInvoice(res.invoice_link,(status)=>{ if(status==="paid"){ toast("Оплата прошла"); loadProfile().catch(()=>{}); } else if(status==="cancelled"){ toast("Оплата отменена"); } }); }
+          else { window.open(res.invoice_link,"_blank"); }
+          return;
+        }
+        if (res?.fallback_bot_url) { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url); return; }
+        toast(res?.message||"Не удалось создать счёт Stars");
+        return;
+      }
+      if(method==="platega_card"||method==="platega_sbp"){
+        const m=method==="platega_sbp"?"sbp":"card";
+        const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m}});
+        if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
+        if (res?.fallback_bot_url || res?.reason==="not_configured") { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`); return; }
+        toast(res?.message||"Не удалось создать платёж");
+        return;
+      }
+      if(method==="crypto"){
+        const res=await api("/api/webapp/cryptobot",{method:"POST",body:{initData:state.initData,plan_id:planId}});
+        const url=res?.pay_url||res?.bot_invoice_url||res?.mini_app_invoice_url;
+        if(res?.ok && url){ if(tg?.openLink) tg.openLink(url); else window.open(url,"_blank"); return; }
+        if (res?.fallback_bot_url || res?.reason==="not_configured") { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`); return; }
+        toast(res?.message||"Не удалось создать счёт CryptoBot");
+        return;
+      }
+    } catch(e){
+      const d=e?.data||{};
+      if (d.fallback_bot_url) { toast("Откроем оплату в боте"); openBotFallback(d.fallback_bot_url); return; }
+      toast(d.message||d.error||e.message||"Ошибка оплаты");
+    }
+  }
   const DOCS = {
     privacy: { title:"Политика конфиденциальности", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
 <h4>1. Общие положения</h4><p>Настоящая политика описывает, какие данные обрабатывает сервис TASKO VPN и для каких целей. Используя сервис, вы подтверждаете согласие с политикой.</p>
