@@ -558,16 +558,24 @@ class ShieldVpnController(private val context: Context) {
     private fun triggerWatchdogFailover() {
         if (watchdogFailoverJob?.isActive == true) return
         if (connectJob?.isActive == true) return
+        if (ShieldReconnectGuard.isPaused()) {
+            watchdog.resetFailures()
+            return
+        }
         val current = _state.value
         if (current.status != ShieldStatus.Connected) return
         val currentGuid = current.selectedGuid
         if (current.autoMode && !currentGuid.isNullOrBlank()) {
             ShieldRepository.quarantineServer(currentGuid)
         }
+        val selectedCountry = if (!current.autoMode) {
+            current.servers.firstOrNull { it.guid == currentGuid }?.country?.takeIf { it.isNotBlank() }
+        } else null
         val now = System.currentTimeMillis()
         val candidates = current.servers.asSequence()
             .filter { it.guid != currentGuid }
             .filterNot { current.autoMode && ShieldRepository.isRussian(it) }
+            .filter { selectedCountry == null || it.country == selectedCountry }
             .sortedWith(
                 compareBy<ShieldServer> {
                     if (current.autoMode && ShieldRepository.isQuarantined(it.guid, now)) 1 else 0

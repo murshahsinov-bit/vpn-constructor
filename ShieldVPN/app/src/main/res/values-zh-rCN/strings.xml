@@ -499,11 +499,11 @@
         <item>ж·±и‰І</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">з»•иї‡е¤§й™† (Whitelist)</string>
+    <string name="routing_preset_china_whitelist">中国大陆直连</string>
     <string name="routing_preset_china_blacklist">й»‘еђЌеЌ• (Blacklist)</string>
     <string name="routing_preset_global">е…Ёе±Ђ (Global)</string>
     <string name="routing_preset_iran_whitelist">дјЉжњ— (Iran)</string>
-    <string name="routing_preset_russia_whitelist">дї„зЅ—ж–Їз™ЅеђЌеЌ• (Russia Whitelist)</string>
+    <string name="routing_preset_russia_whitelist">俄罗斯本地资源直连</string>
 
     <string-array name="vpn_bypass_lan">
         <item>и·џйљЏй…ЌзЅ®</item>

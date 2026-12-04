@@ -198,7 +198,7 @@
 
   function importUrlFor(value, mode) {
     // INCY works identically on iPhone and Android: both consume /sub/incy.txt
-    // (Auto + country groups). Only TASKO APK uses auto_happ.txt.
+    // (Auto + country groups). The TASKO APK uses the compatibility subscription route.
     return mode === 'taskovpn'
       ? activationUrlFor(value)
       : subscriptionFor(value, mode.indexOf('incy') === 0 ? 'ios' : 'android');

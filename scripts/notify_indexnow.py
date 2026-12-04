@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-SITE_URL = "https://vpn-auth.de1.netrun.io/"
+SITE_URL = "https://taskovpn-sub.pages.dev/"
 INDEXNOW_KEY = "672f1e9d75b1491491a2f662ae2cfe49"
 INDEXNOW_ENDPOINTS = (
     "https://www.bing.com/indexnow",
@@ -54,7 +54,7 @@ def notify(endpoint: str, urls: list[str], timeout: float) -> tuple[int, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="IndexNow для vpn-auth.de1.netrun.io")
+    parser = argparse.ArgumentParser(description="IndexNow для taskovpn-sub.pages.dev")
     parser.add_argument("--url", action="append", dest="urls", help="URL сайта (можно несколько)")
     parser.add_argument("--send", action="store_true", help="фактически отправить запросы")
     parser.add_argument("--dry-run", action="store_true", help="только показать запросы (по умолчанию)")

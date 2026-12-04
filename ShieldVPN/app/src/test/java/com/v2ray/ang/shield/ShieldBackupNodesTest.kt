@@ -13,7 +13,7 @@ class ShieldBackupNodesTest {
 
         assertTrue(candidates.isNotEmpty())
         assertEquals(
-            "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup.txt",
+            "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup.txt",
             candidates.first(),
         )
     }
@@ -24,7 +24,7 @@ class ShieldBackupNodesTest {
 
         assertEquals(6, candidates.size)
         assertEquals(
-            "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/nodes_backup.txt",
+            "https://raw.githubusercontent.com/murshahsinov-bit/tasko-vpn-releases/main/generated/nodes_backup.txt",
             candidates.last(),
         )
         assertTrue(candidates.take(5).all { it.contains("/nodes_backup_") && it.endsWith(".txt") })

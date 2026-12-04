@@ -45,6 +45,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   if (blocked(incoming.pathname)) {
     return new Response("Not found", { status: 404 });
   }
+  if (context.request.headers.get("X-Tasko-Internal") === "1") {
+    return context.next();
+  }
 
   const origin = new URL(context.env.ORIGIN_URL || DEFAULT_ORIGIN);
   const target = new URL(incoming.pathname + incoming.search, origin);

@@ -17,7 +17,7 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt pytest; else pip install pytest; fi
       - name: Python compileall
-        run: python -m compileall -q billing_bot netrun_worker shared scripts tests
+        run: python -m compileall -q shared scripts tests
       - name: Text hygiene
         run: python scripts/check_text_hygiene.py
       - name: JS syntax

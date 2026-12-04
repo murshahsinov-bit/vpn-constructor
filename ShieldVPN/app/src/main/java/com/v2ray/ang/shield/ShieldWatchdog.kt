@@ -45,10 +45,20 @@ class ShieldWatchdog(
             while (isActive) {
                 delay(ShieldConfig.WATCHDOG_INTERVAL_MS)
                 if (!isActive || !isConnected()) continue
+                if (ShieldReconnectGuard.isPaused()) {
+                    consecutiveFailures = 0
+                    val waitMs = ShieldReconnectGuard.remainingMs().coerceAtMost(ShieldConfig.WATCHDOG_INTERVAL_MS)
+                    if (waitMs > 0) delay(waitMs)
+                    continue
+                }
                 val ok = withTimeoutOrNull(ShieldConfig.WATCHDOG_PROBE_TIMEOUT_MS) {
                     probeOnce()
                 } == true
                 if (!isActive || !isConnected()) continue
+                if (ShieldReconnectGuard.isPaused()) {
+                    consecutiveFailures = 0
+                    continue
+                }
                 if (ok) {
                     if (consecutiveFailures != 0) {
                         LogUtil.i(TAG, "watchdog probe recovered after $consecutiveFailures failures")
@@ -71,6 +81,15 @@ class ShieldWatchdog(
         job?.cancel()
         job = null
         consecutiveFailures = 0
+    }
+
+    fun resetFailures() {
+        consecutiveFailures = 0
+    }
+
+    fun notifyNetworkHandover(pauseMs: Long = 10_000L) {
+        ShieldReconnectGuard.markNetworkHandover(pauseMs)
+        resetFailures()
     }
 
     private suspend fun probeOnce(): Boolean = withContext(Dispatchers.IO) {

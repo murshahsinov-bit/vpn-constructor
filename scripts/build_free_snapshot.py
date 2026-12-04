@@ -3,7 +3,7 @@
 
 Запуск в CI: ``python scripts/build_free_snapshot.py``. Скрипт использует только
 стандартную библиотеку: читает уже существующие allowlist-источники из
-``netrun_worker/free_sources.txt`` и ``aggregator/filter/source_selector.py``,
+``shared/free_sources.txt`` и ``aggregator/filter/source_selector.py``,
 параллельно скачивает их (не более 16 воркеров), применяет канонический фильтр
 ``shared.node_filter`` и делает реальный TLS ServerHello-проб вместо TCP-ping.
 
@@ -43,28 +43,9 @@ from shared.node_filter import (  # noqa: E402
     link_protocol,
     parse_vless,
 )
-try:
-    from netrun_worker.ru_bypass import parse_ru_transit_candidates  # noqa: E402
-except Exception:  # pragma: no cover
-    try:
-        from ru_bypass import parse_ru_transit_candidates  # type: ignore  # noqa: E402
-    except Exception:
-        def parse_ru_transit_candidates(text: str) -> list[str]:
-            return []
-
-try:
-    from netrun_worker.geoip import country_code as geo_country_code  # noqa: E402
-except Exception:  # pragma: no cover
-    try:
-        from geoip import country_code as geo_country_code  # type: ignore  # noqa: E402
-    except Exception:
-        def geo_country_code(host: str, resolve: bool = True) -> str | None:
-            return None
-
-try:
-    from netrun_worker.countries import COUNTRY_BY_CODE  # noqa: E402
-except Exception:  # pragma: no cover
-    COUNTRY_BY_CODE = {}
+from shared.countries import COUNTRY_BY_CODE  # noqa: E402
+from shared.geoip import country_code as geo_country_code  # noqa: E402
+from shared.ru_bypass import parse_ru_transit_candidates  # noqa: E402
 
 USER_AGENT = "taskovpn-node-builder/1.0"
 MAX_WORKERS = 16
@@ -97,7 +78,7 @@ def load_sources(root: Path = ROOT) -> list[dict[str, str]]:
         seen.add(url)
         sources.append({"name": name.strip() or "source", "url": url.strip()})
 
-    allowlist = root / "netrun_worker" / "free_sources.txt"
+    allowlist = root / "shared" / "free_sources.txt"
     if allowlist.is_file():
         for line in allowlist.read_text(encoding="utf-8", errors="ignore").splitlines():
             parts = line.split("\t", 1)
@@ -130,7 +111,7 @@ def load_ru_transit_sources(root: Path = ROOT) -> list[dict[str, str]]:
     items: list[str] = []
     if raw:
         items.extend([x.strip() for x in re.split(r"[\s,]+", raw) if x.strip()])
-    extra_file = root / "netrun_worker" / "ru_transit_sources.txt"
+    extra_file = root / "shared" / "ru_transit_sources.txt"
     if extra_file.is_file():
         for line in extra_file.read_text(encoding="utf-8", errors="ignore").splitlines():
             line = line.strip()
@@ -608,6 +589,10 @@ def build_snapshot(
     )
     if not selected:
         raise RuntimeError("ни один узел не прошёл TLS ServerHello-пробу")
+    if len(selected) < 30:
+        raise RuntimeError(
+            f"недостаточно валидных узлов: {len(selected)} < 30; существующий снимок сохранён"
+        )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:
         status["updated_at"] = updated_at

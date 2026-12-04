@@ -1,4 +1,4 @@
-package com.v2ray.ang.service
+﻿package com.v2ray.ang.service
 
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.extension.delay
+import com.v2ray.ang.shield.ShieldReconnectGuard
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,9 +74,8 @@ class NetworkMonitor(
             onUnderlyingNetworksChanged(arrayOf(network))
         }
 
-        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            // MTU и маршрут сотовой сети меняются даже без смены Network: после
-            // Wi-Fi -> LTE старый туннель висит на мёртвой NAT-сессии.
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            // MTU/route changes can invalidate the upstream path during handover.
             if (registered && network == upstream) {
                 scheduleHandover(network)
             }

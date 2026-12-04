@@ -572,11 +572,13 @@ object CoreOutboundBuilder {
                     version = 2,
                     auth = profileItem.password.orEmpty(),
                 )
+                val brutalDown = profileItem.bandwidthDown?.nullIfBlank() ?: com.v2ray.ang.shield.ShieldSpeedPolicy.DOWNLOAD_BANDWIDTH
+                val brutalUp = profileItem.bandwidthUp?.nullIfBlank() ?: com.v2ray.ang.shield.ShieldSpeedPolicy.UPLOAD_BANDWIDTH
                 val quicParams = OutboundBean.StreamSettingsBean.FinalMaskBean.QuicParamsBean(
-                    brutalUp = profileItem.bandwidthUp?.nullIfBlank(),
-                    brutalDown = profileItem.bandwidthDown?.nullIfBlank(),
+                    brutalUp = brutalUp,
+                    brutalDown = brutalDown,
                 )
-                quicParams.congestion = if (quicParams.brutalUp != null || quicParams.brutalDown != null) "brutal" else null
+                quicParams.congestion = "brutal"
                 val hyUdpFinalmasks = mutableListOf<OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean>()
                 if (profileItem.obfsPassword.isNotNullEmpty() && !profileItem.obfs.equals("none", ignoreCase = true)) {
                     val isGecko = profileItem.isGeckoObfs()
@@ -646,8 +648,14 @@ object CoreOutboundBuilder {
             }
         }
         finalMask?.let {
-            val parsedFinalMask = JsonUtil.parseString(finalMask)
+            val parsedFinalMask = JsonUtil.fromJson(it, OutboundBean.StreamSettingsBean.FinalMaskBean::class.java)
             if (parsedFinalMask != null) {
+                if (profileItem.configType == EConfigType.HYSTERIA2) {
+                    val existingQuic = (streamSettings.finalmask as? OutboundBean.StreamSettingsBean.FinalMaskBean)?.quicParams
+                    if (parsedFinalMask.quicParams == null && existingQuic != null) {
+                        parsedFinalMask.quicParams = existingQuic
+                    }
+                }
                 streamSettings.finalmask = parsedFinalMask
             } else {
                 LogUtil.w("V2rayConfigManager", "Invalid finalMask JSON, keeping previously generated finalmask")
@@ -809,8 +817,14 @@ object CoreOutboundBuilder {
     fun updateOutboundFinalMask(streamSettings: OutboundBean.StreamSettingsBean, profileItem: ProfileItem) {
         val finalMask = profileItem.finalMask
         finalMask?.let {
-            val parsedFinalMask = JsonUtil.parseString(profileItem.finalMask)
+            val parsedFinalMask = JsonUtil.fromJson(it, OutboundBean.StreamSettingsBean.FinalMaskBean::class.java)
             if (parsedFinalMask != null) {
+                if (profileItem.configType == EConfigType.HYSTERIA2) {
+                    val existingQuic = (streamSettings.finalmask as? OutboundBean.StreamSettingsBean.FinalMaskBean)?.quicParams
+                    if (parsedFinalMask.quicParams == null && existingQuic != null) {
+                        parsedFinalMask.quicParams = existingQuic
+                    }
+                }
                 streamSettings.finalmask = parsedFinalMask
             } else {
                 LogUtil.w("V2rayConfigManager", "Invalid finalMask JSON, keeping previously generated finalmask")

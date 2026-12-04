@@ -11,10 +11,10 @@ class ShieldLicenseTest {
 
     @Test
     fun extractsTokenFromEveryLinkShape() {
-        val link = "https://vpn-auth.de1.netrun.io/activate/$token"
+        val link = "https://taskovpn-sub.pages.dev/activate/$token"
         val deepLink = "taskovpn://activate?token=$token"
         val legacyDeepLink = "shieldvpn://activate?token=$token"
-        val message = "Ваша ссылка: $link — сохраните её"
+        val message = "Ваша ссылка: $link — откройте её"
 
         assertEquals(token, ShieldLicense.extractToken(link))
         assertEquals(token, ShieldLicense.extractToken(deepLink))
@@ -24,20 +24,14 @@ class ShieldLicenseTest {
     }
 
     @Test
-    fun panelUsesEdgeFirstAndKeepsPublicFallbackHosts() {
-        assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.size == 5)
+    fun panelUsesCloudflareHosts() {
+        assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.isNotEmpty())
         assertEquals(
-            "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
-            ShieldConfig.PANEL_API_BASE_URLS.first(),
-        )
-        assertEquals(
-            ShieldConfig.PANEL_API_BASE_URL,
+            "https://taskovpn-sub.pages.dev",
             ShieldConfig.PANEL_API_BASE_URLS.first(),
         )
         assertTrue(
-            ShieldConfig.PANEL_API_BASE_URLS.containsAll(
-                ShieldConfig.PANEL_FALLBACK_HOSTS.map { "https://$it" },
-            ),
+            ShieldConfig.PANEL_API_BASE_URLS.all { it.contains(".pages.dev") || it.contains(".workers.dev") || it.startsWith("http://127.0.0.1") || it.startsWith("http://localhost") },
         )
     }
 

@@ -12,14 +12,9 @@ __pycache__/
 *.sqlite3
 *.db-journal
 
-# Локальные данные manager.py (имена клиентов, токены, ссылки)
+# Локальные данные (не публиковать в Git)
 clients.json
 stats.txt
-
-# Артефакты для ZIP-деплоя на Netrun (не публиковать в Git)
-netrun_worker/clients.json
-netrun_worker/auto.json
-netrun_worker/__pycache__/
 
 # Логи и бэкапы
 logs/
@@ -55,20 +50,8 @@ ShieldVPN/app/libs/**/*.so
 # Geo-базы Xray скачиваются scripts/fetch-libs.sh при сборке
 ShieldVPN/app/src/main/assets/*.dat
 
-# Runtime state of the subscription worker (trial ledger, caches).
-# Офлайн-таблица «IP -> страна» — часть кода, поэтому её исключаем из правила.
-netrun_worker/data/*
-!netrun_worker/data/ip2country.bin.z
-billing_bot/data/*
-
-
 # local deploy secrets
 .secrets/
-
-# Артефакты сборки бота (собираются scripts/build_bot_zip.py)
-shieldvpn-bothost-bot.zip
-taskovpn-bothost-bot.zip
-netrun-worker.zip
 
 # Генерируемые/локальные артефакты
 web/subscriptions/
@@ -81,7 +64,6 @@ opencode.json
 vendor/
 
 # APK для отправки файлом из бота (копируется из сборки перед деплоем)
-netrun_worker/assets/*.apk
 assets/*.apk
 
 # Локальные заметки и папки-образцы, которые не входят в проект

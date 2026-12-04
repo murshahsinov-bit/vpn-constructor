@@ -7,7 +7,7 @@
 
 Данные: ipverse/rir-ip (CC0-1.0) — агрегированные блоки IPv4 по странам,
 собранные из делегирований RIR. Скрипт скачивает архив, превращает CIDR в
-диапазоны и пакует их в `netrun_worker/data/ip2country.bin.z`:
+диапазоны и пакует их в `shared/data/ip2country.bin.z`:
 
     запись = start:uint32, end:uint32, code:2 байта (ASCII), zlib
 
@@ -27,7 +27,7 @@ from pathlib import Path
 ARCHIVE = "https://codeload.github.com/ipverse/rir-ip/zip/refs/heads/master"
 TARGET = (
     Path(__file__).resolve().parent.parent
-    / "netrun_worker"
+    / "shared"
     / "data"
     / "ip2country.bin.z"
 )

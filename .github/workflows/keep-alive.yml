@@ -1,8 +1,7 @@
-name: Keep Netrun worker warm
+name: Keep Cloudflare worker warm
 
 on:
   schedule:
-    # Free plan workers sleep when idle; probe twice as often as the 20 min idle window.
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
@@ -18,14 +17,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
-      BASE_URL: ${{ vars.KEEPALIVE_BASE_URL || 'https://vpn-auth.de1.netrun.io' }}
       EDGE_URL: ${{ vars.KEEPALIVE_EDGE_URL || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev' }}
+      SITE_URL: ${{ vars.KEEPALIVE_SITE_URL || 'https://taskovpn-sub.pages.dev' }}
     steps:
       - name: Probe public endpoints
         shell: bash
         run: |
           set -uo pipefail
-          for base in "$BASE_URL" "$EDGE_URL"; do
+          for base in "$EDGE_URL" "$SITE_URL"; do
             for path in /healthz /api/plans; do
               code=$(curl -sS -o /dev/null -w '%{http_code}' \
                 --max-time 15 --retry 2 --retry-delay 2 \
@@ -38,5 +37,4 @@ jobs:
               fi
             done
           done
-          # Transient outages must not spam maintainers with failed workflow notifications.
           exit 0

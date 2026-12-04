@@ -7,8 +7,8 @@ import com.v2ray.ang.util.LogUtil
 /**
  * Единый лимит скорости, измеренный по всем серверам локальной подписки.
  *
- * Значения совпадают с netrun_worker/speed_policy.json: средняя пропускная
- * способность 52 серверов (5 MB / 30 s / 5 потоков, xray-knife + Cloudflare).
+ * Значения рассчитаны по средней пропускной способности серверов
+ * (5 MB / 30 s / 5 потоков, xray-knife + Cloudflare).
  * В Xray поле brutal работает только для QUIC/Hysteria2; для VLESS TCP/XHTTP
  * ядро лимитера не имеет. Для них лимит задаётся через policy.levels.0 в
  * CoreConfigManager, а bandwidthDown/Up здесь не выставляются.

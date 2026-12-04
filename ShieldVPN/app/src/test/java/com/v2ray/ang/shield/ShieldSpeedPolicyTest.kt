@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test
 class ShieldSpeedPolicyTest {
 
     @Test
-    fun appliesMeasuredAverageToEveryProfile() {
+    fun appliesMeasuredAverageToHysteria2Profile() {
         val item = ProfileItem(
-            configType = EConfigType.VLESS,
+            configType = EConfigType.HYSTERIA2,
             bandwidthDown = "100Mbps",
             bandwidthUp = null,
         )
@@ -22,6 +22,19 @@ class ShieldSpeedPolicyTest {
         assertEquals(ShieldSpeedPolicy.UPLOAD_BANDWIDTH, item.bandwidthUp)
 
         assertFalse(ShieldSpeedPolicy.apply(item))
+    }
+
+    @Test
+    fun clearsBrutalBandwidthForNonHysteriaProfile() {
+        val item = ProfileItem(
+            configType = EConfigType.VLESS,
+            bandwidthDown = "100Mbps",
+            bandwidthUp = "50Mbps",
+        )
+
+        assertTrue(ShieldSpeedPolicy.apply(item))
+        assertEquals(null, item.bandwidthDown)
+        assertEquals(null, item.bandwidthUp)
     }
 
     @Test

@@ -16,8 +16,8 @@
     <string name="shield_change_server">Сменить</string>
     <string name="shield_servers_title">Выбор сервера</string>
     <string name="shield_other_node">Другой узел (вручную)</string>
-    <string name="shield_settings_operator_wl">Операторский белый список</string>
-    <string name="shield_settings_operator_wl_hint">После включения запросим доступ к SIM (MCC/MNC) и подберём узел под вашего оператора</string>
+    <string name="shield_settings_operator_wl">Операторская маршрутизация</string>
+    <string name="shield_settings_operator_wl_hint">После включения запросим доступ к SIM (MCC/MNC) и подберём подходящий узел</string>
     <string name="shield_settings_operator_plmn">Оператор вручную</string>
     <string name="shield_settings_operator_plmn_empty">Не задан — определится по SIM, если разрешено</string>
     <string name="shield_settings_operator_plmn_label">PLMN, например 250-01 (МТС)</string>
@@ -47,11 +47,11 @@
 
     <!-- v2: пинг и режим -->
     <string name="shield_ping_all">Пинг серверов</string>
-    <string name="shield_telegram">Telegram</string>
-    <string name="shield_telegram_hint">Откроется через TASKO VPN — настраивать ничего не нужно</string>
-    <string name="shield_telegram_proxy">Подключаю Telegram через MTProto-прокси</string>
-    <string name="shield_telegram_missing">Telegram не установлен — открываю страницу загрузки</string>
-    <string name="shield_telegram_connecting">Прокси недоступен — подключаю TASKO VPN и открываю Telegram</string>
+    <string name="shield_telegram">Поддержка</string>
+    <string name="shield_telegram_hint">Откроется через защищённое соединение — настраивать ничего не нужно</string>
+    <string name="shield_telegram_proxy">Устанавливаю защищённое соединение</string>
+    <string name="shield_telegram_missing">Приложение не установлено — открываю страницу загрузки</string>
+    <string name="shield_telegram_connecting">Подключаю защищённое соединение</string>
     <string name="shield_ping_unknown">—</string>
     <string name="shield_ping_offline">офлайн</string>
     <string name="shield_ping_value">%1$d мс</string>
@@ -72,7 +72,7 @@
     <string name="shield_settings_theme_dark">Сейчас: тёмная</string>
     <string name="shield_settings_subscription">Подписка</string>
     <string name="shield_settings_routing">Настройки маршрутизации</string>
-    <string name="shield_settings_routing_hint">Правила обхода DPI и выбора серверов</string>
+    <string name="shield_settings_routing_hint">Правила маршрутизации и выбора серверов</string>
     <string name="shield_vpn_domains_title">Домены через VPN</string>
     <string name="shield_vpn_domains_hint">Свои домены, которые пускать через туннель</string>
     <string name="shield_vpn_domains_dialog">Домены через VPN</string>
@@ -92,7 +92,7 @@
     <string name="shield_license_paid">Подписка · %1$d дн.</string>
     <string name="shield_license_expired">Срок подписки истёк</string>
     <string name="shield_license_title">Активация подписки</string>
-    <string name="shield_license_explain">Подписка оформляется в Telegram-боте: оплата звёздами, карта не нужна. После оплаты бот пришлёт ссылку — вставьте её здесь.</string>
+    <string name="shield_license_explain">Подписка оформляется в официальном боте TASKO VPN: оплата картой или другим доступным способом. После оплаты бот пришлёт ссылку — вставьте её здесь.</string>
     <string name="shield_license_hint">Ссылка активации или код SVS1…</string>
     <string name="shield_license_activate">Активировать</string>
     <string name="shield_license_activating">Активируем…</string>
@@ -344,7 +344,7 @@
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
     <string name="title_pref_vpn_dns">VPN DNS (IPv4/IPv6 only)</string>
-    <string name="title_pref_vpn_bypass_lan">Bypass LAN in VPN mode</string>
+    <string name="title_pref_vpn_bypass_lan">Локальная сеть напрямую</string>
 
     <string name="title_pref_vpn_interface_address">VPN Interface Address</string>
 
@@ -400,15 +400,15 @@
     <!-- AboutActivity -->
     <string name="title_pref_feedback">Feedback</string>
     <string name="summary_pref_feedback">Suggest improvements or report bugs on GitHub</string>
-    <string name="summary_pref_tg_group">Join the Telegram group</string>
-    <string name="toast_tg_app_not_found">Telegram app not found</string>
+    <string name="summary_pref_tg_group">Открыть сообщество TASKO VPN</string>
+    <string name="toast_tg_app_not_found">Приложение для сообщества не найдено</string>
     <string name="title_privacy_policy">Privacy policy</string>
     <string name="title_qr_code">QR code</string>
     <string name="title_about">About</string>
     <string name="title_source_code">Source code</string>
     <string name="title_oss_license">Open-source licenses</string>
     <string name="title_translators">Translators</string>
-    <string name="title_tg_channel">Telegram channel</string>
+    <string name="title_tg_channel">Сообщество TASKO VPN</string>
 
     <string name="title_pref_promotion">Promotion</string>
 
@@ -607,16 +607,16 @@
         <item>Dark</item>
     </string-array>
 
-    <string name="routing_preset_china_whitelist">China Whitelist</string>
-    <string name="routing_preset_china_blacklist">China Blacklist</string>
+    <string name="routing_preset_china_whitelist">Китай: прямые маршруты</string>
+    <string name="routing_preset_china_blacklist">Китай: маршруты через туннель</string>
     <string name="routing_preset_global">All traffic through the tunnel</string>
-    <string name="routing_preset_iran_whitelist">Iran Whitelist</string>
-    <string name="routing_preset_russia_whitelist">Russian sites direct (helps with domain filtering)</string>
+    <string name="routing_preset_iran_whitelist">Иран: прямые маршруты</string>
+    <string name="routing_preset_russia_whitelist">Локальные ресурсы напрямую</string>
 
     <string-array name="vpn_bypass_lan">
         <item>Follow config</item>
-        <item>Bypass</item>
-        <item>Not Bypass</item>
+        <item>Direct</item>
+        <item>Through tunnel</item>
     </string-array>
 
     <string-array name="outbound_domain_resolve_method">
@@ -708,6 +708,6 @@
     <string name="shield_auto_card_idle">Auto · Лучший сервер</string>
     <string name="shield_auto_picker_title">Auto — лучший сервер</string>
     <string name="shield_select_country">Выбрать страну</string>
-    <string name="shield_telegram_trouble_title">Не работает Telegram?</string>
-    <string name="shield_telegram_trouble_subtitle">Попробуйте прокси — автоматически выберем лучший прокси, и Telegram будет работать</string>
+    <string name="shield_telegram_trouble_title">Нужна помощь?</string>
+    <string name="shield_telegram_trouble_subtitle">Откройте поддержку — поможем подключиться и ответим на вопросы</string>
 </resources>

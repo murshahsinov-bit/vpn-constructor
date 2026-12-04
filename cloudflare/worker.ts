@@ -1,6 +1,6 @@
 /**
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
- * No Netrun ORIGIN_URL dependency. Uses D1, Cache API, GitHub snapshot.
+ * Uses D1, Cache API and GitHub snapshot.
  */
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
@@ -16,9 +16,13 @@ interface D1PreparedStatement {
 interface Env {
   LICENSE_SECRET?: string;
   ADMIN_TOKEN?: string;
+  ADMIN_IDS?: string;
   BOT_TOKEN?: string;
   BOT_URL?: string;
   SUPPORT_URL?: string;
+  PLAVER_MARKER?: string;
+  CRYPTOBOT_TOKEN?: string;
+  CRYPTO_PAY_API_TOKEN?: string;
   PLATEGA_MERCHANT_ID?: string;
   PLATEGA_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
@@ -49,7 +53,12 @@ function corsHeaders(origin: string | null): Record<string, string> {
     try {
       const u = new URL(origin);
       const host = (u.hostname || "").toLowerCase();
-      if (origin === "https://murshab0.beget.tech" || origin === "http://murshab0.beget.tech" || host.endsWith(".beget.tech") || host.endsWith(".pages.dev") || host === "localhost" || host === "127.0.0.1") {
+      if (
+        host.endsWith(".pages.dev") ||
+        host.endsWith(".workers.dev") ||
+        host === "localhost" ||
+        host === "127.0.0.1"
+      ) {
         h["access-control-allow-origin"] = origin;
         h["vary"] = "Origin";
         return h;
@@ -64,6 +73,10 @@ function publicBase(env: Env, req: Request): string {
   const configured = (env.SUBSCRIPTION_BASE_URL || env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
   if (configured) return configured;
   return new URL(req.url).origin;
+}
+
+function plaverMarker(env: Env): string {
+  return String(env.PLAVER_MARKER || "").trim();
 }
 
 const PLANS = [
@@ -346,6 +359,25 @@ export async function deterministicShuffle<T>(items: T[], token: string, salt: s
 function normalizePlan(plan: string): string { return ["trial","m1","m3","m6","m12"].includes(plan) ? plan : "m1"; }
 function planDays(plan: string): number { const p = PLANS.find(x => x.id === plan); return p ? p.days : 30; }
 
+const D1_ISOLATE_CACHE_TTL_SEC = 60;
+const d1IsolateCache = new Map<string, { expires: number; value: unknown }>();
+function getCache(): Cache | null {
+  try { return (globalThis as any).caches?.default ?? null; } catch { return null; }
+}
+function cacheGet<T>(key: string): T | undefined {
+  const hit = d1IsolateCache.get(key);
+  if (!hit) return undefined;
+  if (hit.expires <= Date.now()) { d1IsolateCache.delete(key); return undefined; }
+  return hit.value as T;
+}
+function cacheSet(key: string, value: unknown): void {
+  d1IsolateCache.set(key, { expires: Date.now() + D1_ISOLATE_CACHE_TTL_SEC * 1000, value });
+  if (d1IsolateCache.size > 5000) {
+    const now = Date.now();
+    for (const [k, v] of d1IsolateCache) if (v.expires <= now) d1IsolateCache.delete(k);
+  }
+}
+
 async function dbEnsure(env: Env): Promise<D1Database> {
   if (!env.DB) throw new Error("D1 binding DB is not configured");
   return env.DB;
@@ -354,8 +386,13 @@ async function dbEnsure(env: Env): Promise<D1Database> {
 async function isRevoked(env: Env, token: string): Promise<boolean> {
   if (!env.DB) return false;
   const fp = await tokenFp(token);
+  const cacheKey = `revoked:${fp}`;
+  const cached = cacheGet<boolean>(cacheKey);
+  if (cached !== undefined) return cached;
   const row = await env.DB.prepare("SELECT token_fp FROM revocations WHERE token_fp=?1").bind(fp).first();
-  return !!row;
+  const revoked = !!row;
+  cacheSet(cacheKey, revoked);
+  return revoked;
 }
 
 async function recordHwidDaily(env: Env, token: string, clientKey: string): Promise<boolean> {
@@ -364,12 +401,24 @@ async function recordHwidDaily(env: Env, token: string, clientKey: string): Prom
   const fp = await tokenFp(token);
   const day = new Date().toISOString().slice(0, 10);
   const now = Math.floor(Date.now() / 1000);
-  const exists = await env.DB.prepare("SELECT 1 as x FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2 AND client_key=?3").bind(fp, day, clientKey).first();
-  if (exists) return true;
-  const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2").bind(fp, day).first<{c:number}>();
-  const c = Number(countRow?.c || 0);
-  if (c >= limit) return false;
+  const seenKey = `hwid-seen:${fp}:${day}:${clientKey}`;
+  if (cacheGet<boolean>(seenKey)) return true;
+  const countKey = `hwid-count:${fp}:${day}`;
+  let count = cacheGet<number>(countKey);
+  if (count === undefined) {
+    const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2").bind(fp, day).first<{c:number}>();
+    count = Number(countRow?.c || 0);
+    cacheSet(countKey, count);
+  }
+  if (count >= limit) {
+    // The isolate may not have seen this device yet even though the daily row exists.
+    const exists = await env.DB.prepare("SELECT 1 as x FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2 AND client_key=?3").bind(fp, day, clientKey).first();
+    if (exists) { cacheSet(seenKey, true); return true; }
+    return false;
+  }
   await env.DB.prepare("INSERT OR IGNORE INTO hwid_daily(token_fp,day_utc,client_key,seen_at) VALUES(?1,?2,?3,?4)").bind(fp, day, clientKey, now).run();
+  cacheSet(seenKey, true);
+  cacheSet(countKey, count + 1);
   return true;
 }
 
@@ -496,7 +545,7 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
     snapSeen.add(key);
     snapshotVless.push(h);
   }
-  const topSnapshot = await deterministicShuffle(snapshotVless, token, "happ", 150);
+  const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
 
   const out = [...ownFree, ...topSnapshot.slice(0, 150)];
   const emergency = await pickEmergencyLink(env, token);
@@ -527,23 +576,24 @@ async function buildMobileFeed(env: Env, token: string): Promise<string> {
 
 async function handlePlans(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/plans", req.url).toString(), { method: "GET" });
-  const cached = await cache.match(cacheKey);
+  const marker = plaverMarker(env);
+  const cache = getCache();
+  const cacheKey = new Request(new URL(`/api/plans?plaver=${encodeURIComponent(marker)}`, req.url).toString(), { method: "GET" });
+  const cached = cache ? await cache.match(cacheKey) : null;
   if (cached) {
     const h = new Headers(cached.headers);
     h.set("x-cache", "HIT");
     for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
     return new Response(cached.body, { status: cached.status, headers: h });
   }
-  const body = JSON.stringify({ currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS });
+  const body = JSON.stringify({ currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS, plaver_marker: marker });
   const resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=600", ...corsHeaders(origin) } });
-  await cache.put(cacheKey, resp.clone());
+  if (cache) await cache.put(cacheKey, resp.clone());
   return resp;
 }
 async function handleVersion(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
+  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk";
   return json(200, {
     version: "1.1.0",
     version_name: "1.1.0",
@@ -602,9 +652,9 @@ function sanitizeStatus(raw: any): any {
 
 async function handleStatus(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const cache = caches.default;
+  const cache = getCache();
   const cacheKey = new Request(new URL("/api/status", req.url).toString(), { method: "GET" });
-  const cached = await cache.match(cacheKey);
+  const cached = cache ? await cache.match(cacheKey) : null;
   if (cached) {
     const h = new Headers(cached.headers);
     h.set("x-cache", "HIT");
@@ -640,12 +690,12 @@ async function handleStatus(req: Request, env: Env): Promise<Response> {
     if (!["excellent", "good"].includes(String(status.status))) status.status = "good";
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...corsHeaders(origin) };
     const resp = new Response(JSON.stringify(status), { status: 200, headers });
-    await cache.put(cacheKey, resp.clone());
+    if (cache) await cache.put(cacheKey, resp.clone());
     return resp;
   } catch {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
     const resp = new Response(JSON.stringify(fallback), { status: 200, headers });
-    await cache.put(cacheKey, resp.clone());
+    if (cache) await cache.put(cacheKey, resp.clone());
     return resp;
   }
 }
@@ -655,7 +705,7 @@ async function handleOperator(req: Request): Promise<Response> {
   return json(200, { plmn, name: plmn ? `Operator ${plmn}` : "Auto" }, req.headers.get("origin"));
 }
 async function handleDownload(req: Request, env: Env): Promise<Response> {
-  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
+  const url = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk";
   return new Response(null, { status: 302, headers: { Location: url, ...corsHeaders(req.headers.get("origin")) } });
 }
 
@@ -776,7 +826,7 @@ small{color:rgba(232,237,246,.6)}
 <div class="card">
   <p><b>Ссылка активации (резерв)</b></p>
   <code>${esc(deepLink)}</code>
-  <p style="margin-top:12px"><small>Подписка Happ/Android: </small></p>
+  <p style="margin-top:12px"><small>Подписка для клиента TASKO VPN (Android): </small></p>
   <code>${esc(subHapp)}</code>
 </div>
 </main></body></html>`;
@@ -852,11 +902,28 @@ async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise
   let body:any = {};
   try { body = await req.json(); } catch {}
   const token = String(body?.token || body?.license || "").trim();
-  if (!token || !token.startsWith("SVS1.")) return json(400, { error: "invalid token" }, origin);
-  const fp = await tokenFp(token);
+  const userId = String(body?.tg_id || body?.user_id || "").trim();
+  const reason = String(body?.reason || "").trim();
   const now = Math.floor(Date.now()/1000);
-  await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, now, String(body?.reason||"")).run();
-  return json(200, { status: "revoked" }, origin);
+  if (!token && !userId) return json(400, { error: "token_or_user_id_required" }, origin);
+
+  if (token.startsWith("SVS1.")) {
+    const fp = await tokenFp(token);
+    await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, now, reason).run();
+    return json(200, { status: "revoked", count: 1 }, origin);
+  }
+  if (token) return json(400, { error: "invalid_token" }, origin);
+  if (!userId) return json(400, { error: "user_id_required" }, origin);
+
+  const rows = await env.DB.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active')").bind(userId).all<{license_key:string}>();
+  const keys = (rows.results || []).map(r => String(r.license_key || "")).filter(Boolean);
+  for (const key of keys) {
+    const fp = await tokenFp(key);
+    await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, now, reason || `user:${userId}`).run();
+  }
+  await env.DB.prepare("UPDATE bot_licenses SET status='revoked', updated_at=?1 WHERE user_id=?2").bind(now, userId).run();
+  if (!keys.length) return json(404, { error: "licenses_not_found" }, origin);
+  return json(200, { status: "revoked", count: keys.length }, origin);
 }
 
 export async function handleArgoRegister(req: Request, env: Env): Promise<Response> {
@@ -942,8 +1009,9 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
           const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
-        // referral reward
-        try { await rewardReferrerOnFirstPaid(env, userId); } catch {}
+        // referral reward (only for plans of 90 days or more)
+        try { await rewardReferrerOnFirstPaid(env, userId, plan); } catch {}
+        try { await consumePendingPromo(env, userId); } catch {}
         // notify user
         try {
           const botToken = (env.BOT_TOKEN||"").trim();
@@ -973,15 +1041,326 @@ async function handleSiteSession(req: Request, env: Env): Promise<Response> {
   if (!payload) return json(401, { error: "invalid_or_expired" }, origin);
   return json(200, { ok:true, plan: payload.plan, expires_unix: payload.exp }, origin);
 }
-async function handleSitePromo(req: Request, _env: Env): Promise<Response> {
+type PromoRow = {
+  code: string;
+  discount_percent: number;
+  bonus_days: number;
+  max_uses: number;
+  used_count: number;
+  active: number;
+};
+
+function normalizePromoCode(raw: unknown): string {
+  return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
+}
+
+async function ensurePromoTables(env: Env): Promise<void> {
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL DEFAULT 0, bonus_days INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run();
+  } catch {}
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS promo_uses (code TEXT NOT NULL, tg_id TEXT NOT NULL, used_at INTEGER NOT NULL, PRIMARY KEY (code, tg_id))`).run();
+  } catch {}
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admins (tg_id TEXT PRIMARY KEY, added_at INTEGER NOT NULL)`).run();
+  } catch {}
+}
+
+async function getActivePromo(env: Env, rawCode: unknown): Promise<PromoRow | null> {
+  if (!env.DB) return null;
+  const code = normalizePromoCode(rawCode);
+  if (!code) return null;
+  await ensurePromoTables(env);
+  try {
+    return await env.DB.prepare("SELECT code, discount_percent, bonus_days, max_uses, used_count, active FROM promos WHERE code=?1 AND active=1 LIMIT 1").bind(code).first<PromoRow>() || null;
+  } catch { return null; }
+}
+
+async function promoAlreadyUsed(env: Env, code: string, tgId: string): Promise<boolean> {
+  if (!env.DB) return false;
+  try {
+    const row = await env.DB.prepare("SELECT 1 as x FROM promo_uses WHERE code=?1 AND tg_id=?2 LIMIT 1").bind(code, tgId).first();
+    return !!row;
+  } catch { return false; }
+}
+
+async function applyPromo(env: Env, tgId: string, rawCode: unknown): Promise<{ ok: boolean; message: string; code?: string; discount_percent?: number; bonus_days?: number }> {
+  const uid = String(tgId || "").trim();
+  const promo = await getActivePromo(env, rawCode);
+  if (!promo) return { ok: false, message: "Промокод не найден или уже не действует." };
+  if (!uid) return { ok: false, message: "Не удалось определить пользователя." };
+  if (await promoAlreadyUsed(env, promo.code, uid)) return { ok: false, message: "Этот промокод уже использован." };
+  const maxUses = Number(promo.max_uses || 0);
+  if (maxUses > 0 && Number(promo.used_count || 0) >= maxUses) return { ok: false, message: "Лимит использований промокода исчерпан." };
+
+  const bonusDays = Math.max(0, Number(promo.bonus_days || 0));
+  const discount = Math.max(0, Math.min(90, Number(promo.discount_percent || 0)));
+  if (bonusDays > 0) {
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      await env.DB!.prepare("INSERT OR IGNORE INTO promo_uses(code,tg_id,used_at) VALUES(?1,?2,?3)").bind(promo.code, uid, now).run();
+      await env.DB!.prepare("UPDATE promos SET used_count=used_count+1 WHERE code=?1 AND (max_uses=0 OR used_count<max_uses)").bind(promo.code).run();
+      const lic = await env.DB!.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
+      if (lic?.license_key) {
+        const baseExp = Math.max(now, Number(lic.expires_at || now));
+        await env.DB!.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(baseExp + bonusDays * 86400, now, String(lic.license_key)).run();
+      } else {
+        await issueLicenseToken(env, "m1", bonusDays, uid, "any");
+      }
+      return { ok: true, code: promo.code, bonus_days: bonusDays, message: `Промокод активирован: +${bonusDays} дней к подписке.` };
+    } catch {
+      return { ok: false, message: "Не удалось применить промокод. Попробуйте позже." };
+    }
+  }
+
+  if (discount > 0) {
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      await env.DB!.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+        .bind(`promo_pending:${uid}`, JSON.stringify({ code: promo.code, discount_percent: discount, expires_at: now + 86400 }), now).run();
+      return { ok: true, code: promo.code, discount_percent: discount, message: `Промокод принят: скидка ${discount}% на следующую покупку.` };
+    } catch {
+      return { ok: false, message: "Не удалось сохранить промокод. Попробуйте позже." };
+    }
+  }
+
+  return { ok: false, message: "Промокод не содержит скидку или бонусные дни." };
+}
+
+async function getPendingPromo(env: Env, tgId: string): Promise<{ code: string; discount_percent: number } | null> {
+  if (!env.DB || !tgId) return null;
+  try {
+    const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(`promo_pending:${tgId}`).first<{ v: string }>();
+    if (!row?.v) return null;
+    const parsed = JSON.parse(row.v);
+    if (Number(parsed.expires_at || 0) < Math.floor(Date.now() / 1000)) {
+      await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(`promo_pending:${tgId}`).run().catch(() => undefined);
+      return null;
+    }
+    const discount = Math.max(0, Math.min(90, Number(parsed.discount_percent || 0)));
+    const code = normalizePromoCode(parsed.code);
+    if (!code || discount <= 0) return null;
+    return { code, discount_percent: discount };
+  } catch { return null; }
+}
+
+async function consumePendingPromo(env: Env, tgId: string): Promise<{ code: string; discount_percent: number } | null> {
+  const pending = await getPendingPromo(env, tgId);
+  if (!pending || !env.DB) return pending;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const promo = await getActivePromo(env, pending.code);
+    const maxUses = Number(promo?.max_uses || 0);
+    if (!promo || (maxUses > 0 && Number(promo.used_count || 0) >= maxUses)) {
+      await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(`promo_pending:${tgId}`).run();
+      return null;
+    }
+    await env.DB.prepare("INSERT OR IGNORE INTO promo_uses(code,tg_id,used_at) VALUES(?1,?2,?3)").bind(pending.code, tgId, now).run();
+    await env.DB.prepare("UPDATE promos SET used_count=used_count+1 WHERE code=?1 AND (max_uses=0 OR used_count<max_uses)").bind(pending.code).run();
+    await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(`promo_pending:${tgId}`).run();
+    return pending;
+  } catch { return pending; }
+}
+
+function discountedRub(price: number, discountPercent: number): number {
+  return Math.max(1, Math.round(price * (100 - discountPercent) / 100));
+}
+function discountedStars(stars: number, discountPercent: number): number {
+  return Math.max(1, Math.round(stars * (100 - discountPercent) / 100));
+}
+
+async function handleLegalPage(req: Request, env: Env, path: string): Promise<Response> {
   const origin = req.headers.get("origin");
-  return json(503, { error: "promo_not_available_on_edge", message: "????????? ???????? ??????????. ??????????? ??? @taskovpnbot." }, origin);
+  const file = path.split("/").pop() || "";
+  const allowed = new Set(["privacy.html", "support.html", "tariffs.html", "terms.html"]);
+  if (!allowed.has(file)) return json(404, { error: "not_found" }, origin);
+  const base = (env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev").replace(/\/+$/, "");
+  const upstream = `${base}/legal/${file}`;
+  try {
+    const resp = await fetch(upstream, { headers: { "X-Tasko-Internal": "1" } });
+    const contentType = resp.headers.get("content-type") || "text/html; charset=utf-8";
+    let body = await resp.text();
+    const marker = plaverMarker(env);
+    if (marker) {
+      body = body.replace(/PlaVER/g, marker);
+    } else {
+      body = body.replace(/<div class=\"legal-mark\">[^<]*PlaVER[^<]*<\/div>/g, "");
+      body = body.replace(/PlaVER · редакция 02\.12\.2026/g, "редакция 02.12.2026");
+      body = body.replace(/PlaVER/g, "");
+    }
+    return new Response(body, { status: resp.status, headers: { "content-type": contentType, "cache-control": "public, max-age=300", ...corsHeaders(origin) } });
+  } catch {
+    return json(502, { error: "origin_unavailable" }, origin);
+  }
+}
+
+async function handleSitePromo(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const code = normalizePromoCode(body?.code);
+  if (!code) return json(400, { ok: false, error: "promo_code_required", message: "Введите промокод." }, origin);
+  const promo = await getActivePromo(env, code);
+  if (!promo) return json(404, { ok: false, error: "promo_not_found", message: "Промокод не найден или уже не действует." }, origin);
+  const maxUses = Number(promo.max_uses || 0);
+  if (maxUses > 0 && Number(promo.used_count || 0) >= maxUses) {
+    return json(409, { ok: false, error: "promo_exhausted", message: "Лимит использований промокода исчерпан." }, origin);
+  }
+
+  const auth = String(body?.auth || body?.token || "").trim();
+  const secret = (env.LICENSE_SECRET || "").trim();
+  const payload = auth && secret ? await verifySvs1(auth, secret) : null;
+  if (auth && !payload) return json(401, { ok: false, error: "invalid_session" }, origin);
+  const uid = String(body?.tg_id || body?.user_id || "").trim();
+  if (uid) {
+    const result = await applyPromo(env, uid, code);
+    return json(result.ok ? 200 : 409, {
+      ok: result.ok,
+      message: result.message,
+      code: promo.code,
+      discount_percent: Math.max(0, Number(promo.discount_percent || 0)),
+      bonus_days: Math.max(0, Number(promo.bonus_days || 0)),
+    }, origin);
+  }
+  if (!payload) return json(401, { ok: false, error: "session_required", message: "Откройте кабинет из бота, чтобы применить промокод." }, origin);
+  return json(200, {
+    ok: true,
+    code: promo.code,
+    discount_percent: Math.max(0, Number(promo.discount_percent || 0)),
+    bonus_days: Math.max(0, Number(promo.bonus_days || 0)),
+    message: "Промокод действителен. Он применится к следующей покупке.",
+  }, origin);
 }
 
 function requireAdminHeader(req: Request, env: Env): boolean {
   const expected = (env.ADMIN_TOKEN || "").trim();
   const got = (req.headers.get("X-Admin-Token") || "").trim();
   return !!expected && got === expected;
+}
+
+async function adminFirst<T>(env: Env, sql: string, ...values: unknown[]): Promise<T | null> {
+  if (!env.DB) return null;
+  try { return await env.DB.prepare(sql).bind(...values).first<T>(); } catch { return null; }
+}
+
+async function collectAdminStats(env: Env) {
+  const now = Math.floor(Date.now() / 1000);
+  const paidStatuses = "('confirmed','paid','success','succeeded','completed')";
+  const [users, newUsers, licenses, activeLicenses, payments, paidPayments, revenue, revenue30, referrals, trials] = await Promise.all([
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_users"),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_users WHERE created_at>=?1", now - 86400),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_licenses"),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_licenses WHERE expires_at>?1 AND (status IS NULL OR lower(status)='active')", now),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM payments"),
+    adminFirst<{c:number}>(env, `SELECT COUNT(*) as c FROM payments WHERE lower(status) IN ${paidStatuses}`),
+    adminFirst<{s:number}>(env, `SELECT COALESCE(SUM(amount_rub),0) as s FROM payments WHERE lower(status) IN ${paidStatuses}`),
+    adminFirst<{s:number}>(env, `SELECT COALESCE(SUM(amount_rub),0) as s FROM payments WHERE lower(status) IN ${paidStatuses} AND updated_at>=?1`, now - 30 * 86400),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM referrals WHERE rewarded=1"),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM trials"),
+  ]);
+  return {
+    ok: true,
+    generated_at: now,
+    users: {
+      total: Number(users?.c || 0),
+      new_24h: Number(newUsers?.c || 0),
+    },
+    licenses: {
+      total: Number(licenses?.c || 0),
+      active: Number(activeLicenses?.c || 0),
+    },
+    payments: {
+      total: Number(payments?.c || 0),
+      paid: Number(paidPayments?.c || 0),
+      revenue_rub: Number(revenue?.s || 0),
+      revenue_30d_rub: Number(revenue30?.s || 0),
+    },
+    referrals: { rewarded: Number(referrals?.c || 0) },
+    trials: { total: Number(trials?.c || 0) },
+  };
+}
+
+async function handleAdminStats(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  return json(200, await collectAdminStats(env), origin);
+}
+
+async function handleAdminPing(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  const started = Date.now();
+  const db = await adminFirst<{ok:number}>(env, "SELECT 1 as ok");
+  return json(200, {
+    ok: true,
+    pong: true,
+    edge: "taskovpn-edge",
+    db: db?.ok === 1,
+    db_latency_ms: Date.now() - started,
+    timestamp: Math.floor(Date.now() / 1000),
+  }, origin);
+}
+
+async function handleAdminBroadcast(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const text = String(body?.text || body?.message || "").trim();
+  if (!text) return json(400, { error: "text_required" }, origin);
+  if (text.length > 4000) return json(400, { error: "text_too_long", max: 4000 }, origin);
+  const limit = Math.max(1, Math.min(500, parseInt(String(body?.limit || 100), 10) || 100));
+  const offset = Math.max(0, parseInt(String(body?.offset || 0), 10) || 0);
+  const rows = await env.DB.prepare("SELECT user_id FROM bot_users WHERE is_blocked=0 ORDER BY user_id LIMIT ?1 OFFSET ?2").bind(limit, offset).all<{user_id:string}>();
+  const ids = (rows.results || []).map(r => String(r.user_id || "")).filter(Boolean);
+  let sent = 0;
+  let failed = 0;
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20);
+    const results = await Promise.allSettled(chunk.map(id => tgSend(env, id, text)));
+    for (const r of results) {
+      if (r.status === "fulfilled" && r.value?.ok) sent++;
+      else failed++;
+    }
+  }
+  return json(200, { ok: true, sent, failed, processed: ids.length, next_offset: offset + ids.length, done: ids.length < limit }, origin);
+}
+
+type AdminPromoInput = {
+  code?: string;
+  discount_percent?: number;
+  bonus_days?: number;
+  max_uses?: number;
+  active?: number | boolean;
+};
+
+async function handleAdminPromo(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  await ensurePromoTables(env);
+  if (req.method === "GET") {
+    const rows = await env.DB.prepare("SELECT code, discount_percent, bonus_days, max_uses, used_count, active FROM promos ORDER BY code").all<PromoRow>();
+    return json(200, { ok: true, promos: rows.results || [] }, origin);
+  }
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: AdminPromoInput = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const code = normalizePromoCode(body?.code);
+  if (!code) return json(400, { error: "promo_code_required" }, origin);
+  const discount = Math.max(0, Math.min(90, parseInt(String(body?.discount_percent || 0), 10) || 0));
+  const bonus = Math.max(0, Math.min(365, parseInt(String(body?.bonus_days || 0), 10) || 0));
+  const maxUses = Math.max(0, Math.min(100000, parseInt(String(body?.max_uses || 0), 10) || 0));
+  const active = body?.active === false || Number(body?.active) === 0 ? 0 : 1;
+  if (!discount && !bonus) return json(400, { error: "discount_or_bonus_required" }, origin);
+  await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,?5) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, max_uses=excluded.max_uses, active=excluded.active")
+    .bind(code, discount, bonus, maxUses, active).run();
+  return json(200, { ok: true, code, discount_percent: discount, bonus_days: bonus, max_uses: maxUses, active }, origin);
 }
 
 async function handleBotSyncUser(req: Request, env: Env): Promise<Response> {
@@ -1150,8 +1529,10 @@ async function issueLicenseToken(env: Env, plan: string, days: number, userId: s
   return { token, payload };
 }
 
-async function rewardReferrerOnFirstPaid(env: Env, paidUserId: string) {
+export async function rewardReferrerOnFirstPaid(env: Env, paidUserId: string, plan: string) {
   if (!env.DB) return;
+  // The referral bonus applies only to the first paid plan of 90 days or more.
+  if (planDays(normalizePlan(plan)) < 90) return;
   await ensureReferralsTable(env);
   const uid = String(paidUserId||"").trim();
   if (!uid) return;
@@ -1378,8 +1759,9 @@ function tgMainKeyboard() {
     [{ text: "Открыть мини-приложение", web_app: { url: TG_WEBAPP_URL } }],
     [{ text: "Пробный период", callback_data: "trial" }, { text: "Купить подписку", callback_data: "buy" }],
     [{ text: "Моя подписка", callback_data: "mine" }, { text: "Как подключиться", callback_data: "help" }],
-    [{ text: "Рефералы", callback_data: "ref" }, { text: "Документы", callback_data: "docs" }],
-    [{ text: "Скачать клиенты", callback_data: "downloads" }, { text: "Поддержка", url: TG_SUPPORT_URL }],
+    [{ text: "Рефералы", callback_data: "ref" }, { text: "Промокод", callback_data: "promo" }],
+    [{ text: "Документы", callback_data: "docs" }, { text: "Скачать клиенты", callback_data: "downloads" }],
+    [{ text: "Поддержка", url: TG_SUPPORT_URL }],
   ]};
 }
 
@@ -1397,10 +1779,11 @@ function tgPayKeyboard(planId: string) {
   ]};
 }
 
-function tgDocsText() {
+function tgDocsText(env: Env) {
+  const marker = plaverMarker(env);
   return [
     "<b>Документы TASKO VPN</b>",
-    "PlaVER · редакция 02.12.2026",
+    ...(marker ? [marker] : []),
     "",
     "• Политика конфиденциальности: " + TG_SITE_URL + "legal/privacy.html",
     "• Пользовательское соглашение: " + TG_SITE_URL + "legal/terms.html",
@@ -1430,6 +1813,147 @@ async function tgGetUserLicense(env: Env, userId: string) {
   } catch { return null; }
 }
 
+async function isAdminUser(env: Env, userId: string | number): Promise<boolean> {
+  const id = String(userId || "").trim();
+  if (!id) return false;
+  const ids = String(env.ADMIN_IDS || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (ids.includes(id)) return true;
+  if (!env.DB) return false;
+  try {
+    await ensurePromoTables(env);
+    return !!(await env.DB.prepare("SELECT 1 as x FROM admins WHERE tg_id=?1 LIMIT 1").bind(id).first());
+  } catch { return false; }
+}
+
+async function tgAdminHelp(env: Env, chatId: number) {
+  const text = [
+    "<b>Админ-панель TASKO VPN</b>",
+    "",
+    "/admin stats — сводка",
+    "/admin ping — проверка Edge и D1",
+    "/admin issue m3 90 123456 — выдать лицензию",
+    "/admin revoke 123456 — отозвать лицензии пользователя",
+    "/admin broadcast Текст — рассылка (до 100 получателей)",
+    "/admin promo CODE 10 0 100 — скидка 10%, лимит 100",
+    "/admin promos — список промокодов",
+  ].join("\n");
+  await tgSend(env, chatId, text);
+}
+
+async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
+  const args = String(rawArgs || "").trim();
+  const command = (args.split(/\s+/)[0] || "help").toLowerCase();
+  if (!args || command === "help") return tgAdminHelp(env, chatId);
+
+  if (command === "stats") {
+    const s = await collectAdminStats(env);
+    const text = [
+      "<b>Сводка TASKO VPN</b>",
+      `Пользователи: ${s.users.total} (за сутки +${s.users.new_24h})`,
+      `Лицензии: ${s.licenses.total}, активных: ${s.licenses.active}`,
+      `Платежи: ${s.payments.paid}/${s.payments.total} оплачено`,
+      `Выручка: ${s.payments.revenue_rub} ₽ (30 дней: ${s.payments.revenue_30d_rub} ₽)`,
+      `Реферальные награды: ${s.referrals.rewarded}`,
+    ].join("\n");
+    return tgSend(env, chatId, text, { reply_markup: tgMainKeyboard() });
+  }
+
+  if (command === "ping") {
+    const started = Date.now();
+    const db = await adminFirst<{ok:number}>(env, "SELECT 1 as ok");
+    return tgSend(env, chatId, `Edge: online\nD1: ${db?.ok === 1 ? "online" : "offline"}\nОтвет: ${Date.now() - started} мс`);
+  }
+
+  if (command === "issue") {
+    const parts = args.split(/\s+/);
+    const plan = normalizePlan(String(parts[1] || "m1"));
+    const days = Math.max(1, Math.min(3650, parseInt(String(parts[2] || planDays(plan)), 10) || planDays(plan)));
+    const uid = String(parts[3] || "").trim();
+    if (!uid) return tgSend(env, chatId, "Формат: /admin issue m3 90 123456");
+    const lic = await issueLicenseToken(env, plan, days, uid, "any");
+    const base = (env.SUBSCRIPTION_BASE_URL || TG_SITE_URL).replace(/\/+$/, "");
+    return tgSend(env, chatId, [
+      `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
+      `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
+      `Ссылка: ${base}/sub/incy.txt?token=${encodeURIComponent(lic.token)}`,
+    ].join("\n"));
+  }
+
+  if (command === "revoke") {
+    const target = args.slice(command.length).trim();
+    if (!target) return tgSend(env, chatId, "Формат: /admin revoke <SVS1…|telegram_id>");
+    if (target.startsWith("SVS1.")) {
+      if (!env.DB) return tgSend(env, chatId, "D1 недоступна.");
+      const fp = await tokenFp(target);
+      await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, Math.floor(Date.now()/1000), "admin_bot").run();
+      return tgSend(env, chatId, "Лицензия отозвана.");
+    }
+    if (!env.DB) return tgSend(env, chatId, "D1 недоступна.");
+    const rows = await env.DB.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active')").bind(target).all<{license_key:string}>();
+    const keys = (rows.results || []).map(r => String(r.license_key || "")).filter(Boolean);
+    for (const key of keys) {
+      const fp = await tokenFp(key);
+      await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, Math.floor(Date.now()/1000), `admin_bot:${target}`).run();
+    }
+    await env.DB.prepare("UPDATE bot_licenses SET status='revoked', updated_at=?1 WHERE user_id=?2").bind(Math.floor(Date.now()/1000), target).run();
+    return tgSend(env, chatId, keys.length ? `Отозвано лицензий: ${keys.length}.` : "Активные лицензии не найдены.");
+  }
+
+  if (command === "broadcast") {
+    const text = args.slice(command.length).trim();
+    if (!text) return tgSend(env, chatId, "Формат: /admin broadcast Текст сообщения");
+    if (!env.DB) return tgSend(env, chatId, "D1 недоступна.");
+    const rows = await env.DB.prepare("SELECT user_id FROM bot_users WHERE is_blocked=0 ORDER BY user_id LIMIT 100").all<{user_id:string}>();
+    const ids = (rows.results || []).map(r => String(r.user_id || "")).filter(Boolean);
+    let sent = 0;
+    for (const id of ids) {
+      try { const r = await tgSend(env, id, text); if (r?.ok) sent++; } catch {}
+    }
+    return tgSend(env, chatId, `Рассылка завершена. Отправлено: ${sent}/${ids.length}.`);
+  }
+
+  if (command === "promo") {
+    const parts = args.split(/\s+/);
+    const code = normalizePromoCode(parts[1]);
+    const discount = Math.max(0, Math.min(90, parseInt(String(parts[2] || "0"), 10) || 0));
+    const bonus = Math.max(0, Math.min(365, parseInt(String(parts[3] || "0"), 10) || 0));
+    const maxUses = Math.max(0, Math.min(100000, parseInt(String(parts[4] || "0"), 10) || 0));
+    if (!code || (!discount && !bonus)) return tgSend(env, chatId, "Формат: /admin promo CODE 10 0 100");
+    await ensurePromoTables(env);
+    await env.DB!.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, max_uses=excluded.max_uses, active=1")
+      .bind(code, discount, bonus, maxUses).run();
+    return tgSend(env, chatId, `Промокод ${escapeHtml(code)} сохранён: скидка ${discount}%, бонус ${bonus} дн., лимит ${maxUses || "без ограничений"}.`);
+  }
+
+  if (command === "promos") {
+    await ensurePromoTables(env);
+    const rows = await env.DB!.prepare("SELECT code, discount_percent, bonus_days, max_uses, used_count, active FROM promos ORDER BY code LIMIT 50").all<PromoRow>();
+    const list = (rows.results || []).map(p => `${p.code}: -${p.discount_percent}% / +${p.bonus_days} дн. / ${p.used_count}${p.max_uses ? "/" + p.max_uses : ""}${p.active ? "" : " (выкл)"}`);
+    return tgSend(env, chatId, list.length ? `<b>Промокоды</b>\n${list.join("\n")}` : "Промокодов пока нет.");
+  }
+
+  return tgAdminHelp(env, chatId);
+}
+
+async function setPromoWaiting(env: Env, userId: string) {
+  if (!env.DB) return;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+      .bind(`promo_waiting:${userId}`, String(now + 600), now).run();
+  } catch {}
+}
+
+async function takePromoWaiting(env: Env, userId: string): Promise<boolean> {
+  if (!env.DB) return false;
+  try {
+    const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(`promo_waiting:${userId}`).first<{v:string}>();
+    if (!row?.v) return false;
+    await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(`promo_waiting:${userId}`).run();
+    return Number(row.v || 0) >= Math.floor(Date.now() / 1000);
+  } catch { return false; }
+}
+
 async function tgHandleStart(env: Env, chatId: number, from: any) {
   const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "друг";
   const text = [
@@ -1447,20 +1971,21 @@ async function tgHandleStart(env: Env, chatId: number, from: any) {
 
 function escapeHtml(s: string) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
-async function tgCreateStarsInvoice(env: Env, planId: string, userId: number) {
+async function tgCreateStarsInvoice(env: Env, planId: string, userId: number, discountPercent = 0, promoCode = "") {
   const plan = PLANS.find(p => p.id === planId);
   if (!plan) return null;
-  const payload = `webapp|${plan.id}|${userId}|${Math.floor(Date.now()/1000)}`;
+  const amount = discountedStars(plan.price_stars, discountPercent);
+  const payload = `webapp|${plan.id}|${userId}|${Math.floor(Date.now()/1000)}${promoCode ? `|${promoCode}` : ""}`;
   const r = await tgApi(env, "createInvoiceLink", {
     title: `TASKO VPN — ${plan.title}`,
     description: `Доступ на ${plan.days} дней.`,
-    payload, currency: "XTR", prices: [{ label: plan.title, amount: plan.price_stars }]
+    payload, currency: "XTR", prices: [{ label: plan.title, amount }]
   });
   if (r?.ok && r?.result) return String(r.result);
   return null;
 }
 
-async function tgCreatePlatega(env: Env, planId: string, userId: number, method: "card"|"sbp") {
+async function tgCreatePlatega(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "") {
   const plan = PLANS.find(p => p.id === planId);
   if (!plan) return null;
   const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
@@ -1470,13 +1995,14 @@ async function tgCreatePlatega(env: Env, planId: string, userId: number, method:
   const paymentMethod = method === "sbp" ? 10 : 11;
   const orderId = `tg-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
   const returnUrl = TG_BOT_URL;
+  const amount = discountedRub(plan.price_rub, discountPercent);
   const payload = {
     paymentMethod,
-    paymentDetails: { amount: Number(plan.price_rub.toFixed(2)), currency: "RUB" },
+    paymentDetails: { amount: Number(amount.toFixed(2)), currency: "RUB" },
     description: `TASKO VPN — ${plan.title}`,
     return: returnUrl, failedUrl: returnUrl,
-    payload: `tg|${plan.id}|${uid}|${orderId}`,
-    metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
+    payload: `tg|${plan.id}|${uid}|${orderId}${promoCode ? `|${promoCode}` : ""}`,
+    metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId, promo: promoCode || undefined },
   };
   const resp = await fetch("https://app.platega.io/transaction/process", {
     method: "POST", headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" }, body: JSON.stringify(payload)
@@ -1489,10 +2015,38 @@ async function tgCreatePlatega(env: Env, planId: string, userId: number, method:
     if (env.DB && txId) {
       const now = Math.floor(Date.now()/1000);
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at")
-        .bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"telegram_webhook",orderId}), now, now).run();
+        .bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", amount, "RUB", uid, plan.id, JSON.stringify({source:"telegram_webhook",orderId,promo:promoCode}), now, now).run();
     }
   } catch {}
   return redirect;
+}
+
+async function tgCreateCryptoInvoice(env: Env, planId: string, userId: number, discountPercent = 0, promoCode = "") {
+  const plan = PLANS.find(p => p.id === planId);
+  if (!plan) return null;
+  const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
+  if (!cryptoToken) return null;
+  const uid = String(userId);
+  const amount = discountedRub(plan.price_rub, discountPercent);
+  const payload = `tg|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}${promoCode ? `|${promoCode}` : ""}`;
+  const resp = await fetch("https://pay.crypt.bot/api/createInvoice", {
+    method: "POST",
+    headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(amount), description: `TASKO VPN — ${plan.title} (${plan.days} дней)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" })
+  });
+  const data: any = await resp.json().catch(() => ({}));
+  const inv = data?.result || {};
+  const payUrl = String(inv?.mini_app_invoice_url || inv?.bot_invoice_url || inv?.web_app_invoice_url || inv?.pay_url || "");
+  if (!resp.ok || !data?.ok || !payUrl) return null;
+  try {
+    if (env.DB) {
+      const now = Math.floor(Date.now()/1000);
+      const invoiceId = String(inv?.invoice_id || inv?.id || `cb-${payload}`);
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
+        .bind(invoiceId, amount, uid, plan.id, JSON.stringify({source:"telegram_webhook",promo:promoCode}), now).run();
+    }
+  } catch {}
+  return payUrl;
 }
 
 
@@ -1544,7 +2098,8 @@ async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response>
           const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
-        try { await rewardReferrerOnFirstPaid(env, userId); } catch {}
+        try { await rewardReferrerOnFirstPaid(env, userId, plan); } catch {}
+        try { await consumePendingPromo(env, userId); } catch {}
         try {
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
@@ -1582,12 +2137,27 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       if (text.startsWith("/admin")) {
-        const adminIds = String(env.ADMIN_IDS || "").split(",").map(s=>s.trim()).filter(Boolean);
-        if (adminIds.includes(String(from.id))) {
-          await tgSend(env, chatId, "Админ-панель доступна в web-интерфейсе/боте. Основные метрики смотрите в D1/Cloudflare.", { reply_markup: tgMainKeyboard() });
+        if (await isAdminUser(env, from.id)) {
+          await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
         } else {
           await tgSend(env, chatId, "Команда недоступна.", { reply_markup: tgMainKeyboard() });
         }
+        return json(200, { ok: true });
+      }
+      if (text.toLowerCase().startsWith("/promo")) {
+        const code = text.replace(/^\/promo\s*/i, "").trim();
+        if (!code) {
+          await setPromoWaiting(env, String(from.id));
+          await tgSend(env, chatId, "Отправьте промокод одним сообщением.");
+        } else {
+          const result = await applyPromo(env, String(from.id), code);
+          await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() });
+        }
+        return json(200, { ok: true });
+      }
+      if (!text.startsWith("/") && await takePromoWaiting(env, String(from.id))) {
+        const result = await applyPromo(env, String(from.id), text);
+        await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() });
         return json(200, { ok: true });
       }
       // default
@@ -1609,22 +2179,37 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         const planId = data.split(":")[1] || "";
         const plan = PLANS.find(p => p.id === planId);
         if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); }
-        else { await tgEdit(env, chatId, msgId, `Тариф: <b>${escapeHtml(plan.title)}</b>\nЦена: ${plan.price_rub} ₽ / ${plan.price_stars} Stars\nСрок: ${plan.days} дней\n\nВыберите способ оплаты:`, { reply_markup: tgPayKeyboard(planId) }); }
+        else {
+          const pending = await getPendingPromo(env, String(from.id));
+          const discount = pending?.discount_percent || 0;
+          const rub = discountedRub(plan.price_rub, discount);
+          const stars = discountedStars(plan.price_stars, discount);
+          const promoLine = discount > 0 ? `\nПромокод ${escapeHtml(pending!.code)}: скидка ${discount}%` : "";
+          await tgEdit(env, chatId, msgId, `Тариф: <b>${escapeHtml(plan.title)}</b>\nЦена: ${rub} ₽ / ${stars} Stars\nСрок: ${plan.days} дней${promoLine}\n\nВыберите способ оплаты:`, { reply_markup: tgPayKeyboard(planId) });
+        }
       } else if (data.startsWith("pay:")) {
         const [, method, planId] = data.split(":");
         const plan = PLANS.find(p => p.id === planId);
         if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); return json(200,{ok:true}); }
+        const pending = await getPendingPromo(env, String(from.id));
+        const discount = pending?.discount_percent || 0;
+        const promoCode = pending?.code || "";
         if (method === "stars") {
-          const link = await tgCreateStarsInvoice(env, planId, Number(from.id));
-          if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          const link = await tgCreateStarsInvoice(env, planId, Number(from.id), discount, promoCode);
+          if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или через бот.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "card" || method === "sbp") {
-          const link = await tgCreatePlatega(env, planId, Number(from.id), method as any);
-          if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          const link = await tgCreatePlatega(env, planId, Number(from.id), method as any, discount, promoCode);
+          if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать платёж Platega. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "crypto") {
-          await tgEdit(env, chatId, msgId, `Оплата CryptoBot: <b>${escapeHtml(plan.title)}</b>\n\nОткройте бот и используйте раздел оплаты CryptoBot.`, { reply_markup: { inline_keyboard: [[{text:"Открыть бот", url: TG_BOT_URL}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          const link = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
+          if (link) await tgEdit(env, chatId, msgId, `Оплата CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт CryptoBot. Попробуйте другой способ оплаты.", { reply_markup: tgPayKeyboard(planId) });
         }
+      } else if (data === "promo") {
+        await setPromoWaiting(env, String(from.id));
+        await tgEdit(env, chatId, msgId, "Отправьте промокод одним сообщением. Скидка применится к следующей покупке, бонусные дни начислятся сразу.", { reply_markup: { inline_keyboard: [[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data === "trial") {
         // issue trial directly for this telegram user if not already issued
         try {
@@ -1657,7 +2242,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       } else if (data === "downloads") {
         await tgEdit(env, chatId, msgId, "Клиенты:\n• Android: " + TG_SITE_URL + "download\n• iPhone/iPad: INCY (App Store)\n• Сайт: " + TG_SITE_URL, { reply_markup: tgMainKeyboard() });
       } else if (data === "docs") {
-        await tgEdit(env, chatId, msgId, tgDocsText(), { reply_markup: tgMainKeyboard() });
+        await tgEdit(env, chatId, msgId, tgDocsText(env), { reply_markup: tgMainKeyboard() });
       } else if (data === "ref") {
         const uid = String(from.id);
         const ref = await getReferralStats(env, uid);
@@ -1693,6 +2278,7 @@ export default {
       if (path === "/api/trial") return handleTrial(req, env);
       if (path === "/api/site/session") return handleSiteSession(req, env);
       if (path === "/api/site/promo") return handleSitePromo(req, env);
+      if (path.startsWith("/legal/")) return handleLegalPage(req, env, path);
       if (path === "/api/telegram/proxies") return json(200, { count: 0, proxies: [] }, origin);
       if (path === "/api/bot/kv") return handleBotKv(req, env);
       if (path === "/api/bot/sync-user") return handleBotSyncUser(req, env);
@@ -1709,6 +2295,10 @@ export default {
       if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
       if (path === "/api/bot/revoke") return handleRevoke(req, env, "bot");
       if (path === "/api/admin/revoke") return handleRevoke(req, env, "admin");
+      if (path === "/api/admin/stats") return handleAdminStats(req, env);
+      if (path === "/api/admin/ping") return handleAdminPing(req, env);
+      if (path === "/api/admin/broadcast") return handleAdminBroadcast(req, env);
+      if (path === "/api/admin/promo") return handleAdminPromo(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
 
       if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
@@ -1716,12 +2306,12 @@ export default {
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 
       const subCacheHit = async (cacheKey: Request): Promise<Response | null> => {
-        const c = caches.default; const hit = await c.match(cacheKey);
+        const c = getCache(); const hit = c ? await c.match(cacheKey) : null;
         if (!hit) return null; const h = new Headers(hit.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(hit.body, {status:200, headers:h});
       };
       const subCachePut = async (cacheKey: Request, body: string): Promise<Response> => {
         const resp = text(200, body, origin, "text/plain; charset=utf-8"); const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
-        const cr = new Response(resp.body, {status:200, headers:ch}); await caches.default.put(cacheKey, cr.clone()); return cr;
+        const cr = new Response(resp.body, {status:200, headers:ch}); const c = getCache(); if (c) await c.put(cacheKey, cr.clone()); return cr;
       };
 
       if (path === "/sub/incy.txt") {
@@ -1733,7 +2323,7 @@ export default {
         const body = await buildIncyFeed(env, auth.token, plmn);
         return subCachePut(cacheKey, body);
       }
-      if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt" || path === "/sub/whitelist.txt" || path === "/sub/whitelist_happ.txt" || path === "/sub/whitelist-happ.txt") {
+      if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
         const cacheKey = new Request(url.toString(), { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
@@ -1743,9 +2333,9 @@ export default {
 
       if (path === "/sub/operator.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const cache = caches.default;
+        const cache = getCache();
         const cacheKey = new Request(url.toString(), { method: "GET" });
-        const cached = await cache.match(cacheKey);
+        const cached = cache ? await cache.match(cacheKey) : null;
         if (cached) { const h = new Headers(cached.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(cached.body, {status:200, headers:h}); }
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detectOperatorFromRequest(req).plmn;
@@ -1753,20 +2343,20 @@ export default {
         const resp = text(200, body, origin, "text/plain; charset=utf-8");
         const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
         const cacheResp = new Response(resp.body, {status:200, headers:ch});
-        await cache.put(cacheKey, cacheResp.clone());
+        if (cache) await cache.put(cacheKey, cacheResp.clone());
         return cacheResp;
       }
       if (path === "/sub/mobile.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const cache = caches.default;
+        const cache = getCache();
         const cacheKey = new Request(url.toString(), { method: "GET" });
-        const cached = await cache.match(cacheKey);
+        const cached = cache ? await cache.match(cacheKey) : null;
         if (cached) { const h = new Headers(cached.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(cached.body, {status:200, headers:h}); }
         const body = await buildMobileFeed(env, auth.token);
         const resp = text(200, body, origin, "text/plain; charset=utf-8");
         const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
         const cacheResp = new Response(resp.body, {status:200, headers:ch});
-        await cache.put(cacheKey, cacheResp.clone());
+        if (cache) await cache.put(cacheKey, cacheResp.clone());
         return cacheResp;
       }
 

@@ -89,10 +89,11 @@ async function connectWithFallback(target, proxyIps) {
   for (const a of attempts) {
     try {
       const socket = connect({ hostname: a.host, port: a.port });
-      // cloudflare:sockets connect is lazy; force open by getting writer/reader later.
+      await socket.opened;
       return socket;
     } catch (e) {
       lastErr = e;
+      try { /* socket may be half-open */ } catch {}
     }
   }
   throw lastErr || new Error("connect failed");

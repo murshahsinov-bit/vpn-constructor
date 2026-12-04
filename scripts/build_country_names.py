@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Собирает `netrun_worker/countries.py`: ISO-код страны -> русское название.
+"""Собирает `shared/countries.py`: ISO-код страны -> русское название.
 
 Данные берутся из публичного списка umpirsky/country-list (MIT). Скрипт нужен,
 чтобы названия стран не приходилось править вручную: воркер и приложение
@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 SOURCE = "https://raw.githubusercontent.com/umpirsky/country-list/master/data/ru/country.json"
-TARGET = Path(__file__).resolve().parent.parent / "netrun_worker" / "countries.py"
+TARGET = Path(__file__).resolve().parent.parent / "shared" / "countries.py"
 
 HEADER = '''# -*- coding: utf-8 -*-
 """ISO 3166-1 alpha-2 -> русское название страны.

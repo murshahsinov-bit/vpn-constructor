@@ -197,25 +197,11 @@ jobs:
               print(f"{name} OK: {len(links)} ссылок, все firefox")
           PY
 
-      - name: Sync worker assets
-        run: |
-          mkdir -p netrun_worker
-          for name in auto.json auto_all.txt auto_all_happ.txt auto_ios.txt auto_ios_happ.txt; do
-            if [ -f "web/subscriptions/$name" ]; then
-              cp "web/subscriptions/$name" "netrun_worker/$name"
-            fi
-          done
-          for name in whitelist.json whitelist_all.txt whitelist_all_happ.txt; do
-            if [ -f "web/subscriptions/$name" ]; then
-              cp "web/subscriptions/$name" "netrun_worker/$name"
-            fi
-          done
-
       - name: Commit and Push if Changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/subscriptions/ netrun_worker/
+          git add web/subscriptions/
           if git diff --staged --quiet; then
             echo "Конфиги не изменились, коммит не требуется."
           else

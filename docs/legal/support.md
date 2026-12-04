@@ -4,7 +4,6 @@
 
 Сервис: **TASKO VPN**  
 Сайт: <https://taskovpn-sub.pages.dev/>  
-Запасное зеркало: <http://murshab0.beget.tech/>  
 Бот: [@taskovpnbot](https://t.me/taskovpnbot)
 
 Официальный контакт поддержки: [@SKPbITb](https://t.me/SKPbITb)

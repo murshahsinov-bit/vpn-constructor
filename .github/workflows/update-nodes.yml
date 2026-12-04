@@ -29,6 +29,19 @@ jobs:
       - name: Build snapshot (stdlib only)
         run: python scripts/build_free_snapshot.py
 
+      - name: Guard minimum valid nodes
+        run: |
+          python - <<'PY'
+          import json, sys
+          p = 'generated/free_snapshot.json'
+          data = json.load(open(p, encoding='utf-8'))
+          count = int(data.get('count', 0))
+          if count < 30:
+              print(f'ERROR: snapshot has {count} valid nodes (<30); refusing to overwrite')
+              sys.exit(1)
+          print(f'OK: snapshot has {count} valid nodes')
+          PY
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:

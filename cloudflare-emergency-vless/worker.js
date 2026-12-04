@@ -85,16 +85,55 @@ function parseHeader(data, expectedUuid) {
   return { hostname, port, payload: view.slice(offset) };
 }
 
-async function relay(server, target, payload) {
-  const socket = connect({ hostname: target.hostname, port: target.port });
+function parseProxyIps(raw) {
+  const seen = new Set();
+  const out = [];
+  for (const part of String(raw || "").split(/[\n,\s;]+/)) {
+    const item = part.trim();
+    if (!item) continue;
+    let host = item;
+    let port = 443;
+    const m = item.match(/^(.+):(\d{2,5})$/);
+    if (m) { host = m[1]; port = Number(m[2]); }
+    host = host.replace(/^\[|\]$/g, "");
+    if (!host || seen.has(`${host}:${port}`)) continue;
+    seen.add(`${host}:${port}`);
+    out.push({ host, port });
+  }
+  return out;
+}
+
+async function connectWithFallback(target, proxyIps) {
+  const attempts = [{ host: target.hostname, port: target.port }, ...proxyIps.map((p) => ({ host: p.host, port: p.port || target.port }))];
+  let lastErr;
+  for (const attempt of attempts) {
+    try {
+      const socket = connect({ hostname: attempt.host, port: attempt.port });
+      await socket.opened;
+      return socket;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error("connect failed");
+}
+
+async function relay(server, target, payload, proxyIps) {
+  let socket;
+  try {
+    socket = await connectWithFallback(target, proxyIps);
+  } catch {
+    try { server.close(); } catch {}
+    return;
+  }
   const writer = socket.writable.getWriter();
 
   if (payload.byteLength) {
     try {
       await writer.write(payload);
     } catch {
-      server.close();
-      socket.close();
+      try { server.close(); } catch {}
+      try { socket.close(); } catch {}
       return;
     }
   }
@@ -162,6 +201,7 @@ export default {
       return new Response("Worker is not configured", { status: 503 });
     }
 
+    const proxyIps = parseProxyIps([env.PROXY_IPS, env.PROXY_IP].filter(Boolean).join(","));
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -179,7 +219,7 @@ export default {
         server.close();
         return;
       }
-      relay(server, target, target.payload);
+      relay(server, target, target.payload, proxyIps);
     });
 
     return new Response(null, { status: 101, webSocket: client });

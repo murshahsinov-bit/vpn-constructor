@@ -2,7 +2,7 @@
 <!--
   TASKO VPN talks to four kinds of endpoints:
 
-  * the local ByeDPI listener (127.0.0.1:1080) and the local Xray socks inbound,
+  * the local Xray socks inbound,
   * subscription and profile endpoints, some of which are plain HTTP only,
   * latency probes (generate_204 style URLs, also plain HTTP on some nodes).
   * The panel and the license API are always HTTPS.
