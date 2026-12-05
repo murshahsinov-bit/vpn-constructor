@@ -21,12 +21,12 @@
     const el=document.getElementById(`screen-${name}`);
     if(el) el.classList.remove("hidden");
     $$(".tab").forEach(t=>t.classList.toggle("active", t.dataset.screen===name));
-    const hidePlans = (name === "devices" || name === "ref" || name === "referrals" || name === "account");
+    const showPlans = (name === "plans");
     const secPlans = document.getElementById("sec-plans");
-    if (secPlans) { secPlans.hidden = hidePlans; secPlans.style.display = hidePlans ? "none" : ""; }
+    if (secPlans) { secPlans.hidden = !showPlans; secPlans.style.display = showPlans ? "" : "none"; }
     document.querySelectorAll(".plans-list, #plansList").forEach((n) => {
-      if (hidePlans) { n.hidden = true; n.style.display = "none"; }
-      else if (name === "plans" || name === "home") { n.hidden = false; n.style.display = ""; }
+      n.hidden = !showPlans;
+      n.style.display = showPlans ? "" : "none";
     });
   }
   async function api(path, opts={}) {
@@ -219,6 +219,7 @@
     const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
     const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
     const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
+    const tasksOpenRef=$("#openTasksBtnRef"); if(tasksOpenRef) tasksOpenRef.addEventListener("click", openTasksModal);
     const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
   }
   async function openTasksModal(){

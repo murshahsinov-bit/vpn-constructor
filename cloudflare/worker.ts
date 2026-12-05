@@ -2505,7 +2505,7 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
   }
 }
 
-const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=8";
+const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=11";
 const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
 const TG_SUPPORT_URL = "https://t.me/SKPbITb";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
@@ -2753,8 +2753,8 @@ async function takePromoWaiting(env: Env, userId: string): Promise<boolean> {
 async function tgSendApk(env: Env, chatId: number | string) {
   const releaseUrl = (env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk").trim();
   const releasePage = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest";
-  const text = "?? <b>TASKO VPN … Android</b>\n\n… … APK ?? … … GitHub Releases.\n… … … … ? … … ?? … … … ….";
-  await tgSend(env, chatId, text, { reply_markup: { inline_keyboard: [[{ text: "?? … APK (GitHub)", url: releaseUrl }], [{ text: "?? … …", url: releasePage }], [{ text: "?? … …", url: TG_SITE_URL }]] } });
+  const text = "📱 <b>TASKO VPN для Android</b>\n\nСкачайте актуальный APK из GitHub Releases.\nЕсли кнопка скачивания не работает, откройте страницу релиза или мини-приложение.";
+  await tgSend(env, chatId, text, { reply_markup: { inline_keyboard: [[{ text: "⬇️ Скачать APK (GitHub)", url: releaseUrl }], [{ text: "📦 Страница релиза", url: releasePage }], [{ text: "🌐 Открыть сайт", url: TG_SITE_URL }]] } });
   return true;
 }
 async function tgHandleStart(env: Env, chatId: number, from: any) {
@@ -2959,30 +2959,30 @@ function aiProviders(env: Env): Array<{name:string;url:string;key:string;model:s
 export function askTaskoAiBuiltin(question: string): string {
   const q = String(question || "").toLowerCase();
   const has = (...xs: string[]) => xs.some(x => q.includes(x));
-  if (has("… …", "…", "…", "… vpn", "… …", "vless", "incy")) {
-    return "?? … …: ? … … … … (… /quickkey), … ? …-… (…) … … … … ? … … ? INCY. … … VLESS-… … … … … ?? ….";
+  if (has("ключ", "vless", "incy", "быстрый ключ", "подключ", "импорт")) {
+    return "Быстрый ключ: откройте мини-приложение TASKO VPN и нажмите «Быстрый ключ» (или команду /quickkey), затем вставьте VLESS-ключ в INCY. На iPhone и Android подключение работает через INCY по VLESS-ссылке.";
   }
-  if (has("…", "… …", "…", "android", "…", "ios", "iphone", "…", "…")) {
-    return "…: 1) … @taskovpnbot ? …-…. 2) … … … (3 …) … … …. 3) … … ? INCY? (Android/iOS) … … … …. … … ?? … ?? … ? …, … … VLESS-….";
+  if (has("установ", "скач", "android", "андроид", "ios", "iphone", "айфон", "прилож", "инструкция")) {
+    return "Установка: 1) Откройте @taskovpnbot и мини-приложение. 2) Активируйте пробный период (3 дня) или оплатите тариф. 3) Нажмите «Подключиться в INCY» (Android/iOS) и импортируйте ключ. Если нужен APK для Android — используйте кнопку скачивания в боте или в мини-приложении.";
   }
-  if (has("…", "…", "…", "…", "stars", "…", "…", "cryptobot", "…", "…")) {
-    return "… TASKO VPN: 59 ? / 30 …, 149 ? / 90 …, 249 ? / 180 …, 399 ? / 365 …. …: …/… (Platega), Telegram Stars, CryptoBot. … … … ? 10 000 ?. …: @SKPbITb.";
+  if (has("тариф", "цен", "стоим", "оплат", "stars", "сбп", "карт", "cryptobot", "платеж", "подписк")) {
+    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: СБП/карта (Platega), Telegram Stars, CryptoBot. После успешной оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
   }
-  if (has("…", "trial", "…", "3 …")) {
-    return "… …: 3 …, … … ?? …/…. … ? … … … … … ? …-… … … … ….";
+  if (has("пробн", "trial", "бесплат", "3 дня")) {
+    return "Пробный период: 3 дня, один раз на пользователя/устройство. Активировать можно в боте кнопкой «Пробный период» или в мини-приложении.";
   }
-  if (has("…", "…", "…")) {
-    return "… …: ? … … … … … … … ? …-…. … … ? … ??. … … ?? … ….";
+  if (has("реферал", "бонус", "приглас")) {
+    return "Реферальная программа: поделитесь своей ссылкой из мини-приложения или бота. Когда приглашённый оплатит подписку, начисляются бонусные дни/награда по правилам сервиса.";
   }
-  if (has("?? …", "…", "?? …", "…", "…", "…")) {
-    return "…: 1) …, … … … (… ? … …). 2) … …/… … …. 3) … … ? … ?? …. 4) … … … ? … @SKPbITb ? … … … ? … … ?? ….";
+  if (has("не работает", "ошиб", "не подключ", "подключени", "сбой", "диагност")) {
+    return "Что проверить: 1) активна ли подписка/пробный период. 2) есть ли интернет и разрешение VPN. 3) нажмите «Диагностика» и попробуйте другой сервер/ключ. 4) переустановите профиль в INCY. Если не помогло — напишите @SKPbITb с описанием проблемы.";
   }
-  return "? … ? TASKO VPN: … (Android/iOS/INCY), … 59/149/249/399 ?, … (…/…/Stars/CryptoBot), … … 3 …, … … (… … VPN), …. … … … …. …: @SKPbITb.";
+  return "Я помогаю по TASKO VPN: установка (Android/iOS/INCY), тарифы 59/149/249/399 ₽, оплата (СБП/карта/Stars/CryptoBot), пробный период 3 дня, быстрый ключ (VLESS), диагностика подключения. Опишите вопрос подробнее. Поддержка: @SKPbITb.";
 }
 
 async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
   const msg = String(userMessage || "").trim().slice(0, 2000); if (!msg) return "Напишите вопрос, и я помогу.";
-  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. ?? … … … … …. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
+  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
   const user = contextInfo ? `Контекст: ${contextInfo}\n\nВопрос пользователя: ${msg}` : msg;
   const body:any = { model:"gpt-4o-mini", messages:[{role:"system",content:system},{role:"user",content:user}], temperature:0.3, max_tokens: Math.max(128, Math.min(700, Number((env as any).AI_MAX_TOKENS || 350) || 350)) };
   for (const p of aiProviders(env)) { try { const headers: Record<string,string> = { "content-type":"application/json", ...(p.extraHeaders||{}) }; if (p.key) headers["authorization"] = `Bearer ${p.key}`; const answer = await fetchAiText(p.url, { method:"POST", headers, body: JSON.stringify({ ...body, model:p.model }) }, 8000); if (answer) return answer.slice(0, 3500); } catch {} }
@@ -2994,7 +2994,7 @@ function aiDayKey(): string { return new Date().toISOString().slice(0,10); }
 async function aiRateLimitAllow(env: Env, id: string): Promise<boolean> { const day = aiDayKey(); const tg = String(id||"").trim() || "anon"; try { if (env.DB) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_daily_usage (tg_id TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(tg_id, day))").run(); const row = await env.DB.prepare("SELECT count FROM ai_daily_usage WHERE tg_id=?1 AND day=?2 LIMIT 1").bind(tg, day).first<{count:number}>(); const n = Number((row as any)?.count || 0); if (n >= AI_DAILY_LIMIT) return false; await env.DB.prepare("INSERT INTO ai_daily_usage(tg_id,day,count,updated_at) VALUES(?1,?2,1,unixepoch()) ON CONFLICT(tg_id,day) DO UPDATE SET count=count+1, updated_at=unixepoch()").bind(tg, day).run(); return true; } } catch {} const k = `ai:${tg}:${day}`; const cur = AI_MEM_USAGE.get(k); const n = cur ? cur.count : 0; if (n >= AI_DAILY_LIMIT) return false; AI_MEM_USAGE.set(k, { day, count: n + 1 }); return true; }
 async function setAiDialogMode(env: Env, userId: string, on: boolean): Promise<void> { if (!env.DB) return; try { const k = `ai_mode:${userId}`; if (on) await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,'1',unixepoch()) ON CONFLICT(k) DO UPDATE SET v='1', updated_at=unixepoch()").bind(k).run(); else await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(k).run(); } catch {} }
 async function getAiDialogMode(env: Env, userId: string): Promise<boolean> { if (!env.DB) return false; try { const k = `ai_mode:${userId}`; const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(k).first<{v:string}>(); return String((row as any)?.v || "") === "1"; } catch { return false; } }
-function tgAiKeyboard() { return { keyboard: [[{ text: "? …" }]], resize_keyboard: true }; }
+function tgAiKeyboard() { return { keyboard: [[{ text: "⬅️ В меню" }]], resize_keyboard: true }; }
 async function handleAiAsk(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -3143,12 +3143,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
       const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(clean) || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
 
-      const isQuickKey = cmd === "/quickkey" || clean === "… …" || lower.includes("… …") || lower.includes("quick key") || clean.includes("…");
+      const isQuickKey = cmd === "/quickkey" || clean === "быстрый ключ" || lower.includes("быстрый ключ") || lower.includes("quick key") || lower.includes("quickkey");
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
-      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
-      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isSite) { await tgSend(env, chatId, "\u0421\u0430\u0439\u0442 TASKO VPN: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0430\u0439\u0442", url:TG_SITE_URL}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); return json(200, { ok: true }); }
       if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
@@ -3157,14 +3157,14 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isQuickKey) {
         const q = await fetchQuickVlessKey(env);
         if (q?.key) {
-          const msg = `?? <b>… … (… … VPN)</b>
+          const msg = `🔑 <b>Быстрый ключ (без установки VPN)</b>
 
-… … … ? … ? INCY (Android/iOS) … … VLESS-…:
+Скопируйте ключ и вставьте его в приложение INCY (Android/iOS) как VLESS-ссылку:
 
 <code>${escapeHtml(q.key)}</code>
 
-… …: … INCY ? + ? … ?? … (… … …). … … ?? …, … … … …-… ? … ….`;
-          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"… …-… (TASKO VPN)", web_app:{url:TG_WEBAPP_URL}}],[{text:"… …", callback_data:"mine"}]] } });
+Как подключить: откройте INCY → нажмите «+» → «Импорт из буфера/по ссылке». Если нужен удобный вариант с автообновлением — откройте мини-приложение TASKO VPN.`;
+          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:TG_WEBAPP_URL}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Не удалось получить быстрый ключ сейчас. Откройте мини-приложение для получения ключа.", { reply_markup: tgMainKeyboard() });
         }
@@ -3172,7 +3172,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       }
       const isAiCmd = cmd === "/ai" || clean === "ии-помощник" || clean === "ии помощник" || lower === "🤖 ии-помощник" || clean === "ai-помощник" || clean.includes("ии-помощник") || (clean.includes("помощник") && clean.includes("ии"));
       if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Я отвечу в этом чате.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
-      if (clean === "? …" || lower === "? …" || lower === "menu" || lower === "… ?? ai …") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
+      if (clean === "⬅️ в меню" || lower === "в меню" || lower === "menu" || lower === "меню" || lower === "⬅️ меню" || clean.includes("в меню")) { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
       // default: show menu (no dead-end)
       await tgSend(env, chatId, "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:", { reply_markup: tgMainKeyboard() });

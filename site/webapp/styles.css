@@ -58,7 +58,7 @@ input { font: inherit; }
 .splash-status { margin-top: 12px; font-size: 12px; color: var(--dim); min-height: 18px; }
 
 /* App layout */
-.app { max-width: 760px; margin: 0 auto; padding: 14px 16px calc(110px + env(safe-area-inset-bottom)); position: relative; }
+.app { max-width: 760px; margin: 0 auto; padding: 14px 16px 20px; position: relative; }
 .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0 18px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-mark { width: 44px; height: 44px; border-radius: 14px; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.22); display: grid; place-items: center; flex: 0 0 auto; box-shadow: 0 8px 24px rgba(16,185,129,0.10); }
@@ -71,7 +71,7 @@ input { font: inherit; }
 @keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 
 /* Cards / text */
-.screen { display: flex; flex-direction: column; gap: 14px; animation: fadeSlide .22s ease; }
+.screen { display: flex; flex-direction: column; gap: 14px; animation: fadeSlide .22s ease; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @keyframes fadeSlide { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .card { background: var(--surface); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 1px 0 rgba(255,255,255,0.02) inset; }
 .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
