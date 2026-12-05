@@ -1928,6 +1928,7 @@ async function ensureMonetizationTables(env: Env) {
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS offerwall_claims (tg_id TEXT NOT NULL, provider TEXT NOT NULL, task_id TEXT NOT NULL, days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, provider, task_id))`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_payout_requests_tg ON payout_requests(tg_id)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_offerwall_claims_tg ON offerwall_claims(tg_id)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS subgram_webhooks (webhook_id TEXT PRIMARY KEY, user_id TEXT, status TEXT, payload_json TEXT, created_at TEXT NOT NULL)`).run(); } catch {}
 }
 
 function planPriceRub(plan: string): number {
@@ -2011,34 +2012,100 @@ async function extendUserLicenseDays(env: Env, userId: string, days: number, rea
 
 function offerwallTasksFallback(env: Env) {
   return [
-    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Будьте в курсе обновлений сервиса.", reward_days: 3, action_url: "https://t.me/taskovpn", check: "manual" },
+    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Будьте в курсе обновлений сервиса.", reward_days: 3, action_url: "https://t.me/taskovpn_official", check: "manual" },
     { id: "bot_start", provider: "manual", title: "Открыть бота TASKO VPN", description: "Запустите бота и проверьте доступ.", reward_days: 3, action_url: String(env.BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
   ];
 }
 
-async function fetchOfferwallTasks(env: Env) {
+type SubgramSponsor = { id: string; link: string; button_text: string; status: string; available_now: boolean; raw: any };
+
+function normalizeSubgramSponsors(data: any): SubgramSponsor[] {
+  const root = data?.additional?.sponsors ?? data?.sponsors ?? data?.links ?? data?.data ?? [];
+  const arr = Array.isArray(root) ? root : [];
+  const out: SubgramSponsor[] = [];
+  for (const s of arr) {
+    const id = String(s?.id ?? s?.channel_id ?? s?.ads_id ?? s?.link ?? "").trim();
+    const link = String(s?.link ?? s?.url ?? "").trim();
+    if (!id && !link) continue;
+    out.push({
+      id: id || link,
+      link,
+      button_text: String(s?.button_text || s?.button || "Подписаться").trim() || "Подписаться",
+      status: String(s?.status || "").trim().toLowerCase(),
+      available_now: s?.available_now === true,
+      raw: s,
+    });
+  }
+  return out;
+}
+
+async function subgramGetSponsors(env: Env, user: { id: number | string; first_name?: string; username?: string; language_code?: string; is_premium?: boolean }) {
+  const key = String(env.SUBGRAM_API_KEY || "").trim();
+  if (!key) return { ok: false as const, error: "subgram_not_configured" };
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 10000);
+  try {
+    const payload: any = {
+      user_id: Number(user.id),
+      chat_id: Number(user.id),
+      get_links: 1,
+      action: "task",
+      first_name: String(user.first_name || "").slice(0, 128),
+      username: String(user.username || "").slice(0, 128),
+      language_code: String(user.language_code || "ru").slice(0, 16),
+      is_premium: !!user.is_premium,
+    };
+    const r = await fetch("https://api.subgram.org/get-sponsors", {
+      method: "POST",
+      headers: { "Auth": key, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const data: any = await r.json().catch(() => ({}));
+    return { ok: true as const, status: String(data?.status || "").toLowerCase(), data, sponsors: normalizeSubgramSponsors(data) };
+  } catch (e: any) {
+    return { ok: false as const, error: "subgram_timeout_or_network" };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function checkTaskoChannelSubscription(env: Env, userId: string): Promise<boolean> {
+  const token = String(env.BOT_TOKEN || "").trim();
+  if (!token) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent("@taskovpn_official")}&user_id=${encodeURIComponent(String(userId))}`);
+    const d: any = await r.json().catch(() => ({}));
+    const st = String(d?.result?.status || "").toLowerCase();
+    return ["member", "administrator", "creator"].includes(st);
+  } catch { return false; }
+}
+
+async function fetchOfferwallTasks(env: Env, user?: any) {
   const tasks: any[] = [];
   const subgram = String(env.SUBGRAM_API_KEY || "").trim();
-  if (subgram) {
-    try {
-      const r = await fetch("https://api.subgram.org/get-sponsors", { method: "POST", headers: { "Auth": subgram, "Content-Type": "application/json" }, body: JSON.stringify({}) });
-      const d: any = await r.json().catch(() => ({}));
-      const arr = Array.isArray(d?.sponsors) ? d.sponsors : Array.isArray(d?.data) ? d.data : [];
-      for (const s of arr.slice(0, 10)) {
-        tasks.push({ id: String(s?.id || s?.channel_id || s?.link || Math.random()), provider: "subgram", title: String(s?.title || s?.name || "Задание SubGram"), description: String(s?.description || "Выполните задание спонсора."), reward_days: 3, action_url: String(s?.link || s?.url || ""), check: "subgram" });
+  if (subgram && user?.id) {
+    const sg = await subgramGetSponsors(env, user);
+    if (sg.ok) {
+      const required = sg.sponsors.filter(s => s.status === "unsubscribed" && s.available_now === true && s.link);
+      for (const s of required.slice(0, 10)) {
+        const rid = String(s.raw?.id || s.raw?.channel_id || s.id || s.link);
+        tasks.push({
+          id: `subgram:${rid}`,
+          provider: "subgram",
+          title: String(s.raw?.title || s.raw?.name || "Подписка на спонсора"),
+          description: String(s.raw?.description || "Подпишитесь на канал спонсора, затем нажмите «Проверить»."),
+          reward_days: 2,
+          action_url: s.link,
+          button_text: s.button_text || "Подписаться",
+          check: "subgram",
+        });
       }
-    } catch {}
-  }
-  const flyer = String(env.FLYER_API_KEY || "").trim();
-  if (flyer) {
-    try {
-      const r = await fetch(`https://api.flyerservice.io/tasks/list?key=${encodeURIComponent(flyer)}`);
-      const d: any = await r.json().catch(() => ({}));
-      const arr = Array.isArray(d?.result) ? d.result : Array.isArray(d?.tasks) ? d.tasks : [];
-      for (const s of arr.slice(0, 10)) {
-        tasks.push({ id: String(s?.id || s?.task_id || Math.random()), provider: "flyer", title: String(s?.title || "Задание Flyer"), description: String(s?.description || "Выполните задание спонсора."), reward_days: 3, action_url: String(s?.link || s?.url || ""), check: "flyer" });
-      }
-    } catch {}
+      // If SubGram says OK/no sponsors, show nothing from SubGram (reward handled on check).
+    } else {
+      // fallback task to our channel (+1 day via manual check path logic is separate; keep as manual)
+      tasks.push({ id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить».", reward_days: 1, action_url: "https://t.me/taskovpn_official", check: "manual" });
+    }
   }
   if (!tasks.length) tasks.push(...offerwallTasksFallback(env));
   const seen = new Set<string>();
@@ -2054,20 +2121,8 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
-  const tasks = await fetchOfferwallTasks(env);
+  const tasks = await fetchOfferwallTasks(env, v.user);
   return json(200, { ok: true, tasks }, origin);
-}
-
-async function verifySubgramTask(env: Env, userId: string, taskId: string): Promise<boolean> {
-  const key = String(env.SUBGRAM_API_KEY || "").trim();
-  if (!key) return false;
-  try {
-    const r = await fetch("https://api.subgram.org/get-sponsors", { method: "POST", headers: { "Auth": key, "Content-Type": "application/json" }, body: JSON.stringify({ user_id: Number(userId) }) });
-    const d: any = await r.json().catch(() => ({}));
-    const arr = Array.isArray(d?.sponsors) ? d.sponsors : Array.isArray(d?.data) ? d.data : [];
-    const found = arr.find((s: any) => String(s?.id || s?.channel_id || "") === String(taskId));
-    return !!found && (found?.status === "subscribed" || found?.available === false || found?.completed === true);
-  } catch { return false; }
 }
 
 async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response> {
@@ -2084,26 +2139,116 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   if (!taskId) return json(400, { ok: false, error: "task_id_required" }, origin);
   const uid = String(v.user.id);
   await ensureMonetizationTables(env);
+
   try {
     const exists = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider=?2 AND task_id=?3 LIMIT 1").bind(uid, provider, taskId).first<any>();
     if (exists?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
   } catch {}
 
-  let completed = provider === "manual";
-  if (provider === "subgram") completed = await verifySubgramTask(env, uid, taskId);
-  if (provider === "flyer") completed = false; // conservative: requires provider-specific check key flow; avoid false credit
-  if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено." }, origin);
+  if (provider === "subgram") {
+    const sg = await subgramGetSponsors(env, v.user);
+    if (!sg.ok) {
+      // SubGram error/timeout: fallback to our channel check (+1 day)
+      const subscribed = await checkTaskoChannelSubscription(env, uid);
+      if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
+      const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
+      try {
+        const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
+        if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
+      } catch {}
+      const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
+      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
+      return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+    }
 
-  const days = 3;
+    if (sg.status === "warning") {
+      const pending = sg.sponsors.filter(x => x.status === "unsubscribed" && x.available_now === true && x.link);
+      if (pending.length > 0) {
+        return json(200, {
+          ok: false,
+          error: "not_completed",
+          message: "Подпишитесь на спонсоров и вернитесь для проверки.",
+          sponsors: pending.map(x => ({ id: x.id, link: x.link, button_text: x.button_text || "Подписаться" })),
+        }, origin);
+      }
+      // warning but nothing available_now unsubscribed -> treat as no actionable sponsors
+    }
+
+    if (sg.status === "ok" || sg.status === "warning") {
+      // ok => all done/no sponsors. warning with no actionable sponsors also shouldn't trap user.
+      // Grant +2 days with cooldown 12-24h (use 24h by day key)
+      const rewardKey = `subgram_reward:${new Date().toISOString().slice(0, 10)}`; // once per UTC day
+      try {
+        const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, rewardKey).first<any>();
+        if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0, message: "Бонус уже начислялся за последние 24 часа." }, origin);
+      } catch {}
+      const ext = await extendUserLicenseDays(env, uid, 2, "subgram");
+      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, rewardKey, new Date().toISOString()).run(); } catch {}
+      return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null }, origin);
+    }
+
+    // status error or unknown => fallback
+    const subscribed = await checkTaskoChannelSubscription(env, uid);
+    if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
+    const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
+    try {
+      const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
+      if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
+    } catch {}
+    const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
+    try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
+    return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+  }
+
+  let completed = provider === "manual";
+  if (provider === "manual") {
+    // Manual channel fallback: verify @taskovpn_official subscription when task is channel_sub
+    if (taskId === "channel_sub") completed = await checkTaskoChannelSubscription(env, uid);
+    else completed = true;
+  }
+  if (provider === "flyer") completed = false; // conservative
+  if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено. Подпишитесь и попробуйте снова." }, origin);
+
+  const days = taskId === "channel_sub" ? 1 : 3;
   const ext = await extendUserLicenseDays(env, uid, days, "offerwall");
-  try {
-    await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)").bind(uid, provider, taskId, days, new Date().toISOString()).run();
-  } catch {}
+  try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)").bind(uid, provider, taskId, days, new Date().toISOString()).run(); } catch {}
   return json(200, { ok: true, days_added: days, expires_at: ext.expires_at || null }, origin);
+}
+
+async function grantAdsgramReward(env: Env, uid: string, slotHint?: string): Promise<{status:number; body:any}> {
+  const userId = String(uid || "").trim();
+  if (!/^\d{5,20}$/.test(userId)) return { status: 400, body: { ok: false, error: "invalid_user_id" } };
+  await ensureMonetizationTables(env);
+  const today = new Date().toISOString().slice(0, 10);
+  const taskPrefix = `adsgram:${today}:`;
+  try {
+    const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id LIKE ?2").bind(userId, `${taskPrefix}%`).first<any>();
+    if (Number(cnt?.c || 0) >= 2) return { status: 429, body: { ok: false, error: "daily_limit", message: "Лимит на сегодня исчерпан: не более 2 просмотров в сутки." } };
+  } catch {}
+  const slot = `${taskPrefix}${(slotHint || String(Date.now())).replace(/[^a-zA-Z0-9:_-]/g, "").slice(0, 80)}`;
+  // Idempotency: same slot must not grant twice.
+  try {
+    const exists = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id=?2 LIMIT 1").bind(userId, slot).first<any>();
+    if (exists?.ok) return { status: 200, body: { ok: true, already_claimed: true, days_added: 0 } };
+  } catch {}
+  const ext = await extendUserLicenseDays(env, userId, 1, "adsgram");
+  try {
+    await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'adsgram',?2,1,?3)").bind(userId, slot, new Date().toISOString()).run();
+  } catch {}
+  return { status: 200, body: { ok: true, days_added: 1, expires_at: ext.expires_at || null } };
 }
 
 async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
+  const url = new URL(req.url);
+  // Server postback mode from AdsGram: /api/adsgram/reward?userid=[userId]
+  const postbackUserId = String(url.searchParams.get("userid") || url.searchParams.get("user_id") || "").trim();
+  if (postbackUserId) {
+    const slotHint = String(url.searchParams.get("id") || url.searchParams.get("event_id") || url.searchParams.get("transaction_id") || Date.now());
+    const r = await grantAdsgramReward(env, postbackUserId, slotHint);
+    return json(r.status, r.body, origin);
+  }
+
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
   let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const initData = String(body?.initData || body?.init_data || "").trim();
@@ -2112,17 +2257,38 @@ async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Respon
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
   const uid = String(v.user.id);
+  const r = await grantAdsgramReward(env, uid);
+  return json(r.status, r.body, origin);
+}
+
+async function handleSubgramWebhook(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  const expected = String(env.SUBGRAM_API_KEY || "").trim();
+  const got = String(req.headers.get("Api-Key") || req.headers.get("api-key") || "").trim();
+  if (!expected || !got || got !== expected) return json(401, { ok: false, error: "unauthorized" }, origin);
+
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json" }, origin); }
+  const items = Array.isArray(body?.webhooks) ? body.webhooks : [];
   await ensureMonetizationTables(env);
-  const today = new Date().toISOString().slice(0, 10);
-  const taskPrefix = `adsgram:${today}:`;
-  try {
-    const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id LIKE ?2").bind(uid, `${taskPrefix}%`).first<any>();
-    if (Number(cnt?.c || 0) >= 2) return json(429, { ok: false, error: "daily_limit", message: "Лимит на сегодня исчерпан: не более 2 просмотров в сутки." }, origin);
-  } catch {}
-  const slot = `${taskPrefix}${Date.now()}`;
-  const ext = await extendUserLicenseDays(env, uid, 1, "adsgram");
-  try { await env.DB!.prepare("INSERT INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'adsgram',?2,1,?3)").bind(uid, slot, new Date().toISOString()).run(); } catch {}
-  return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null }, origin);
+
+  for (const item of items) {
+    const webhookId = String(item?.webhook_id || "").trim();
+    if (!webhookId) continue;
+    const userId = String(item?.user_id || "").trim();
+    const status = String(item?.status || "").trim().toLowerCase();
+    try {
+      // Dedupe by webhook_id
+      const exists = await env.DB!.prepare("SELECT 1 as ok FROM subgram_webhooks WHERE webhook_id=?1 LIMIT 1").bind(webhookId).first<any>();
+      if (exists?.ok) continue;
+      await env.DB!.prepare("INSERT OR IGNORE INTO subgram_webhooks(webhook_id,user_id,status,payload_json,created_at) VALUES(?1,?2,?3,?4,?5)")
+        .bind(webhookId, userId, status, JSON.stringify(item).slice(0, 10000), new Date().toISOString()).run();
+    } catch {}
+    // No reward on webhook alone (reward is granted on explicit check to avoid double credit / spec ambiguity).
+  }
+
+  return json(200, { ok: true }, origin);
 }
 
 async function handleWebappPayout(req: Request, env: Env): Promise<Response> {
@@ -3200,6 +3366,7 @@ export default {
 
       if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
       if (path === "/webhook/cryptobot") return handleCryptoBotWebhook(req, env);
+      if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 
       const subCacheHit = async (cacheKey: Request): Promise<Response | null> => {

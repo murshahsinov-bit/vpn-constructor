@@ -283,13 +283,42 @@
     const old=btn.textContent; btn.disabled=true; btn.textContent="Проверка...";
     try{
       const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId}});
-      if(res.ok){ toast(res.already_claimed?"Уже начислено":"Начислено +3 дня"); btn.textContent="Готово"; try{ await loadProfile(); }catch{} }
-      else { toast(res.message||"Задание не подтверждено"); btn.disabled=false; btn.textContent=old; }
-    }catch(e){ toast(e.data?.message||"Ошибка проверки"); btn.disabled=false; btn.textContent=old; }
+      if(res.ok){
+        const days = Number(res.days_added||0);
+        const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} ${days===1?"день":"дня"}` : "Готово");
+        toast(msg); btn.textContent="Готово"; try{ await loadProfile(); }catch{}
+      } else {
+        if (Array.isArray(res.sponsors) && res.sponsors.length) {
+          renderSubgramSponsors(res.sponsors, res.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
+        }
+        toast(res.message||"Задание не подтверждено"); btn.disabled=false; btn.textContent=old;
+      }
+    }catch(e){
+      const d = e?.data;
+      if (d && Array.isArray(d.sponsors) && d.sponsors.length) renderSubgramSponsors(d.sponsors, d.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
+      toast(d?.message||"Ошибка проверки"); btn.disabled=false; btn.textContent=old;
+    }
+  }
+
+  function renderSubgramSponsors(sponsors, message){
+    const body=$("#tasksModalBody"); if(!body) return;
+    const items = (sponsors||[]).filter(s=>s && s.link).slice(0, 10);
+    if(!items.length) return;
+    const safeMsg = escapeHtml(String(message||"Подпишитесь на спонсоров и нажмите «Проверить»."));
+    body.innerHTML = `<div class="muted" style="margin-bottom:10px;">${safeMsg}</div><div class="task-list">` + items.map(s=>{
+      const url = escapeHtml(String(s.link||""));
+      const txt = escapeHtml(String(s.button_text||"Подписаться"));
+      return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">Спонсор</div><div class="task-desc">Подпишитесь и вернитесь для проверки.</div><div class="task-actions"><a class="task-btn" href="${url}" target="_blank" rel="noopener">${txt}</a><button class="task-btn primary" data-subgram-recheck="1">✅ Я выполнил</button></div></div><div class="task-reward">+2 д.</div></div>`;
+    }).join("") + `</div>`;
+    body.querySelectorAll('[data-subgram-recheck="1"]').forEach(b=>b.addEventListener('click', (e)=>{
+      e.preventDefault();
+      // Re-run subgram check via generic task id
+      checkTask('subgram', 'subgram:check', b);
+    }));
   }
   async function watchAdsgram(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
-    const blockId = String(state.profile?.adsgram_block_id || state.adsgramBlockId || "").trim();
+    const blockId = String(state.profile?.adsgram_block_id || state.adsgramBlockId || "63660").trim();
     if(!blockId){ toast("Просмотр роликов временно недоступен"); return; }
     if(!window.Adsgram){ toast("Модуль ролика не загружен"); return; }
     try{
@@ -297,7 +326,7 @@
       const result = await ctrl.show();
       if(result && result.done){
         const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
-        if(res.ok){ toast("Начислен +1 день"); try{ await loadProfile(); }catch{} }
+        if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
         else toast(res.message||"Не удалось начислить награду");
       } else {
         toast("Просмотр не завершён");

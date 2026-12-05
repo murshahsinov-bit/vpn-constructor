@@ -782,7 +782,8 @@ def build_snapshot(
     shard_count: int = SHARD_COUNT,
     shard_seed: str | None = None,
 ) -> dict[str, Any]:
-    """Собирает снимок: сбор кандидатов, TLS-проверка, отбор топ-узлов."""    selected_sources = list(sources) if sources is not None else load_sources()
+    """Собирает снимок: сбор кандидатов, TLS-проверка, отбор топ-узлов."""
+    selected_sources = list(sources) if sources is not None else load_sources()
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
     fetch = fetcher or fetch_source
