@@ -42,7 +42,8 @@ interface Env {
   GRAMADS_TOKEN?: string;
   SUBGRAM_API_KEY?: string;
   FLYER_API_KEY?: string;
-  ADSGRAM_BLOCK_ID?: string;
+  ADSGRAM_BLOCK_ID?: string; // legacy
+  ONCLICKA_SPOT_ID?: string;
   REFERRAL_PERCENT?: string;
   MIN_PAYOUT_RUB?: string;
   DB?: D1Database;
@@ -1977,7 +1978,8 @@ async function getPartnerProfile(env: Env, userId: string) {
   const uid = String(userId || "").trim();
   const percent = Math.max(0, Math.min(100, parseInt(String(env.REFERRAL_PERCENT || "35"), 10) || 35));
   const minPayout = Math.max(1, parseInt(String(env.MIN_PAYOUT_RUB || "500"), 10) || 500);
-  const out: any = { balance_rub: 0, total_earned_rub: 0, referral_percent: percent, min_payout_rub: minPayout, adsgram_block_id: String(env.ADSGRAM_BLOCK_ID || "").trim(), payout_requests: [] };
+  const rewardedSpotId = String(env.ONCLICKA_SPOT_ID || env.ADSGRAM_BLOCK_ID || "").trim();
+  const out: any = { balance_rub: 0, total_earned_rub: 0, referral_percent: percent, min_payout_rub: minPayout, adsgram_block_id: rewardedSpotId, onclicka_spot_id: rewardedSpotId, payout_requests: [] };
   if (!env.DB || !uid) return out;
   await ensureMonetizationTables(env);
   try {

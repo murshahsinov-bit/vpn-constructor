@@ -219,7 +219,7 @@
     const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
     const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
     const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
-    const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchAdsgram);
+    const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
   }
   async function openTasksModal(){
     const modal=$("#tasksModal"); const body=$("#tasksModalBody");
@@ -316,23 +316,49 @@
       checkTask('subgram', 'subgram:check', b);
     }));
   }
-  async function watchAdsgram(){
+  async function watchRewardedAd(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
-    const blockId = String(state.profile?.adsgram_block_id || state.adsgramBlockId || "63660").trim();
-    if(!blockId){ toast("Просмотр роликов временно недоступен"); return; }
-    if(!window.Adsgram){ toast("Модуль ролика не загружен"); return; }
+    const spotId = String(state.profile?.onclicka_spot_id || state.profile?.adsgram_block_id || state.onclickaSpotId || state.adsgramBlockId || "475158").trim();
+    if(!spotId){ toast("Просмотр роликов временно недоступен"); return; }
     try{
-      const ctrl = window.Adsgram.init({ blockId });
-      const result = await ctrl.show();
-      if(result && result.done){
-        const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
-        if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
-        else toast(res.message||"Не удалось начислить награду");
+      let completed = false;
+      const showFn = window["show_" + spotId];
+      if (typeof showFn === "function") {
+        const r = await showFn();
+        completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+        if (r === undefined) completed = true; // some SDKs resolve void on completion
+      } else if (typeof window.initCdTma === "function") {
+        const ctrl = await window.initCdTma({ id: spotId });
+        if (ctrl && typeof ctrl.show === "function") {
+          const r = await ctrl.show();
+          completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+          if (r === undefined) completed = true;
+        } else {
+          // initCdTma may itself display the ad
+          completed = true;
+        }
+      } else if (window.Adsgram && typeof window.Adsgram.init === "function") {
+        // legacy fallback
+        const ctrl = window.Adsgram.init({ blockId: spotId });
+        const r = await ctrl.show();
+        completed = !!(r && (r.done === true || r.completed === true || r === true));
       } else {
-        toast("Просмотр не завершён");
+        toast("Модуль ролика не загружен");
+        return;
       }
+
+      if(!completed){
+        toast("Просмотр не завершён");
+        return;
+      }
+
+      const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
+      if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
+      else toast(res.message||"Не удалось начислить награду");
     }catch(e){ toast(e?.data?.message||e?.message||"Ролик недоступен"); }
   }
+  // legacy alias
+  const watchAdsgram = watchRewardedAd;
   async function requestPayout(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
     const requisites = String($("#payoutRequisites")?.value||"").trim();
