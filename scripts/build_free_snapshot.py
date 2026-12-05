@@ -55,10 +55,13 @@ MAX_WORKERS = 16
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 SOURCE_TIMEOUT = 8.0
 TLS_TIMEOUT = 3.0
-MAX_LATENCY_MS = 1500.0
-TOP_LIMIT = 450
-PER_SOURCE_LIMIT = max(50, int(os.getenv("FREE_NODES_PER_SOURCE", "200")))
-PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "1200")))
+MAX_LATENCY_MS = float(os.getenv("FREE_NODES_MAX_LATENCY_MS", "700"))
+TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "50")))
+PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "120")))
+PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "800")))
+BANLIST_FILE = OUTPUT_DIR / "host_banlist.json"
+BAN_FAILS_THRESHOLD = 2
+BAN_TTL_SECONDS = 24 * 3600
 SHARD_COUNT = 5
 OUTPUT_DIR = ROOT / "generated"
 
@@ -228,6 +231,68 @@ def _tls_context() -> ssl.SSLContext:
 _TLS_CONTEXT = _tls_context()
 
 
+def _banlist_path(output_dir: Path | None = None) -> Path:
+    return (output_dir or OUTPUT_DIR) / "host_banlist.json"
+
+
+def _load_banlist(output_dir: Path | None = None) -> dict[str, dict[str, Any]]:
+    path = _banlist_path(output_dir)
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_banlist(banlist: dict[str, dict[str, Any]], output_dir: Path | None = None) -> None:
+    path = _banlist_path(output_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(banlist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _host_from_link(link: str) -> str:
+    addr = extract_host_port_sni(link)
+    return (addr[0] or "").strip().lower() if addr else ""
+
+
+def _is_host_banned(host: str, banlist: dict[str, dict[str, Any]], *, now_ts: float | None = None) -> bool:
+    if not host:
+        return False
+    rec = banlist.get(host)
+    if not isinstance(rec, dict):
+        return False
+    until = float(rec.get("banned_until") or 0)
+    return until > (now_ts if now_ts is not None else time.time())
+
+
+def _mark_host_result(host: str, ok: bool, banlist: dict[str, dict[str, Any]], *, now_ts: float | None = None) -> None:
+    if not host:
+        return
+    now = float(now_ts if now_ts is not None else time.time())
+    rec = banlist.get(host)
+    if not isinstance(rec, dict):
+        rec = {"fail_count": 0, "banned_until": 0, "last_seen": 0}
+    # expire old ban
+    if float(rec.get("banned_until") or 0) <= now:
+        # keep fail_count but don't keep stale ban flag
+        if rec.get("banned_until"):
+            rec["banned_until"] = 0
+            rec["fail_count"] = 0
+    if ok:
+        rec["fail_count"] = 0
+        rec["banned_until"] = 0
+        rec["last_ok"] = int(now)
+    else:
+        rec["fail_count"] = int(rec.get("fail_count") or 0) + 1
+        rec["last_fail"] = int(now)
+        if int(rec["fail_count"]) >= BAN_FAILS_THRESHOLD:
+            rec["banned_until"] = int(now + BAN_TTL_SECONDS)
+    rec["last_seen"] = int(now)
+    banlist[host] = rec
+
+
 def tls_serverhello_probe(link: str) -> float | None:
     """Реальная TLS-handshake-проба вместо TCP-ping.
 
@@ -283,6 +348,7 @@ def collect_candidates(
     max_workers: int = MAX_WORKERS,
     per_source_limit: int = PER_SOURCE_LIMIT,
     probe_limit: int = PROBE_LIMIT,
+    banlist: dict[str, dict[str, Any]] | None = None,
 ) -> list[str]:
     """Скачивает источники параллельно и оставляет уникальные валидные ссылки."""
     ordered = list(sources)
@@ -297,6 +363,7 @@ def collect_candidates(
 
     candidates: list[str] = []
     seen: set[tuple[str, str, int]] = set()
+    now_ts = time.time()
     for links in outcomes:
         for link in links[:max(0, per_source_limit)]:
             if len(candidates) >= probe_limit:
@@ -307,6 +374,9 @@ def collect_candidates(
                 continue
             address = extract_host_port_sni(link)
             if address is None:
+                continue
+            host = (address[0] or "").strip().lower()
+            if banlist and _is_host_banned(host, banlist, now_ts=now_ts):
                 continue
             code = _country_code_for_link(link)
             if code and not _is_allowed_country(code):
@@ -475,8 +545,9 @@ def select_fastest_with_latencies(
     *,
     max_workers: int = MAX_WORKERS,
     limit: int = TOP_LIMIT,
+    banlist: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[str], dict[str, float], int]:
-    """Пробует TLS-рукопожатие и возвращает самые быстрые ссылки + latency map."""
+    """TLS-проверка кандидатов, отбор самых быстрых + latency map."""
     candidates = list(links)
     if not candidates:
         return [], {}, 0
@@ -486,16 +557,28 @@ def select_fastest_with_latencies(
 
     scored: list[tuple[float, str]] = []
     latency_map: dict[str, float] = {}
+    now_ts = time.time()
     for link, latency in zip(candidates, latencies):
+        host = _host_from_link(link)
         if latency is None:
+            if banlist is not None:
+                _mark_host_result(host, False, banlist, now_ts=now_ts)
             continue
         try:
             value = float(latency)
         except (TypeError, ValueError):
+            if banlist is not None:
+                _mark_host_result(host, False, banlist, now_ts=now_ts)
             continue
         if 0 <= value <= MAX_LATENCY_MS:
             scored.append((value, link))
             latency_map[link] = round(value, 2)
+            if banlist is not None:
+                _mark_host_result(host, True, banlist, now_ts=now_ts)
+        else:
+            # Слишком медленный узел ухудшает UX; считаем как неуспех для бан-листа.
+            if banlist is not None:
+                _mark_host_result(host, False, banlist, now_ts=now_ts)
     scored.sort(key=lambda item: (item[0], item[1]))
     selected = [link for _, link in scored[: max(0, limit)]]
     selected_latencies = {link: latency_map[link] for link in selected if link in latency_map}
@@ -699,13 +782,13 @@ def build_snapshot(
     shard_count: int = SHARD_COUNT,
     shard_seed: str | None = None,
 ) -> dict[str, Any]:
-    """Полный цикл без сетевых зависимостей при передаче fetcher/prober."""
-    selected_sources = list(sources) if sources is not None else load_sources()
+    """Собирает снимок: сбор кандидатов, TLS-проверка, отбор топ-узлов."""    selected_sources = list(sources) if sources is not None else load_sources()
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
     fetch = fetcher or fetch_source
     probe = prober or tls_serverhello_probe
     out = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    banlist = _load_banlist(out)
 
     candidates = collect_candidates(
         selected_sources,
@@ -713,27 +796,34 @@ def build_snapshot(
         max_workers=max_workers,
         per_source_limit=per_source_limit,
         probe_limit=probe_limit,
+        banlist=banlist,
     )
     if not candidates:
-        raise RuntimeError("нет ссылок, прошедших фильтр протоколов")
+        raise RuntimeError("Нет валидных кандидатов после сбора источников")
     selected, latencies, probed_total = select_fastest_with_latencies(
-        candidates, probe, max_workers=max_workers, limit=top_limit
+        candidates, probe, max_workers=max_workers, limit=top_limit, banlist=banlist
     )
     if not selected:
-        raise RuntimeError("???????????? ???????? ?????: ????? TLS-???????? ?? ???????? ??????????")
+        _save_banlist(banlist, out)
+        raise RuntimeError("Ни один кандидат не прошёл TLS-проверку/лимит задержки")
     # Extra real generate_204 pass when xray-knife binary is available.
+    pre_filter_count = len(selected)
     filtered = _xray_generate204_filter(selected, timeout_ms=3500)
-    if len(filtered) >= 30:
+    if len(filtered) >= 20:
+        dropped = [l for l in selected if l not in set(filtered)]
+        for link in dropped:
+            _mark_host_result(_host_from_link(link), False, banlist)
         selected = filtered
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
-    if len(selected) < 30:
+    if len(selected) < 20:
+        _save_banlist(banlist, out)
         raise RuntimeError(
-            f"недостаточно валидных узлов: найдено: {len(selected)} < 30; обновите источники перед публикацией"
+            f"Недостаточно валидных узлов: выбрано {len(selected)} < 20 (до фильтра {pre_filter_count})"
         )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:
         status["updated_at"] = updated_at
-    return write_outputs(
+    result = write_outputs(
         selected,
         out,
         updated_at=updated_at,
@@ -741,6 +831,8 @@ def build_snapshot(
         shard_seed=shard_seed,
         status=status,
     )
+    _save_banlist(banlist, out)
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

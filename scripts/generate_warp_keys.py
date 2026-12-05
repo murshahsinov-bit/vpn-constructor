@@ -79,7 +79,7 @@ def register_one(proxy_url:str|None):
 def main():
     proxy=os.environ.get('WARP_PROXY') or (sys.argv[1] if len(sys.argv)>1 else '')
     proxy=proxy.strip() or None
-    count=int(os.environ.get('WARP_COUNT','5'))
+    count=int(os.environ.get('WARP_COUNT','12'))
     out_path=os.environ.get('WARP_OUT','')
     uris=[]
     for i in range(count):

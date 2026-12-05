@@ -61,8 +61,25 @@ def _is_dirty_result(item: dict[str, Any]) -> bool:
     return False
 
 
-def parse_results(raw: Any, links: list[str]) -> list[str]:
-    """????????? ??????? ????; ??????????? dirty/captcha/429 ?? ???????? ? ??????????."""
+def _latency_ms(item: dict[str, Any]) -> float | None:
+    for key in ("latency_ms", "latency", "delay_ms", "delay", "ttfb_ms", "ttfb", "duration_ms"):
+        v = item.get(key)
+        if v is None or v == "":
+            continue
+        try:
+            n = float(v)
+        except (TypeError, ValueError):
+            continue
+        # xray-knife may report seconds; normalize obvious cases
+        if 0 < n < 20 and key in ("delay", "latency", "ttfb"):
+            n = n * 1000.0
+        if n >= 0:
+            return n
+    return None
+
+
+def parse_results(raw: Any, links: list[str], *, max_latency_ms: float = 700.0) -> list[str]:
+    """Проверяет результаты xray-knife; отбрасывает dirty/captcha/429 и медленные узлы."""
     if isinstance(raw, dict):
         raw = raw.get("results", [])
     if not isinstance(raw, list):
@@ -76,6 +93,9 @@ def parse_results(raw: Any, links: list[str]) -> list[str]:
         if status not in PASS_STATUSES:
             continue
         if _is_dirty_result(item):
+            continue
+        latency = _latency_ms(item)
+        if latency is not None and latency > max_latency_ms:
             continue
         link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
         if link in allowed:
@@ -161,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--presets", default="google", help="comma-separated presets, e.g. google")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_S)
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
+    parser.add_argument("--max-latency-ms", type=float, default=700.0)
     args = parser.parse_args(argv)
 
     data, links = load_links(args.snapshot)

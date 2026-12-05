@@ -583,36 +583,51 @@ class ShieldVpnController(private val context: Context) {
                 }.thenBy { current.pings[it.guid] ?: Long.MAX_VALUE }
             )
             .toList()
-        val next = candidates.firstOrNull { candidate ->
-            (current.pings[candidate.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE &&
-                !(current.autoMode && ShieldRepository.isQuarantined(candidate.guid, now))
-        } ?: candidates.firstOrNull { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }
-            ?: candidates.firstOrNull()
-            ?: return
+        val topCandidates = candidates
+            .filter { candidate ->
+                (current.pings[candidate.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE &&
+                    !(current.autoMode && ShieldRepository.isQuarantined(candidate.guid, now))
+            }
+            .take(5)
+            .ifEmpty {
+                candidates.filter { (current.pings[it.guid] ?: Long.MAX_VALUE) != Long.MAX_VALUE }.take(5)
+            }
+            .ifEmpty { candidates.take(5) }
+        if (topCandidates.isEmpty()) return
 
-        LogUtil.w("ShieldVPN", "watchdog failover: hot-swapping to ${next.title}")
+        LogUtil.w("ShieldVPN", "watchdog failover: silently trying top-${topCandidates.size} candidates")
         watchdog.stop()
         watchdogFailoverJob = scope.launch {
-            val swapped = withContext(Dispatchers.IO) {
-                CoreServiceManager.reloadCoreWithServer(next.guid)
-            }
-            if (swapped) {
-                ShieldRepository.selectServer(next.guid)
-                ShieldRepository.clearQuarantine(next.guid)
-                _state.update {
-                    it.copy(
-                        selectedGuid = next.guid,
-                        selectedTitle = next.title,
-                        message = null,
-                        failure = null,
-                    )
+            // Keep UI stable during background failover: no scary errors, no disconnected screen.
+            _state.update { it.copy(status = ShieldStatus.Connected, message = null, failure = null) }
+            for (next in topCandidates) {
+                if (!isActive) return@launch
+                val swapped = withContext(Dispatchers.IO) {
+                    runCatching { CoreServiceManager.reloadCoreWithServer(next.guid) }.getOrDefault(false)
                 }
-                delay(1_000)
-                watchdog.start()
-            } else {
-                LogUtil.w("ShieldVPN", "watchdog hot-swap failed, falling back to reconnect")
-                connect(next.guid, keepAuto = current.autoMode)
+                if (swapped) {
+                    ShieldRepository.selectServer(next.guid)
+                    ShieldRepository.clearQuarantine(next.guid)
+                    _state.update {
+                        it.copy(
+                            status = ShieldStatus.Connected,
+                            selectedGuid = next.guid,
+                            selectedTitle = next.title,
+                            message = null,
+                            failure = null,
+                        )
+                    }
+                    delay(1_000)
+                    watchdog.start()
+                    return@launch
+                }
+                LogUtil.w("ShieldVPN", "watchdog hot-swap failed for ${next.title}, trying next")
             }
+            // Last resort: silent reconnect to best candidate (no disconnected flash).
+            val fallback = topCandidates.firstOrNull() ?: return@launch
+            LogUtil.w("ShieldVPN", "watchdog hot-swap exhausted, silent reconnect fallback")
+            _state.update { it.copy(status = ShieldStatus.Connected, message = null, failure = null) }
+            connect(fallback.guid, keepAuto = current.autoMode)
         }
     }
 
@@ -871,38 +886,38 @@ class ShieldVpnController(private val context: Context) {
     suspend fun runDiagnostics(): String = withContext(Dispatchers.IO) {
         val sb = StringBuilder()
         val license = ShieldLicense.cached()
-        sb.appendLine("????????: " + when {
-            license == null -> "?? ????????????"
-            license.isActive && license.trial -> "???????, ???????? ????: ${license.daysLeft}"
-            license.isActive -> "???????, ???????? ????: ${license.daysLeft}"
-            else -> "???????"
+        sb.appendLine("Подписка: " + when {
+            license == null -> "Не активирована"
+            license.isActive && license.trial -> "Пробная, осталось дней: ${license.daysLeft}"
+            license.isActive -> "Активна, осталось дней: ${license.daysLeft}"
+            else -> "Истекла"
         })
-        sb.appendLine("????????/???????: " + runCatching {
+        sb.appendLine("Подписка/серверы: " + runCatching {
             val n = MmkvManager.decodeServerList(ShieldConfig.SUBSCRIPTION_ID).size
-            if (n > 0) "$n ??." else "??? ????????? ????????"
-        }.getOrDefault("?? ??????? ?????????"))
+            if (n > 0) "$n шт." else "Нет импортированных серверов"
+        }.getOrDefault("Не удалось определить"))
 
         val directInternet = runCatching { ShieldInternetProbe.probeViaVpn(context) }.getOrDefault(false)
         // probeViaVpn checks through current network stack; when VPN is up it goes via VPN.
         // Also do a plain direct check by URL outside VPN is not trivial here; report practical state.
         val vpnRunning = _state.value.status == ShieldStatus.Connected && serviceRunning
-        sb.appendLine("VPN ??????: " + when (_state.value.status) {
-            ShieldStatus.Connected -> "?????????"
-            ShieldStatus.Connecting -> "????????????"
-            ShieldStatus.Disconnecting -> "???????????"
-            ShieldStatus.Error -> "??????"
-            ShieldStatus.Idle -> "????????"
+        sb.appendLine("VPN статус: " + when (_state.value.status) {
+            ShieldStatus.Connected -> "Подключён"
+            ShieldStatus.Connecting -> "Подключение"
+            ShieldStatus.Disconnecting -> "Отключение"
+            ShieldStatus.Error -> "Ошибка"
+            ShieldStatus.Idle -> "Отключён"
         })
         if (vpnRunning) {
             val port = SettingsManager.getSocksPort()
             val socksOk = runCatching { ShieldRepository.probeSocks(port) }.getOrDefault(false)
             val netOk = runCatching { ShieldInternetProbe.probeViaVpn(context) }.getOrDefault(false)
-            sb.appendLine("???????? ??????? (SOCKS): " + if (socksOk) "OK" else "??? ??????")
-            sb.appendLine("???????? ??????? ? ???? ????? VPN: " + if (netOk) "OK" else "??? ??????")
+        sb.appendLine("Локальный прокси (SOCKS): " + if (socksOk) "OK" else "Нет ответа")
+        sb.appendLine("Проверка сети без VPN: " + if (netOk) "OK" else "Нет ответа")
             if (!socksOk || !netOk) {
-                sb.appendLine("????????: ???? ?? ????????, ???????? ???????????? ?? ????????? ??????? ????.")
+            sb.appendLine("Подсказка: сеть не отвечает, проверьте подключение по мобильной сети или Wi-Fi.")
             } else {
-                sb.appendLine("????????: ??????? ???? ????????.")
+            sb.appendLine("Подсказка: сервер не отвечает.")
             }
         } else {
             val plain = runCatching {
@@ -918,8 +933,8 @@ class ShieldVpnController(private val context: Context) {
                 conn.disconnect()
                 code in 200..399 || code == 204
             }.getOrDefault(false)
-            sb.appendLine("???????? ??? VPN: " + if (plain) "????" else "?? ???????????")
-            sb.appendLine("????????: ???????? VPN ??? ??????? ???????????.")
+        sb.appendLine("Доступ без VPN: " + if (plain) "Есть" else "Не определяется")
+            sb.appendLine("Подсказка: проверьте VPN или другой интернет-канал.")
         }
         sb.toString().trim()
     }

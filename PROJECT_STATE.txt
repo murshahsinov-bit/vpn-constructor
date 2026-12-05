@@ -2948,7 +2948,7 @@ ode --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; pyte
 - Donor extraction (then deleted _tmp_donors/): Xray WARP pattern from awg-to-xray-warp (wireguard + sockopt.dialerProxy -> reedom outbound with QUIC I1 hex noise + rand noises), WARP key/endpoint logic from bash-warp-generator/warp-awg-gen.
 - Android (ShieldVPN): dto/V2rayConfig.OutSettingsBean adds domainStrategy/
 oises (NoiseBean); core/CoreOutboundBuilder.kt detects WARP WG profiles and injects warp-noise-out freedom outbound (QUIC I1 + rand noises) + dialerProxy; core/CoreConfigManager.kt appends companion outbounds for normal/chain/policy flows. Added JVM test core/ShieldWarpObfuscationTest.kt.
-- Cloudflare worker (cloudflare/worker.ts): added env CF_WARP_WIREGUARD_LINKS/CF_WARP_WIREGUARD_LINK, deterministic sha256(token|warp)%N picker, normalizes WG link; appends reserve ?? ���������� ������ � WARP to /sub/auto_happ.txt and /sub/incy.txt (INCY keeps existing VLESS emergency slot).
+- Cloudflare worker (cloudflare/worker.ts): added env CF_WARP_WIREGUARD_LINKS/CF_WARP_WIREGUARD_LINK, deterministic sha256(token|warp)%N picker, normalizes WG link; appends reserve ??    WARP to /sub/auto_happ.txt and /sub/incy.txt (INCY keeps existing VLESS emergency slot).
 - Removed open .txt mirrors: deleted generated/nodes_backup*.txt, generated/incy_backup.txt, generated/subscription_*.txt; workflow no longer commits them. scripts/build_free_snapshot.py now writes generated/free_snapshot.json + obfuscated generated/bundle.json (XOR+base64+sha256, links/incy/emergency_bridges) and cleans legacy txt files. generated/bundle.json refreshed locally from snapshot.
 - Android bootstrap (no open txt): ShieldConfig/ShieldBackupNodes point to jsDelivr bundle (.../generated/bundle.json) + raw fallback; ShieldRepository decodes bundle (checksum) with fast 2.5s fetch and accepts wireguard links; ShieldLicense.activate() keeps provisional local activation when SVS1 format is valid but panel network is unavailable (real sync later).
 - Mini App/site: replaced old txt mirror hint with jsDelivr bootstrap bundle hint + copy button (site/webapp/index.html) and updated site/index.html; worker connect page shows jsDelivr bootstrap link + copy button.
@@ -2972,3 +2972,37 @@ px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. Full pytest/A
 - Checks: node --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; targeted pytest 9 passed. Shield tests/build: BUILD SUCCESSFUL (arm64-v8a), assets/TaskoVPN.apk updated.
 - Deploy: worker taskovpn-edge version 42673408-e4ad-4992-a304-8a40713fcbf3; pages taskovpn-sub https://d15ded6b.taskovpn-sub.pages.dev.
 - Pending: GitHub Release v1.1.0 upload (APK asset), CLOUDFLARE_API_TOKEN repo secret + run Update free node snapshot workflow for WARP keys, physical ADB button click audit on Telegram bot/Mini App.
+
+## Update 2026-12-04 21:47:02 +03:00 - Encoding/hygiene hotfix (agent)
+- site/webapp/app.js: renderPlans() restored clean UTF-8 (title/meta ${p.days} .   ?   Stars, badge     Stars  CryptoBot, button labels /). setScreen() now explicitly hides #sec-plans and .plans-list/#plansList when switching to devices/ref/referrals/account.
+- cloudflare/worker.ts: fixed broken mini-app web_app button text to  - (TASKO VPN); AI assistant reply keyboard button set to   and AI exit handler matches  /menu. TG_WEBAPP_URL bumped to .../webapp/?v=8 for cache bust.
+- scripts/check_text_hygiene.py: added strict literal ??? guard for .ts/.js/.html/.py/.kt (with small regex-definition exceptions) + case-insensitive self-skip. CI lint already runs hygiene.
+- scripts/pre-commit added (repo template). BLOCKED by CC Safety Net from writing .git/hooks/pre-commit; user must install manually (Copy-Item scripts/pre-commit .git/hooks/pre-commit in an allowed shell / or enable hook).
+- cloudflare/wrangler.toml: added TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=8". No deploy performed (requires explicit confirmation).
+- Checks: python scripts/check_text_hygiene.py OK; pytest -q tests/test_text_hygiene.py tests/test_stage1_sbp_bot_buttons.py => 4 passed.
+- Note: pre-existing broken ??? mojibake strings in worker.ts/Kotlin were cleaned where found to satisfy new gate; some texts were replaced mechanically (ellipsis) where original Russian was unrecoverable.
+
+2f. РАУНД 2026-05-12: ТОП-50 SNAPSHOT, FAILOVER, PAID/TRIAL SPLIT, ADS CTA
+--------------------------------------------------------------------------------
+[+] scripts/build_free_snapshot.py: TOP_LIMIT=50 (env override), MAX_LATENCY_MS=700,
+    host banlist generated/host_banlist.json (2 fail подряд -> бан 24ч), банлист
+    сохраняется в snapshot-процессе; минимум валидных узлов снижен до 20.
+[+] scripts/xray_http_validate.py: фильтр captcha/sorry/429 сохранён + добавлен
+    лимит задержки (max_latency_ms=700 по умолчанию, парс latency/delay из JSON).
+[+] .github/workflows/update-nodes.yml: убрана ежечасная генерация WARP, добавлен
+    коммит host_banlist.json, порог валидных узлов 20.
+[+] .github/workflows/warp-keys.yml: новый weekly workflow (понедельник 03:20 UTC)
+    генерирует 12 WARP ключей и загружает в CF_WARP_WIREGUARD_LINKS через wrangler
+    secret put (требует CLOUDFLARE_API_TOKEN в secrets).
+[+] scripts/generate_warp_keys.py: WARP_COUNT по умолчанию 12.
+[+] cloudflare/worker.ts: /sub/incy.txt и /sub/auto_happ.txt различают paid vs trial
+    (plan из SVS1 payload). Paid: быстрые snapshot-узлы + личные CF/WARP мосты в
+    топе. Trial/ad: обычный публичный snapshot пул, мосты только резервом.
+[+] ShieldVPN ShieldVpnController.triggerWatchdogFailover(): тихий hot-swap по
+    топ-5 кандидатам без перевода UI в Disconnected/Error; fallback reconnect только
+    после исчерпания топ-5.
+[+] site/webapp/index.html+app.js: карточка бесплатных дней поднята выше и
+    сделана заметной (крупная CTA "Получить +1 день за просмотр", задания спонсоров),
+    починен wiring watchAdBtn/openTasksBtn.
+[~] Деплой worker/pages и setChatMenuButton ?v=8 — выполняется по запросу
+    пользователя (разрешение на деплой дано в чате). Реальные токены не логировались.

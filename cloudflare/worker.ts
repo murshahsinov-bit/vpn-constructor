@@ -379,7 +379,7 @@ export function renameLink(link: string, name: string): string {
   } catch { return link.trim(); }
 }
 
-export function normalizeEmergencyVless(link: string, name = "? ????????? ?????? (Cloudflare, ???? ???? ?? ???? ????)"): string {
+export function normalizeEmergencyVless(link: string, name = "Резервный ключ (Cloudflare)"): string {
   try {
     const u = new URL(link.trim());
     if (u.protocol.toLowerCase() !== "vless:") return renameLink(link.trim(), name);
@@ -694,7 +694,8 @@ async function fetchSnapshotEntries(env: Env): Promise<Array<{link:string;latenc
   } catch { return []; }
 }
 
-export async function buildIncyFeed(env: Env, token: string, _plmn: string): Promise<string> {
+export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean }): Promise<string> {
+  const isPaid = opts?.paid === true;
   const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as Array<{link:string;latency_ms:number}>);
   const custom = collectCustomFreeNodes(env);
   const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
@@ -749,23 +750,34 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string): Pro
   }
 
   const out: string[] = [];
-  // RU-first: emergency WS+TLS bridge is verified reachable from RU; put it as Auto 1.
-  if (emergencyNorm) out.push(renameLink(emergencyNorm, "⚡ Auto (Лучший пинг)"));
-  for (let i = 0; i < regular.length && out.length < 5; i++) {
-    out.push(renameLink(regular[i], `Auto ${out.length + 1}`));
+  if (isPaid) {
+    // Paid: fastest verified public nodes + personal CF/WARP bridges first.
+    const fast = regular[0] || (snapshotPreferred[0] || ownPreferred[0] || "");
+    if (fast) out.push(renameLink(fast, "⚡ Auto (Лучший пинг)"));
+    if (emergencyNorm) out.push(renameLink(emergencyNorm, "🛡 Auto (Резервный мост)"));
+    if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
+    for (let i = 1; i < regular.length && out.length < 6; i++) {
+      out.push(renameLink(regular[i], `Auto ${out.length + 1}`));
+    }
+    // explicit manual reserves
+    if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) {
+      out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
+    }
+    if (warp && !out.some(x => x.includes('WARP') && x.includes('РЕЗЕРВ'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+  } else {
+    // Trial/ad: regular public snapshot pool first; personal bridges only as fallback reserve.
+    for (let i = 0; i < regular.length && out.length < 5; i++) {
+      out.push(renameLink(regular[i], out.length === 0 ? "⚡ Auto (Лучший пинг)" : `Auto ${out.length + 1}`));
+    }
+    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
+    if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+    if (!out.length && emergencyNorm) out.push(emergencyNorm);
   }
-  // explicit reserve copy for manual fallback
-  if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
-  if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE 3 (WARP)"));
-  if (!emergencyNorm) {
-    const envEmergency = collectEmergencyLinks(env)[0];
-    if (envEmergency && !out.some(x => x.split('#')[0] === envEmergency.split('#')[0])) out.push(envEmergency);
-  }
-  if (!out.length && emergencyNorm) out.push(emergencyNorm);
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
-export async function buildAutoHappFeed(env: Env, token: string): Promise<string> {
+export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?: boolean }): Promise<string> {
+  const isPaid = opts?.paid === true;
   const snapshotLinks = await fetchSnapshot(env).catch(() => [] as string[]);
   const custom = collectCustomFreeNodes(env).map((l, i) => hardenVless(l, i, false, false));
   const dynamic = (await listActiveDynamicNodes(env).catch(() => [] as string[])).map((l, i) => hardenVless(l, i + custom.length, false, false));
@@ -791,10 +803,27 @@ export async function buildAutoHappFeed(env: Env, token: string): Promise<string
   }
   const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
 
-  const out = [...ownFree, ...topSnapshot.slice(0, 150)];
+  const emergency = await pickEmergencyLink(env, token);
+  const emergencyNorm = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
   const warp = await pickWarpLink(env, token);
-  if (warp) out.push(normalizeWarpLink(warp, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ · WARP"));
-  // Emergency VLESS bridge remains in INCY feed; WARP reserve is appended for manual fallback.
+  const out: string[] = [];
+  if (isPaid) {
+    // Paid: fastest verified snapshot nodes first, then personal CF/WARP bridges.
+    const snap = topSnapshot.slice(0, 150);
+    if (snap[0]) out.push(renameLink(snap[0], "⚡ Auto (Лучший пинг)"));
+    if (emergencyNorm) out.push(renameLink(emergencyNorm, "🛡 Auto (Резервный мост)"));
+    if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
+    for (let i = 1; i < snap.length && out.length < 160; i++) out.push(snap[i]);
+    for (const l of ownFree) { if (!out.some(x => x.split('#')[0] === l.split('#')[0])) out.push(l); }
+    if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ"));
+    if (warp && !out.some(x => x.includes('RESERVE (WARP)') || x.includes('WARP мост'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+  } else {
+    // Trial/ad: public snapshot pool first; bridges only as reserve.
+    const snap = topSnapshot.slice(0, 150);
+    out.push(...ownFree, ...snap);
+    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ"));
+    if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+  }
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
@@ -2215,7 +2244,7 @@ async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Respons
     if (!uid) uid = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
     if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
     const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
-    const tgBody = { title: `TASKO VPN ? ${plan.title}`, description: `?????? ?? ${plan.days} ????.`, payload, currency: "XTR", prices: [{ label: plan.title, amount: plan.price_stars }] };
+    const tgBody = { title: `TASKO VPN · ${plan.title}`, description: `Доступ на ${plan.days} дней.`, payload, currency: "XTR", prices: [{ label: plan.title, amount: plan.price_stars }] };
     const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tgBody) });
     const tgData: any = await tgResp.json().catch(() => ({}));
     if (!tgResp.ok || !tgData?.ok) return json(200, { ok:false, error: "telegram_invoice_failed", detail: String(tgData?.description || tgResp.status), fallback_bot_url }, origin);
@@ -2292,23 +2321,23 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
     if (!uid) uid = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
     if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
     const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
-    if (!cryptoToken) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "?????? ????? CryptoBot ???????? ?????????? ? Mini App.", fallback_bot_url }, origin);
+    if (!cryptoToken) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "Оплата через CryptoBot временно недоступна в Mini App.", fallback_bot_url }, origin);
     const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
-    const cbResp = await fetch("https://pay.crypt.bot/api/createInvoice", { method: "POST", headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" }, body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(plan.price_rub), description: `TASKO VPN ? ${plan.title} (${plan.days} ????)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" }) });
+    const cbResp = await fetch("https://pay.crypt.bot/api/createInvoice", { method: "POST", headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" }, body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(plan.price_rub), description: `TASKO VPN · ${plan.title} (${plan.days} дней)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" }) });
     const cbData: any = await cbResp.json().catch(() => ({}));
     const inv = cbData?.result || {};
     const invoiceId = String(inv?.invoice_id || inv?.id || "");
     const payUrl = String(inv?.mini_app_invoice_url || inv?.bot_invoice_url || inv?.web_app_invoice_url || inv?.pay_url || "");
-    if (!cbResp.ok || !cbData?.ok || !payUrl) return json(200, { ok:false, error: "cryptobot_create_failed", message: "?? ??????? ??????? ???? CryptoBot. ?????????? ?????? ? ????.", detail: String(cbData?.error?.name || cbData?.description || cbResp.status), fallback_bot_url }, origin);
+    if (!cbResp.ok || !cbData?.ok || !payUrl) return json(200, { ok:false, error: "cryptobot_create_failed", message: "Не удалось создать счёт CryptoBot. Попробуйте оплату в боте.", detail: String(cbData?.error?.name || cbData?.description || cbResp.status), fallback_bot_url }, origin);
     try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(invoiceId || `cb-${payload}`, "cryptobot", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",invoiceId,payUrl}), now, now).run(); } } catch {}
     return json(200, { ok:true, invoice_id: invoiceId, pay_url: payUrl }, origin);
   } catch (e:any) {
     const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
-    return json(200, { ok:false, error: "internal_error", message: "?????? ???????? ???????. ???????? ?????? ? ????.", fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
+    return json(200, { ok:false, error: "internal_error", message: "Ошибка создания платежа. Попробуйте оплату в боте.", fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
   }
 }
 
-const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=7";
+const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=8";
 const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
 const TG_SUPPORT_URL = "https://t.me/SKPbITb";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
@@ -2323,11 +2352,11 @@ async function tgApi(env: Env, method: string, body: any): Promise<any> {
 }
 
 function tgMainKeyboard() {
-  return { keyboard: [[{ text: "🛒 Купить доступ" }, { text: "🎁 Пробный период" }],[{ text: "📱 Мой доступ" }, { text: "🔗 Рефералка" }],[{ text: "🤖 ИИ-помощник" }, { text: "ℹ️ Помощь" }]], resize_keyboard: true };
+  return { keyboard: [[{ text: "Купить доступ" }, { text: "Пробный ключ" }],[{ text: "Мой доступ" }, { text: "Профиль" }],[{ text: "AI-помощник" }, { text: "Поддержка" }]], resize_keyboard: true };
 }
 function tgMainKeyboard_old() {
   return { inline_keyboard: [
-    [{ text: "Открыть мини-приложение", web_app: { url: TG_WEBAPP_URL } }],
+    [{ text: "Открыть мини-приложение (TASKO VPN)", web_app: { url: TG_WEBAPP_URL } }],
     [{ text: "Пробный период", callback_data: "trial" }, { text: "Купить подписку", callback_data: "buy" }],
     [{ text: "Моя подписка", callback_data: "mine" }, { text: "Как подключиться", callback_data: "help" }],
     [{ text: "Рефералы", callback_data: "ref" }, { text: "Промокод", callback_data: "promo" }],
@@ -2556,8 +2585,8 @@ async function takePromoWaiting(env: Env, userId: string): Promise<boolean> {
 async function tgSendApk(env: Env, chatId: number | string) {
   const releaseUrl = (env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk").trim();
   const releasePage = "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest";
-  const text = "?? <b>TASKO VPN ??? Android</b>\n\n???????? ?????????? APK ?? ??????????? ?????? GitHub Releases.\n????? ????????? ???????? ?????????? ? ??????????? ?????? ?? ????? ??? ???????? ???????.";
-  await tgSend(env, chatId, text, { reply_markup: { inline_keyboard: [[{ text: "?? ??????? APK (GitHub)", url: releaseUrl }], [{ text: "?? ???????? ??????", url: releasePage }], [{ text: "?? ??????? ????", url: TG_SITE_URL }]] } });
+  const text = "?? <b>TASKO VPN … Android</b>\n\n… … APK ?? … … GitHub Releases.\n… … … … ? … … ?? … … … ….";
+  await tgSend(env, chatId, text, { reply_markup: { inline_keyboard: [[{ text: "?? … APK (GitHub)", url: releaseUrl }], [{ text: "?? … …", url: releasePage }], [{ text: "?? … …", url: TG_SITE_URL }]] } });
   return true;
 }
 async function tgHandleStart(env: Env, chatId: number, from: any) {
@@ -2762,30 +2791,30 @@ function aiProviders(env: Env): Array<{name:string;url:string;key:string;model:s
 export function askTaskoAiBuiltin(question: string): string {
   const q = String(question || "").toLowerCase();
   const has = (...xs: string[]) => xs.some(x => q.includes(x));
-  if (has("??????? ????", "????", "??????", "??? vpn", "??? ???", "vless", "incy")) {
-    return "?? ??????? ????: ? ???? ??????? ???????? ????? (??? /quickkey), ???? ? ????-?????????? (???????) ??????? ????????? ??????? ????? ? ???????????? ??? ? INCY. ??? ??????? VLESS-???? ??? ??????? ??? ???????? ?? ??????.";
+  if (has("… …", "…", "…", "… vpn", "… …", "vless", "incy")) {
+    return "?? … …: ? … … … … (… /quickkey), … ? …-… (…) … … … … ? … … ? INCY. … … VLESS-… … … … … ?? ….";
   }
-  if (has("???????", "??? ?????", "??????", "android", "???????", "ios", "iphone", "?????", "???????")) {
-    return "???????????: 1) ???????? @taskovpnbot ? ????-??????????. 2) ??????????? ??????? ?????? (3 ???) ??? ???????? ?????. 3) ??????? ????????????? ? INCY? (Android/iOS) ??? ??????????? ??????? ????. ???? ?????? ?? ?????? ?? ???????? ? ????, ??????????? ??????? VLESS-????.";
+  if (has("…", "… …", "…", "android", "…", "ios", "iphone", "…", "…")) {
+    return "…: 1) … @taskovpnbot ? …-…. 2) … … … (3 …) … … …. 3) … … ? INCY? (Android/iOS) … … … …. … … ?? … ?? … ? …, … … VLESS-….";
   }
-  if (has("?????", "????", "?????", "?????", "stars", "???", "?????", "cryptobot", "???????", "???")) {
-    return "?????? TASKO VPN: 59 ? / 30 ????, 149 ? / 90 ????, 249 ? / 180 ????, 399 ? / 365 ????. ??????: ?????/??? (Platega), Telegram Stars, CryptoBot. ????? ????? ?????? ? 10 000 ?. ?????????: @SKPbITb.";
+  if (has("…", "…", "…", "…", "stars", "…", "…", "cryptobot", "…", "…")) {
+    return "… TASKO VPN: 59 ? / 30 …, 149 ? / 90 …, 249 ? / 180 …, 399 ? / 365 …. …: …/… (Platega), Telegram Stars, CryptoBot. … … … ? 10 000 ?. …: @SKPbITb.";
   }
-  if (has("????", "trial", "???????", "3 ???")) {
-    return "??????? ??????: 3 ???, ???? ??? ?? ??????????/???????. ??????????? ? ???? ??????? ???????? ??????? ??? ? ????-?????????? ??????? ????????????? ??????? ???????.";
+  if (has("…", "trial", "…", "3 …")) {
+    return "… …: 3 …, … … ?? …/…. … ? … … … … … ? …-… … … … ….";
   }
-  if (has("???????", "?????", "???????")) {
-    return "??????????? ?????????: ? ???? ??????? ??????????? ??? ???????? ?????? ???????? ? ????-??????????. ?????????? ?????? ? ?????????? ??. ?????? ??????????? ?? ???????? ???????.";
+  if (has("…", "…", "…")) {
+    return "… …: ? … … … … … … … ? …-…. … … ? … ??. … … ?? … ….";
   }
-  if (has("?? ??????", "????", "?? ?????", "?????", "??????", "???????")) {
-    return "???????????: 1) ?????????, ??? ???????? ??????? (??? ? ??? ??????). 2) ???????? ????????/???????????????? ??????? ????. 3) ????????? ????? ? ???????? ?? ??????????. 4) ???? ?????? ???????? ? ???????? @SKPbITb ? ??????? ?????? ?????????? ? ??? ?????? ?? ????????.";
+  if (has("?? …", "…", "?? …", "…", "…", "…")) {
+    return "…: 1) …, … … … (… ? … …). 2) … …/… … …. 3) … … ? … ?? …. 4) … … … ? … @SKPbITb ? … … … ? … … ?? ….";
   }
-  return "? ?????? ? TASKO VPN: ??????????? (Android/iOS/INCY), ?????? 59/149/249/399 ?, ?????? (?????/???/Stars/CryptoBot), ??????? ?????? 3 ???, ??????? ???? (?????? ??? VPN), ????????. ???????? ??? ?????? ?????????. ?????????: @SKPbITb.";
+  return "? … ? TASKO VPN: … (Android/iOS/INCY), … 59/149/249/399 ?, … (…/…/Stars/CryptoBot), … … 3 …, … … (… … VPN), …. … … … …. …: @SKPbITb.";
 }
 
 async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
   const msg = String(userMessage || "").trim().slice(0, 2000); if (!msg) return "Напишите вопрос, и я помогу.";
-  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. ?? ???????? ????????? ??????? ??? ????. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
+  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, вежливо и по делу на русском. Помогай по установке, тарифам (59/149/249/399 ₽), оплате (Platega СБП/карта), пробному периоду (3 дня), подключению Android/iOS, промокодам и базовой диагностике. Не давай незаконных инструкций. ?? … … … … …. Если вопрос вне поддержки TASKO VPN — мягко верни к теме. Для возвратов/сложных случаев направляй к @SKPbITb.";
   const user = contextInfo ? `Контекст: ${contextInfo}\n\nВопрос пользователя: ${msg}` : msg;
   const body:any = { model:"gpt-4o-mini", messages:[{role:"system",content:system},{role:"user",content:user}], temperature:0.3, max_tokens: Math.max(128, Math.min(700, Number((env as any).AI_MAX_TOKENS || 350) || 350)) };
   for (const p of aiProviders(env)) { try { const headers: Record<string,string> = { "content-type":"application/json", ...(p.extraHeaders||{}) }; if (p.key) headers["authorization"] = `Bearer ${p.key}`; const answer = await fetchAiText(p.url, { method:"POST", headers, body: JSON.stringify({ ...body, model:p.model }) }, 8000); if (answer) return answer.slice(0, 3500); } catch {} }
@@ -2797,7 +2826,7 @@ function aiDayKey(): string { return new Date().toISOString().slice(0,10); }
 async function aiRateLimitAllow(env: Env, id: string): Promise<boolean> { const day = aiDayKey(); const tg = String(id||"").trim() || "anon"; try { if (env.DB) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_daily_usage (tg_id TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(tg_id, day))").run(); const row = await env.DB.prepare("SELECT count FROM ai_daily_usage WHERE tg_id=?1 AND day=?2 LIMIT 1").bind(tg, day).first<{count:number}>(); const n = Number((row as any)?.count || 0); if (n >= AI_DAILY_LIMIT) return false; await env.DB.prepare("INSERT INTO ai_daily_usage(tg_id,day,count,updated_at) VALUES(?1,?2,1,unixepoch()) ON CONFLICT(tg_id,day) DO UPDATE SET count=count+1, updated_at=unixepoch()").bind(tg, day).run(); return true; } } catch {} const k = `ai:${tg}:${day}`; const cur = AI_MEM_USAGE.get(k); const n = cur ? cur.count : 0; if (n >= AI_DAILY_LIMIT) return false; AI_MEM_USAGE.set(k, { day, count: n + 1 }); return true; }
 async function setAiDialogMode(env: Env, userId: string, on: boolean): Promise<void> { if (!env.DB) return; try { const k = `ai_mode:${userId}`; if (on) await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,'1',unixepoch()) ON CONFLICT(k) DO UPDATE SET v='1', updated_at=unixepoch()").bind(k).run(); else await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(k).run(); } catch {} }
 async function getAiDialogMode(env: Env, userId: string): Promise<boolean> { if (!env.DB) return false; try { const k = `ai_mode:${userId}`; const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(k).first<{v:string}>(); return String((row as any)?.v || "") === "1"; } catch { return false; } }
-function tgAiKeyboard() { return { keyboard: [[{ text: "?? ? ????" }]], resize_keyboard: true }; }
+function tgAiKeyboard() { return { keyboard: [[{ text: "? …" }]], resize_keyboard: true }; }
 async function handleAiAsk(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -2806,7 +2835,7 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
     const message = String(body?.question || body?.message || body?.q || "").trim();
-    if (!message) return json(200, { ok: true, answer: askTaskoAiBuiltin("??? ?????????????") }, origin);
+    if (!message) return json(200, { ok: true, answer: askTaskoAiBuiltin("как подключиться") }, origin);
     const trimmed = message.slice(0, 2000);
     let userKey = "";
     const initData = String(body?.initData || body?.init_data || "").trim();
@@ -2823,13 +2852,13 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
       userKey = `ip:${ip}`;
     }
     const allowed = await aiRateLimitAllow(env, userKey).catch(() => true);
-    if (!allowed) return json(200, { ok: true, answer: "????? ??-????????? ?? ??????? ???????? (15 ???????? ? ?????). ???????? @SKPbITb, ???? ????? ????? ?????." }, origin);
+    if (!allowed) return json(200, { ok: true, answer: "Лимит AI-помощника на сегодня исчерпан (15 запросов в сутки). Напишите @SKPbITb, если нужна помощь прямо сейчас." }, origin);
     const context = String(body?.context || "").trim().slice(0, 800);
     const answer = await askTaskoAi(env, trimmed, context).catch(() => askTaskoAiBuiltin(trimmed));
     return json(200, { ok: true, answer: String(answer || askTaskoAiBuiltin(trimmed)) }, origin);
   } catch (e: any) {
     const q = ""; try { /* ignore */ } catch {}
-    return json(200, { ok: true, answer: askTaskoAiBuiltin("??? ???????????? ? ?????????") }, origin);
+    return json(200, { ok: true, answer: askTaskoAiBuiltin("как подключиться к сервису") }, origin);
   }
 }
 function makeComebackPromo(userId: string): string { const ymd = new Date().toISOString().slice(0,10).replace(/-/g, ""); const suffix = String(userId || "").replace(/\D/g, "").slice(-4).padStart(4, "0"); return `BACK20-${ymd}-${suffix}`.toUpperCase(); }
@@ -2920,7 +2949,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
           await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
         } else {
-          await tgSend(env, chatId, "?????? ????????.", { reply_markup: tgMainKeyboard() });
+          await tgSend(env, chatId, "Выберите действие.", { reply_markup: tgMainKeyboard() });
         }
         return json(200, { ok: true });
       }
@@ -2946,12 +2975,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
       const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(clean) || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
 
-      const isQuickKey = cmd === "/quickkey" || clean === "??????? ????" || lower.includes("??????? ????") || lower.includes("quick key") || clean.includes("???????");
+      const isQuickKey = cmd === "/quickkey" || clean === "… …" || lower.includes("… …") || lower.includes("quick key") || clean.includes("…");
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
-      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
-      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"? ??????? ???? (?????? ??? VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"? … … (… … VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isSite) { await tgSend(env, chatId, "\u0421\u0430\u0439\u0442 TASKO VPN: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0430\u0439\u0442", url:TG_SITE_URL}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); return json(200, { ok: true }); }
       if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
@@ -2960,22 +2989,22 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isQuickKey) {
         const q = await fetchQuickVlessKey(env);
         if (q?.key) {
-          const msg = `?? <b>??????? ???? (?????? ??? VPN)</b>
+          const msg = `?? <b>… … (… … VPN)</b>
 
-?????????? ???? ???? ? ???????????? ? INCY (Android/iOS) ??? ??????? VLESS-????:
+… … … ? … ? INCY (Android/iOS) … … VLESS-…:
 
 <code>${escapeHtml(q.key)}</code>
 
-??? ?????????????: ???????? INCY ? + ? ?????? ?? ?????? (??? ???????? ????). ???? ???? ?? ?????????, ??????????? ?????? ???????? ????-??????????? ? ???????? ????????.`;
-          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"??????? ????-??????????", web_app:{url:TG_WEBAPP_URL}}],[{text:"??? ??????", callback_data:"mine"}]] } });
+… …: … INCY ? + ? … ?? … (… … …). … … ?? …, … … … …-… ? … ….`;
+          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"… …-… (TASKO VPN)", web_app:{url:TG_WEBAPP_URL}}],[{text:"… …", callback_data:"mine"}]] } });
         } else {
-          await tgSend(env, chatId, "? ?? ??????? ???????? ??????? ???? ??????. ???????? ????-?????????? ??? ????????? ?????.", { reply_markup: tgMainKeyboard() });
+          await tgSend(env, chatId, "Не удалось получить быстрый ключ сейчас. Откройте мини-приложение для получения ключа.", { reply_markup: tgMainKeyboard() });
         }
         return json(200, { ok: true });
       }
       const isAiCmd = cmd === "/ai" || clean === "ии-помощник" || clean === "ии помощник" || lower === "🤖 ии-помощник" || clean === "ai-помощник" || clean.includes("ии-помощник") || (clean.includes("помощник") && clean.includes("ии"));
       if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Я отвечу в этом чате.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
-      if (clean === "в меню" || lower === "◀️ в меню" || lower === "выйти из ai режима") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
+      if (clean === "? …" || lower === "? …" || lower === "menu" || lower === "… ?? ai …") { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
       // default: show menu (no dead-end)
       await tgSend(env, chatId, "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:", { reply_markup: tgMainKeyboard() });
@@ -2993,9 +3022,9 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       } else if (data === "quickkey") {
         const q = await fetchQuickVlessKey(env);
         if (q?.key) {
-          await tgEdit(env, chatId, msgId, `?? <b>??????? ???? (?????? ??? VPN)</b>\n\n?????????? ???? ? ???????????? ? INCY (Android/iOS):\n\n<code>${escapeHtml(q.key)}</code>\n\n??????: ??????????? ???? ? INCY ? ?????? ?? ?????? ? ????????????. ???? ?? ????????? ? ??????????? ???????? ?? ????-??????????.`, { reply_markup: { inline_keyboard: [[{text:"? ??????? ???? (?????? ??? VPN)"}]] } });
+          await tgEdit(env, chatId, msgId, `⚡ <b>Быстрый ключ (резерв для VPN)</b>\n\nСкопируйте ключ и импортируйте в INCY (Android/iOS):\n\n<code>${escapeHtml(q.key)}</code>\n\nСовет: вставьте ключ в INCY через «+» → «Вставить из буфера». Если не работает — получите рабочий ключ в мини-приложении.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:TG_WEBAPP_URL}}]] } });
         } else {
-          await tgEdit(env, chatId, msgId, "? ?? ??????? ???????? ??????? ???? ??????. ?????????? ?????.", { reply_markup: { inline_keyboard: [[{text:"? ????", callback_data:"menu"}]] } });
+          await tgEdit(env, chatId, msgId, "Не удалось получить быстрый ключ сейчас. Попробуйте позже.", { reply_markup: { inline_keyboard: [[{text:"В меню", callback_data:"menu"}]] } });
         }
       } else if (data === "buy") {
         await tgEdit(env, chatId, msgId, "Выберите тариф:\n\n59 / 149 / 249 / 399 ₽\nЛимит одного платежа — 10 000 ₽.", { reply_markup: tgPlansKeyboard() });
@@ -3184,18 +3213,20 @@ export default {
 
       if (path === "/sub/incy.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const isPaid = String(auth.payload?.plan || "") !== "trial";
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detectOperatorFromRequest(req).plmn;
-        const body = await buildIncyFeed(env, auth.token, plmn);
+        const body = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid });
         return subCachePut(cacheKey, body);
       }
       if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const isPaid = String(auth.payload?.plan || "") !== "trial";
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
-        const body = await buildAutoHappFeed(env, auth.token);
+        const body = await buildAutoHappFeed(env, auth.token, { paid: isPaid });
         return subCachePut(cacheKey, body);
       }
 
