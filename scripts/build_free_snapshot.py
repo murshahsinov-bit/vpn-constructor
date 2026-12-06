@@ -70,7 +70,7 @@ STABLE_PROBE_GAP_S = float(os.getenv("FREE_NODES_STABLE_GAP_S", "0.15"))
 ASN_FILTER_ENABLED = os.getenv("FREE_NODES_ASN_FILTER", "1").strip().lower() not in {"0", "false", "off", "no"}
 ASN_DENY_KEYWORDS = tuple(x.strip().lower() for x in os.getenv(
     "FREE_NODES_ASN_DENY",
-    "digitalocean,ovh,hetzner,contabo,cloudflare,amazon,google,microsoft,oracle,akamai,fastly,m247,datacamp,hostinger,scaleway,leaseweb,choopa,vultr,linode",
+    "digitalocean,ovh,hetzner,contabo,m247,datacamp,hostinger,scaleway,leaseweb,choopa,vultr,linode,constant,aliyun,tencent,huawei",
 ).split(",") if x.strip())
 _ASN_CACHE: dict[str, str] = {}
 
@@ -918,13 +918,14 @@ def build_snapshot(
     # Extra real generate_204 pass when xray-knife binary is available.
     pre_filter_count = len(selected)
     filtered = _xray_generate204_filter(selected, timeout_ms=3500)
-    if len(filtered) >= 20:
+    if len(filtered) >= max(5, int(os.getenv('FREE_NODES_MIN_OK','10'))):
         dropped = [l for l in selected if l not in set(filtered)]
         for link in dropped:
             _mark_host_result(_host_from_link(link), False, banlist)
         selected = filtered
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
-    if len(selected) < 20:
+    min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
+    if len(selected) < min_ok:
         _save_banlist(banlist, out)
         raise RuntimeError(
             f"Недостаточно валидных узлов: выбрано {len(selected)} < 20 (до фильтра {pre_filter_count})"

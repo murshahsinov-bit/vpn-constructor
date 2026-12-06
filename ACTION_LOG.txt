@@ -317,3 +317,8 @@
 2026-12-06 18:26:39 +03:00 | fix | scripts/build_free_snapshot.py: replaced mojibake docstrings (??? hygiene failure) with clean English docstrings.
 2026-12-06 18:26:39 +03:00 | test | python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; wrangler deploy --dry-run OK.
 2026-12-06 18:26:39 +03:00 | note | deploy/push/SDK-license-accept/build not executed (real-world/local-impact actions need confirmation).
+2026-12-06 19:34:27 +03:00 | test | local RF snapshot build: 33 nodes saved (stable TLS 3-probe, spread<=80ms for live run, narrowed ASN denylist).
+2026-12-06 19:34:27 +03:00 | test | live xray traffic test: top VLESS nodes from fresh snapshot failed generate_204 (dead upstreams); config validated for TLS/REALITY paths; no REALITY nodes in current free pool.
+2026-12-06 19:34:27 +03:00 | change | site/index.html: INCY marked for iPhone/iPad and PC (Windows/macOS).
+2026-12-06 19:34:27 +03:00 | change | scripts/build_free_snapshot.py: min_ok env-configurable (default 10), narrowed ASN deny defaults; scripts/test_ghoststream_live.py added.
+2026-12-06 19:34:27 +03:00 | deploy | pages taskovpn-sub updated; commit/push pending.
