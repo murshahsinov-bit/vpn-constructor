@@ -322,3 +322,4 @@
 2026-12-06 19:34:27 +03:00 | change | site/index.html: INCY marked for iPhone/iPad and PC (Windows/macOS).
 2026-12-06 19:34:27 +03:00 | change | scripts/build_free_snapshot.py: min_ok env-configurable (default 10), narrowed ASN deny defaults; scripts/test_ghoststream_live.py added.
 2026-12-06 19:34:27 +03:00 | deploy | pages taskovpn-sub updated; commit/push pending.
+2026-12-06 21:02:38 +03:00 | agent | step0-6: fixed parse_qs/build snapshot gate (xray generate_204 mandatory, skip only in tests), unified /sub/<token> worker+webapp+site+android config, added INCY profile headers/meta, hardened webapp ad lazy-load+task fallback, fixed node-check/hygiene/tests regressions; verified node --check, hygiene, pytest 81 pass, wrangler dry-run ok; local Playwright mock 390x844/360x800 no horizontal overflow/no overlap; deploy/push pending user-approved in-task.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import worker, {
   buildIncyFeed,
-  buildAutoHappFeed,
+  buildAutoCompatFeed,
   handleArgoRegister,
   registerDynamicNode,
   listActiveDynamicNodes,
@@ -129,7 +129,7 @@ async function testAutoHappPriority() {
   });
   await registerDynamicNode(env, ARGO_WS(1));
   await withSnapshot([WS_VLESS(1), WS_VLESS(2)], async () => {
-    const body = await buildAutoHappFeed(env, "token-1");
+    const body = await buildAutoCompatFeed(env, "token-1");
     const lines = body.trim().split(/\n+/);
     assert.ok(lines[0].includes("custom-pages.example.com"), "custom node should be first");
     assert.ok(lines.some(l => l.includes("abc1.trycloudflare.com")), "dynamic argo node should be included");

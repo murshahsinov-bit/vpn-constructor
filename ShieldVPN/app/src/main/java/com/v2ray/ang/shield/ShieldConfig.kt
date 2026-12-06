@@ -46,22 +46,25 @@ object ShieldConfig {
 
     private val subscriptionBase: String get() = "$panelBase/sub"
 
-    /** Android subscription list path (one share link per line). */
+    /** Android subscription list path (one share link per line). Legacy, kept for compatibility. */
     const val SUBSCRIPTION_PATH = "auto_happ.txt"
 
-    /** iOS/TASKO INCY subscription list path. */
+    /** iOS/TASKO INCY subscription list path. Legacy, kept for compatibility. */
     const val SUBSCRIPTION_IOS_PATH = "incy.txt"
 
     /** Fixed MMKV key so re-launches update the same subscription instead of adding new ones. */
     const val SUBSCRIPTION_ID = "shield_default_subscription"
 
-    /** Subscription URL for a paid or trial license. The only credential is the token. */
+    /**
+     * Universal subscription URL (single link for TASKO VPN and INCY).
+     * The token is the only credential; server auto-detects client by User-Agent/format.
+     */
     fun licenseSubscriptionUrl(token: String, plmn: String? = null): String {
         val clean = token.trim()
         if (clean.isEmpty()) return ""
         val operator = ShieldOperatorDetector.normalizePlmn(plmn)
-        val suffix = if (operator.isEmpty()) "" else "&operator=${URLEncoder.encode(operator, "UTF-8")}"
-        return "$subscriptionBase/$SUBSCRIPTION_PATH?token=${URLEncoder.encode(clean, "UTF-8")}$suffix"
+        val suffix = if (operator.isEmpty()) "" else "?operator=${URLEncoder.encode(operator, "UTF-8")}"
+        return "$subscriptionBase/${URLEncoder.encode(clean, "UTF-8")}$suffix"
     }
 
     /** Deep link the bot and the activation page hand back to the app. */

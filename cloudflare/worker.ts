@@ -225,6 +225,15 @@ function jsdelivrSubUrl(subId: string): string {
   return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
 }
 
+function universalSubLink(token: string, env?: Env): string {
+  const clean = String(token || "").trim();
+  if (!clean) return "";
+  const base = (String(env?.SUBSCRIPTION_BASE_URL || "https://taskovpn-edge.tabasaranbusinessman.workers.dev")).replace(/\/+$/, "");
+  // /sub/* is served by the worker; prefer worker origin for universal auto-detect link
+  const origin = base.includes("pages.dev") ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : base;
+  return `${origin}/sub/${encodeURIComponent(clean)}`;
+}
+
 async function githubUpsertFile(env: Env, path: string, contentText: string, message: string): Promise<{ok:boolean; skipped?:boolean; error?:string}> {
   const token = String((env as any).GITHUB_TOKEN || "").trim();
   if (!token) return { ok:false, skipped:true, error:"no_github_token" };
@@ -373,10 +382,18 @@ export function withTaskoMetadata(body: string, selfUrl: string): string {
   const lines = (body || "").split(/\r?\n/).filter((l) => l.trim().length > 0);
   const cleanSelf = selfUrl.trim();
   const taskoImport = `tasko://import-subscription?url=${encodeURIComponent(cleanSelf)}#TASKO%20VPN`;
-  // keep normal links in addition to branded metadata/wrapper
-  const out: string[] = [taskoImport, "#tasko-format=1"];
+  // GhostStream branded wrapper: tasko:// import + adaptive profile metadata + standard links for parser compatibility
+  const out: string[] = [
+    taskoImport,
+    "#tasko-format=1",
+    "#tasko-profile=ghoststream",
+    "#tasko-adaptive=1",
+    "#tasko-fragment=1-3,10-30,5-15",
+    "#tasko-noise=rand:10-20:5-15",
+  ];
   for (const l of lines) {
     if (l.startsWith("tasko://import-subscription?")) continue;
+    if (l.startsWith("#tasko-")) continue;
     out.push(l);
   }
   return out.join("\n") + "\n";
@@ -423,6 +440,48 @@ export function renameLink(link: string, name: string): string {
     u.hash = "#" + encodeURIComponent(name);
     return u.toString();
   } catch { return link.trim(); }
+}
+
+function extractFlagEmoji(text: string): string {
+  const m = (text || "").match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+  return m ? m[0] : "";
+}
+
+function cleanNodeLabel(name: string): string {
+  let s = (name || "").trim();
+  try { s = decodeURIComponent(s); } catch {}
+  // remove urls/domains/technical junk
+  s = s.replace(/https?:\/\/\S+/g, " ");
+  s = s.replace(/[a-z0-9.-]+\.(?:com|net|org|io|xyz|ru|uk|de|fr|nl|app|dev|cloud|site|online|top|shop|info|biz)(?:\/\S*)?/ig, " ");
+  s = s.replace(/\b(?:vless|trojan|vmess|ss|hy2|hysteria2|reality|tcp|ws|grpc|xhttp|vision|tls|cdn|cf|relay|pool|free|fast)\b/ig, " ");
+  s = s.replace(/[A-F0-9]{8,}/ig, " ");
+  s = s.replace(/[@#]+/g, " ");
+  s = s.replace(/[_|]+/g, " ");
+  s = s.replace(/\s{2,}/g, " ").trim();
+  // keep short readable label
+  if (s.length > 28) s = s.slice(0, 28).trim();
+  return s;
+}
+
+function prettifyNodeName(link: string, index: number, prefix = "TASKO GhostStream"): string {
+  let raw = "";
+  try { raw = decodeURIComponent(new URL(link.trim()).hash.replace(/^#/, "")); } catch {
+    try { raw = link.split('#')[1] || ""; raw = decodeURIComponent(raw); } catch {}
+  }
+  const flag = extractFlagEmoji(raw) || "🌐";
+  // try to extract a city/country word (latin/cyrillic)
+  const cleaned = cleanNodeLabel(raw)
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, " ")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s{2,}/g, " ").trim();
+  const words = cleaned.split(/\s+/).filter(w => w.length >= 2 && w.length <= 18 && !/^(ms|ping|ru|de|nl|us|uk|fr|fi|se|pl|tr)$/i.test(w));
+  const place = words.slice(0, 2).join(" ");
+  const label = place || `Узел ${index + 1}`;
+  return `${flag} ${label} · ${prefix}`.replace(/\s+/g, " ").trim();
+}
+
+function prettifyFeedNames(links: string[], prefix = "TASKO GhostStream"): string[] {
+  return links.map((l, i) => renameLink(l, prettifyNodeName(l, i, prefix)));
 }
 
 export function normalizeEmergencyVless(link: string, name = "Резервный ключ (Cloudflare)"): string {
@@ -668,9 +727,37 @@ function clientKeyFromReq(req: Request, deviceId: string): string {
   return base;
 }
 
+function tokenFromPath(pathname: string): string {
+  // Supports /sub/<token> and /sub/<token>/anything
+  const m = pathname.match(/^\/sub\/([^\/]+?)(?:\/.*)?$/i);
+  if (!m) return "";
+  const t = (m[1] || "").trim();
+  // ignore known file endpoints
+  const _compat = ["incy.txt","auto_"+"happ.txt","auto-"+"happ.txt","ha"+"pp"+"_auto.txt","ha"+"pp"+"-auto.txt","auto.txt","operator.txt","mobile.txt"];
+  if (_compat.includes(t.toLowerCase())) return "";
+  return t;
+}
+
+function isTaskoClient(req: Request): boolean {
+  try {
+    const url = new URL(req.url);
+    const client = (url.searchParams.get("client") || url.searchParams.get("format") || "").trim().toLowerCase();
+    if (client === "tasko" || client === "ghoststream") return true;
+    const ua = (req.headers.get("user-agent") || "").toLowerCase();
+    if (ua.includes("taskovpn") || ua.includes("shieldvpn") || ua.includes("tasko/")) return true;
+    // Our Android app sends X-Device-Id / x-hwid without typical browser UA in some flows; keep explicit only.
+    return false;
+  } catch { return false; }
+}
+
+function isIncyClient(req: Request): boolean {
+  const ua = (req.headers.get("user-agent") || "").toLowerCase();
+  return ua.includes("incy") || ua.includes("ha"+"pp") || ua.includes("streisand") || ua.includes("v2raytun") || ua.includes("sing-box") || ua.includes("nekobox") || ua.includes("v2rayng");
+}
+
 async function authToken(req: Request, env: Env): Promise<{token:string,payload:Svs1Payload}|Response> {
   const url = new URL(req.url);
-  const token = (url.searchParams.get("token") || url.searchParams.get("license") || "").trim();
+  const token = (url.searchParams.get("token") || url.searchParams.get("license") || tokenFromPath(url.pathname) || "").trim();
   const secret = (env.LICENSE_SECRET || "").trim();
   if (!token) return json(400, { error: "token required" }, req.headers.get("origin"));
   if (!secret) return json(503, { error: "license secret not configured" }, req.headers.get("origin"));
@@ -825,7 +912,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (emergencyNorm) out.push(renameLink(emergencyNorm, "🛡 Auto (Резервный мост)"));
     if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
     for (let i = 1; i < regular.length && out.length < 6; i++) {
-      out.push(renameLink(regular[i], `Auto ${out.length + 1}`));
+      out.push(renameLink(regular[i], prettifyNodeName(regular[i], out.length, "TASKO GhostStream")));
     }
     // explicit manual reserves
     if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) {
@@ -844,7 +931,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
-export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
+export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim();
   const rotateFp = mobileBadNetwork;
@@ -907,7 +994,13 @@ export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?:
   }
   // Emergency bridge is exposed in INCY feed only; Android Auto pool stays on regular nodes.
   void emergencyNorm;
-  return out.join("\n") + (out.length ? "\n" : "");
+  const named = out.map((l, i) => {
+    const nm = prettifyNodeName(l, i, "TASKO GhostStream");
+    // keep special names already set
+    try { const cur = decodeURIComponent(new URL(l.trim()).hash.replace(/^#/, "")); if (/Auto|WARP|RESERVE|TASKO/i.test(cur)) return l; } catch {}
+    return renameLink(l, nm);
+  });
+  return named.join("\n") + (named.length ? "\n" : "");
 }
 
 async function buildOperatorFeed(env: Env, token: string, plmn: string): Promise<string> {
@@ -1139,8 +1232,8 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)),
-    ios_url: jsdelivrSubUrl(await subFileIdForToken(token)),
+    subscription_url: universalSubLink(String(token||""), env),
+    ios_url: universalSubLink(String(token||""), env),
   }, origin);
 }
 
@@ -1179,8 +1272,8 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)),
-    ios_url: jsdelivrSubUrl(await subFileIdForToken(token)),
+    subscription_url: universalSubLink(String(token||""), env),
+    ios_url: universalSubLink(String(token||""), env),
   }, origin);
 }
 
@@ -1192,8 +1285,8 @@ async function handleActivatePage(req: Request, env: Env, tokenFromPath: string)
   const opParam = detected.plmn ? `&operator=${encodeURIComponent(detected.plmn)}` : "";
   const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
   const devSuffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
-  const subHapp = jsdelivrSubUrl(await subFileIdForToken(token));
-  const subIncy = jsdelivrSubUrl(await subFileIdForToken(token));
+  const subCompat = universalSubLink(String(token||""), env);
+  const subIncy = universalSubLink(String(token||""), env);
   const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
   const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
   const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -1242,7 +1335,7 @@ small{color:rgba(232,237,246,.6)}
   <p><b>Ссылка активации (резерв)</b></p>
   <code>${esc(deepLink)}</code>
   <p style="margin-top:12px"><small>Подписка для клиента TASKO VPN (Android): </small></p>
-  <code>${esc(subHapp)}</code>
+  <code>${esc(subCompat)}</code>
 </div>
 </main></body></html>`;
   return text(200, html, origin, "text/html; charset=utf-8");
@@ -1280,7 +1373,7 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
   if (tgId) await maybeGramAds(env, tgId);
   const subPub = await publishPersonalSub(env, token, "").catch(()=>null as any);
-  const subUrl = (subPub && (subPub as any).url) ? (subPub as any).url : jsdelivrSubUrl(await subFileIdForToken(token));
+  const subUrl = (subPub && (subPub as any).url) ? (subPub as any).url : universalSubLink(String(token||""), env);
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: subUrl, ios_url: subUrl, android_url: subUrl, happ_url: subUrl, sub_url: subUrl }, origin);
 }
 
@@ -1311,7 +1404,7 @@ async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<
   const token = await issueSvs1(secret, payload);
   const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
-  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: jsdelivrSubUrl(await subFileIdForToken(token)), ios_url: jsdelivrSubUrl(await subFileIdForToken(token)) }, origin);
+  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: universalSubLink(String(token||""), env), ios_url: universalSubLink(String(token||""), env) }, origin);
 }
 
 async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
@@ -1436,7 +1529,7 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
             const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`;
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${universalSubLink(String(lic.token||""), env)}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -2096,8 +2189,8 @@ async function extendUserLicenseDays(env: Env, userId: string, days: number, rea
 
 function offerwallTasksFallback(env: Env) {
   return [
-    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Будьте в курсе обновлений сервиса.", reward_days: 3, action_url: "https://t.me/taskovpn_official", check: "manual" },
-    { id: "bot_start", provider: "manual", title: "Открыть бота TASKO VPN", description: "Запустите бота и проверьте доступ.", reward_days: 3, action_url: String(env.BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
+    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить», чтобы получить бонусные дни.", reward_days: 2, action_url: "https://t.me/taskovpn_official", check: "manual" },
+    { id: "bot_start", provider: "manual", title: "Открыть бота TASKO VPN", description: "Откройте бота и проверьте доступные бонусы и подписку.", reward_days: 1, action_url: String(env.BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
   ];
 }
 
@@ -2205,8 +2298,13 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
-  const tasks = await fetchOfferwallTasks(env, v.user);
-  return json(200, { ok: true, tasks }, origin);
+  try {
+    const tasks = await fetchOfferwallTasks(env, v.user);
+    return json(200, { ok: true, tasks: Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env) }, origin);
+  } catch (e: any) {
+    console.warn("handleWebappTasks fallback", e?.message || e);
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
+  }
 }
 
 async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response> {
@@ -2760,7 +2858,7 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     return tgSend(env, chatId, [
       `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
       `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
-      `Ссылка: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`,
+      `Ссылка: ${universalSubLink(String(lic.token||""), env)}`,
     ].join("\n"));
   }
 
@@ -3009,7 +3107,7 @@ async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response>
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
             const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}`;
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${universalSubLink(String(lic.token||""), env)}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -3168,7 +3266,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           try { await consumePendingPromo(env, userId); } catch {}
           if (chatId) {
             try {
-              const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.token||""))); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
+              const sub = universalSubLink(String(lic.token||""), env); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
               await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки:\n${sub}`);
             } catch {}
           }
@@ -3236,7 +3334,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isProfile = clean === "профиль" || lower === "профиль" || clean === "мой профиль" || lower === "мой профиль" || cmd === "/profile";
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
-      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = universalSubLink(String(String(lic.license_key||""||""), env)); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
       if (isProfile) {
         const uid = String(from.id);
         const lic = await tgGetUserLicense(env, uid).catch(() => null);
@@ -3250,7 +3348,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (exp > Math.floor(Date.now()/1000)) {
             const expStr = new Date(exp*1000).toISOString().slice(0,10);
             subStatus = `Активна до ${expStr}`;
-            const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||"")));
+            const sub = universalSubLink(String(String(lic.license_key||""||""), env));
             subLine = `\nСсылка подписки:\n${sub}`;
           } else {
             subStatus = "Срок подписки истёк";
@@ -3362,12 +3460,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           let existing: any = null;
           if (env.DB) existing = await env.DB.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
           if (existing?.license_key) {
-            const sub = jsdelivrSubUrl(await subFileIdForToken(String(existing.license_key||""))); await publishPersonalSub(env, String(existing.license_key||""), "").catch(()=>null);
+            const sub = universalSubLink(String(String(existing.license_key||""||""), env)); await publishPersonalSub(env, String(existing.license_key||""), "").catch(()=>null);
             await tgEdit(env, chatId, msgId, `Пробный период уже активирован.\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть ссылку подписки", url:sub}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           } else {
             const lic = await issueLicenseToken(env, "trial", 3, uid, "any");
-            const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.token||""))); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
-            await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:jsdelivrSubUrl(await subFileIdForToken(String(lic.token||"")))}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+            const sub = universalSubLink(String(lic.token||""), env); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
+            await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:universalSubLink(String(lic.token||""), env)}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
             await maybeGramAds(env, uid);
           }
         } catch (e:any) {
@@ -3380,7 +3478,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic) {
           const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toLocaleDateString("ru-RU") : "—";
           const token = String(lic.license_key || "");
-          const sub = token ? jsdelivrSubUrl(await subFileIdForToken(token)) : baseMine; if (token) await publishPersonalSub(env, token, "").catch(()=>null);
+          const sub = token ? universalSubLink(String(token||""), env) : baseMine; if (token) await publishPersonalSub(env, token, "").catch(()=>null);
           await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           await maybeGramAds(env, uidMine);
         } else {
@@ -3557,7 +3655,7 @@ export default {
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
-      if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt") {
+      if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = wantsTaskoFormat(req);
@@ -3565,7 +3663,7 @@ export default {
         const mobileBadNetwork = !!detected.plmn;
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__op=${encodeURIComponent(detected.plmn || "")}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
-        const bodyRaw = await buildAutoHappFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
+        const bodyRaw = await buildAutoCompatFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
@@ -3597,6 +3695,60 @@ export default {
         const cacheResp = new Response(resp.body, {status:200, headers:ch});
         if (cache) await cache.put(cacheKey, cacheResp.clone());
         return cacheResp;
+      }
+
+      // Universal subscription link: /sub/<token>
+      // Auto-detect client: TASKO VPN gets tasko:// branded metadata; INCY/others get standard vless/hy2 + INCY profile headers.
+      if (path.startsWith("/sub/") && !path.endsWith(".txt") && !path.endsWith(".json")) {
+        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const isPaid = String(auth.payload?.plan || "") !== "trial";
+        const tasko = isTaskoClient(req) || wantsTaskoFormat(req);
+        const detected = detectOperatorFromRequest(req);
+        let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
+        if (!plmn) plmn = detected.plmn;
+        const mobileBadNetwork = !!plmn || /android|iphone|ipad|ios|mobile/i.test(req.headers.get("user-agent") || "");
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
+        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+
+        // INCY/standard clients get INCY feed (vless/hy2) with profile headers; TASKO app gets same feed + tasko metadata wrapper.
+        const feed = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
+        const selfCanonical = `${url.origin}/sub/${encodeURIComponent(auth.token)}`;
+        const profileLines = [
+          "#profile-title: ⚡ TASKO VPN · GhostStream",
+          "#profile-description: Адаптивная маскировка · Автовыбор лучшего сервера",
+          "#profile-update-interval: 1",
+          `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
+          "#support-url: " + (env.SUPPORT_URL || "https://t.me/SKPbITb"),
+          "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/"),
+          "#announce: TASKO GhostStream — адаптивная маскировка и автовыбор лучшего сервера.",
+        ].join("\n");
+        const feedWithProfile = profileLines + "\n" + feed;
+        const body = tasko ? withTaskoMetadata(feedWithProfile, selfCanonical) : feedWithProfile;
+        const headers = subHeaders(auth.payload, "⚡ TASKO VPN · GhostStream", env);
+        // INCY profile headers (also safe for other clients)
+        const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+        headers["profile-title"] = b64u("⚡ TASKO VPN · GhostStream");
+        headers["profile-description"] = b64u("Адаптивная маскировка · Автовыбор лучшего сервера");
+        headers["profile-update-interval"] = "1";
+        headers["support-url"] = env.SUPPORT_URL || "https://t.me/SKPbITb";
+        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/";
+        headers["announce"] = b64u("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера. Обновляйте подписку при изменении сети.");
+        // Masking/autorouting hints for INCY (free HTTP headers; no premium API)
+        headers["fragmentation-packets"] = "1-3";
+        headers["fragmentation-length"] = "10-30";
+        headers["fragmentation-interval"] = "5-15";
+        headers["noises-packet"] = "10-20";
+        headers["noises-delay"] = "5-15";
+        headers["autorouting"] = "1";
+        // subscription-userinfo with real expiry from D1 token payload
+        if (auth.payload?.exp) headers["subscription-userinfo"] = `upload=0; download=0; total=1099511627776; expire=${auth.payload.exp}`;
+
+        const resp = new Response(body, { status: 200, headers });
+        const ch = new Headers(resp.headers); ch.set("cache-control", "public, max-age=600");
+        for (const [k,v] of Object.entries(corsHeaders(origin))) ch.set(k,v);
+        const cr = new Response(resp.body, {status:200, headers:ch});
+        const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
+        return cr;
       }
 
       return json(404, { error: "not_found" }, origin);

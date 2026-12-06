@@ -3070,7 +3070,7 @@ ode_reports, rate-limit 1/60с node+ip, окно 30 мин, ответ unhealthy
 - Проверки: python -m py_compile scripts/build_free_snapshot.py — OK. Kotlin compile :app:compilePlaystoreDebugKotlin не завершён из-за отсутствия принятой лицензии Android SDK Platform 37 на машине (env blocker, не код). npm install/Go build/деплой/реальный CF publish не выполнялись. Секреты не читались и не записывались.
 
 ## 2026-12-06 18:38:55 +03:00 - Stage 1: custom protocol spec
-- ������ docs/CUSTOM_PROTOCOL.md (GhostStream/tasko:// envelope, mapping �� VLESS+Reality+XHTTP/TCP+Vision, adaptive FinalMask/uTLS profiles, INCY-compat rules, implementation plan). Donor refs: Xray-core FinalMask/Reality/XHTTP, sing-box, amneziawg-go AWG2, hysteria salamander, shadow-tls/gohop/phantun/gost, Xray-OneClick presets. ���/������/git �� ��������; protocol-donors �� ������.
+-  docs/CUSTOM_PROTOCOL.md (GhostStream/tasko:// envelope, mapping  VLESS+Reality+XHTTP/TCP+Vision, adaptive FinalMask/uTLS profiles, INCY-compat rules, implementation plan). Donor refs: Xray-core FinalMask/Reality/XHTTP, sing-box, amneziawg-go AWG2, hysteria salamander, shadow-tls/gohop/phantun/gost, Xray-OneClick presets. //git  ; protocol-donors  .
 
 ## 2026-12-06 (subagent): Android masking/tasko import
 - ShieldVPN: added ShieldTaskoImport (safe tasko:// config parser/normalizer, accepts wrapped/alias tasko links + normal vless/hy2; activation links ignored; no secrets logged) and wired into AngConfigManager.parseConfig with branded TASKO fallback name.
@@ -3084,3 +3084,16 @@ ode_reports, rate-limit 1/60с node+ip, окно 30 мин, ответ unhealthy
 - /sub/auto_happ.txt: same tasko format wrapper support; adaptive operator/mobile params applied when operator detected; cache key includes tasko/operator/tier.
 - Tests: extended tests/cf_worker_stage2_check.ts for masking + tasko wrapper + feed generation.
 - Verify: python -m pytest tests/test_cf_worker_stage2.py tests/test_cf_worker_dynamic_nodes.py -q PASS; python -m pytest tests -q => 79 passed, 2 failed (pre-existing dirty tree: scripts/build_free_snapshot.py + docs/strings.xml hygiene), text hygiene fails on same pre-existing files only.
+
+
+--------------------------------------------------------------------------------
+[2026-12-06] ШАГИ 0-6 (эта сессия)
+--------------------------------------------------------------------------------
+[~] Step 0: scripts/build_free_snapshot.py — добавлен импорт parse_qs (фикс ошибки), сохранена обязательная проверка реального generate_204 через xray/xray-knife (skip только при FREE_NODES_SKIP_GENERATE204=1 или pytest). Фоновая локальная пересборка snapshot запускалась; итог нужно подтвердить по generated/free_snapshot.json и test_ghoststream_live.py.
+[+] Step 1: Единая универсальная ссылка /sub/<token> усилена: worker отдаёт INCY-совместимый feed для INCY и GhostStream-обёртку (tasko://import + метаданные) для TASKO VPN; Android ShieldConfig теперь формирует универсальный URL /sub/<token> (legacy пути сохранены). site/index.html и site/webapp показывают одну универсальную ссылку (webapp строит CANONICAL_BASE/sub/<token>).
+[+] Step 2: /sub/* отдаёт profile-title/profile-description/profile-update-interval/subscription-userinfo/support-url/profile-web-page-url/announce (base64 в заголовках + # строки в теле), плюс INCY masking/autorouting headers. prettifyNodeName очищен от mojibake.
+[+] Step 3: webapp watchRewardedAd делает ленивую загрузку OnClickA SDK с ретраем и понятной ошибкой при недоступности модуля; spotId берётся из профиля/конфига.
+[+] Step 4: fetchOfferwallTasks/handleWebappTasks имеют fallback на резервные manual/D1 задания (канал/бот) при ошибке SubGram/внутреннем исключении.
+[+] Step 5: локальная проверка webapp через python http.server + Playwright (мок Telegram.WebApp/API). 390x844 и 360x800: горизонтального overflow нет, перекрытий карточек не обнаружено; скриншоты в generated/webapp_390_*.png, generated/webapp_360_*.png.
+[+] Step 6: node --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; pytest tests -q => 81 passed; npx wrangler deploy --dry-run --config cloudflare/wrangler.toml OK.
+[!] Не сделано в этой сессии: подтверждённый живой generate_204 после пересборки (фоновая сборка не дождалась в конце), реальный deploy worker/pages, commit/push, Kotlin unit-тесты/APK (Android код менялся: ShieldConfig.kt).

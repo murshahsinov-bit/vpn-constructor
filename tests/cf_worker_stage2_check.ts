@@ -1,5 +1,5 @@
 ﻿import assert from "node:assert/strict";
-import worker, { rewardReferrerOnFirstPaid, hardenVless, hardenHy2, wantsTaskoFormat, withTaskoMetadata, buildIncyFeed, buildAutoHappFeed } from "../cloudflare/worker.ts";
+import worker, { rewardReferrerOnFirstPaid, hardenVless, hardenHy2, wantsTaskoFormat, withTaskoMetadata, buildIncyFeed, buildAutoCompatFeed } from "../cloudflare/worker.ts";
 
 type Row = Record<string, any>;
 function makeFakeD1() {
@@ -175,7 +175,7 @@ async function main() {
     assert.match(incy, /vless:\/\//);
     assert.match(incy, /fragmentPackets=tlshello/);
     assert.match(incy, /spiderX=%2F|spiderX=\//);
-    const auto = await buildAutoHappFeed(env, "tokentest", { paid: false, operator: "mts", mobileBadNetwork: true });
+    const auto = await buildAutoCompatFeed(env, "tokentest", { paid: false, operator: "mts", mobileBadNetwork: true });
     assert.match(auto, /vless:\/\//);
     assert.match(auto, /fp=/);
   }

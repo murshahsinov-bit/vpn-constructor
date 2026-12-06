@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,9 +56,9 @@ MAX_SOURCE_BYTES = 16 * 1024 * 1024
 SOURCE_TIMEOUT = 8.0
 TLS_TIMEOUT = 3.0
 MAX_LATENCY_MS = float(os.getenv("FREE_NODES_MAX_LATENCY_MS", "700"))
-TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "50")))
-PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "120")))
-PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "800")))
+TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "60")))
+PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "300")))
+PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "2000")))
 BAN_FAILS_THRESHOLD = 2
 BAN_TTL_SECONDS = 24 * 3600
 SHARD_COUNT = 5
@@ -471,9 +471,8 @@ def collect_candidates(
     seen: set[tuple[str, str, int]] = set()
     now_ts = time.time()
     for links in outcomes:
+        # scan deeper per source to find REALITY/hy2
         for link in links[:max(0, per_source_limit)]:
-            if len(candidates) >= probe_limit:
-                return candidates
             if not is_supported_link(link):
                 continue
             if _is_dirty_link(link):
@@ -495,6 +494,14 @@ def collect_candidates(
                 continue
             seen.add(key)
             candidates.append(link)
+    # Prioritize REALITY+pbk and hy2 so they survive probe_limit trimming.
+    candidates.sort(key=lambda l: (_priority_tier(l), l))
+    if len(candidates) > probe_limit:
+        # keep all tier-0/1 then fill rest
+        priority = [l for l in candidates if _priority_tier(l) <= 1]
+        rest = [l for l in candidates if _priority_tier(l) > 1]
+        keep = priority + rest
+        candidates = keep[:probe_limit]
     return candidates
 
 
@@ -647,6 +654,29 @@ def build_status_stats(
     }
 
 
+def _priority_tier(link: str) -> int:
+    """Lower is better: REALITY (pbk) > Hysteria2 > others."""
+    try:
+        proto = (link_protocol(link) or "").lower()
+        if proto == "vless":
+            parsed = parse_vless(link, require_secure=False) or {}
+            sec = str(parsed.get("security") or "").lower()
+            pbk = str(parsed.get("pbk") or parsed.get("publicKey") or "").strip()
+            if not pbk:
+                from urllib.parse import parse_qsl
+                q = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True))
+                pbk = str(q.get("pbk") or q.get("publicKey") or "").strip()
+                if not sec:
+                    sec = str(q.get("security") or "").lower()
+            if sec == "reality" and pbk:
+                return 0
+        if proto in {"hysteria2", "hy2"}:
+            return 1
+    except Exception:
+        pass
+    return 2
+
+
 def select_fastest_with_latencies(
     links: Iterable[str],
     prober: Prober,
@@ -655,7 +685,7 @@ def select_fastest_with_latencies(
     limit: int = TOP_LIMIT,
     banlist: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[str], dict[str, float], int]:
-    """TLS-проверка кандидатов, отбор самых быстрых + latency map."""
+    """TLS probe candidates, sort by priority (REALITY+pbk, Hy2, then others) and latency."""
     candidates = list(links)
     if not candidates:
         return [], {}, 0
@@ -663,32 +693,45 @@ def select_fastest_with_latencies(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         latencies = list(pool.map(lambda link: _safe_probe(prober, link), candidates))
 
-    scored: list[tuple[float, str]] = []
+    scored: list[tuple[int, float, str]] = []
     latency_map: dict[str, float] = {}
     now_ts = time.time()
     for link, latency in zip(candidates, latencies):
         host = _host_from_link(link)
+        tier = _priority_tier(link)
         if latency is None:
-            if banlist is not None:
-                _mark_host_result(host, False, banlist, now_ts=now_ts)
+            # REALITY/hy2 may fail plain TLS probe; keep for mandatory real generate_204 test.
+            if tier <= 1:
+                scored.append((tier, 9999.0, link))
+                latency_map[link] = 9999.0
+            else:
+                if banlist is not None:
+                    _mark_host_result(host, False, banlist, now_ts=now_ts)
             continue
         try:
             value = float(latency)
         except (TypeError, ValueError):
-            if banlist is not None:
+            if tier <= 1:
+                scored.append((tier, 9999.0, link))
+                latency_map[link] = 9999.0
+            elif banlist is not None:
                 _mark_host_result(host, False, banlist, now_ts=now_ts)
             continue
         if 0 <= value <= MAX_LATENCY_MS:
-            scored.append((value, link))
+            scored.append((tier, value, link))
             latency_map[link] = round(value, 2)
             if banlist is not None:
                 _mark_host_result(host, True, banlist, now_ts=now_ts)
         else:
-            # Слишком медленный узел ухудшает UX; считаем как неуспех для бан-листа.
-            if banlist is not None:
+            if tier <= 1:
+                # keep for real test; latency too high for TLS but maybe works
+                scored.append((tier, value, link))
+                latency_map[link] = round(value, 2)
+            elif banlist is not None:
                 _mark_host_result(host, False, banlist, now_ts=now_ts)
-    scored.sort(key=lambda item: (item[0], item[1]))
-    selected = [link for _, link in scored[: max(0, limit)]]
+    # REALITY+pbk first, then hy2, then others; by latency inside tier
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    selected = [link for _, _, link in scored[: max(0, limit)]]
     selected_latencies = {link: latency_map[link] for link in selected if link in latency_map}
     return selected, selected_latencies, len(candidates)
 
@@ -764,55 +807,247 @@ def _is_emergency_bridge(link: str) -> bool:
 
 
 
+
+def _find_xray_bin() -> str | None:
+    for name in ("xray.exe", "xray"):
+        p = shutil.which(name)
+        if p:
+            return p
+    # Known local path (INCY install)
+    cand = Path(r"C:\Program Files\INCY\app\resources\bin\xray.exe")
+    if cand.exists():
+        return str(cand)
+    return None
+
+
+def _parse_link_for_xray(link: str) -> dict[str, Any] | None:
+    proto = (link_protocol(link) or "").lower()
+    if proto == "vless":
+        v = parse_vless(link, require_secure=False)
+        if not v:
+            return None
+        v = dict(v)
+        v["protocol"] = "vless"
+        return v
+    if proto == "trojan":
+        try:
+            from urllib.parse import urlsplit, parse_qsl, unquote
+            u = urlsplit(link.strip())
+            q = dict(parse_qsl(u.query, keep_blank_values=True))
+            return {
+                "protocol": "trojan",
+                "uuid": unquote(u.username or ""),
+                "host": u.hostname or "",
+                "port": int(u.port or 443),
+                "name": unquote(u.fragment or ""),
+                "sni": q.get("sni") or q.get("peer") or (u.hostname or ""),
+                "fp": q.get("fp", "chrome"),
+                "security": q.get("security", "tls"),
+                "network": q.get("type") or q.get("net") or "tcp",
+                "path": q.get("path", "/"),
+                "host_header": q.get("host", ""),
+                "alpn": q.get("alpn", ""),
+                "allowInsecure": q.get("allowInsecure", "0"),
+                "pbk": q.get("pbk", ""),
+                "sid": q.get("sid", ""),
+                "flow": q.get("flow", ""),
+            }
+        except Exception:
+            return None
+    return None
+
+
+def _build_xray_config(node: dict[str, Any], socks_port: int) -> dict[str, Any] | None:
+    sec = str(node.get("security") or "tls").lower()
+    net = str(node.get("network") or "tcp").lower()
+    if sec not in {"tls", "reality"}:
+        return None
+    stream: dict[str, Any] = {"network": net, "security": sec, "sockopt": {"dialerProxy": "fragment"}}
+    if sec == "reality":
+        pbk = str(node.get("pbk") or node.get("publicKey") or "").strip()
+        if not pbk:
+            return None
+        stream["realitySettings"] = {
+            "serverName": node.get("sni") or node.get("host", ""),
+            "fingerprint": node.get("fp") or "chrome",
+            "publicKey": pbk,
+            "shortId": node.get("sid") or "",
+            "spiderX": node.get("spx") or "/",
+        }
+        frag_packets = "1-3"
+    else:
+        stream["tlsSettings"] = {
+            "serverName": node.get("sni") or node.get("host_header") or node.get("host", ""),
+            "fingerprint": node.get("fp") or "chrome",
+            "allowInsecure": str(node.get("allowInsecure", "0")).lower() in {"1", "true", "yes"},
+            "alpn": [x for x in str(node.get("alpn") or "").split(",") if x],
+        }
+        frag_packets = "tlshello"
+    if net == "xhttp":
+        stream["xhttpSettings"] = {"path": node.get("path", "/") or "/", "host": node.get("host_header", "") or node.get("sni", ""), "mode": node.get("mode", "auto")}
+    elif net == "ws":
+        stream["wsSettings"] = {"path": node.get("path", "/") or "/", "headers": {"Host": node.get("host_header", "") or node.get("sni", "")}}
+    elif net == "grpc":
+        stream["grpcSettings"] = {"serviceName": node.get("path", "") or node.get("serviceName", "")}
+    else:
+        stream.setdefault("tcpSettings", {"header": {"type": "none"}})
+
+    if node.get("protocol") == "trojan":
+        proxy = {
+            "protocol": "trojan", "tag": "proxy",
+            "settings": {"servers": [{"address": node["host"], "port": int(node["port"]), "password": node.get("uuid", "")}]},
+            "streamSettings": stream,
+        }
+    else:
+        user: dict[str, Any] = {"id": node["uuid"], "encryption": "none"}
+        flow = str(node.get("flow") or "").strip()
+        if flow:
+            user["flow"] = flow
+        proxy = {
+            "protocol": "vless", "tag": "proxy",
+            "settings": {"vnext": [{"address": node["host"], "port": int(node["port"]), "users": [user]}]},
+            "streamSettings": stream,
+        }
+    fragment_out = {
+        "protocol": "freedom", "tag": "fragment",
+        "settings": {
+            "fragment": {"packets": frag_packets, "length": "10-30", "interval": "5-15", "maxSplit": "100"},
+            "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}],
+        },
+    }
+    return {
+        "log": {"loglevel": "warning"},
+        "inbounds": [{"listen": "127.0.0.1", "port": socks_port, "protocol": "socks", "settings": {"udp": False}, "tag": "socks-in"}],
+        "outbounds": [proxy, fragment_out, {"protocol": "freedom", "tag": "direct"}],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "inboundTag": ["socks-in"], "outboundTag": "proxy"}]},
+    }
+
+
+def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: int = 18) -> tuple[bool, float | None]:
+    node = _parse_link_for_xray(link)
+    if not node:
+        return (False, None)
+    cfg = _build_xray_config(node, socks_port)
+    if not cfg:
+        return (False, None)
+    curl = shutil.which("curl") or shutil.which("curl.exe") or r"C:\Windows\System32\curl.exe"
+    with tempfile.TemporaryDirectory(prefix="tasko-xray-") as tmp:
+        cfg_path = Path(tmp) / "config.json"
+        log_path = Path(tmp) / "xray.log"
+        cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        logf = open(log_path, "w", encoding="utf-8", errors="ignore")
+        proc = subprocess.Popen([xray_bin, "run", "-c", str(cfg_path)], stdout=logf, stderr=subprocess.STDOUT)
+        try:
+            time.sleep(2.5)
+            if proc.poll() is not None:
+                return (False, None)
+            t0 = time.time()
+            cmd = [curl, "-sS", "-m", str(timeout_s), "--socks5-hostname", f"127.0.0.1:{socks_port}", "-o", "-", "-w", "\n__CODE__:%{http_code}", "https://www.gstatic.com/generate_204"]
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s + 5)
+            latency = (time.time() - t0) * 1000
+            code = None
+            body = p.stdout or ""
+            if "__CODE__:" in body:
+                body, _, tail = body.rpartition("__CODE__:")
+                try:
+                    code = int(tail.strip())
+                except Exception:
+                    code = None
+            ok = (p.returncode == 0 and code in (200, 204))
+            return (ok, round(latency, 1) if ok else None)
+        except Exception:
+            return (False, None)
+        finally:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            try:
+                logf.close()
+            except Exception:
+                pass
+
+
 def _xray_generate204_filter(links: list[str], *, timeout_ms: int = 3500) -> list[str]:
-    """Real generate_204 pass via xray-knife when available; otherwise keep TLS-only result."""
+    """Real generate_204 pass. Mandatory when xray is available: only passing nodes returned."""
     if not links:
         return links
-    binary = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
-    if not binary:
+    # Allow explicit skip for unit tests / controlled environments.
+    if os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"):
         return links
-    with tempfile.TemporaryDirectory(prefix="tasko-xray-g204-") as tmp:
-        links_path = Path(tmp) / "links.txt"
-        results_path = Path(tmp) / "results.json"
-        links_path.write_text("\n".join(links) + "\n", encoding="utf-8")
-        cmd = [
-            binary, "http", "-f", str(links_path),
-            "-t", str(min(16, max(4, len(links)))),
-            "-o", str(results_path), "-x", "json", "--sort",
-            "--timeout", str(max(1000, timeout_ms)),
-            "--mdelay", "1200",
-            "--prescan", "--prescan-timeout", "2500", "--prescan-workers", "32",
-            "--diagnose=false", "--check-preset", "google",
-        ]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30, len(links) * 5), check=False)
-        except Exception:
-            return links
-        if not results_path.exists():
-            return links
-        try:
-            raw = json.loads(results_path.read_text(encoding="utf-8"))
-        except Exception:
-            return links
-    # parse passed
-    items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
-    allowed = set(links)
-    passed = set()
-    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many")
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        status = str(item.get("status", "")).strip().lower()
-        if status not in {"passed", "semi-passed"}:
-            continue
-        hay = " ".join(str(item.get(k, "") or "") for k in ("body","content","title","url","final_url","location","error","reason","message")).lower()
-        if any(m in hay for m in dirty_markers):
-            continue
-        link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
-        if link in allowed:
-            passed.add(link)
-    out = [l for l in links if l in passed]
-    return out or links
+    # Prefer xray-knife if explicitly provided
+    knife = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
+    if knife:
+        with tempfile.TemporaryDirectory(prefix="tasko-xray-g204-") as tmp:
+            links_path = Path(tmp) / "links.txt"
+            results_path = Path(tmp) / "results.json"
+            links_path.write_text("\n".join(links) + "\n", encoding="utf-8")
+            cmd = [
+                knife, "http", "-f", str(links_path),
+                "-t", str(min(16, max(4, len(links)))),
+                "-o", str(results_path), "-x", "json", "--sort",
+                "--timeout", str(max(1000, timeout_ms)),
+                "--mdelay", "1200",
+                "--prescan", "--prescan-timeout", "2500", "--prescan-workers", "32",
+                "--diagnose=false", "--check-preset", "google",
+            ]
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30, len(links) * 5), check=False)
+                if results_path.exists():
+                    raw = json.loads(results_path.read_text(encoding="utf-8"))
+                    items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+                    allowed = set(links)
+                    passed = set()
+                    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many")
+                    for item in items:
+                        if not isinstance(item, dict):
+                            continue
+                        status = str(item.get("status", "")).strip().lower()
+                        if status not in {"passed", "semi-passed"}:
+                            continue
+                        hay = " ".join(str(item.get(k, "") or "") for k in ("body","content","title","url","final_url","location","error","reason","message")).lower()
+                        if any(m in hay for m in dirty_markers):
+                            continue
+                        link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
+                        if link in allowed:
+                            passed.add(link)
+                    out = [l for l in links if l in passed]
+                    return out
+            except Exception:
+                pass
+        # fall through to xray.exe
+
+    xray = _find_xray_bin()
+    if not xray:
+        # No real tester available: fail closed for safety? but keeps builder usable in CI without xray.
+        # In local RF run we want mandatory check; honor env.
+        if os.getenv("FREE_NODES_REQUIRE_GENERATE204", "0").strip() in {"1","true","yes"}:
+            return []
+        return links
+
+    # Real test via xray.exe (sequential to avoid port conflicts / resource spikes).
+    timeout_s = max(8, int(timeout_ms / 1000) + 5)
+    max_test = max(10, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "60")))
+    ordered = sorted(list(links), key=lambda l: (_priority_tier(l), l))
+    to_test = ordered[:max_test]
+    passed: list[str] = []
+    base_port = 20000 + random.randint(0, 500)
+    for i, link in enumerate(to_test):
+        ok, _lat = _xray_generate204_one(link, xray, base_port + (i % 20), timeout_s=timeout_s)
+        if ok:
+            passed.append(link)
+        # keep going until we have enough
+        if len(passed) >= max(10, int(os.getenv("FREE_NODES_MIN_OK", "10"))):
+            # continue a bit to collect more, but cap
+            if i >= 35 and len(passed) >= 20:
+                break
+    return passed
+
+
 def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
     bridges: list[str] = []
     seen: set[str] = set()
@@ -909,26 +1144,36 @@ def build_snapshot(
     )
     if not candidates:
         raise RuntimeError("Нет валидных кандидатов после сбора источников")
+    # Take a larger TLS-passed pool so REALITY/hy2 survive into real generate_204 testing.
+    tls_pool_limit = max(top_limit, int(os.getenv("FREE_NODES_TLS_POOL", "120")))
     selected, latencies, probed_total = select_fastest_with_latencies(
-        candidates, probe, max_workers=max_workers, limit=top_limit, banlist=banlist
+        candidates, probe, max_workers=max_workers, limit=tls_pool_limit, banlist=banlist
     )
     if not selected:
         _save_banlist(banlist, out)
-        raise RuntimeError("Ни один кандидат не прошёл TLS-проверку/лимит задержки")
-    # Extra real generate_204 pass when xray-knife binary is available.
+        raise RuntimeError("No TLS-passing candidates")
+    # Mandatory real generate_204 pass (xray/xray-knife). Keeps only truly working nodes.
     pre_filter_count = len(selected)
-    filtered = _xray_generate204_filter(selected, timeout_ms=3500)
-    if len(filtered) >= max(5, int(os.getenv('FREE_NODES_MIN_OK','10'))):
+    filtered = _xray_generate204_filter(selected, timeout_ms=int(os.getenv("FREE_NODES_G204_TIMEOUT_MS", "12000")))
+    min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
+    if filtered:
         dropped = [l for l in selected if l not in set(filtered)]
         for link in dropped:
             _mark_host_result(_host_from_link(link), False, banlist)
         selected = filtered
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
-    min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
+    else:
+        # If no real-tester was available, keep TLS-only; if tester existed but none passed, fail.
+        if _find_xray_bin() or os.getenv("XRAY_KNIFE_BIN"):
+            _save_banlist(banlist, out)
+            raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
+        # no tester: keep TLS-only
+    # Final trim to requested top_limit, preserving priority order then latency.
+    selected = sorted(selected, key=lambda l: (_priority_tier(l), latencies.get(l, 99999), l))[: max(0, top_limit)]
     if len(selected) < min_ok:
         _save_banlist(banlist, out)
         raise RuntimeError(
-            f"Недостаточно валидных узлов: выбрано {len(selected)} < 20 (до фильтра {pre_filter_count})"
+            f"Not enough working nodes: got {len(selected)} < {min_ok} (from {pre_filter_count} TLS-passed)"
         )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:

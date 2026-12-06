@@ -50,8 +50,14 @@
   function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }
   function getDeviceId(){ let id=localStorage.getItem("tasko_device_id"); if(!id){ id=(crypto.randomUUID?crypto.randomUUID():`dev-${Math.random().toString(16).slice(2)}${Date.now()}`); localStorage.setItem("tasko_device_id",id);} return id; }
   async function sha256Hex(text){ const enc=new TextEncoder().encode(String(text||"")); const buf=await crypto.subtle.digest('SHA-256', enc); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
-  function buildLegacySubUrl(token){ const base=CANONICAL_BASE; const deviceId=getDeviceId(); const op=state.operator?.plmn?`&operator=${encodeURIComponent(state.operator.plmn)}`:""; return `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${deviceId?`&device_id=${encodeURIComponent(deviceId)}`:""}${op}`; }
-  async function buildSubUrl(token){ if(!token) return ""; try{ const id=(await sha256Hex(token)).slice(0,32); return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${id}`; }catch(_){ return buildLegacySubUrl(token); } }
+  function buildUniversalSubUrl(token){
+  const base = CANONICAL_BASE;
+  const clean = String(token || "").trim();
+  if (!clean) return "";
+  const op = state.operator?.plmn ? `?operator=${encodeURIComponent(state.operator.plmn)}` : "";
+  return `${base}/sub/${encodeURIComponent(clean)}${op}`;
+}
+async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   function renderQr(text){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
   async function updateConnectUI(){ const lic=getActiveLicense(); const token=state.token||lic?.license_key||""; if(token){ state.token=token; localStorage.setItem("tasko_token",token); state.subUrl=await buildSubUrl(token); $("#subLink").textContent=state.subUrl; $("#connectBtn").disabled=false; $("#copyBtn").disabled=false; $("#qrToggleBtn").disabled=false; } else { state.subUrl=""; $("#subLink").textContent="Сначала активируйте пробный период или оформите подписку."; $("#connectBtn").disabled=false; $("#copyBtn").disabled=true; $("#qrToggleBtn").disabled=true; const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR"; } }
   function renderStatus(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Срок истёк"; $("#statusText").textContent=active?"Можно подключаться и пользоваться подпиской.":"Оформите новый тариф, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) parts.push(`до ${fmtDate(exp)}`); meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня или выберите тариф."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
@@ -346,44 +352,80 @@
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
     const spotId = String(state.profile?.onclicka_spot_id || state.profile?.adsgram_block_id || state.onclickaSpotId || state.adsgramBlockId || "475158").trim();
     if(!spotId){ toast("Просмотр роликов временно недоступен"); return; }
-    try{
-      let completed = false;
+
+    const loadOnClicka = () => new Promise((resolve, reject) => {
+      const exists = Array.from(document.scripts || []).some(sc => String(sc.src||"").includes("onclicka.js"));
+      if (exists && (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function")) return resolve(true);
+      if (exists) {
+        // script tag exists but maybe still loading
+        let tries = 0;
+        const t = setInterval(() => {
+          tries++;
+          if (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function" || window.Adsgram) { clearInterval(t); resolve(true); }
+          else if (tries > 20) { clearInterval(t); resolve(false); }
+        }, 250);
+        return;
+      }
+      const sc = document.createElement('script');
+      sc.src = 'https://js.onclckmn.com/static/onclicka.js';
+      sc.async = true;
+      sc.dataset.admpid = spotId;
+      sc.onload = () => resolve(true);
+      sc.onerror = () => reject(new Error('sdk_load_failed'));
+      document.head.appendChild(sc);
+    });
+
+    const showOnce = async () => {
       const showFn = window["show_" + spotId];
       if (typeof showFn === "function") {
         const r = await showFn();
-        completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
-        if (r === undefined) completed = true; // some SDKs resolve void on completion
-      } else if (typeof window.initCdTma === "function") {
+        if (r === undefined) return true;
+        return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+      }
+      if (typeof window.initCdTma === "function") {
         const ctrl = await window.initCdTma({ id: spotId });
         if (ctrl && typeof ctrl.show === "function") {
           const r = await ctrl.show();
-          completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
-          if (r === undefined) completed = true;
-        } else {
-          // initCdTma may itself display the ad
-          completed = true;
+          if (r === undefined) return true;
+          return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
         }
-      } else if (window.Adsgram && typeof window.Adsgram.init === "function") {
-        // legacy fallback
+        return true; // some builds auto-display
+      }
+      if (window.Adsgram && typeof window.Adsgram.init === "function") {
         const ctrl = window.Adsgram.init({ blockId: spotId });
         const r = await ctrl.show();
-        completed = !!(r && (r.done === true || r.completed === true || r === true));
-      } else {
-        toast("Модуль ролика не загружен");
-        return;
+        return !!(r && (r.done === true || r.completed === true || r === true));
       }
+      return null;
+    };
 
-      if(!completed){
-        toast("Просмотр не завершён");
+    try{
+      toast("Загружаем ролик…");
+      let shown = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { await loadOnClicka(); } catch (_) {}
+        // wait briefly for SDK to initialize
+        for (let i=0;i<10;i++){
+          shown = await showOnce();
+          if (shown !== null) break;
+          await new Promise(r=>setTimeout(r, 300));
+        }
+        if (shown !== null) break;
+      }
+      if (shown === null){
+        toast("Рекламный модуль не загрузился. Проверьте соединение или настройки сети/DNS и попробуйте снова.");
         return;
       }
+      if(!shown){ toast("Просмотр не завершён"); return; }
 
       const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
       if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
       else toast(res.message||"Не удалось начислить награду");
-    }catch(e){ toast(e?.data?.message||e?.message||"Ролик недоступен"); }
+    }catch(e){
+      console.warn("watchRewardedAd failed", e);
+      toast((e && e.data && e.data.message) || "Не удалось показать ролик. Попробуйте позже.");
+    }
   }
-  // legacy alias
   const watchAdsgram = watchRewardedAd;
   async function requestPayout(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
