@@ -737,10 +737,13 @@ object CoreOutboundBuilder {
 
         streamSettings.security = streamSecurity.nullIfBlank()
         if (streamSettings.security == null) return
+        val masking = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
+            .getOrNull()
+        val fingerprint = profileItem.fingerPrint.nullIfBlank() ?: masking?.defaultFingerprint
         val tlsSetting = OutboundBean.StreamSettingsBean.TlsSettingsBean(
             allowInsecure = allowInsecure,
             serverName = sni.nullIfBlank(),
-            fingerprint = profileItem.fingerPrint.nullIfBlank(),
+            fingerprint = fingerprint,
             alpn = profileItem.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.takeIf { !it.isNullOrEmpty() },
             echConfigList = profileItem.echConfigList.nullIfBlank(),
             verifyPeerCertByName = profileItem.verifyPeerCertByName.nullIfBlank(),
@@ -777,8 +780,22 @@ object CoreOutboundBuilder {
             if (!isTlsLike) {
                 return true
             }
-            // Auto-enable light fragment for TLS/REALITY by default (can still be disabled explicitly).
-            val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, true)
+            val policy = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
+                .getOrDefault(
+                    com.v2ray.ang.shield.ShieldMaskingPolicy(
+                        fragmentEnabled = true,
+                        fragmentPackets = "tlshello",
+                        fragmentLength = "10-20",
+                        fragmentInterval = "10-20",
+                        noiseEnabled = false,
+                        noiseDelay = "10-20",
+                        noisePacket = "10-20",
+                        defaultFingerprint = "chrome",
+                    )
+                )
+
+            // Global kill-switch still respected; masking mode provides adaptive defaults.
+            val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, policy.fragmentEnabled)
             if (!fragmentEnabled) {
                 return true
             }
@@ -787,23 +804,26 @@ object CoreOutboundBuilder {
             }
 
             var packets =
-                MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_PACKETS) ?: "tlshello"
-            if (streamSettings.security == AppConfig.REALITY
-                && packets == "tlshello"
-            ) {
+                MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_PACKETS)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: policy.fragmentPackets
+            if (streamSettings.security == AppConfig.REALITY && packets == "tlshello") {
                 packets = "1-3"
             }
+            val length = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_LENGTH)
+                ?.takeIf { it.isNotBlank() } ?: policy.fragmentLength
+            val interval = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_INTERVAL)
+                ?.takeIf { it.isNotBlank() } ?: policy.fragmentInterval
+            val maxSplit = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_MAXSPLIT)
+                ?.takeIf { it.isNotBlank() } ?: "10"
 
             val fragmentMask = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
                 type = "fragment",
                 settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
                     packets = packets,
-                    length = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_LENGTH)
-                        ?: "10-20",
-                    delay = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_INTERVAL)
-                        ?: "10-20",
-                    maxSplit = MmkvManager.decodeSettingsString(AppConfig.PREF_FRAGMENT_MAXSPLIT)
-                        ?: "10"
+                    length = length,
+                    delay = interval,
+                    maxSplit = maxSplit
                 )
             )
             val noiseMask = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
@@ -811,8 +831,8 @@ object CoreOutboundBuilder {
                 settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
                     noise = listOf(
                         OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean.NoiseMaskBean(
-                            rand = "10-20",
-                            delay = "10-16",
+                            rand = if (policy.noiseEnabled) policy.noisePacket else "10-20",
+                            delay = if (policy.noiseEnabled) policy.noiseDelay else "10-16",
                         )
                     )
                 )
@@ -839,6 +859,21 @@ object CoreOutboundBuilder {
 
             appendMask("tcp", fragmentMask)
             appendMask("udp", noiseMask)
+            // Safe jitter/padding for aggressive mobile nets: add mild TCP noise too.
+            if (policy.noiseEnabled) {
+                val tcpNoise = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean(
+                    type = "noise",
+                    settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
+                        noise = listOf(
+                            OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean.NoiseMaskBean(
+                                rand = policy.noisePacket,
+                                delay = policy.noiseDelay,
+                            )
+                        )
+                    )
+                )
+                appendMask("tcp", tcpNoise)
+            }
             streamSettings.finalmask = finalMaskObj
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update outbound fragment", e)

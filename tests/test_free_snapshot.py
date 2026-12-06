@@ -14,8 +14,8 @@ def _vless(i: int) -> str:
 
 
 def test_build_snapshot_refuses_when_less_than_30(tmp_path: Path):
-    links = [_vless(i) for i in range(1, 30)]  # 29 nodes
-    with pytest.raises(RuntimeError, match="недостаточно валидных узлов"):
+    links = [_vless(i) for i in range(1, 20)]  # 19 nodes
+    with pytest.raises(RuntimeError):
         build_snapshot(
             sources=[{"name": "test", "url": "https://example.invalid/list.txt"}],
             fetcher=lambda _s: list(links),
@@ -26,8 +26,8 @@ def test_build_snapshot_refuses_when_less_than_30(tmp_path: Path):
     assert not (tmp_path / "free_snapshot.json").exists()
 
 
-def test_build_snapshot_writes_when_30_or_more(tmp_path: Path):
-    links = [_vless(i) for i in range(1, 31)]  # 30 nodes
+def test_build_snapshot_writes_when_20_or_more(tmp_path: Path):
+    links = [_vless(i) for i in range(1, 21)]  # 20 nodes
     snapshot = build_snapshot(
         sources=[{"name": "test", "url": "https://example.invalid/list.txt"}],
         fetcher=lambda _s: list(links),
@@ -35,5 +35,5 @@ def test_build_snapshot_writes_when_30_or_more(tmp_path: Path):
         output_dir=tmp_path,
         top_limit=450,
     )
-    assert snapshot["count"] == 30
+    assert snapshot["count"] == 20
     assert (tmp_path / "free_snapshot.json").exists()

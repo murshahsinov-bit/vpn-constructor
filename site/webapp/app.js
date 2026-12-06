@@ -123,6 +123,7 @@
       }
       if(method==="platega_card"||method==="platega_sbp"){
         const m=method==="platega_sbp"?"sbp":"card";
+        const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
         const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m,tg_id:tgId,initDataUnsafe:tg?.initDataUnsafe||null}});
         if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
         openBotFallback(res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
@@ -167,10 +168,28 @@
     help: { title:"Помощь и инструкция", html:`<h4>iPhone (INCY)</h4><p>1. Установите INCY из App Store.<br>2. В мини-приложении нажмите «Подключить в INCY».<br>3. Если кнопка не сработала, скопируйте ссылку подписки и добавьте её в INCY вручную.<br>4. Разрешите добавление VPN-конфигурации в iOS.</p>
 <h4>Android (TASKO VPN / INCY)</h4><p>1. Скачайте TASKO VPN или используйте INCY.<br>2. Активируйте пробный период или оформите подписку.<br>3. Нажмите «Подключить в INCY» или скопируйте ссылку подписки.<br>4. При запросе разрешения VPN нажмите «ОК».</p>
 <h4>Если сменили сеть</h4><p>Выключите и включите VPN. Если подписка не обновилась, откройте мини-приложение и нажмите «Обновить».</p>
-<h4>Поддержка</h4><p>Чат поддержки: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. При проблеме с оплатой укажите номер заказа.</p>` }
+<h4>Поддержка</h4><p>Чат поддержки: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. При проблеме с оплатой укажите номер заказа.</p>` },
+    support: { title:"Поддержка", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>Контакт</h4><p>Официальная поддержка: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>.</p>
+<h4>Как обратиться</h4><p>Напишите в личные сообщения и укажите номер заказа, ID Telegram и краткое описание проблемы.</p>
+<h4>Оплата и доступ</h4><p>Если оплата прошла, но доступ не появился, отправьте номер заказа — мы проверим и выдадим доступ.</p>
+<h4>Возвраты</h4><p>Вопросы возврата рассматриваются индивидуально через поддержку.</p>` },
+    tariffs: { title:"Тарифы и стоимость", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>Тарифы</h4><p>1 месяц — 59 ₽ / 34 Stars<br>3 месяца — 149 ₽ / 86 Stars<br>6 месяцев — 249 ₽ / 143 Stars<br>12 месяцев — 399 ₽ / 228 Stars</p>
+<h4>Пробный период</h4><p>3 дня бесплатно (один раз на устройство/аккаунт, при наличии лимита).</p>
+<h4>Лимит</h4><p>Лимит одной транзакции — 10 000 ₽.</p>
+<h4>Оплата</h4><p>Карта и СБП через Platega, Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>` }
   };
-  function openDoc(key){ const doc=DOCS[key]; if(!doc) return; $("#docModalTitle").textContent=doc.title; $("#docModalBody").innerHTML=doc.html; $("#docModal").classList.remove("hidden"); $("#docModal").setAttribute("aria-hidden","false"); }
-  function closeDoc(){ $("#docModal").classList.add("hidden"); $("#docModal").setAttribute("aria-hidden","true"); }
+  function openDoc(key){
+    const doc=DOCS[key];
+    if(!doc){ toast("Документ временно недоступен"); return; }
+    $("#docModalTitle").textContent=doc.title;
+    $("#docModalBody").innerHTML=doc.html;
+    const m=$("#docModal");
+    m.classList.remove("hidden");
+    m.setAttribute("aria-hidden","false");
+  }
+  function closeDoc(){ const m=$("#docModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
 
   function bindUI(){
     $$(".tab").forEach(b=>b.addEventListener("click",()=>setScreen(b.dataset.screen)));
@@ -221,6 +240,12 @@
     const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
     const tasksOpenRef=$("#openTasksBtnRef"); if(tasksOpenRef) tasksOpenRef.addEventListener("click", openTasksModal);
     const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
+    const payoutBtn=$("#payoutBtn"); if(payoutBtn) payoutBtn.addEventListener("click", requestPayout);
+    $$("#payoutMethods [data-payout-method]").forEach(b=>b.addEventListener("click", ()=>{
+      $$("#payoutMethods [data-payout-method]").forEach(x=>x.classList.remove("selected"));
+      b.classList.add("selected");
+      state.payoutMethod = b.dataset.payoutMethod || "card";
+    }));
   }
   async function openTasksModal(){
     const modal=$("#tasksModal"); const body=$("#tasksModalBody");

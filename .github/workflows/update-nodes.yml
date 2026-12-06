@@ -26,8 +26,20 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Build snapshot (stdlib only)
-        run: python scripts/build_free_snapshot.py
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+
+      - name: Build snapshot (Go collector, Python fallback)
+        run: |
+          set -e
+          if go run ./scripts/free_nodes_go --out generated --limit 150 --probe-limit 1200; then
+            echo "Go collector OK"
+          else
+            echo "Go collector failed, fallback to Python"
+            python scripts/build_free_snapshot.py
+          fi
 
       - name: Guard minimum valid nodes
         run: |
@@ -41,11 +53,6 @@ jobs:
               sys.exit(1)
           print(f'OK: snapshot has {count} valid nodes')
           PY
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.x'
 
       - name: Install xray-knife
         run: |

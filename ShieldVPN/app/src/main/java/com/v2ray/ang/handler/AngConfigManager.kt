@@ -444,12 +444,21 @@ object AngConfigManager {
                 return null
             }
 
+            val normalized = com.v2ray.ang.shield.ShieldTaskoImport.normalize(str) ?: str
+            if (com.v2ray.ang.shield.ShieldTaskoImport.isActivationLink(str)) {
+                return null
+            }
+
             val config = configFmtParsers.firstNotNullOfOrNull { (scheme, parser) ->
-                if (str.startsWith(scheme)) parser(str) else null
+                if (normalized.startsWith(scheme, ignoreCase = true)) parser(normalized) else null
             }
 
             if (config == null) {
                 return null
+            }
+
+            if (com.v2ray.ang.shield.ShieldTaskoImport.isTaskoConfigLink(str)) {
+                config.remarks = com.v2ray.ang.shield.ShieldTaskoImport.brandRemark(config.remarks)
             }
 
             // Apply filter

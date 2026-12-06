@@ -1,6 +1,7 @@
 name = "taskovpn-edge"
-main = "worker.ts"
+main = "src/index.ts"
 compatibility_date = "2026-11-29"
+compatibility_flags = ["nodejs_compat"]
 
 # Free CF stack: Worker + D1. No Netrun origin dependency.
 [vars]

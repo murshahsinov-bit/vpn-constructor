@@ -135,4 +135,18 @@ object ShieldPrefs {
             MmkvManager.encodeSettings(ShieldConfig.PREF_SMART_RU_BYPASS, enabled)
         }
     }
+
+    // ---------------------------------------------------------------- masking
+
+    fun maskingMode(): ShieldMaskingMode = runCatching {
+        ShieldMaskingMode.fromKey(
+            MmkvManager.decodeSettingsString(ShieldConfig.PREF_MASKING_MODE)
+        )
+    }.getOrDefault(ShieldMaskingMode.AUTO)
+
+    fun setMaskingMode(mode: ShieldMaskingMode) {
+        runCatching {
+            MmkvManager.encodeSettings(ShieldConfig.PREF_MASKING_MODE, mode.key)
+        }
+    }
 }

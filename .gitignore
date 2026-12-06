@@ -84,3 +84,6 @@ XRay-bot-master/
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+# donor protocol sources (local research only)
+protocol-donors/

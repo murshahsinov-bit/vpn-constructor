@@ -270,14 +270,14 @@ async function fetchSnapshotData(env: Env): Promise<any> {
   const url = (env.SNAPSHOT_URL || "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json").trim();
   const ttl = Math.max(120, Math.min(300, parseInt(env.SNAPSHOT_TTL_SECONDS || "180", 10) || 180));
   const cacheKey = new Request(url, { method: "GET" });
-  const cache = caches.default;
-  let resp = await cache.match(cacheKey);
+  const cache = (globalThis as any).caches?.default;
+  let resp = cache ? await cache.match(cacheKey) : null;
   if (!resp) {
     resp = await fetch(url, { headers: { "user-agent": "taskovpn-edge/1.0" } });
     if (!resp.ok) throw new Error(`snapshot fetch failed: ${resp.status}`);
     const body = await resp.text();
     resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${ttl}` } });
-    await cache.put(cacheKey, resp.clone());
+    if (cache) await cache.put(cacheKey, resp.clone());
   }
   return JSON.parse(await resp.text());
 }
@@ -329,12 +329,57 @@ export function hardenVless(link: string, index = 0, rotateFp = false, operatorF
     if (u.protocol.toLowerCase() !== "vless:") return link.trim();
     const q = parseQuery(u.search);
     q.set("fp", rotateFp ? RU_TLS_FINGERPRINTS[index % RU_TLS_FINGERPRINTS.length] : DEFAULT_FP);
+    const security = (q.get("security") || "").toLowerCase();
+    // Reality links: keep/add spiderX when supported (INCY/clients ignore unknown but benefit when present).
+    if (security === "reality" && !q.get("spiderX")) {
+      q.set("spiderX", "/");
+    }
     if (operatorFragment) {
       for (const [k, v] of Object.entries(OPERATOR_FRAGMENT)) q.set(k, v);
     }
     u.search = buildQuery(q);
     return u.toString();
   } catch { return link.trim(); }
+}
+
+export function hardenHy2(link: string, operatorFragment = false): string {
+  try {
+    const u = new URL(link.trim());
+    const p = u.protocol.toLowerCase();
+    if (p !== "hy2:" && p !== "hysteria2:") return link.trim();
+    const q = parseQuery(u.search);
+    // INCY masking params for Hysteria2: obfs=salamander when obfs is present/configured.
+    const hasObfs = (q.get("obfs") || "").trim() !== "" || (q.get("obfs-password") || "").trim() !== "";
+    if (hasObfs) q.set("obfs", "salamander");
+    // Keep ALPN/SNI as-is; bad-network clients may benefit from explicit insecure=0 not being forced.
+    if (operatorFragment) {
+      // no-op for hy2 fragment fields, but keep hook for future adaptive params
+    }
+    u.search = buildQuery(q);
+    return u.toString();
+  } catch { return link.trim(); }
+}
+
+export function wantsTaskoFormat(req: Request): boolean {
+  try {
+    const url = new URL(req.url);
+    const client = (url.searchParams.get("client") || "").trim().toLowerCase();
+    const format = (url.searchParams.get("format") || "").trim().toLowerCase();
+    return client === "tasko" || format === "tasko";
+  } catch { return false; }
+}
+
+export function withTaskoMetadata(body: string, selfUrl: string): string {
+  const lines = (body || "").split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const cleanSelf = selfUrl.trim();
+  const taskoImport = `tasko://import-subscription?url=${encodeURIComponent(cleanSelf)}#TASKO%20VPN`;
+  // keep normal links in addition to branded metadata/wrapper
+  const out: string[] = [taskoImport, "#tasko-format=1"];
+  for (const l of lines) {
+    if (l.startsWith("tasko://import-subscription?")) continue;
+    out.push(l);
+  }
+  return out.join("\n") + "\n";
 }
 
 export function isTcpRealityVision(link: string): boolean {
@@ -695,8 +740,11 @@ async function fetchSnapshotEntries(env: Env): Promise<Array<{link:string;latenc
   } catch { return []; }
 }
 
-export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean }): Promise<string> {
+export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
+  const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim() || !!(_plmn || "").trim();
+  const rotateFp = mobileBadNetwork;
+  const operatorFragment = mobileBadNetwork;
   const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as Array<{link:string;latency_ms:number}>);
   const custom = collectCustomFreeNodes(env);
   const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
@@ -704,10 +752,19 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const ownSeen = new Set<string>();
   const ownFree: string[] = [];
   for (const l of [...custom, ...dynamic]) {
+    const proto = l.trim().toLowerCase();
+    if (proto.startsWith("hy2://") || proto.startsWith("hysteria2://")) {
+      const h = hardenHy2(l, operatorFragment);
+      const key = h.split("#")[0];
+      if (ownSeen.has(key)) continue;
+      ownSeen.add(key);
+      ownFree.push(h);
+      continue;
+    }
     if (!l.startsWith("vless://")) continue;
     if (!isTcpRealityVision(l)) continue;
     if (hasBadSniOrHost(l) || !hasValidRealityParams(l)) continue;
-    const h = hardenVless(l, ownFree.length, false, false);
+    const h = hardenVless(l, ownFree.length, rotateFp, operatorFragment);
     const key = h.split("#")[0];
     if (ownSeen.has(key)) continue;
     ownSeen.add(key);
@@ -718,10 +775,19 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const snapshotTcp: Array<{link:string; latency_ms:number}> = [];
   for (const e of snapshotEntries) {
     const l = String(e.link || "").trim();
+    const proto = l.toLowerCase();
+    if (proto.startsWith("hy2://") || proto.startsWith("hysteria2://")) {
+      const h = hardenHy2(l, operatorFragment);
+      const key = h.split("#")[0];
+      if (ownSeen.has(key) || snapSeen.has(key)) continue;
+      snapSeen.add(key);
+      snapshotTcp.push({ link: h, latency_ms: e.latency_ms });
+      continue;
+    }
     if (!l.startsWith("vless://")) continue;
     if (!isTcpRealityVision(l)) continue;
     if (hasBadSniOrHost(l) || !hasValidRealityParams(l)) continue;
-    const h = hardenVless(l, ownFree.length + snapshotTcp.length, false, false);
+    const h = hardenVless(l, ownFree.length + snapshotTcp.length, rotateFp, operatorFragment);
     const key = h.split("#")[0];
     if (ownSeen.has(key) || snapSeen.has(key)) continue;
     snapSeen.add(key);
@@ -734,10 +800,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const snapshotPreferred = (snapshotDirect.length ? snapshotDirect : snapshotTcp).slice(0, 150).map(x => x.link);
 
   const ownPreferred = await deterministicShuffle(ownFree, token, "incy-own", 150);
-  const pool = [...snapshotPreferred, ...ownPreferred];
+  const pool = [...ownPreferred, ...snapshotPreferred];
 
   const emergency = await pickEmergencyLink(env, token);
-  const emergencyNorm = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  const emergencyNorm = emergencyNormRaw ? hardenVless(emergencyNormRaw, 0, rotateFp, operatorFragment) : "";
   const warp = await pickWarpLink(env, token);
   const reserveCount = (emergencyNorm ? 1 : 0) + (warp ? 1 : 0);
   const regularTarget = reserveCount > 0 ? Math.max(3, 5 - reserveCount) : 5;
@@ -762,7 +829,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
     // explicit manual reserves
     if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) {
-      out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
+      out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"));
     }
     if (warp && !out.some(x => x.includes('WARP') && x.includes('РЕЗЕРВ'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
   } else {
@@ -770,24 +837,36 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     for (let i = 0; i < regular.length && out.length < 5; i++) {
       out.push(renameLink(regular[i], out.length === 0 ? "⚡ Auto (Лучший пинг)" : `Auto ${out.length + 1}`));
     }
-    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только для подключения к Telegram)"));
+    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"));
     if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
     if (!out.length && emergencyNorm) out.push(emergencyNorm);
   }
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
-export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?: boolean }): Promise<string> {
+export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
+  const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim();
+  const rotateFp = mobileBadNetwork;
+  const operatorFragment = mobileBadNetwork;
   const snapshotLinks = await fetchSnapshot(env).catch(() => [] as string[]);
-  const custom = collectCustomFreeNodes(env).map((l, i) => hardenVless(l, i, false, false));
-  const dynamic = (await listActiveDynamicNodes(env).catch(() => [] as string[])).map((l, i) => hardenVless(l, i + custom.length, false, false));
+  const custom = collectCustomFreeNodes(env).map((l, i) => {
+    const p = l.trim().toLowerCase();
+    if (p.startsWith("hy2://") || p.startsWith("hysteria2://")) return hardenHy2(l, operatorFragment);
+    return hardenVless(l, i, rotateFp, operatorFragment);
+  });
+  const dynamic = (await listActiveDynamicNodes(env).catch(() => [] as string[])).map((l, i) => {
+    const p = l.trim().toLowerCase();
+    if (p.startsWith("hy2://") || p.startsWith("hysteria2://")) return hardenHy2(l, operatorFragment);
+    return hardenVless(l, i + custom.length, rotateFp, operatorFragment);
+  });
 
   const ownSeen = new Set<string>();
   const ownFree: string[] = [];
   for (const l of [...custom, ...dynamic]) {
     const key = l.split("#")[0];
-    if (!l.startsWith("vless://") || ownSeen.has(key)) continue;
+    const p = l.trim().toLowerCase();
+    if (!(p.startsWith("vless://") || p.startsWith("hy2://") || p.startsWith("hysteria2://")) || ownSeen.has(key)) continue;
     ownSeen.add(key);
     ownFree.push(l);
   }
@@ -795,8 +874,11 @@ export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?:
   const snapSeen = new Set<string>();
   const snapshotVless: string[] = [];
   for (const l of snapshotLinks) {
-    if (!l.startsWith("vless://")) continue;
-    const h = hardenVless(l, ownFree.length + snapshotVless.length, false, false);
+    const p = l.trim().toLowerCase();
+    const h = (p.startsWith("hy2://") || p.startsWith("hysteria2://"))
+      ? hardenHy2(l, operatorFragment)
+      : (p.startsWith("vless://") ? hardenVless(l, ownFree.length + snapshotVless.length, rotateFp, operatorFragment) : "");
+    if (!h) continue;
     const key = h.split("#")[0];
     if (ownSeen.has(key) || snapSeen.has(key)) continue;
     snapSeen.add(key);
@@ -805,26 +887,26 @@ export async function buildAutoHappFeed(env: Env, token: string, opts?: { paid?:
   const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
 
   const emergency = await pickEmergencyLink(env, token);
-  const emergencyNorm = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  const emergencyNorm = emergencyNormRaw ? hardenVless(emergencyNormRaw, 0, rotateFp, operatorFragment) : "";
   const warp = await pickWarpLink(env, token);
   const out: string[] = [];
   if (isPaid) {
     // Paid: fastest verified snapshot nodes first, then personal CF/WARP bridges.
     const snap = topSnapshot.slice(0, 150);
     if (snap[0]) out.push(renameLink(snap[0], "⚡ Auto (Лучший пинг)"));
-    if (emergencyNorm) out.push(renameLink(emergencyNorm, "🛡 Auto (Резервный мост)"));
     if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
     for (let i = 1; i < snap.length && out.length < 160; i++) out.push(snap[i]);
     for (const l of ownFree) { if (!out.some(x => x.split('#')[0] === l.split('#')[0])) out.push(l); }
-    if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ"));
     if (warp && !out.some(x => x.includes('RESERVE (WARP)') || x.includes('WARP мост'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
   } else {
     // Trial/ad: public snapshot pool first; bridges only as reserve.
     const snap = topSnapshot.slice(0, 150);
     out.push(...ownFree, ...snap);
-    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ"));
     if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
   }
+  // Emergency bridge is exposed in INCY feed only; Android Auto pool stays on regular nodes.
+  void emergencyNorm;
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
@@ -2519,10 +2601,10 @@ async function tgApi(env: Env, method: string, body: any): Promise<any> {
   return await r.json().catch(() => ({}));
 }
 
-function tgMainKeyboard() {
+function tgReplyKeyboard() {
   return { keyboard: [[{ text: "Купить доступ" }, { text: "Пробный ключ" }],[{ text: "Мой доступ" }, { text: "Профиль" }],[{ text: "AI-помощник" }, { text: "Поддержка" }]], resize_keyboard: true };
 }
-function tgMainKeyboard_old() {
+function tgMainKeyboard() {
   return { inline_keyboard: [
     [{ text: "Открыть мини-приложение (TASKO VPN)", web_app: { url: TG_WEBAPP_URL } }],
     [{ text: "Пробный период", callback_data: "trial" }, { text: "Купить подписку", callback_data: "buy" }],
@@ -2589,7 +2671,14 @@ async function tgAnswer(env: Env, id: string, text = "") {
   return await tgApi(env, "answerCallbackQuery", { callback_query_id: id, text: text || undefined });
 }
 async function tgEdit(env: Env, chatId: number | string, msgId: number, text: string, extra: any = {}) {
-  return await tgApi(env, "editMessageText", { chat_id: chatId, message_id: msgId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
+  const payload = { chat_id: chatId, message_id: msgId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra };
+  const r = await tgApi(env, "editMessageText", payload);
+  if (r?.ok) return r;
+  // Photo messages can't be edited via editMessageText; try caption, then fall back to a new message.
+  const captionPayload = { chat_id: chatId, message_id: msgId, caption: text, parse_mode: "HTML", ...extra };
+  const r2 = await tgApi(env, "editMessageCaption", captionPayload);
+  if (r2?.ok) return r2;
+  return await tgSend(env, chatId, text, extra);
 }
 
 async function tgGetUserLicense(env: Env, userId: string) {
@@ -3143,10 +3232,45 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
       const isFaq = cmd === "/faq" || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(clean) || ["faq","\u0432\u043e\u043f\u0440\u043e\u0441\u044b","\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430"].includes(lower);
 
-      const isQuickKey = cmd === "/quickkey" || clean === "быстрый ключ" || lower.includes("быстрый ключ") || lower.includes("quick key") || lower.includes("quickkey");
+      const isQuickKey = cmd === "/quickkey" || clean === "быстрый ключ" || clean === "пробный ключ" || lower.includes("быстрый ключ") || lower.includes("пробный ключ") || lower.includes("quick key") || lower.includes("quickkey");
+      const isProfile = clean === "профиль" || lower === "профиль" || clean === "мой профиль" || lower === "мой профиль" || cmd === "/profile";
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
       if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||""))); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isProfile) {
+        const uid = String(from.id);
+        const lic = await tgGetUserLicense(env, uid).catch(() => null);
+        const ref = await getReferralStats(env, uid).catch(() => ({ link: `${TG_BOT_URL}?start=ref_${uid}`, invited: 0, paid: 0, bonus_days: 0 }));
+        const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "Пользователь";
+        const uname = from?.username ? `@${from.username}` : "—";
+        let subStatus = "Нет активной подписки";
+        let subLine = "";
+        if (lic?.license_key && String(lic.status || "active") === "active") {
+          const exp = Number(lic.expires_at || 0);
+          if (exp > Math.floor(Date.now()/1000)) {
+            const expStr = new Date(exp*1000).toISOString().slice(0,10);
+            subStatus = `Активна до ${expStr}`;
+            const sub = jsdelivrSubUrl(await subFileIdForToken(String(lic.license_key||"")));
+            subLine = `\nСсылка подписки:\n${sub}`;
+          } else {
+            subStatus = "Срок подписки истёк";
+          }
+        }
+        const text = [
+          "👤 <b>Профиль</b>",
+          "",
+          `Имя: <b>${escapeHtml(name)}</b>`,
+          `Username: ${escapeHtml(uname)}`,
+          `ID: <code>${escapeHtml(uid)}</code>`,
+          `Подписка: <b>${escapeHtml(subStatus)}</b>${lic?.plan ? ` (${escapeHtml(String(lic.plan))})` : ""}`,
+          "",
+          `Рефералы: приглашено ${ref.invited}, оплатили ${ref.paid}, бонус ${ref.bonus_days} дн.`,
+          `Реферальная ссылка: ${ref.link}`,
+          subLine
+        ].join("\n");
+        await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), text, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]] } });
+        return json(200, { ok: true });
+      }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
       if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
@@ -3314,6 +3438,46 @@ export default {
 
     try {
       if (path === "/healthz") return handleHealth(req, env);
+  if (path === "/api/node-report") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+    try {
+      const body: any = await readJson(req).catch(() => ({}));
+      const node = String(body?.node || body?.host || body?.id || "").trim().slice(0, 256);
+      const ok = body?.ok === true || body?.status === "ok" || body?.success === true;
+      const latency = Number(body?.latency_ms ?? body?.latency ?? 0) || 0;
+      const reason = String(body?.reason || body?.error || "").trim().slice(0, 120);
+      if (!node) return json(400, { error: "node_required" }, origin);
+      const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 64);
+      const now = Math.floor(Date.now() / 1000);
+      if (env.DB) {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS node_reports (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          node TEXT NOT NULL,
+          ok INTEGER NOT NULL,
+          latency_ms INTEGER NOT NULL DEFAULT 0,
+          reason TEXT NOT NULL DEFAULT '',
+          ip TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        )`).run().catch(() => null);
+        // simple rate limit: 1 report per node+ip per 60s
+        const recent = await env.DB.prepare(`SELECT id FROM node_reports WHERE node=?1 AND ip=?2 AND created_at > ?3 LIMIT 1`).bind(node, ip, now - 60).first<any>().catch(() => null);
+        if (!recent) {
+          await env.DB.prepare(`INSERT INTO node_reports(node, ok, latency_ms, reason, ip, created_at) VALUES (?1,?2,?3,?4,?5,?6)`)
+            .bind(node, ok ? 1 : 0, Math.max(0, Math.min(60000, Math.round(latency))), reason, ip, now).run().catch(() => null);
+        }
+        // mark node unhealthy when recent failures dominate (crowdsourced)
+        const stats = await env.DB.prepare(`SELECT SUM(CASE WHEN ok=1 THEN 1 ELSE 0 END) as okc, SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) as badc FROM node_reports WHERE node=?1 AND created_at > ?2`).bind(node, now - 1800).first<any>().catch(() => null);
+        const badc = Number((stats as any)?.badc || 0);
+        const okc = Number((stats as any)?.okc || 0);
+        const unhealthy = badc >= 3 && badc >= okc;
+        return json(200, { ok: true, stored: true, unhealthy, window: { ok: okc, bad: badc } }, origin);
+      }
+      return json(200, { ok: true, stored: false }, origin);
+    } catch (e: any) {
+      return json(200, { ok: false, error: "report_failed" }, origin);
+    }
+  }
+
   if (path === "/api/admin/set-webhook" || path === "/api/telegram/set-webhook") {
     const origin = req.headers.get("origin");
     if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
@@ -3383,19 +3547,26 @@ export default {
       if (path === "/sub/incy.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}`, { method: "GET" });
-        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        const tasko = wantsTaskoFormat(req);
+        const detected = detectOperatorFromRequest(req);
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
-        if (!plmn) plmn = detectOperatorFromRequest(req).plmn;
-        const body = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid });
+        if (!plmn) plmn = detected.plmn;
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
+        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        const bodyRaw = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true });
+        const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
       if (path === "/sub/auto_happ.txt" || path === "/sub/auto-happ.txt" || path === "/sub/happ_auto.txt" || path === "/sub/happ-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}`, { method: "GET" });
+        const tasko = wantsTaskoFormat(req);
+        const detected = detectOperatorFromRequest(req);
+        const mobileBadNetwork = !!detected.plmn;
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__op=${encodeURIComponent(detected.plmn || "")}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
-        const body = await buildAutoHappFeed(env, auth.token, { paid: isPaid });
+        const bodyRaw = await buildAutoHappFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
+        const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
 

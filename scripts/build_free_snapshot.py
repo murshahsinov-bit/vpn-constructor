@@ -59,11 +59,20 @@ MAX_LATENCY_MS = float(os.getenv("FREE_NODES_MAX_LATENCY_MS", "700"))
 TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "50")))
 PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "120")))
 PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "800")))
-BANLIST_FILE = OUTPUT_DIR / "host_banlist.json"
 BAN_FAILS_THRESHOLD = 2
 BAN_TTL_SECONDS = 24 * 3600
 SHARD_COUNT = 5
 OUTPUT_DIR = ROOT / "generated"
+BANLIST_FILE = OUTPUT_DIR / "host_banlist.json"
+STABLE_PROBES = max(1, int(os.getenv("FREE_NODES_STABLE_PROBES", "3")))
+STABLE_SPREAD_MS = float(os.getenv("FREE_NODES_STABLE_SPREAD_MS", "50"))
+STABLE_PROBE_GAP_S = float(os.getenv("FREE_NODES_STABLE_GAP_S", "0.15"))
+ASN_FILTER_ENABLED = os.getenv("FREE_NODES_ASN_FILTER", "1").strip().lower() not in {"0", "false", "off", "no"}
+ASN_DENY_KEYWORDS = tuple(x.strip().lower() for x in os.getenv(
+    "FREE_NODES_ASN_DENY",
+    "digitalocean,ovh,hetzner,contabo,cloudflare,amazon,google,microsoft,oracle,akamai,fastly,m247,datacamp,hostinger,scaleway,leaseweb,choopa,vultr,linode",
+).split(",") if x.strip())
+_ASN_CACHE: dict[str, str] = {}
 
 Fetcher = Callable[[dict[str, str]], list[str]]
 Prober = Callable[[str], float | None]
@@ -257,6 +266,75 @@ def _host_from_link(link: str) -> str:
     return (addr[0] or "").strip().lower() if addr else ""
 
 
+def _resolve_ip(host: str) -> str:
+    host = (host or "").strip()
+    if not host:
+        return ""
+    try:
+        socket.inet_aton(host)
+        return host
+    except OSError:
+        pass
+    try:
+        return socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)[0][4][0]
+    except Exception:
+        return ""
+
+
+def _asn_org_for_ip(ip: str, timeout: float = 2.5) -> str:
+    """Best-effort ASN/org lookup via Team Cymru whois (stdlib only). Fail-open."""
+    ip = (ip or "").strip()
+    if not ip:
+        return ""
+    if ip in _ASN_CACHE:
+        return _ASN_CACHE[ip]
+    org = ""
+    try:
+        # Team Cymru whois: " -v <ip>" returns "AS | IP | BGP Prefix | CC | Registry | Allocated | AS Name"
+        query = f" -v {ip}\r\n".encode("utf-8", "ignore")
+        with socket.create_connection(("whois.cymru.com", 43), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(query)
+            chunks = []
+            while True:
+                data = sock.recv(4096)
+                if not data:
+                    break
+                chunks.append(data)
+                if len(b"".join(chunks)) > 65536:
+                    break
+        text = b"".join(chunks).decode("utf-8", "ignore")
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.lower().startswith("as") and "as name" in line.lower():
+                continue
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) >= 7 and parts[0].isdigit():
+                org = parts[-1]
+                break
+            if len(parts) >= 5:
+                org = parts[-1]
+    except Exception:
+        org = ""
+    _ASN_CACHE[ip] = org
+    return org
+
+
+def _is_denied_asn(host: str) -> bool:
+    """Filter out spammy hostings by ASN/org name (fail-open on lookup errors)."""
+    if not ASN_FILTER_ENABLED:
+        return False
+    ip = _resolve_ip(host)
+    if not ip:
+        return False
+    org = _asn_org_for_ip(ip)
+    if not org:
+        return False
+    low = org.lower()
+    return any(k in low for k in ASN_DENY_KEYWORDS)
+
+
+
 def _is_host_banned(host: str, banlist: dict[str, dict[str, Any]], *, now_ts: float | None = None) -> bool:
     if not host:
         return False
@@ -294,11 +372,10 @@ def _mark_host_result(host: str, ok: bool, banlist: dict[str, dict[str, Any]], *
 
 
 def tls_serverhello_probe(link: str) -> float | None:
-    """Реальная TLS-handshake-проба вместо TCP-ping.
+    """Real TLS handshake probe (not plain TCP ping).
 
-    Возвращает latency в мс только при успешном handshake и укладке в
-    1500 мс; таймаут соединения/рукопожатия — 3 с. Проверяется именно
-    ability узла ответить как TLS/Reality-сервер, а не только открытый порт.
+    Returns latency in ms only when handshake succeeds within timeout/limit.
+    This validates that host behaves as a TLS/Reality endpoint.
     """
     address = extract_host_port_sni(link)
     if address is None:
@@ -325,6 +402,35 @@ def tls_serverhello_probe(link: str) -> float | None:
     if latency > MAX_LATENCY_MS:
         return None
     return round(latency, 2)
+
+
+def stable_tls_probe(link: str) -> float | None:
+    """Stable probe: 3 TLS handshakes in a row.
+
+    Node passes only when all probes succeed and spread (max-min) < STABLE_SPREAD_MS.
+    Returns average latency. Filters flaky public nodes.
+    """
+    address = extract_host_port_sni(link)
+    if address is None:
+        return None
+    host = (address[0] or "").strip().lower()
+    if _is_denied_asn(host):
+        return None
+    samples: list[float] = []
+    probes = max(1, STABLE_PROBES)
+    for i in range(probes):
+        value = tls_serverhello_probe(link)
+        if value is None:
+            return None
+        samples.append(float(value))
+        if i + 1 < probes and STABLE_PROBE_GAP_S > 0:
+            time.sleep(STABLE_PROBE_GAP_S)
+    if not samples:
+        return None
+    spread = (max(samples) - min(samples)) if len(samples) > 1 else 0.0
+    if spread >= STABLE_SPREAD_MS:
+        return None
+    return round(sum(samples) / len(samples), 2)
 
 
 def _safe_fetch(fetcher: Fetcher, source: dict[str, str]) -> list[str]:
@@ -377,6 +483,8 @@ def collect_candidates(
                 continue
             host = (address[0] or "").strip().lower()
             if banlist and _is_host_banned(host, banlist, now_ts=now_ts):
+                continue
+            if _is_denied_asn(host):
                 continue
             code = _country_code_for_link(link)
             if code and not _is_allowed_country(code):
@@ -787,7 +895,7 @@ def build_snapshot(
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
     fetch = fetcher or fetch_source
-    probe = prober or tls_serverhello_probe
+    probe = prober or stable_tls_probe
     out = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     banlist = _load_banlist(out)
 

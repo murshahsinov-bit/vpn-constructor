@@ -1,0 +1,447 @@
+// TASKO VPN webapp (TypeScript source). Built by Vite to ../app.js for static hosting.
+export {};
+
+declare global {
+  interface Window {
+    Telegram?: any;
+    __TASKO_API_BASE__?: string;
+    TASKO_CONFIG?: { apiBase?: string };
+    qrcode?: any;
+  }
+}
+
+type ScreenName = "home" | "plans" | "ref" | "account" | "ai";
+interface ApiOptions { method?: string; headers?: Record<string,string>; body?: any; timeoutMs?: number; }
+interface Plan { id: string; days: number; price_rub?: number; rub?: number; price_stars?: number; stars?: number; title: string; }
+interface AppState {
+  initData: string; startParam: string; user: any; profile: any; plans: Plan[];
+  device: "ios" | "android"; operator: any; subUrl: string; token: string;
+  adsgramBlockId: string; payoutMethod: string;
+}
+
+(() => {
+  const tg = window.Telegram?.WebApp;
+  const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T | null;
+  const $$ = <T extends HTMLElement = HTMLElement>(s: string) => Array.from(document.querySelectorAll(s)) as T[];
+  const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
+  const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
+  function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev")) return WORKER_BASE; return ""; }
+  const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
+  const API_BASE = RAW_API_BASE || apiBase();
+  const BOT_URL = "https://t.me/taskovpnbot";
+  const state: AppState = {
+    initData: tg?.initData || "",
+    startParam: tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("tgWebAppStartParam") || "",
+    user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
+    operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
+    adsgramBlockId: "", payoutMethod: "card",
+  };
+  function toast(msg: unknown) { const el = $("#toast"); el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
+  function setScreen(name: ScreenName) {
+    $$(".screen").forEach(s=>s.classList.add("hidden"));
+    const el=document.getElementById(`screen-${name}`);
+    if(el) el.classList.remove("hidden");
+    $$(".tab").forEach(t=>t.classList.toggle("active", t.dataset.screen===name));
+    const showPlans = (name === "plans");
+    const secPlans = document.getElementById("sec-plans");
+    if (secPlans) { secPlans.hidden = !showPlans; secPlans.style.display = showPlans ? "" : "none"; }
+    document.querySelectorAll(".plans-list, #plansList").forEach((n) => {
+      n.hidden = !showPlans;
+      n.style.display = showPlans ? "" : "none";
+    });
+  }
+  async function api(path: string, opts: ApiOptions = {}) {
+    const timeoutMs = Number(opts.timeoutMs || 3500);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+    try {
+      const host = String(location.hostname || "").toLowerCase();
+      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : "";
+      const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
+      const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+      const text = await res.text();
+      let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+      if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function fmtDate(exp: unknown){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
+  function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }
+  function getDeviceId(){ let id=localStorage.getItem("tasko_device_id"); if(!id){ id=(crypto.randomUUID?crypto.randomUUID():`dev-${Math.random().toString(16).slice(2)}${Date.now()}`); localStorage.setItem("tasko_device_id",id);} return id; }
+  async function sha256Hex(text: string){ const enc=new TextEncoder().encode(String(text||"")); const buf=await crypto.subtle.digest('SHA-256', enc); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+  function buildLegacySubUrl(token: string){ const base=CANONICAL_BASE; const deviceId=getDeviceId(); const op=state.operator?.plmn?`&operator=${encodeURIComponent(state.operator.plmn)}`:""; return `${base}/sub/incy.txt?token=${encodeURIComponent(token)}${deviceId?`&device_id=${encodeURIComponent(deviceId)}`:""}${op}`; }
+  async function buildSubUrl(token: string){ if(!token) return ""; try{ const id=(await sha256Hex(token)).slice(0,32); return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${id}`; }catch(_){ return buildLegacySubUrl(token); } }
+  function renderQr(text: string){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
+  async function updateConnectUI(){ const lic=getActiveLicense(); const token=state.token||lic?.license_key||""; if(token){ state.token=token; localStorage.setItem("tasko_token",token); state.subUrl=await buildSubUrl(token); $("#subLink").textContent=state.subUrl; $("#connectBtn").disabled=false; $("#copyBtn").disabled=false; $("#qrToggleBtn").disabled=false; } else { state.subUrl=""; $("#subLink").textContent="Сначала активируйте пробный период или оформите подписку."; $("#connectBtn").disabled=false; $("#copyBtn").disabled=true; $("#qrToggleBtn").disabled=true; const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR"; } }
+  function renderStatus(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Срок истёк"; $("#statusText").textContent=active?"Можно подключаться и пользоваться подпиской.":"Оформите новый тариф, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) parts.push(`до ${fmtDate(exp)}`); meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня или выберите тариф."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
+  function renderPlans(){ const plans=state.plans.length?state.plans:[{id:"m1",days:30,price_rub:59,price_stars:34,title:"1 месяц"},{id:"m3",days:90,price_rub:149,price_stars:86,title:"3 месяца"},{id:"m6",days:180,price_rub:249,price_stars:143,title:"6 месяцев"},{id:"m12",days:365,price_rub:399,price_stars:228,title:"12 месяцев"}]; const root=$("#plansList"); if(!root) return; root.innerHTML=""; plans.forEach(p=>{ const el=document.createElement("div"); el.className="plan"; const rub=p.price_rub??p.rub??0; const stars=p.price_stars??p.stars??0; el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div><div class="plan-pay-badge">Карта · СБП · Stars · CryptoBot</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="platega_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="platega_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`; root.appendChild(el); }); }
+  async function loadOperator(){ try{ const op=await api("/api/operator"); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
+  function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
+  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id||""); }
+  function escapeHtml(s: unknown){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+  function renderProfile(){ const u = tg?.initDataUnsafe?.user || state.user || state.profile?.user || null; const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь"; const uname=u?.username?`@${u.username}`:"@user"; const id=u?.id?String(u.id):"—"; const an=$("#accountName"); if(an) an.textContent=name; const au=$("#accountUser"); if(au) au.textContent=uname; const ai=$("#accountId"); if(ai) ai.textContent=id; setUserLabel(u); const pill=$("#accountPill"); const lic=getActiveLicense(); if(pill){ if(lic){ const exp=Number(lic.expires_at||0); const active=!exp || exp>Math.floor(Date.now()/1000); pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; } else { pill.textContent="Нет подписки"; pill.className="status-pill"; } } }
+  function localUserFallback(): any {
+    const u = tg?.initDataUnsafe?.user || null;
+    if (!u) return null;
+    return { id: u.id, username: u.username || "", first_name: u.first_name || "", last_name: u.last_name || "" };
+  }
+  function setUserLabel(u: any){
+    const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь";
+    const uname = u?.username ? `@${u.username}` : "";
+    const id = u?.id ? `ID ${u.id}` : "";
+    const parts=[name, uname, id].filter(Boolean);
+    $("#userLabel").textContent = parts.join(" · ") || "Откройте в Telegram";
+  }
+  async function loadProfile(){
+    const local = localUserFallback();
+    if (local) { state.user = local; setUserLabel(local); }
+    if(!state.initData){
+      if (local) { setUserLabel(local); } else { $("#userLabel").textContent="Откройте в Telegram"; }
+      renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile(); renderProfile(); renderProfile(); return;
+    }
+    try {
+      const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData}});
+      state.user=auth.user || local || state.user;
+      setUserLabel(state.user);
+      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam}});
+      state.profile=prof; state.plans=prof.plans||[];
+      const lic=getActiveLicense(); if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); }
+    } catch(e) {
+      if (local) { state.user = local; setUserLabel(local); }
+      console.warn("profile load failed", e);
+      // keep local fallback visible; server data unavailable
+    }
+    renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
+  }
+  async function activateTrial(){ const btn=$("#trialBtn"); btn.disabled=true; $("#trialHint").textContent="Активация..."; try{ const res=await api("/api/trial",{method:"POST",body:{device_id:getDeviceId(),device:state.device}}); if(res.token){ state.token=res.token; localStorage.setItem("tasko_token",res.token); $("#trialHint").textContent="Пробный период активирован. Ссылка подписки готова."; toast("Пробный период активирован"); updateConnectUI(); if(state.initData){ try{ await loadProfile(); }catch{} } renderStatus(); } else { $("#trialHint").textContent="Пробный период активирован."; } } catch(e){ const msg=e.data?.message||e.data?.error||"Не удалось активировать пробный период."; $("#trialHint").textContent=msg; toast(msg); } finally{ btn.disabled=false; } }
+  function openBotFallback(url){
+    const u = url || "https://t.me/taskovpnbot";
+    try {
+      if (tg?.openTelegramLink) { tg.openTelegramLink(u); return; }
+      if (tg?.openLink) { tg.openLink(u); return; }
+    } catch {}
+    window.open(u, "_blank");
+  }
+  async function buy(planId, method){
+    if(!state.initData){
+      openBotFallback(`https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
+      return;
+    }
+    try{
+      if(method==="stars"){
+        const res=await api("/api/webapp/stars-invoice",{method:"POST",body:{initData:state.initData,plan_id:planId}});
+        if(res?.ok && res.invoice_link){
+          if(tg?.openInvoice){ tg.openInvoice(res.invoice_link,(status)=>{ if(status==="paid"){ toast("Оплата прошла"); loadProfile().catch(()=>{}); } else if(status==="cancelled"){ toast("Оплата отменена"); } }); }
+          else { window.open(res.invoice_link,"_blank"); }
+          return;
+        }
+        if (res?.fallback_bot_url) { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url); return; }
+        toast(res?.message||"Не удалось создать счёт Stars");
+        return;
+      }
+      if(method==="platega_card"||method==="platega_sbp"){
+        const m=method==="platega_sbp"?"sbp":"card";
+        const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
+        const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m,tg_id:tgId,initDataUnsafe:tg?.initDataUnsafe||null}});
+        if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
+        openBotFallback(res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
+        return;
+      }
+      if(method==="crypto"){
+        const res=await api("/api/webapp/cryptobot",{method:"POST",body:{initData:state.initData,plan_id:planId}});
+        const url=res?.pay_url||res?.bot_invoice_url||res?.mini_app_invoice_url;
+        if(res?.ok && url){ if(tg?.openLink) tg.openLink(url); else window.open(url,"_blank"); return; }
+        if (res?.fallback_bot_url || res?.reason==="not_configured") { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`); return; }
+        toast(res?.message||"Не удалось создать счёт CryptoBot");
+        return;
+      }
+    } catch(e){
+      const d=e?.data||{};
+      const fallback = d.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`;
+      // Never show raw HTTP 500 to user; smoothly continue in bot.
+      openBotFallback(fallback);
+      return;
+    }
+  }
+  const DOCS = {
+    privacy: { title:"Политика конфиденциальности", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>1. Общие положения</h4><p>Настоящая политика описывает, какие данные обрабатывает сервис TASKO VPN и для каких целей. Используя сервис, вы подтверждаете согласие с политикой.</p>
+<h4>2. Какие данные обрабатываются</h4><p>Идентификатор Telegram, данные о подписке и лицензии, технические данные подключения (устройство, время активации, статус подписки), данные о платежах в объёме, необходимом для подтверждения оплаты.</p>
+<h4>3. Цели обработки</h4><p>Выдача и поддержка подписки, обработка платежей, поддержка пользователей, предотвращение злоупотреблений и обеспечение работы сервиса.</p>
+<h4>4. Передача данных</h4><p>Данные могут передаваться платёжным провайдерам (Platega, Telegram Stars, CryptoBot) только в объёме, необходимом для проведения оплаты.</p>
+<h4>5. Хранение и защита</h4><p>Данные хранятся в защищённой инфраструктуре. Доступ контролируется. Секреты и платёжные реквизиты не публикуются в открытом виде.</p>
+<h4>6. Права пользователя</h4><p>Вы можете запросить уточнение или удаление данных, связанных с вашим аккаунтом, через поддержку @SKPbITb.</p>
+<h4>7. Контакты</h4><p>Поддержка: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. Сервис: TASKO VPN.</p>` },
+    terms: { title:"Пользовательское соглашение", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>1. Предмет соглашения</h4><p>Сервис TASKO VPN предоставляет доступ к VPN-подписке на выбранный срок.</p>
+<h4>2. Тарифы</h4><p>Доступны тарифы: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Лимит одного платежа — 10 000 ₽.</p>
+<h4>3. Оплата</h4><p>Оплата возможна через Platega (СБП/карта), Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>
+<h4>4. Пробный период</h4><p>Пробный период предоставляется на условиях, указанных в сервисе, и может быть ограничен одним устройством/IP.</p>
+<h4>5. Использование</h4><p>Пользователь обязуется не использовать сервис для незаконной деятельности, рассылки спама, атак и иных нарушений закона.</p>
+<h4>6. Ограничение ответственности</h4><p>Сервис предоставляется «как есть». Возможны перебои, связанные с работой сетей, провайдеров и внешних платформ.</p>
+<h4>7. Возвраты</h4><p>Вопросы возврата рассматриваются через поддержку @SKPbITb индивидуально, с учётом факта оказания услуги.</p>
+<h4>8. Изменения условий</h4><p>Сервис вправе обновлять условия и тарифы. Актуальная редакция публикуется в документах сервиса.</p>
+<h4>9. Поддержка</h4><p>Поддержка: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. При обращении указывайте номер заказа.</p>
+<h4>10. Заключительные положения</h4><p>Используя сервис, пользователь подтверждает согласие с условиями соглашения и политикой конфиденциальности.</p>` },
+    help: { title:"Помощь и инструкция", html:`<h4>iPhone (INCY)</h4><p>1. Установите INCY из App Store.<br>2. В мини-приложении нажмите «Подключить в INCY».<br>3. Если кнопка не сработала, скопируйте ссылку подписки и добавьте её в INCY вручную.<br>4. Разрешите добавление VPN-конфигурации в iOS.</p>
+<h4>Android (TASKO VPN / INCY)</h4><p>1. Скачайте TASKO VPN или используйте INCY.<br>2. Активируйте пробный период или оформите подписку.<br>3. Нажмите «Подключить в INCY» или скопируйте ссылку подписки.<br>4. При запросе разрешения VPN нажмите «ОК».</p>
+<h4>Если сменили сеть</h4><p>Выключите и включите VPN. Если подписка не обновилась, откройте мини-приложение и нажмите «Обновить».</p>
+<h4>Поддержка</h4><p>Чат поддержки: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. При проблеме с оплатой укажите номер заказа.</p>` },
+    support: { title:"Поддержка", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>Контакт</h4><p>Официальная поддержка: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>.</p>
+<h4>Как обратиться</h4><p>Напишите в личные сообщения и укажите номер заказа, ID Telegram и краткое описание проблемы.</p>
+<h4>Оплата и доступ</h4><p>Если оплата прошла, но доступ не появился, отправьте номер заказа — мы проверим и выдадим доступ.</p>
+<h4>Возвраты</h4><p>Вопросы возврата рассматриваются индивидуально через поддержку.</p>` },
+    tariffs: { title:"Тарифы и стоимость", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
+<h4>Тарифы</h4><p>1 месяц — 59 ₽ / 34 Stars<br>3 месяца — 149 ₽ / 86 Stars<br>6 месяцев — 249 ₽ / 143 Stars<br>12 месяцев — 399 ₽ / 228 Stars</p>
+<h4>Пробный период</h4><p>3 дня бесплатно (один раз на устройство/аккаунт, при наличии лимита).</p>
+<h4>Лимит</h4><p>Лимит одной транзакции — 10 000 ₽.</p>
+<h4>Оплата</h4><p>Карта и СБП через Platega, Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>` }
+  };
+  function openDoc(key){
+    const doc=DOCS[key];
+    if(!doc){ toast("Документ временно недоступен"); return; }
+    $("#docModalTitle").textContent=doc.title;
+    $("#docModalBody").innerHTML=doc.html;
+    const m=$("#docModal");
+    m.classList.remove("hidden");
+    m.setAttribute("aria-hidden","false");
+  }
+  function closeDoc(){ const m=$("#docModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
+
+  function bindUI(){
+    $$(".tab").forEach(b=>b.addEventListener("click",()=>setScreen(b.dataset.screen)));
+    $$(".seg").forEach(b=>b.addEventListener("click",()=>{ $$(".seg").forEach(x=>x.classList.remove("active")); b.classList.add("active"); state.device=b.dataset.device; if(state.token||getActiveLicense()?.license_key) updateConnectUI(); }));
+    $("#refreshBtn").addEventListener("click", async ()=>{ toast("Обновляю..."); try{ await loadProfile(); }catch{ toast("Не удалось обновить"); } });
+    $("#connectBtn").addEventListener("click", ()=>{ if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; } const url=`incy://import-subscription?url=${encodeURIComponent(state.subUrl)}`; window.location.href=url; });
+    $("#copyBtn").addEventListener("click", async ()=>{ if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ссылка скопирована"); } });
+    const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
+    $("#qrToggleBtn").addEventListener("click", ()=>{ const wrap=$("#qrWrap"); if(wrap.hidden){ if(!state.subUrl) return; renderQr(state.subUrl); wrap.hidden=false; $("#qrToggleBtn").textContent="Скрыть QR"; } else { wrap.hidden=true; $("#qrToggleBtn").textContent="Показать QR"; } });
+    $("#trialBtn").addEventListener("click", activateTrial);
+    $("#plansList").addEventListener("click", (e)=>{ const btn=e.target.closest("[data-buy]"); if(!btn) return; buy(btn.dataset.plan, btn.dataset.buy); });
+    $("#copyRefBtn").addEventListener("click", async ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; try{ await navigator.clipboard.writeText(link); toast("Ссылка скопирована"); }catch{ toast("Не удалось скопировать"); } });
+    $("#shareRefBtn").addEventListener("click", ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("TASKO VPN — быстрый доступ к сети. Подключайся по моей ссылке")}`; if(tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank"); });
+    $$(".doc-btn").forEach(b=>b.addEventListener("click",()=>openDoc(b.dataset.doc)));
+    $("#docModalClose").addEventListener("click", closeDoc);
+    $("#docModal").addEventListener("click", (e)=>{ if(e.target.id==="docModal") closeDoc(); });
+    const aiOpen=$("#aiOpenBtn"); if(aiOpen) aiOpen.addEventListener("click", openAiModal);
+    const aiClose=$("#aiModalClose"); if(aiClose) aiClose.addEventListener("click", closeAiModal);
+    const aiModal=$("#aiModal"); if(aiModal) aiModal.addEventListener("click", (e)=>{ if(e.target.id==="aiModal") closeAiModal(); });
+    const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
+    const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
+            const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
+      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn");
+      qkBtn.disabled=true; qkBtn.textContent="Получаем...";
+      try {
+        const res=await api("/api/quick-key");
+        if(res?.ok && res.key){
+          state.quickKey=res.key;
+          if(out){ out.style.display="block"; out.textContent=res.key; }
+          if(copy) copy.disabled=false;
+          toast("Ключ получен");
+        } else {
+          toast("Не удалось получить ключ");
+        }
+      } catch(e){
+        toast("Ошибка получения ключа");
+      } finally {
+        qkBtn.disabled=false; qkBtn.textContent="Получить быстрый ключ";
+      }
+    });
+    const qkCopy=$("#quickKeyCopyBtn"); if(qkCopy) qkCopy.addEventListener("click", async ()=>{
+      const key=state.quickKey || $("#quickKeyValue")?.textContent || "";
+      if(!key){ toast("Сначала получите ключ"); return; }
+      try{ await navigator.clipboard.writeText(key); toast("Ключ скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ключ скопирован"); }
+    });
+    const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
+    const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
+    const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
+    const tasksOpenRef=$("#openTasksBtnRef"); if(tasksOpenRef) tasksOpenRef.addEventListener("click", openTasksModal);
+    const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
+    const payoutBtn=$("#payoutBtn"); if(payoutBtn) payoutBtn.addEventListener("click", requestPayout);
+    $$("#payoutMethods [data-payout-method]").forEach(b=>b.addEventListener("click", ()=>{
+      $$("#payoutMethods [data-payout-method]").forEach(x=>x.classList.remove("selected"));
+      b.classList.add("selected");
+      state.payoutMethod = b.dataset.payoutMethod || "card";
+    }));
+  }
+  async function openTasksModal(){
+    const modal=$("#tasksModal"); const body=$("#tasksModalBody");
+    if(!modal||!body) return;
+    modal.classList.remove("hidden"); modal.setAttribute("aria-hidden","false");
+    body.innerHTML='<div class="muted">Загрузка заданий...</div>';
+    try{
+      const res = await api("/api/webapp/tasks", {method:"POST", body:{initData: state.initData}});
+      const tasks = Array.isArray(res.tasks)?res.tasks:[];
+      if(!tasks.length){ body.innerHTML='<div class="muted">Сейчас нет доступных заданий. Попробуйте позже.</div>'; return; }
+      body.innerHTML = '<div class="task-list">' + tasks.map(t=>{
+        const id=escapeHtml(String(t.id||"")); const prov=escapeHtml(String(t.provider||"manual"));
+        const title=escapeHtml(String(t.title||"Задание")); const desc=escapeHtml(String(t.description||""));
+        const url=escapeHtml(String(t.action_url||"")); const reward=Number(t.reward_days||3);
+        const openBtn = url ? `<a class="task-btn" href="${url}" target="_blank" rel="noopener">Открыть</a>` : "";
+        return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">Проверить</button></div></div><div class="task-reward">+${reward} д.</div></div>`;
+      }).join("") + '</div>';
+      body.querySelectorAll("[data-task-check]").forEach(btn=>btn.addEventListener("click", ()=>checkTask(btn.dataset.taskProvider, btn.dataset.taskCheck, btn)));
+    }catch(e){ body.innerHTML='<div class="muted">Не удалось загрузить задания.</div>'; }
+  }
+  function closeTasksModal(){ const m=$("#tasksModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
+
+  function openAiModal(){
+    const m=$("#aiModal"); if(!m) return;
+    m.classList.remove("hidden"); m.setAttribute("aria-hidden","false");
+    setTimeout(()=>{ try{ $("#aiInput")?.focus(); }catch{} }, 50);
+  }
+  function closeAiModal(){ const m=$("#aiModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
+  function appendAiMsg(role, text){
+    const log=$("#aiChatLog"); if(!log) return;
+    const div=document.createElement("div");
+    div.className = "ai-msg " + (role==="user" ? "ai-msg-user" : "ai-msg-bot");
+    div.textContent = String(text||"");
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+  async function sendAiQuestion(){
+    const input=$("#aiInput"); const btn=$("#aiSendBtn"); const hint=$("#aiHint");
+    const q = String(input?.value||"").trim();
+    if(!q) return;
+    appendAiMsg("user", q);
+    input.value="";
+    if(btn) btn.disabled=true;
+    if(hint) hint.textContent="Думаю над ответом...";
+    try{
+      const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
+      const res = await api("/api/ai/ask", {method:"POST", body:{ initData: state.initData||"", message:q, question:q, tg_id:tgId, context:"webapp" }});
+      const answer = String(res?.answer || res?.error || "Не удалось получить ответ. Попробуйте позже.");
+      appendAiMsg("bot", answer);
+      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @SKPbITb." : "Если вопрос срочный, напишите @SKPbITb.";
+    }catch(e){
+      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @SKPbITb.");
+      if(hint) hint.textContent="Ошибка соединения.";
+    }finally{
+      if(btn) btn.disabled=false;
+      try{ input?.focus(); }catch{}
+    }
+  }
+  async function checkTask(provider, taskId, btn){
+    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
+    const old=btn.textContent; btn.disabled=true; btn.textContent="Проверка...";
+    try{
+      const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId}});
+      if(res.ok){
+        const days = Number(res.days_added||0);
+        const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} ${days===1?"день":"дня"}` : "Готово");
+        toast(msg); btn.textContent="Готово"; try{ await loadProfile(); }catch{}
+      } else {
+        if (Array.isArray(res.sponsors) && res.sponsors.length) {
+          renderSubgramSponsors(res.sponsors, res.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
+        }
+        toast(res.message||"Задание не подтверждено"); btn.disabled=false; btn.textContent=old;
+      }
+    }catch(e){
+      const d = e?.data;
+      if (d && Array.isArray(d.sponsors) && d.sponsors.length) renderSubgramSponsors(d.sponsors, d.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
+      toast(d?.message||"Ошибка проверки"); btn.disabled=false; btn.textContent=old;
+    }
+  }
+
+  function renderSubgramSponsors(sponsors, message){
+    const body=$("#tasksModalBody"); if(!body) return;
+    const items = (sponsors||[]).filter(s=>s && s.link).slice(0, 10);
+    if(!items.length) return;
+    const safeMsg = escapeHtml(String(message||"Подпишитесь на спонсоров и нажмите «Проверить»."));
+    body.innerHTML = `<div class="muted" style="margin-bottom:10px;">${safeMsg}</div><div class="task-list">` + items.map(s=>{
+      const url = escapeHtml(String(s.link||""));
+      const txt = escapeHtml(String(s.button_text||"Подписаться"));
+      return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">Спонсор</div><div class="task-desc">Подпишитесь и вернитесь для проверки.</div><div class="task-actions"><a class="task-btn" href="${url}" target="_blank" rel="noopener">${txt}</a><button class="task-btn primary" data-subgram-recheck="1">✅ Я выполнил</button></div></div><div class="task-reward">+2 д.</div></div>`;
+    }).join("") + `</div>`;
+    body.querySelectorAll('[data-subgram-recheck="1"]').forEach(b=>b.addEventListener('click', (e)=>{
+      e.preventDefault();
+      // Re-run subgram check via generic task id
+      checkTask('subgram', 'subgram:check', b);
+    }));
+  }
+  async function watchRewardedAd(){
+    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
+    const spotId = String(state.profile?.onclicka_spot_id || state.profile?.adsgram_block_id || state.onclickaSpotId || state.adsgramBlockId || "475158").trim();
+    if(!spotId){ toast("Просмотр роликов временно недоступен"); return; }
+    try{
+      let completed = false;
+      const showFn = window["show_" + spotId];
+      if (typeof showFn === "function") {
+        const r = await showFn();
+        completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+        if (r === undefined) completed = true; // some SDKs resolve void on completion
+      } else if (typeof window.initCdTma === "function") {
+        const ctrl = await window.initCdTma({ id: spotId });
+        if (ctrl && typeof ctrl.show === "function") {
+          const r = await ctrl.show();
+          completed = !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+          if (r === undefined) completed = true;
+        } else {
+          // initCdTma may itself display the ad
+          completed = true;
+        }
+      } else if (window.Adsgram && typeof window.Adsgram.init === "function") {
+        // legacy fallback
+        const ctrl = window.Adsgram.init({ blockId: spotId });
+        const r = await ctrl.show();
+        completed = !!(r && (r.done === true || r.completed === true || r === true));
+      } else {
+        toast("Модуль ролика не загружен");
+        return;
+      }
+
+      if(!completed){
+        toast("Просмотр не завершён");
+        return;
+      }
+
+      const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
+      if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
+      else toast(res.message||"Не удалось начислить награду");
+    }catch(e){ toast(e?.data?.message||e?.message||"Ролик недоступен"); }
+  }
+  // legacy alias
+  const watchAdsgram = watchRewardedAd;
+  async function requestPayout(){
+    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
+    const requisites = String($("#payoutRequisites")?.value||"").trim();
+    if(requisites.length < 4){ toast("Укажите реквизиты"); return; }
+    const btn=$("#payoutBtn"); const old=btn.textContent; btn.disabled=true; btn.textContent="Отправка...";
+    try{
+      const res = await api("/api/webapp/payout", {method:"POST", body:{initData:state.initData, method: state.payoutMethod||"card", requisites}});
+      if(res.ok){ toast("Заявка на вывод создана"); $("#payoutRequisites").value=""; try{ await loadProfile(); }catch{} }
+      else toast(res.message||"Не удалось создать заявку");
+    }catch(e){ toast(e.data?.message||e.data?.error||"Ошибка вывода"); }
+    finally{ btn.disabled=false; btn.textContent=old; }
+  }
+
+  function hideSplash(){
+    const splash = document.getElementById("splash");
+    if(!splash || splash.dataset.hidden === "1") return;
+    splash.dataset.hidden = "1";
+    splash.classList.add("hidden");
+    splash.classList.add("hide");
+    splash.setAttribute("aria-hidden","true");
+  }
+
+  async function init(){ 
+    const splashFailsafe = setTimeout(hideSplash, 2000);
+    try {
+      if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#090D16"); tg.setBackgroundColor?.("#090D16"); }
+      bindUI();
+      $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device));
+      renderPlans(); await updateConnectUI(); renderStatus(); renderReferral(); renderProfile(); renderProfile();
+      try { await loadOperator(); } catch(e) { console.warn("operator load failed", e); }
+      try { await loadProfile(); } catch(e) { console.error(e); $("#userLabel").textContent="TASKO VPN"; }
+      updateConnectUI(); renderStatus(); renderReferral();
+    } finally {
+      clearTimeout(splashFailsafe);
+      hideSplash();
+    }
+  }
+  init();
+})();

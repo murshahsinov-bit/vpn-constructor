@@ -83,6 +83,7 @@ class SettingsActivity : BaseComponentActivity() {
             viewModel = viewModel,
             operatorOptInInitial = ShieldPrefs.isOperatorOptIn(),
             operatorPlmnInitial = ShieldPrefs.operatorPlmn(),
+            maskingModeInitial = ShieldPrefs.maskingMode(),
             onBackClick = { finish() },
             onRoutingClick = { startActivity(Intent(this, RoutingSettingActivity::class.java)) },
             onEnableOperatorWhitelist = { enable ->
@@ -102,6 +103,9 @@ class SettingsActivity : BaseComponentActivity() {
                 ShieldPrefs.setOperatorPlmn(plmn)
                 viewModel.refreshSubscription()
             },
+            onMaskingModeSelected = { mode ->
+                ShieldPrefs.setMaskingMode(mode)
+            },
         )
     }
 }
@@ -115,10 +119,12 @@ private fun ShieldSettingsScreen(
     viewModel: SettingsViewModel,
     operatorOptInInitial: Boolean,
     operatorPlmnInitial: String,
+    maskingModeInitial: com.v2ray.ang.shield.ShieldMaskingMode,
     onBackClick: () -> Unit,
     onRoutingClick: () -> Unit,
     onEnableOperatorWhitelist: (Boolean) -> Unit,
     onSaveOperatorPlmn: (String) -> Unit,
+    onMaskingModeSelected: (com.v2ray.ang.shield.ShieldMaskingMode) -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -134,6 +140,8 @@ private fun ShieldSettingsScreen(
     var operatorPlmn by remember { mutableStateOf(operatorPlmnInitial) }
     var operatorPlmnDraft by remember { mutableStateOf(operatorPlmnInitial) }
     var operatorPlmnDialogVisible by remember { mutableStateOf(false) }
+    var maskingMode by remember { mutableStateOf(maskingModeInitial) }
+    var maskingDialogVisible by remember { mutableStateOf(false) }
 
     val themeSummary = when (themeMode) {
         "2" -> stringResource(R.string.shield_settings_theme_dark)
@@ -217,6 +225,15 @@ private fun ShieldSettingsScreen(
                 onClick = onRoutingClick,
             )
             SettingsMenuItem(
+                title = stringResource(R.string.shield_settings_masking),
+                subtitle = when (maskingMode) {
+                    com.v2ray.ang.shield.ShieldMaskingMode.AUTO -> stringResource(R.string.shield_masking_auto)
+                    com.v2ray.ang.shield.ShieldMaskingMode.WIFI -> stringResource(R.string.shield_masking_wifi)
+                    com.v2ray.ang.shield.ShieldMaskingMode.MOBILE_AGGRESSIVE -> stringResource(R.string.shield_masking_mobile)
+                },
+                onClick = { maskingDialogVisible = true },
+            )
+            SettingsMenuItem(
                 title = stringResource(R.string.shield_vpn_domains_title),
                 subtitle = vpnDomains.ifBlank {
                     stringResource(R.string.shield_vpn_domains_empty)
@@ -265,6 +282,33 @@ private fun ShieldSettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
             NavigationBarsSpacer()
         }
+    }
+
+    if (maskingDialogVisible) {
+        val modes = listOf(
+            com.v2ray.ang.shield.ShieldMaskingMode.AUTO,
+            com.v2ray.ang.shield.ShieldMaskingMode.WIFI,
+            com.v2ray.ang.shield.ShieldMaskingMode.MOBILE_AGGRESSIVE,
+        )
+        SelectListDialog(
+            title = stringResource(R.string.shield_settings_masking),
+            options = modes,
+            optionText = { mode ->
+                when (mode) {
+                    com.v2ray.ang.shield.ShieldMaskingMode.AUTO -> stringResource(R.string.shield_masking_auto)
+                    com.v2ray.ang.shield.ShieldMaskingMode.WIFI -> stringResource(R.string.shield_masking_wifi)
+                    com.v2ray.ang.shield.ShieldMaskingMode.MOBILE_AGGRESSIVE -> stringResource(R.string.shield_masking_mobile)
+                }
+            },
+            selectedOption = maskingMode,
+            showRadio = true,
+            onSelected = { mode ->
+                maskingMode = mode
+                onMaskingModeSelected(mode)
+                maskingDialogVisible = false
+            },
+            onDismiss = { maskingDialogVisible = false },
+        )
     }
 
     if (vpnDomainsDialogVisible) {

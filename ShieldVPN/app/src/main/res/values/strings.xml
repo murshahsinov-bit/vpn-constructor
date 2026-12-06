@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">TASKO VPN</string>
     <string name="app_widget_name">TASKO VPN</string>
@@ -710,4 +710,13 @@
     <string name="shield_select_country">Выбрать страну</string>
     <string name="shield_telegram_trouble_title">Нужна помощь?</string>
     <string name="shield_telegram_trouble_subtitle">Откройте поддержку — поможем подключиться и ответим на вопросы</string>
+
+    <string name="shield_settings_masking">Маскировка трафика</string>
+    <string name="shield_settings_masking_hint">Адаптивные параметры маскировки для нестабильных сетей</string>
+    <string name="shield_masking_auto">Авто (по сети)</string>
+    <string name="shield_masking_wifi">Wi-Fi</string>
+    <string name="shield_masking_mobile">Мобильная (усиленная)</string>
+    <string name="shield_masking_mode_auto">Авто</string>
+    <string name="shield_masking_mode_wifi">Wi-Fi</string>
+    <string name="shield_masking_mode_mobile">Мобильная</string>
 </resources>

@@ -3016,3 +3016,71 @@ px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. Full pytest/A
 - ????????: `python scripts/check_text_hygiene.py` = OK. ????????? DOM-????? (127.0.0.1 static + Playwright browser, mobile viewport) ???? 5 ??????? (???????/??????/??????????/????????/???????) top+bottom: no ???/UFFFD, no overlap ? ???-?????, ?????? ????? ?????? ?? ??????? ?????? (5 ????????), SubGram ????? ??????????. ADB Redmi (9b010059...) ? ?????? ???/??????, ????????? ????????? ? temp.
 - ??????/????: ????????? ????????? webApp menu button ????? Telegram API ? ???? ?????? ?? ???????????? (????????? xray proxy ?? ???? ??????? ??????? ???????; python-timeout traceback ??????? BOT_TOKEN ? ?????? ???????????) ? ????? ?????????? BOT_TOKEN. ?????????? ?????? ? ACTION_LOG ???????????? setChatMenuButton v=11 ?????.
 - ????????: ?????????? BOT_TOKEN; ??? ??????? ???????? ADMIN_CHAT_ID/PLATEGA ???????? ? ????????? ????? `wrangler secret put`; ??? ??????? ????????????? setChatMenuButton ????? ??????? ??????.
+
+5f. РАУНД 2026-12-06: WEBAPP/ДОКИ/КНОПКИ (локально)
+--------------------------------------------------------------------------------
+[+] site/webapp/app.js: исправлены «мёртвые» кнопки документов — в DOCS добавлены
+    ключи `support` и `tariffs` (ранее были только privacy/terms/help, поэтому
+    кнопки «Поддержка» и «Тарифы и стоимость» молча не открывались). openDoc()
+    теперь показывает toast при неизвестном ключе.
+[+] site/webapp/app.js: исправлен ReferenceError в покупке Platega (SBP/карта) —
+    `tgId` не был объявлен в buy(); теперь берётся из Telegram initData/profile.
+[+] site/webapp/app.js: кнопка «Запросить вывод» и выбор метода вывода подключены
+    к requestPayout() (раньше функция существовала, но не была привязана к UI).
+[+] Проверка: `node --check site/webapp/app.js` и `node --check site/app.js` — OK.
+[-] Телефон (Redmi A5, adb) в начале сессии был виден, но к моменту live-поклика
+    бота отключился (`adb devices` пусто) — полностью протыкать бот на устройстве
+    не удалось. Нужно переподключить USB/разрешить отладку и повторить.
+[-] Исходники живого бота (`billing_bot/`, `netrun_worker/telegram_bot.py`) в
+    рабочем дереве отсутствуют (не отслеживаются git в этом репо); live-бот
+    крутится на Netrun (project 5849) по состоянию из PROJECT_STATE. Поэтому
+    правки кнопок самого Telegram-бота в коде здесь не применены — нужен исходник
+    или доступ к деплою/репо бота.
+[~] Запрос «взять Remnashop за основу и полностью перенастроить проект/инфру»
+    не выполнен как замена архитектуры: Remnashop — отдельный Docker-магазин для
+    Remnawave, а TASKO VPN использует свою схему (Xray/worker/bot/Android).
+    Замена сломает текущую прод-систему. Полезные UX-паттерны (доки/профиль/
+    триал) учтены точечно в webapp.
+
+5g. РАУНД 2026-12-06: БОТ В cloudflare/worker.ts (исправление кнопок)
+--------------------------------------------------------------------------------
+[+] Найдена реальная причина «кнопки не реагируют»: tgEdit() вызывал только
+    editMessageText; старт/меню/покупка/доступ отправлялись как фото (tgSendPhoto),
+    поэтому inline-кнопки на фото (Документы/Моя подписка/Триал/и т.д.) падали в
+    ошибку Telegram API, catch возвращал 200 — визуально «не реагирует».
+    Исправлено: tgEdit() пробует editMessageText -> editMessageCaption -> tgSend().
+[+] Исправлена путаница клавиатур: tgMainKeyboard() снова inline-клавиатура (для
+    фото/редактирования), reply-клавиатура вынесена в tgReplyKeyboard().
+[+] Reply-кнопки «Профиль» и «Пробный ключ» теперь обрабатываются:
+    - «Профиль» -> карточка профиля (имя/username/ID/статус подписки/рефералы/ссылка).
+    - «Пробный ключ» добавлен в isQuickKey (выдаёт быстрый VLESS-ключ).
+[~] Деплой воркера НЕ выполнялся (требует подтверждения/CI). Для применения на
+    живом боте нужен deploy Cloudflare Worker (wrangler) с текущим worker.ts.
+[-] Телефон ADB отключился; живой проклик бота на устройстве не завершён.
+
+## 2026-12-06 18:14:52 +03:00 — Pass по плану (Cloudflare Free, без деплоя/секретов)
+- Проблема В (crowdsourced health): добавлен POST /api/node-report в cloudflare/worker.ts (D1 таблица 
+ode_reports, rate-limit 1/60с node+ip, окно 30 мин, ответ unhealthy при преобладании fail). Android: новый ShieldNodeReporter.kt + вызов из ShieldVpnController при watchdog-failover (тихий, без влияния на UI).
+- Проблема Г / snapshot: в scripts/build_free_snapshot.py исправлен NameError порядка OUTPUT_DIR/BANLIST_FILE; добавлен stable_tls_probe (3 TLS-пробы подряд, средняя latency, отказ при spread >= 50ms) и ASN/org deny-filter (DigitalOcean/OVH/Hetzner/Contabo/M247/AWS/GCP/Azure/Oracle/...; fail-open при ошибке whois). Дефолтный prober в uild_snapshot = стабильный.
+- Go collector (по плану): добавлен scripts/free_nodes_go/main.go + go.mod (stdlib, 3 TLS-пробы, spread<50ms, ASN denylist, вывод generated/free_snapshot.json + ree.txt). Workflow update-nodes.yml переключён на Go collector с fallback на Python; дублирующий setup-go убран.
+- CF worker модульность (по плану): создана Hono-структура cloudflare/src/{index.ts,db.ts,bot.ts,sub.ts,payments.ts,webapp.ts,ai.ts} + cloudflare/package.json + cloudflare/tsconfig.json. wrangler.toml переведён на main=src/index.ts (nodejs_compat). Маршрутизация разнесена по concern-модулям; fallback делегирует в legacy worker.ts для безопасной совместимости.
+- WebApp (по плану): site/webapp/src/app.ts (TypeScript source, typed state/helpers), site/webapp/package.json, 	sconfig.json, ite.config.ts (Vite+TS сборка). Существующий pp.js сохранён для статического хостинга.
+- Android (по плану): ShieldActivity.kt разбит на ShieldActivity.kt + ShieldScreens.kt + ShieldActivationScreen.kt (same package, private->internal). 
+- Проблема А: /sub/* в worker уже кэшируются через Cache API (public, max-age=600); node-report/стабильность snapshot уменьшают давление на runtime.
+- Проверки: python -m py_compile scripts/build_free_snapshot.py — OK. Kotlin compile :app:compilePlaystoreDebugKotlin не завершён из-за отсутствия принятой лицензии Android SDK Platform 37 на машине (env blocker, не код). npm install/Go build/деплой/реальный CF publish не выполнялись. Секреты не читались и не записывались.
+
+## 2026-12-06 18:38:55 +03:00 - Stage 1: custom protocol spec
+- ������ docs/CUSTOM_PROTOCOL.md (GhostStream/tasko:// envelope, mapping �� VLESS+Reality+XHTTP/TCP+Vision, adaptive FinalMask/uTLS profiles, INCY-compat rules, implementation plan). Donor refs: Xray-core FinalMask/Reality/XHTTP, sing-box, amneziawg-go AWG2, hysteria salamander, shadow-tls/gohop/phantun/gost, Xray-OneClick presets. ���/������/git �� ��������; protocol-donors �� ������.
+
+## 2026-12-06 (subagent): Android masking/tasko import
+- ShieldVPN: added ShieldTaskoImport (safe tasko:// config parser/normalizer, accepts wrapped/alias tasko links + normal vless/hy2; activation links ignored; no secrets logged) and wired into AngConfigManager.parseConfig with branded TASKO fallback name.
+- ShieldVPN: added ShieldMaskingMode/ShieldMasking (Auto/Wi-Fi/Mobile aggressive) + ShieldPrefs key; CoreOutboundBuilder now applies adaptive fragment/noise defaults and chrome uTLS fingerprint default for TLS/REALITY when missing (spiderX preserved).
+- UI: main screen server card shows protocol/mask badges (transport + mask mode); Settings has masking mode selector (Auto/Wi-Fi/Mobile aggressive). Added strings.
+- Tests: cd ShieldVPN; .\\gradlew.bat :app:testPlaystoreDebugUnitTest --console=plain => BUILD SUCCESSFUL (57s). No git commit/deploy.
+
+## 2026-12-06 (subagent stage2 backend): CF worker dual sub formats
+- cloudflare/worker.ts: hardenVless adds spiderX for reality + adaptive fragment/uTLS; hardenHy2 normalizes obfs=salamander when obfs present.
+- /sub/incy.txt: always applies mobile bad-network masking params (fragmentPackets/Length/Interval + fp rotation + spiderX) and supports client=tasko|format=tasko metadata wrapper (tasko://import-subscription + #tasko-format=1) while keeping normal vless/hy2 lines.
+- /sub/auto_happ.txt: same tasko format wrapper support; adaptive operator/mobile params applied when operator detected; cache key includes tasko/operator/tier.
+- Tests: extended tests/cf_worker_stage2_check.ts for masking + tasko wrapper + feed generation.
+- Verify: python -m pytest tests/test_cf_worker_stage2.py tests/test_cf_worker_dynamic_nodes.py -q PASS; python -m pytest tests -q => 79 passed, 2 failed (pre-existing dirty tree: scripts/build_free_snapshot.py + docs/strings.xml hygiene), text hygiene fails on same pre-existing files only.

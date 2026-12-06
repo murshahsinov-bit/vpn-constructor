@@ -56,12 +56,12 @@ fun ShieldAiSupportSheet(
     val scope = rememberCoroutineScope()
     val messages = remember {
         mutableStateListOf(
-            AiChatMsg("bot", "????????????! ? ???????? TASKO VPN. ???????? ?? ?????????, ???????, ??????, ???????? ??????? ? ???????????.")
+            AiChatMsg("bot", "Здравствуйте! Я помощник TASKO VPN. Помогу с подключением, оплатой, ошибками, выбором ключа и настройкой.")
         )
     }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var hint by remember { mutableStateOf("?????? ????? ?????????? ????????. ?? ????????? ? ??????? ????? ? @SKPbITb.") }
+    var hint by remember { mutableStateOf("Можно задать короткий вопрос. По сложным случаям помогу перейти к @SKPbITb.") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -87,7 +87,7 @@ fun ShieldAiSupportSheet(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "??????? ?? ???????????, ??????? ? ??????",
+                text = "Помощь по подключению, оплате и ошибкам",
                 color = TextMuted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
@@ -129,7 +129,7 @@ fun ShieldAiSupportSheet(
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
-                            Text("  ?????...", color = TextMuted, fontSize = 13.sp)
+                        Text("  Думаю...", color = TextMuted, fontSize = 13.sp)
                         }
                     }
                 }
@@ -140,7 +140,7 @@ fun ShieldAiSupportSheet(
                 value = input,
                 onValueChange = { if (it.length <= 1000) input = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("????????: ??? ?????????? iPhone?", color = TextMuted) },
+                    placeholder = { Text("Например: как подключить iPhone?", color = TextMuted) },
                 singleLine = false,
                 minLines = 2,
                 maxLines = 4,
@@ -157,7 +157,7 @@ fun ShieldAiSupportSheet(
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDismiss) {
-                    Text("???????", color = TextMuted)
+                    Text("Отмена", color = TextMuted)
                 }
                 Spacer(Modifier.weight(1f))
                 Button(
@@ -167,18 +167,18 @@ fun ShieldAiSupportSheet(
                         input = ""
                         messages.add(AiChatMsg("user", q))
                         busy = true
-                        hint = "????? ??? ???????..."
+                                hint = "Думаю над ответом..."
                         scope.launch {
                             val answer = askTaskoAi(q)
                             messages.add(AiChatMsg("bot", answer))
-                            hint = "?????? ????? ?????????? ????????. ?? ????????? ? ??????? ????? ? @SKPbITb."
+                                    hint = "Можно задать короткий вопрос. По сложным случаям помогу перейти к @SKPbITb."
                             busy = false
                         }
                     },
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = CtaInk),
                 ) {
-                    Text("????????")
+                        Text("Отправить")
                 }
             }
             Text(
@@ -222,5 +222,5 @@ private suspend fun askTaskoAi(message: String): String = withContext(Dispatcher
             // try next base
         }
     }
-    "?? ??????? ????????? ? ??????????. ?????????? ????? ??? ???????? @SKPbITb."
+            "Не удалось связаться с помощником. Попробуйте позже или напишите @SKPbITb."
 }

@@ -86,6 +86,7 @@ object ShieldConfig {
     const val PREF_MEDIA_PROXY_DOMAINS_CUSTOM = "shield_media_proxy_custom_domains"
     const val PREF_OPERATOR_PLMN = "shield_operator_plmn"
     const val PREF_OPERATOR_OPT_IN = "shield_operator_opt_in"
+    const val PREF_MASKING_MODE = "shield_masking_mode"
 
     /** Smart split: keep common RU apps outside VPN by package (addDisallowedApplication). */
     const val PREF_SMART_RU_BYPASS = "shield_smart_ru_bypass"

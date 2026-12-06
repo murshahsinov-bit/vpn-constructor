@@ -1,5 +1,5 @@
 ﻿import assert from "node:assert/strict";
-import worker, { rewardReferrerOnFirstPaid } from "../cloudflare/worker.ts";
+import worker, { rewardReferrerOnFirstPaid, hardenVless, hardenHy2, wantsTaskoFormat, withTaskoMetadata, buildIncyFeed, buildAutoHappFeed } from "../cloudflare/worker.ts";
 
 type Row = Record<string, any>;
 function makeFakeD1() {
@@ -125,6 +125,59 @@ async function main() {
     assert.equal(tables.referrals[0].rewarded, 0);
     await rewardReferrerOnFirstPaid(env, "200", "m3");
     assert.equal(tables.referrals[0].rewarded, 1);
+  }
+
+  // hardenVless adds INCY masking params (fp, fragment, spiderX for reality)
+  {
+    const src = "vless://11111111-1111-1111-1111-111111111111@example.com:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&flow=xtls-rprx-vision#n";
+    const out = hardenVless(src, 0, true, true);
+    const u = new URL(out);
+    assert.equal(u.searchParams.get("fp"), "chrome");
+    assert.equal(u.searchParams.get("fragmentPackets"), "tlshello");
+    assert.equal(u.searchParams.get("fragmentLength"), "1-3");
+    assert.equal(u.searchParams.get("fragmentInterval"), "10-20");
+    assert.equal(u.searchParams.get("spiderX"), "/");
+  }
+
+  // hardenHy2 normalizes obfs=salamander when obfs present
+  {
+    const src = "hy2://pass@example.com:443/?obfs=other&obfs-password=secret&sni=example.com#hy2";
+    const out = hardenHy2(src, true);
+    const u = new URL(out);
+    assert.equal(u.searchParams.get("obfs"), "salamander");
+    assert.equal(u.searchParams.get("obfs-password"), "secret");
+  }
+
+  // tasko format wrapper keeps normal links in addition to branded metadata
+  {
+    const body = "vless://a@host:443?type=tcp&security=reality&sni=x.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&flow=xtls-rprx-vision#A\n";
+    const wrapped = withTaskoMetadata(body, "https://edge.test/sub/auto_happ.txt?token=SVS1.x.y&client=tasko");
+    assert.match(wrapped, /^tasko:\/\/import-subscription\?url=/);
+    assert.match(wrapped, /#tasko-format=1/);
+    assert.match(wrapped, /vless:\/\/a@host:443/);
+  }
+  {
+    const req = new Request("https://edge.test/sub/auto_happ.txt?token=t&client=tasko");
+    assert.equal(wantsTaskoFormat(req), true);
+    const req2 = new Request("https://edge.test/sub/auto_happ.txt?token=t&format=tasko");
+    assert.equal(wantsTaskoFormat(req2), true);
+    const req3 = new Request("https://edge.test/sub/auto_happ.txt?token=t");
+    assert.equal(wantsTaskoFormat(req3), false);
+  }
+
+  // build feeds remain standard vless:// lines and include masking for incy
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#em",
+      CUSTOM_FREE_NODES: "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#own",
+    });
+    const incy = await buildIncyFeed(env, "tokentest", "250-01", { paid: false, operator: "mts", mobileBadNetwork: true });
+    assert.match(incy, /vless:\/\//);
+    assert.match(incy, /fragmentPackets=tlshello/);
+    assert.match(incy, /spiderX=%2F|spiderX=\//);
+    const auto = await buildAutoHappFeed(env, "tokentest", { paid: false, operator: "mts", mobileBadNetwork: true });
+    assert.match(auto, /vless:\/\//);
+    assert.match(auto, /fp=/);
   }
 
   console.log("ok");

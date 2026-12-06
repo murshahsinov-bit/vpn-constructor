@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -573,6 +574,20 @@ class ShieldVpnController(private val context: Context) {
             current.servers.firstOrNull { it.guid == currentGuid }?.country?.takeIf { it.isNotBlank() }
         } else null
         val now = System.currentTimeMillis()
+        // Crowdsourced health signal (Problem В): report dead node silently.
+        val failedGuid = currentGuid
+        val failedTitle = current.selectedTitle
+        if (!failedGuid.isNullOrBlank()) {
+            scope.launch {
+                runCatching {
+                    ShieldNodeReporter.report(
+                        node = failedTitle ?: failedGuid,
+                        ok = false,
+                        reason = "watchdog_failover"
+                    )
+                }
+            }
+        }
         val candidates = current.servers.asSequence()
             .filter { it.guid != currentGuid }
             .filterNot { current.autoMode && ShieldRepository.isRussian(it) }
