@@ -3097,3 +3097,10 @@ ode_reports, rate-limit 1/60с node+ip, окно 30 мин, ответ unhealthy
 [+] Step 5: локальная проверка webapp через python http.server + Playwright (мок Telegram.WebApp/API). 390x844 и 360x800: горизонтального overflow нет, перекрытий карточек не обнаружено; скриншоты в generated/webapp_390_*.png, generated/webapp_360_*.png.
 [+] Step 6: node --check site/webapp/app.js OK; python scripts/check_text_hygiene.py OK; pytest tests -q => 81 passed; npx wrangler deploy --dry-run --config cloudflare/wrangler.toml OK.
 [!] Не сделано в этой сессии: подтверждённый живой generate_204 после пересборки (фоновая сборка не дождалась в конце), реальный deploy worker/pages, commit/push, Kotlin unit-тесты/APK (Android код менялся: ShieldConfig.kt).
+
+## 2026-12-06 21:49:58 +03:00 (final check pass, no-secrets)
+- Live nodes: `python scripts/test_ghoststream_live.py` => 0/5 ok (all sampled nodes failed generate_204), see `generated/live_test_mobile_aggressive.json`.
+- Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `python -m pytest tests -q` => 81 passed, 3 warnings.
+- Cloudflare workers status: primary `taskovpn-edge.tabasaranbusinessman.workers.dev` (D1+bot+pages) responds 200 on `/healthz` and `/api/plans`; secondary `taskovpn-edge.taskovpn-vless.workers.dev` returns 404 on `/healthz` and `/api/plans` (not deployed on that route).
+- Deploy attempt: `python scripts/deploy_dual_cf.py --target both` skipped both targets because CLOUDFLARE_ACCOUNT_ID/TOKEN env vars were not present in session (prompt provided placeholders only). Tokens were not printed.
+- Pending: provide real CF tokens in env and redeploy secondary (and primary if needed), then recheck /healthz+/api/plans; refresh free snapshot with real generate_204-passing nodes.

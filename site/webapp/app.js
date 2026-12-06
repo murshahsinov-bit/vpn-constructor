@@ -29,22 +29,48 @@
       n.style.display = showPlans ? "" : "none";
     });
   }
+  const PANEL_API_BASE_URLS = [
+    "https://taskovpn-edge.tabasaranbusinessman.workers.dev", // primary (Account2, D1+bot+pages)
+    "https://taskovpn-edge.taskovpn-vless.workers.dev",        // secondary failover (Account1)
+  ];
+  function shouldFailoverStatus(status, data){
+    if ([429,502,503,504,522,523,524].includes(Number(status))) return true;
+    const msg = JSON.stringify(data||{}).toLowerCase();
+    return msg.includes("1027") || msg.includes("error 1027");
+  }
   async function api(path, opts={}) {
     const timeoutMs = Number(opts.timeoutMs || 3500);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
-    try {
-      const host = String(location.hostname || "").toLowerCase();
-      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : "";
-      const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
-      const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
-      const text = await res.text();
-      let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
-      if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
-      return data;
-    } finally {
-      clearTimeout(timer);
+    const isApiPath = (typeof path === "string" && path.startsWith("/api/"));
+    const bases = isApiPath ? PANEL_API_BASE_URLS : [""];
+    let lastErr = null;
+    for (let i=0;i<bases.length;i++){
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+      try {
+        const base = bases[i] || ((String(location.hostname||"").toLowerCase().endsWith(".pages.dev")) ? PANEL_API_BASE_URLS[0] : "");
+        const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
+        const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+        const text = await res.text();
+        let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+        if(!res.ok){
+          const err = Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
+          lastErr = err;
+          if (isApiPath && i < bases.length-1 && shouldFailoverStatus(res.status, data)) continue;
+          throw err;
+        }
+        return data;
+      } catch (e) {
+        lastErr = e;
+        const status = Number(e?.status || 0);
+        const msg = String(e?.message || e || "").toLowerCase();
+        const failover = isApiPath && i < bases.length-1 && (shouldFailoverStatus(status, e?.data) || msg.includes("timeout") || msg.includes("failed to fetch") || msg.includes("network"));
+        if (failover) continue;
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    throw lastErr || new Error("api_failed");
   }
   function fmtDate(exp){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
   function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }

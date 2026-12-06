@@ -36,6 +36,8 @@ object ShieldConfig {
     val PANEL_API_BASE_URLS: List<String> = buildList {
         add("https://$PAGES_HOST")
         add("https://$SUBSCRIPTION_HOST")
+        // Secondary Cloudflare account worker (failover when primary returns 429/502/503/1027)
+        add("https://taskovpn-edge.taskovpn-vless.workers.dev")
         if (panelBase.isNotBlank()) add(panelBase)
     }.distinct()
 

@@ -39,7 +39,8 @@ class ShieldOperatorDetectorTest {
         val withOperator = ShieldConfig.licenseSubscriptionUrl("TESTTOKEN", "250-01")
         val withoutOperator = ShieldConfig.licenseSubscriptionUrl("TESTTOKEN")
 
-        assertTrue(withOperator.contains("&operator=250-01"))
+        assertTrue(withOperator.contains("operator=250-01"))
+        assertTrue(withOperator.contains("/sub/TESTTOKEN"))
         assertTrue(!withoutOperator.contains("operator="))
     }
 }

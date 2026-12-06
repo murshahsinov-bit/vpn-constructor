@@ -233,14 +233,19 @@ object ShieldLicense {
                 try {
                     return performRequest(method, url, body)
                 } catch (error: LicenseServerException) {
-                    // Netrun Free усыпляет воркер без трафика: первый запрос
-                    // получает 503 и будит контейнер, повтор уже успешен.
+                    // Transient edge/rate-limit errors: retry once on 503, then fail over to next base.
                     if (error.code == 503 && attempt < RETRY_COUNT) {
                         attempt++
                         Thread.sleep(RETRY_DELAY_MS * attempt)
                         continue
                     }
-                    // Ответ сервера получен: это не сетевой сбой, fallback не нужен.
+                    val msg = (error.message ?: "").lowercase()
+                    val failover = error.code in setOf(429, 502, 503, 504) || msg.contains("1027")
+                    if (failover) {
+                        lastError = IOException("panel failover ${error.code}: ${error.message}", error)
+                        break
+                    }
+                    // Auth/business errors should not fail over to another base.
                     throw error
                 } catch (error: IOException) {
                     lastError = error

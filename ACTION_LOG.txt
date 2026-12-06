@@ -323,3 +323,7 @@
 2026-12-06 19:34:27 +03:00 | change | scripts/build_free_snapshot.py: min_ok env-configurable (default 10), narrowed ASN deny defaults; scripts/test_ghoststream_live.py added.
 2026-12-06 19:34:27 +03:00 | deploy | pages taskovpn-sub updated; commit/push pending.
 2026-12-06 21:02:38 +03:00 | agent | step0-6: fixed parse_qs/build snapshot gate (xray generate_204 mandatory, skip only in tests), unified /sub/<token> worker+webapp+site+android config, added INCY profile headers/meta, hardened webapp ad lazy-load+task fallback, fixed node-check/hygiene/tests regressions; verified node --check, hygiene, pytest 81 pass, wrangler dry-run ok; local Playwright mock 390x844/360x800 no horizontal overflow/no overlap; deploy/push pending user-approved in-task.
+2026-12-06 21:49:58 +03:00 | test | python scripts/test_ghoststream_live.py => 0/5 ok (generate_204_failed for all sampled nodes), summary generated/live_test_mobile_aggressive.json.
+2026-12-06 21:49:58 +03:00 | test | python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; python -m pytest tests -q => 81 passed, 3 warnings.
+2026-12-06 21:49:58 +03:00 | deploy-check | primary https://taskovpn-edge.tabasaranbusinessman.workers.dev /healthz=200 /api/plans=200; secondary https://taskovpn-edge.taskovpn-vless.workers.dev /healthz=404 /api/plans=404.
+2026-12-06 21:49:58 +03:00 | note | scripts/deploy_dual_cf.py --target both skipped: CLOUDFLARE_ACCOUNT_ID/TOKEN_1/_2 not set in env (prompt had placeholders). No secrets printed.
