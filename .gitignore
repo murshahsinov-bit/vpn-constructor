@@ -87,3 +87,7 @@ XRay-bot-master/
 
 # donor protocol sources (local research only)
 protocol-donors/
+
+# auto-doctor local deps
+tools/doctor/node_modules/
+tools/doctor/.npmrc

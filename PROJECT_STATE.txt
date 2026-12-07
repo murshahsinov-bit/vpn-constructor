@@ -3123,3 +3123,20 @@ px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. python script
 - cloudflare/worker.ts: emergency link collection includes EMERGENCY_VLESS_URL alias (plus existing CF_* vars); reserve/WARP already appended in feed.
 - Checks: text hygiene OK; pytest 81 passed (1 warning); wrangler dry-run OK.
 - In progress: real RF snapshot build python scripts/build_free_snapshot.py --limit 30 --probe-limit 600 running in background (log: generated/build_snapshot_run3.log). Pending: live generate_204 test on top-5, deploy worker/pages, commit+push.
+
+2C. АВТО-ДОКТОР И РАСШИРЕНИЕ ВЫБОРКИ (2026-12-07)
+--------------------------------------------------------------------------------
+[+] update-nodes.yml + scripts/free_nodes_go/main.go: --probe-limit 3000, --limit 60
+    (было 600/30); Go collector допускает Hysteria2 через TCP liveness probe.
+[+] scripts/test_ghoststream_live.py: убран allowInsecure из TLS-конфига Xray,
+    добавлены parse/check hysteria2:// и fallback через xray-knife; локальный
+    прогон на generated/free_snapshot.json дал 0/3 (xray local не поддерживает hy2
+    outbound, xray-knife локально не установлен).
+[+] tools/doctor/package.json + scripts/auto_doctor.mjs + .github/workflows/auto-doctor.yml:
+    бесплатный авто-доктор на @opencode/sdk (OpenCode.create/close), cron 0 4 * * *,
+    проверка health, чистка мёртвых sources, добавление свежих public VLESS/REALITY/Hy2
+    источников, затем hygiene + pytest + wrangler dry-run; коммит только safe-файлов.
+[+] RUNBOOK.md добавлен (авто-доктор + расширенная выборка).
+[+] Проверки: check_text_hygiene.py OK; python -m pytest tests -q => 81 passed;
+    wrangler deploy --dry-run --config cloudflare/wrangler.toml OK.
+[~] Push/запуск GitHub Actions выполняются по явному запросу пользователя.

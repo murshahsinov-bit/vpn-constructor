@@ -38,7 +38,6 @@ def make_config(vless, mode="mobile_aggressive"):
         stream["tlsSettings"] = {
             "serverName": vless.get("sni") or vless.get("host",""),
             "fingerprint": vless.get("fp") or fp,
-            "allowInsecure": False,
             "alpn": [x for x in (vless.get("alpn","").split(",") if vless.get("alpn") else []) if x]
         }
     net = vless.get("network","tcp")
@@ -105,14 +104,72 @@ def parse_trojan(link):
             'path': q.get('path','/'),
             'host_header': q.get('host',''),
             'alpn': q.get('alpn',''),
-            'allowInsecure': q.get('allowInsecure','0'),
         }
     except Exception:
         return None
 
+
+def parse_hysteria2(link):
+    try:
+        u = urlsplit(link.strip())
+        if u.scheme.lower() not in ('hysteria2', 'hy2'):
+            return None
+        auth = unquote(u.username or '')
+        if u.password:
+            auth = auth + ':' + unquote(u.password)
+        host = u.hostname or ''
+        port = u.port or 443
+        q = dict(parse_qsl(u.query, keep_blank_values=True))
+        name = unquote(u.fragment or '')
+        alpn = [x for x in (q.get('alpn', 'h3').split(',')) if x]
+        return {
+            'protocol': 'hysteria2',
+            'auth': auth,
+            'host': host,
+            'port': port,
+            'name': name,
+            'sni': q.get('sni') or q.get('peer') or host,
+            'insecure': str(q.get('insecure', '0')).lower() in ('1', 'true', 'yes'),
+            'obfs': q.get('obfs', ''),
+            'obfs_password': q.get('obfs-password') or q.get('obfs_password') or '',
+            'alpn': alpn,
+        }
+    except Exception:
+        return None
+
+def make_config_hy2(node):
+    tls = {"serverName": node.get("sni") or node.get("host", ""), "alpn": node.get("alpn") or ["h3"]}
+    stream = {
+        "network": "hysteria2",
+        "security": "tls",
+        "tlsSettings": tls,
+    }
+    proxy = {
+        "protocol": "hysteria2",
+        "tag": "proxy",
+        "settings": {
+            "servers": [{
+                "address": node["host"],
+                "port": int(node["port"]),
+                "password": node.get("auth", ""),
+            }]
+        },
+        "streamSettings": stream,
+    }
+    return {
+        "log": {"loglevel": "warning"},
+        "inbounds": [{"listen": "127.0.0.1", "port": 10818, "protocol": "socks", "settings": {"udp": True}, "tag": "socks-in"}],
+        "outbounds": [proxy, {"protocol": "freedom", "tag": "direct"}],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "inboundTag": ["socks-in"], "outboundTag": "proxy"}]},
+    }
+
+
 def make_config_any(node, mode="mobile_aggressive"):
-    if node['protocol'] == 'vless':
+    proto = node.get('protocol')
+    if proto == 'vless':
         return make_config(node, mode)
+    if proto == 'hysteria2':
+        return make_config_hy2(node)
     # trojan
     if mode == "mobile_aggressive":
         frag = {"packets":"tlshello","length":"10-30","interval":"5-15"}
@@ -125,7 +182,7 @@ def make_config_any(node, mode="mobile_aggressive"):
     stream = {
         "network": node.get("network","tcp"),
         "security": "tls",
-        "tlsSettings": {"serverName": node.get("sni", node.get("host","")), "fingerprint": node.get("fp") or fp, "allowInsecure": str(node.get("allowInsecure","0")) in ("1","true","True")},
+        "tlsSettings": {"serverName": node.get("sni", node.get("host","")), "fingerprint": node.get("fp") or fp},
         "sockopt": {"dialerProxy": "fragment"}
     }
     net = node.get('network','tcp')
@@ -143,28 +200,77 @@ def make_config_any(node, mode="mobile_aggressive"):
     fragment_out = {"protocol":"freedom","tag":"fragment","settings":{"fragment":{"packets":frag["packets"],"length":frag["length"],"interval":frag["interval"],"maxSplit":"100"},"noises":[{"type":"rand","packet":noise_pkt,"delay":noise_delay}]}}
     return {"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":10818,"protocol":"socks","settings":{"udp":True},"tag":"socks-in"}],"outbounds":[proxy, fragment_out, {"protocol":"freedom","tag":"direct"}],"routing":{"domainStrategy":"AsIs","rules":[{"type":"field","inboundTag":["socks-in"],"outboundTag":"proxy"}]}}
 
+def test_hy2_with_knife(link, node, timeout=20):
+    knife = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
+    if not knife:
+        return None
+    tmp = Path(tempfile.mkdtemp(prefix="knifehy2_"))
+    try:
+        links_path = tmp / "links.txt"
+        results_path = tmp / "results.json"
+        links_path.write_text(link.strip() + "\n", encoding="utf-8")
+        cmd = [knife, "http", "-f", str(links_path), "-t", "1", "-o", str(results_path), "-x", "json", "--sort",
+               "--timeout", str(max(5000, timeout * 1000)), "--mdelay", "1200", "--check-preset", "google"]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30, timeout + 20))
+        if results_path.exists():
+            raw = json.loads(results_path.read_text(encoding="utf-8"))
+            items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+            for item in items:
+                status = str(item.get("status", "")).strip().lower()
+                if status in {"passed", "semi-passed"}:
+                    lat = item.get("latency_ms") or item.get("latency") or item.get("delay_ms")
+                    return {"ok": True, "code": 204, "latency_ms": lat, "exit_ip": "", "foreign": "knife_google_ok",
+                            "name": node.get("name"), "host": node.get("host"), "proto": node.get("protocol")}
+            return {"ok": False, "error": "knife_not_passed", "name": node.get("name"), "host": node.get("host"), "proto": node.get("protocol"),
+                    "detail": (proc.stdout or proc.stderr or "")[-300:]}
+        return {"ok": False, "error": "knife_no_result", "name": node.get("name"), "host": node.get("host"), "proto": node.get("protocol"),
+                "detail": (proc.stdout or proc.stderr or "")[-300:]}
+    except Exception as e:
+        return {"ok": False, "error": "knife_error", "name": node.get("name"), "host": node.get("host"), "proto": node.get("protocol"), "detail": str(e)[:300]}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_once(link, mode="mobile_aggressive", timeout=20):
     v = parse_vless(link, require_secure=True)
     node = v
     if not node:
         node = parse_trojan(link)
     if not node:
+        node = parse_hysteria2(link)
+    if not node:
         return {"ok":False,"error":"parse_failed","link_prefix":link[:60]}
+
+    # Hysteria2: prefer xray-knife when local xray lacks outbound support.
+    if node.get('protocol') == 'hysteria2':
+        knife_res = test_hy2_with_knife(link, node, timeout=timeout)
+        # If knife gave a definitive result, return it. Otherwise fall back to xray attempt.
+        if knife_res is not None:
+            return knife_res
+
     if node.get('protocol') == 'vless':
         cfg = make_config(node, mode)
     else:
         cfg = make_config_any(node, mode)
+    xray_bin = XRAY if os.path.exists(XRAY) else (shutil.which("xray") or shutil.which("xray.exe"))
+    if not xray_bin:
+        return {"ok":False,"error":"xray_not_found","name":node.get("name"),"host":node.get("host"),"proto":node.get("protocol")}
     tmp = Path(tempfile.mkdtemp(prefix="xraytest_"))
     cfg_path = tmp/"config.json"
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
     log_path = tmp/"xray.log"
     logf = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen([XRAY, "run", "-c", str(cfg_path)], stdout=logf, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen([xray_bin, "run", "-c", str(cfg_path)], stdout=logf, stderr=subprocess.STDOUT, text=True)
     try:
         time.sleep(3)
         if proc.poll() is not None:
             logf.close()
             detail = log_path.read_text(encoding="utf-8", errors="ignore")[-500:]
+            # Fallback for hy2 when local xray doesn't support it
+            if node.get('protocol') == 'hysteria2':
+                knife_res = test_hy2_with_knife(link, node, timeout=timeout)
+                if knife_res is not None:
+                    return knife_res
             return {"ok":False,"error":"xray_exit","detail":detail, "name":node.get("name"), "host":node.get("host"), "proto":node.get("protocol")}
         t0=time.time()
         rc, code, body = curl_via_socks("https://www.gstatic.com/generate_204", timeout=timeout)
@@ -172,7 +278,7 @@ def test_once(link, mode="mobile_aggressive", timeout=20):
         if rc != 0 and code not in (200,204):
             logf.flush()
             detail = (body or "")[:200]
-            return {"ok":False,"error":"generate_204_failed","detail":detail,"name":node.get("name"),"host":node.get("host")}
+            return {"ok":False,"error":"generate_204_failed","detail":detail,"name":node.get("name"),"host":node.get("host"),"proto":node.get("protocol")}
         rc2, code2, ip = curl_via_socks("https://api.ipify.org", timeout=timeout)
         exit_ip = ip.strip() if rc2 == 0 else ""
         foreign = ""

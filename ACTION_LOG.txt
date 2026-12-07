@@ -346,3 +346,8 @@
 2026-12-07 17:25:16 +03:00 | test | python scripts/check_text_hygiene.py OK; pytest tests -q => 81 passed, 1 warning; wrangler deploy --dry-run --config cloudflare/wrangler.toml OK.
 2026-12-07 17:25:16 +03:00 | note | killed hung python PID 14396 (build_free_snapshot.py). Started real builder run: python scripts/build_free_snapshot.py --limit 30 --probe-limit 600 (background). Deploy/push pending confirmation (real-world actions). Secrets from chat not written to logs.
 2026-12-07 17:52:55 +03:00 | fix(update-nodes): hard timeout in collect/probe to prevent cloud hang; install xray-knife before build; fix go collector cwd; rerun workflow via browser
+2026-12-07 18:06:21 +03:00 | gh-actions run#27 success (d566e19): 294 sources, 600 candidates, 30 built, 3 passed real HTTP validation; 21 dead sources pruned; local test_ghoststream_live.py 0/3 (script xray allowInsecure/hy2 limits)
+2026-12-07 18:23:59 +03:00 | change | scripts/free_nodes_go/main.go + .github/workflows/update-nodes.yml: probe-limit 600->3000, limit 30->60, go hy2 tcp liveness probe
+2026-12-07 18:23:59 +03:00 | change | scripts/test_ghoststream_live.py: removed allowInsecure from TLS config, added hysteria2 parse/check + xray-knife fallback; ran local test (0/3 ok on current snapshot)
+2026-12-07 18:23:59 +03:00 | add | tools/doctor/package.json + scripts/auto_doctor.mjs + .github/workflows/auto-doctor.yml: free scheduled OpenCode SDK auto-doctor (health/dead-source prune/fresh sources + required checks)
+2026-12-07 18:23:59 +03:00 | add | RUNBOOK.md: documented daily auto-doctor and expanded probe-limit 3000 node selection

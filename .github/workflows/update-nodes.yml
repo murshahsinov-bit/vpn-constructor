@@ -50,16 +50,16 @@ jobs:
         env:
           FREE_NODES_G204_TIMEOUT_MS: "4000"
           FREE_NODES_G204_WORKERS: "20"
-          FREE_NODES_G204_TARGET: "10"
-          FREE_NODES_REALTEST_LIMIT: "120"
-          FREE_NODES_PROBE_LIMIT: "600"
+          FREE_NODES_G204_TARGET: "12"
+          FREE_NODES_REALTEST_LIMIT: "200"
+          FREE_NODES_PROBE_LIMIT: "3000"
         run: |
           set -e
-          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 30 --probe-limit 600); then
+          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 60 --probe-limit 3000); then
             echo "Go collector OK"
           else
             echo "Go collector failed, fallback to Python"
-            python scripts/build_free_snapshot.py --limit 30 --probe-limit 600
+            python scripts/build_free_snapshot.py --limit 60 --probe-limit 3000
           fi
 
       - name: Guard minimum valid nodes

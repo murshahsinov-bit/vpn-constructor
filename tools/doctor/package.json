@@ -1,0 +1,10 @@
+﻿{
+  "name": "taskovpn-auto-doctor",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Free scheduled health doctor for TASKO VPN using OpenCode SDK",
+  "dependencies": {
+    "@opencode/sdk": "latest"
+  }
+}

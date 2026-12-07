@@ -44,6 +44,7 @@ type Snapshot struct {
 type scored struct {
 	link    string
 	latency float64
+	tier    int
 }
 
 var (
@@ -57,8 +58,8 @@ var (
 func main() {
 	root := findRoot()
 	outDir := flag.String("out", filepath.Join(root, "generated"), "output dir")
-	limit := flag.Int("limit", envInt("FREE_NODES_TOP_LIMIT", 150), "max nodes")
-	probeLimit := flag.Int("probe-limit", envInt("FREE_NODES_PROBE_LIMIT", 1200), "max candidates to probe")
+	limit := flag.Int("limit", envInt("FREE_NODES_TOP_LIMIT", 60), "max nodes")
+	probeLimit := flag.Int("probe-limit", envInt("FREE_NODES_PROBE_LIMIT", 3000), "max candidates to probe")
 	workers := flag.Int("workers", 16, "probe workers")
 	flag.Parse()
 
@@ -129,6 +130,22 @@ func loadSources(root string) []Source {
 	return out
 }
 
+func linkTier(link string) int {
+	u, err := url.Parse(link)
+	if err != nil { return 3 }
+	scheme := strings.ToLower(u.Scheme)
+	if scheme == "hysteria2" || scheme == "hy2" { return 1 }
+	if scheme == "vless" {
+		q := u.Query()
+		sec := strings.ToLower(q.Get("security"))
+		pbk := strings.TrimSpace(q.Get("pbk")); if pbk == "" { pbk = strings.TrimSpace(q.Get("publicKey")) }
+		if sec == "reality" && pbk != "" { return 0 }
+		return 3 // old/plain vless+tls - do not waste probe budget
+	}
+	if scheme == "trojan" || scheme == "ss" { return 2 }
+	return 3
+}
+
 func collectCandidates(sources []Source, probeLimit int) []string {
 	type res struct{ links []string }
 	ch := make(chan res, len(sources))
@@ -147,9 +164,9 @@ func collectCandidates(sources []Source, probeLimit int) []string {
 	var out []string
 	for r := range ch {
 		for _, link := range r.links {
-			if len(out) >= probeLimit { return out }
 			link = strings.TrimSpace(link)
 			if !protoRe.MatchString(link) { continue }
+			if linkTier(link) >= 3 && strings.ToLower(strings.SplitN(link, ":", 2)[0]) == "vless" { continue }
 			host, port, _, ok := parseHostPortSNI(link)
 			if !ok { continue }
 			key := strings.ToLower(host) + ":" + port
@@ -158,6 +175,14 @@ func collectCandidates(sources []Source, probeLimit int) []string {
 			seenKey[key] = true
 			out = append(out, link)
 		}
+	}
+	sort.Slice(out, func(i, j int) bool { ti, tj := linkTier(out[i]), linkTier(out[j]); if ti != tj { return ti < tj }; return out[i] < out[j] })
+	if len(out) > probeLimit {
+		priority := make([]string, 0, len(out))
+		rest := make([]string, 0, len(out))
+		for _, l := range out { if linkTier(l) <= 1 { priority = append(priority, l) } else { rest = append(rest, l) } }
+		out = append(priority, rest...)
+		if len(out) > probeLimit { out = out[:probeLimit] }
 	}
 	return out
 }
@@ -233,13 +258,17 @@ func selectStable(candidates []string, limit, workers int) ([]string, float64) {
 		go func(l string) {
 			defer wg.Done(); sem <- struct{}{}; defer func(){ <-sem }()
 			lat, ok := stableProbe(l)
-			if ok { ch <- scored{link: l, latency: lat} }
+			if ok { ch <- scored{link: l, latency: lat, tier: linkTier(l)} }
 		}(link)
 	}
 	go func(){ wg.Wait(); close(ch) }()
 	var got []scored
 	for s := range ch { got = append(got, s) }
-	sort.Slice(got, func(i, j int) bool { if got[i].latency == got[j].latency { return got[i].link < got[j].link }; return got[i].latency < got[j].latency })
+	sort.Slice(got, func(i, j int) bool {
+		if got[i].tier != got[j].tier { return got[i].tier < got[j].tier }
+		if got[i].latency == got[j].latency { return got[i].link < got[j].link }
+		return got[i].latency < got[j].latency
+	})
 	if len(got) > limit { got = got[:limit] }
 	out := make([]string, 0, len(got)); sum := 0.0
 	for _, g := range got { out = append(out, g.link); sum += g.latency }
@@ -250,6 +279,14 @@ func selectStable(candidates []string, limit, workers int) ([]string, float64) {
 func stableProbe(link string) (float64, bool) {
 	host, port, sni, ok := parseHostPortSNI(link)
 	if !ok { return 0, false }
+	scheme := strings.ToLower(strings.SplitN(link, ":", 2)[0])
+	// Hysteria2 is QUIC/UDP; TLS-over-TCP probe is not representative.
+	// Use a lightweight TCP connect liveness check so hy2 candidates are not discarded before validation.
+	if scheme == "hysteria2" || scheme == "hy2" {
+		lat, err := tcpProbe(host, port)
+		if err != nil { return 0, false }
+		return lat, true
+	}
 	var samples []float64
 	for i := 0; i < 3; i++ {
 		lat, err := tlsProbe(host, port, sni)
@@ -273,5 +310,17 @@ func tlsProbe(host, port, sni string) (float64, error) {
 	_ = conn.Close()
 	lat := float64(time.Since(start).Milliseconds())
 	if lat > 700 { return 0, fmt.Errorf("slow") }
+	return lat, nil
+}
+
+func tcpProbe(host, port string) (float64, error) {
+	addr := net.JoinHostPort(host, port)
+	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	start := time.Now()
+	conn, err := dialer.Dial("tcp", addr)
+	if err != nil { return 0, err }
+	_ = conn.Close()
+	lat := float64(time.Since(start).Milliseconds())
+	if lat > 900 { return 0, fmt.Errorf("slow") }
 	return lat, nil
 }

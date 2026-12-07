@@ -1,0 +1,63 @@
+﻿name: Auto doctor (free)
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-doctor
+  cancel-in-progress: false
+
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install doctor deps
+        working-directory: tools/doctor
+        run: npm install --no-audit --no-fund
+
+      - name: Install test deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest
+
+      - name: Run auto doctor
+        env:
+          OPENCODE_DOCTOR_MODEL: opencode/gpt-5-nano
+        run: node scripts/auto_doctor.mjs
+
+      - name: Commit and push if checks passed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shared/free_sources.txt RUNBOOK.md
+          if git diff --cached --quiet; then
+            echo "No doctor changes to commit"
+          else
+            git commit -m "[skip ci] auto-doctor: refresh sources/health"
+            git push origin HEAD:main
+          fi
+
+      - name: Reset working tree on failure
+        if: failure()
+        run: |
+          git reset --hard HEAD
+          git clean -fd -- shared/free_sources.txt RUNBOOK.md tools/doctor/node_modules
