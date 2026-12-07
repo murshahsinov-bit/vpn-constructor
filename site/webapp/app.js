@@ -3,6 +3,51 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
+  const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
+  const BOT_URL = "https://t.me/taskovpnbot";
+  function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev")) return WORKER_BASE; return ""; }
+  const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
+  const API_BASE = RAW_API_BASE || apiBase();
+  const state = {
+    initData: tg?.initData || "",
+    startParam: tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("tgWebAppStartParam") || "",
+    user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
+    operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
+    adsgramBlockId: "", onclickaSpotId: "475158", payoutMethod: "card", quickKey: "",
+  };
+  function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
+  toast._t = null;
+  function setScreen(name) {
+    $$(".screen").forEach(s=>s.classList.add("hidden"));
+    const el=document.getElementById(`screen-${name}`);
+    if(el) el.classList.remove("hidden");
+    $$(".tab").forEach(t=>t.classList.toggle("active", t.dataset.screen===name));
+    const showPlans = (name === "plans");
+    const secPlans = document.getElementById("sec-plans");
+    if (secPlans) { secPlans.hidden = !showPlans; secPlans.style.display = showPlans ? "" : "none"; }
+    document.querySelectorAll(".plans-list, #plansList").forEach((n) => { n.hidden = !showPlans; n.style.display = showPlans ? "" : "none"; });
+    window.scrollTo({top:0, behavior:"instant"});
+  }
+  async function api(path, opts = {}) {
+    const timeoutMs = Number(opts.timeoutMs || 8000);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+    try {
+      const host = String(location.hostname || "").toLowerCase();
+      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : (API_BASE || "");
+      const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
+      const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+      const text = await res.text();
+      let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+      if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function fmtDate(exp){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
+  function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }
+  function getDeviceId(){ let id=localStorage.getItem("tasko_device_id"); if(!id){ id=(crypto.randomUUID?crypto.randomUUID():`dev-${Math.random().toString(16).slice(2)}${Date.now()}`); localStorage.setItem("tasko_device_id",id);} return id; }
 
 function _syncSha256Hex(input){
   function rotr(n,x){return (x>>>n)|(x<<(32-n));}
@@ -25,7 +70,22 @@ function buildUniversalSubUrl(token){
 }
 async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   function renderQr(text){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
-  async function updateConnectUI(){ const lic=getActiveLicense(); const token=state.token||lic?.license_key||""; if(token){ state.token=token; localStorage.setItem("tasko_token",token); state.subUrl=await buildSubUrl(token); $("#subLink").textContent=state.subUrl; const sld=$("#subLinkDevices"); if(sld) sld.textContent=state.subUrl; $("#connectBtn").disabled=false; $("#copyBtn").disabled=false; $("#qrToggleBtn").disabled=false; } else { state.subUrl=""; const msg="Ссылки появятся после активации доступа."; $("#subLink").textContent=msg; const sld=$("#subLinkDevices"); if(sld) sld.textContent=msg; $("#connectBtn").disabled=false; $("#copyBtn").disabled=true; $("#qrToggleBtn").disabled=true; const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR"; } }
+  async function _updateConnectUICore(){ const lic=getActiveLicense(); const token=state.token||lic?.license_key||""; if(token){ state.token=token; localStorage.setItem("tasko_token",token); state.subUrl=await buildSubUrl(token); $("#subLink").textContent=state.subUrl; const sld=$("#subLinkDevices"); if(sld) sld.textContent=state.subUrl; $("#connectBtn").disabled=false; $("#copyBtn").disabled=false; $("#qrToggleBtn").disabled=false; } else { state.subUrl=""; const msg="Ссылки появятся после активации доступа."; $("#subLink").textContent=msg; const sld=$("#subLinkDevices"); if(sld) sld.textContent=msg; $("#connectBtn").disabled=false; $("#copyBtn").disabled=true; $("#qrToggleBtn").disabled=true; const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR"; } }
+  async function updateConnectUI(){ await _updateConnectUICore(); try{gateAccessUI();}catch(_){} }
+  function renderStatus(){ _renderStatusCore(); try{gateAccessUI();}catch(_){} }
+  function _renderStatusCore(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Срок истёк"; $("#statusText").textContent=active?"Можно подключаться и пользоваться подпиской.":"Оформите новый тариф, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) parts.push(`до ${fmtDate(exp)}`); meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня или выберите тариф."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
+  function renderPlans(){ const plans=state.plans.length?state.plans:[{id:"m1",days:30,price_rub:59,price_stars:34,title:"1 месяц"},{id:"m3",days:90,price_rub:149,price_stars:86,title:"3 месяца"},{id:"m6",days:180,price_rub:249,price_stars:143,title:"6 месяцев"},{id:"m12",days:365,price_rub:399,price_stars:228,title:"12 месяцев"}]; const root=$("#plansList"); if(!root) return; root.innerHTML=""; plans.forEach(p=>{ const el=document.createElement("div"); el.className="plan"; const rub=p.price_rub??p.rub??0; const stars=p.price_stars??p.stars??0; el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div><div class="plan-pay-badge">Карта · СБП · Stars · CryptoBot</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="platega_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="platega_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`; root.appendChild(el); }); }
+  async function loadOperator(){ try{ const op=await api("/api/operator"); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
+  function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
+  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id||""); }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+  function renderProfile(){ const u = tg?.initDataUnsafe?.user || state.user || state.profile?.user || null; const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь"; const uname=u?.username?`@${u.username}`:"@user"; const id=u?.id?String(u.id):"—"; const an=$("#accountName"); if(an) an.textContent=name; const au=$("#accountUser"); if(au) au.textContent=uname; const ai=$("#accountId"); if(ai) ai.textContent=id; setUserLabel(u); const pill=$("#accountPill"); const lic=getActiveLicense(); if(pill){ if(lic){ const exp=Number(lic.expires_at||0); const active=!exp || exp>Math.floor(Date.now()/1000); pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; } else { pill.textContent="Нет подписки"; pill.className="status-pill"; } } }
+  function localUserFallback(){
+    const u = tg?.initDataUnsafe?.user || null;
+    if (!u) return null;
+    return { id: u.id, username: u.username || "", first_name: u.first_name || "", last_name: u.last_name || "" };
+  }
   function setUserLabel(u){
     const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь";
     const uname = u?.username ? `@${u.username}` : "";
@@ -54,7 +114,30 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     }
     renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
   }
-  async function activateTrial(){ const btn=$("#trialBtn"); btn.disabled=true; $("#trialHint").textContent="Активация..."; try{ const res=await api("/api/trial",{method:"POST",body:{device_id:getDeviceId(),device:state.device}}); if(res.token){ state.token=res.token; localStorage.setItem("tasko_token",res.token); $("#trialHint").textContent="Пробный период активирован. Ссылка подписки готова."; toast("Пробный период активирован"); updateConnectUI(); if(state.initData){ try{ await loadProfile(); }catch{} } renderStatus(); } else { $("#trialHint").textContent="Пробный период активирован."; } } catch(e){ const msg=e.data?.message||e.data?.error||"Не удалось активировать пробный период."; $("#trialHint").textContent=msg; toast(msg); } finally{ btn.disabled=false; } }
+  async function activateTrial(){
+    const btn=$("#trialBtn") || $("#trialBtnInline");
+    const hint=$("#trialHint");
+    if(btn) btn.disabled=true;
+    if(hint) hint.textContent="Активация...";
+    try{
+      const res=await api("/api/trial",{method:"POST",body:{device_id:getDeviceId(),device:state.device}});
+      const token = res?.token || res?.licenseKey || res?.license?.key || "";
+      if(token){
+        state.token=token;
+        localStorage.setItem("tasko_token",token);
+      }
+      if(hint) hint.textContent="Пробный период активирован. Ссылка подписки готова.";
+      toast("Пробный период активирован");
+      if(state.initData){ try{ await loadProfile(); }catch{} }
+      await updateConnectUI();
+      renderStatus();
+      gateAccessUI();
+    } catch(e){
+      const msg=e?.data?.message||e?.data?.error||e?.message||"Не удалось активировать пробный период.";
+      if(hint) hint.textContent=msg;
+      toast(msg);
+    } finally{ if(btn) btn.disabled=false; }
+  }
   function openBotFallback(url){
     const u = url || "https://t.me/taskovpnbot";
     try {
@@ -159,6 +242,8 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     $("#qrToggleBtn").addEventListener("click", ()=>{ const wrap=$("#qrWrap"); if(wrap.hidden){ if(!state.subUrl) return; renderQr(state.subUrl); wrap.hidden=false; $("#qrToggleBtn").textContent="Скрыть QR"; } else { wrap.hidden=true; $("#qrToggleBtn").textContent="Показать QR"; } });
     $("#trialBtn").addEventListener("click", activateTrial);
+    const trialInline=$("#trialBtnInline"); if(trialInline) trialInline.addEventListener("click", activateTrial);
+    const choosePlanBtn=$("#choosePlanBtn"); if(choosePlanBtn) choosePlanBtn.addEventListener("click", ()=>setScreen("plans"));
     $("#plansList").addEventListener("click", (e)=>{ const btn=e.target.closest("[data-buy]"); if(!btn) return; buy(btn.dataset.plan, btn.dataset.buy); });
     $("#copyRefBtn").addEventListener("click", async ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; try{ await navigator.clipboard.writeText(link); toast("Ссылка скопирована"); }catch{ toast("Не удалось скопировать"); } });
     $("#shareRefBtn").addEventListener("click", ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("TASKO VPN — быстрый доступ к сети. Подключайся по моей ссылке")}`; if(tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank"); });
@@ -402,6 +487,32 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     splash.setAttribute("aria-hidden","true");
   }
 
+
+  function hasActiveAccess(){
+    try{
+      const lic=getActiveLicense();
+      if(!lic) return false;
+      const exp=Number(lic.expires_at||0);
+      const now=Math.floor(Date.now()/1000);
+      return !exp || exp>now;
+    }catch(_){ return false; }
+  }
+  function gateAccessUI(){
+    const ok=hasActiveAccess();
+    const no=document.getElementById('noAccessBlock');
+    const yes=document.getElementById('accessBlock');
+    if(no) no.hidden=!!ok;
+    if(yes) yes.hidden=!ok;
+    const sl2=document.getElementById('subLinkDevices');
+    if(sl2){ sl2.textContent = ok ? (state.subUrl || sl2.textContent) : 'Сначала активируйте пробный период или оформите подписку.'; }
+    if(!ok){
+      state.subUrl="";
+      const sl=document.getElementById('subLink'); if(sl) sl.textContent='Ссылка появится после активации.';
+      const qr=document.getElementById('qrWrap'); if(qr) qr.hidden=true;
+      const copyBtn=document.getElementById('copyBtn'); if(copyBtn) copyBtn.disabled=true;
+      const qrBtn=document.getElementById('qrToggleBtn'); if(qrBtn){ qrBtn.disabled=true; qrBtn.textContent='Показать QR'; }
+    }
+  }
   async function init(){ 
     const splashFailsafe = setTimeout(hideSplash, 2000);
     try {
@@ -420,37 +531,3 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   init();
 })();
 
-
-// --- access gating (no subscription link without active trial/paid) ---
-function hasActiveAccess(){
-  try{
-    const lic=getActiveLicense();
-    if(!lic) return false;
-    const exp=Number(lic.expires_at||0);
-    const now=Math.floor(Date.now()/1000);
-    return !exp || exp>now;
-  }catch(_){ return false; }
-}
-function gateAccessUI(){
-  const ok=hasActiveAccess();
-  const no=document.getElementById('noAccessBlock');
-  const yes=document.getElementById('accessBlock');
-  if(no) no.hidden=!!ok;
-  if(yes) yes.hidden=!ok;
-  const sl2=document.getElementById('subLinkDevices');
-  if(sl2){ sl2.textContent = ok ? (state.subUrl || sl2.textContent) : 'Сначала активируйте пробный период или оформите подписку.'; }
-  if(!ok){
-    state.subUrl="";
-    const sl=document.getElementById('subLink'); if(sl) sl.textContent='Ссылки появятся после активации доступа.';
-    const qr=document.getElementById('qrWrap'); if(qr) qr.hidden=true;
-  }
-}
-const _renderStatus0 = typeof renderStatus==='function' ? renderStatus : null;
-if(_renderStatus0){ renderStatus = function(){ const r=_renderStatus0.apply(this, arguments); try{gateAccessUI();}catch(_){} return r; }; }
-const _updateConnectUI0 = typeof updateConnectUI==='function' ? updateConnectUI : null;
-if(_updateConnectUI0){ updateConnectUI = async function(){ const r=await _updateConnectUI0.apply(this, arguments); try{gateAccessUI();}catch(_){} return r; }; }
-document.addEventListener('DOMContentLoaded', ()=>{
-  const t=document.getElementById('trialBtnInline'); if(t) t.addEventListener('click', ()=>{ try{ if(typeof activateTrial==='function') return activateTrial(); }catch(_){} const t2=document.getElementById('trialBtn'); if(t2) t2.click(); });
-  const c=document.getElementById('choosePlanBtn'); if(c) c.addEventListener('click', ()=>{ try{ setScreen('plans'); }catch(_){ location.hash='#plans'; } });
-  try{ gateAccessUI(); }catch(_){}
-});
