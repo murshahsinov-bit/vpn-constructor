@@ -1,0 +1,18 @@
+#profile-title: base64:4pqhIFRBU0tPIFZQTiDCtyBHaG9zdFN0cmVhbQ==
+#profile-description: base64:0JDQtNCw0L/RgtC40LLQvdCw0Y8g0LzQsNGB0LrQuNGA0L7QstC60LAgwrcg0JDQstGC0L7QstGL0LHQvtGAINC70YPRh9GI0LXQs9C+INGB0LXRgNCy0LXRgNCw
+#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=1796931981
+#profile-update-interval: 1
+#support-url: https://t.me/SKPbITb
+#profile-web-page-url: https://taskovpn-sub.pages.dev
+#announce: base64:VEFTS08gR2hvc3RTdHJlYW06INCw0LTQsNC/0YLQuNCy0L3QsNGPINC80LDRgdC60LjRgNC+0LLQutCwINC4INCw0LLRgtC+0LLRi9Cx0L7RgCDQu9GD0YfRiNC10LPQviDRgdC10YDQstC10YDQsC4=
+#fragmentation-packets: 1-3
+#fragmentation-length: 10-30
+#fragmentation-interval: 5-15
+#noises-packet: 10-20
+#noises-delay: 5-15
+#autorouting: 1
+hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%E2%9A%A1%20Auto%20(%D0%9B%D1%83%D1%87%D1%88%D0%B8%D0%B9%20%D0%BF%D0%B8%D0%BD%D0%B3)
+hysteria2://aeMYG6D9j9a9WwKELztMbmoo@107.174.40.74:443?auth=aeMYG6D9j9a9WwKELztMbmoo&insecure=1&sni=www.microsoft.com#Auto%202
+hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#Auto%203
+hysteria2://aeMYG6D9j9a9WwKELztMbmoo@107.174.40.74:443?auth=aeMYG6D9j9a9WwKELztMbmoo&insecure=1&sni=www.microsoft.com#Auto%204
+vless://4db9701c-3e80-4f21-be2c-59cb9111b5ab@taskovpn-pages-vless.taskovpn-vless.workers.dev:443?type=ws&security=tls&host=taskovpn-pages-vless.taskovpn-vless.workers.dev&path=%2FrvjwGe1ho3A9QmGw8M0-C0nd&encryption=none&sni=taskovpn-pages-vless.taskovpn-vless.workers.dev&fp=chrome&fragment=1-3%2C10-20%2Ctlshello&fragmentPackets=tlshello&fragmentLength=1-3&fragmentInterval=10-20#%E2%9A%A0%EF%B8%8F%20%D0%AD%D0%9A%D0%A1%D0%A2%D0%A0%D0%95%D0%9D%D0%9D%D0%AB%D0%99%20%D0%A0%D0%95%D0%97%D0%95%D0%A0%D0%92%20(%D0%9C%D0%B5%D0%B4%D0%BB%D0%B5%D0%BD%D0%BD%D0%BE%20%C2%B7%20%D0%A2%D0%BE%D0%BB%D1%8C%D0%BA%D0%BE%20%D0%BF%D1%80%D0%B8%20%D1%81%D0%B1%D0%BE%D1%8F%D1%85)
