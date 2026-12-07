@@ -3147,3 +3147,15 @@ px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. python script
 - **GitHub Actions:** triggered `update-nodes.yml` run #30 via authorized browser (Run workflow main). Run was in progress at log time; green/pull not completed in this session.
 - **Android emulator (tasko_qa_api35, emulator-5554, booted):** installed `ShieldVPN/app/build/outputs/apk/playstore/debug/TaskoVPN_1.1.0_x86_64.apk` (debug x86_64) and launched `io.netrun.taskovpn/com.v2ray.ang.ui.shield.ShieldActivity`; UI stayed on TASKO VPN title screen (no interactive elements found by uiautomator dump) so trial/connect/tun0/traffic not verified. INCY APK not found on disk (`%TEMP%\opencode\qa-apks` absent, no *incy*.apk). Needs follow-up manual/MCP UI pass.
 - **Not committed/pushed yet in this log entry:** only `site/webapp/app.js` should be committed; `site/webapp/index.html` was temporarily cache-busted then restored.
+
+5h. РАУНД 2026-12-07: ДЕПЛОЙ WEBAPP + ФИКС СТАРТА ANDROID (этот чат)
+--------------------------------------------------------------------------------
+[+] Pages: site/ задеплоен через 
+px wrangler pages deploy site --project-name taskovpn-sub --branch main (commit 8a81745, deploy https://32282aac.taskovpn-sub.pages.dev). Временные generated/qa_*.png удалены; порт 8765 не слушался.
+[~] GitHub Actions update-nodes run #30 на момент проверки был in_progress (не завершён). Актуальный локальный generated/free_snapshot.json: 3 ссылки (count=3, updated 2026-12-07T15:00:07Z). generated/bundle.json — подписанный bundle (v/alg/checksum/payload).
+[+] Android старт: ShieldVpnController.ensureLicense() больше не запрашивает триал по сети автоматически при запуске. При отсутствии активной локальной лицензии экран активации открывается сразу (без сетевой блокировки); триал запрашивается только по нажатию кнопки.
+[+] Проверено на эмуляторе emulator-5554 (x86_64 debug, install -r): ShieldActivity открывает экран активации мгновенно, кнопки «Пробный период · 3 дня» и «Купить подписку» активны, сетевого зависания/пустого титульного экрана нет.
+[-] Триал/VPN-подключение/tun0/трафик на эмуляторе не подтверждены в этом прогоне: из среды (хост и эмулятор) workers.dev:443 недоступен (TCP timeout/IPv6 refused; DNS-ошибка после отключения IPv6 на эмуляторе), поэтому запрос /api/trial не завершился успехом. Код фикса старта подтверждён UI-дампом; для полного E2E нужен доступ к панели/edge.
+[+] Проверки: python scripts/check_text_hygiene.py OK; python -m pytest tests -q → 81 passed, 3 warnings; :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL.
+[+] Сборка: ssemblePlaystoreDebug -PABI_FILTERS=x86_64 и ssemblePlaystoreRelease -PABI_FILTERS=arm64-v8a BUILD SUCCESSFUL; ssets/TaskoVPN.apk обновлён arm64 release.
+

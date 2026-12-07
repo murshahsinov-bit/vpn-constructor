@@ -349,9 +349,10 @@ class ShieldVpnController(private val context: Context) {
     // ------------------------------------------------------------------ license
 
     /**
-     * Called on start. A stored, still valid licence wins; otherwise the app
-     * asks the panel for the free trial once per device. When the trial is already
-     * used the UI stays on the activation screen.
+     * Called on start. A stored, still valid licence wins; otherwise the UI opens
+     * the activation screen immediately. We do NOT auto-claim trial on startup:
+     * that would block the first screen on a network request and make the app feel
+     * stuck on slow/offline networks. The user can tap "Trial" manually.
      */
     fun ensureLicense() {
         if (licenseJob?.isActive == true) return
@@ -365,7 +366,10 @@ class ShieldVpnController(private val context: Context) {
                 revalidateLicense()
                 return@launch
             }
-            requestTrial()
+            // No active local license: show activation screen right away (no network).
+            _state.update {
+                it.copy(license = cached, licenseBusy = false, needsActivation = true)
+            }
         }
     }
 
