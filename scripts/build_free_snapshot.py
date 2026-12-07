@@ -1031,20 +1031,21 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = 3500) -> lis
 
     # Real test via xray.exe (sequential to avoid port conflicts / resource spikes).
     timeout_s = max(8, int(timeout_ms / 1000) + 5)
-    max_test = max(10, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "60")))
+    max_test = max(10, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "250")))
     ordered = sorted(list(links), key=lambda l: (_priority_tier(l), l))
     to_test = ordered[:max_test]
     passed: list[str] = []
     base_port = 20000 + random.randint(0, 500)
+    min_ok = max(10, int(os.getenv("FREE_NODES_MIN_OK", "15")))
     for i, link in enumerate(to_test):
         ok, _lat = _xray_generate204_one(link, xray, base_port + (i % 20), timeout_s=timeout_s)
         if ok:
             passed.append(link)
-        # keep going until we have enough
-        if len(passed) >= max(10, int(os.getenv("FREE_NODES_MIN_OK", "10"))):
-            # continue a bit to collect more, but cap
-            if i >= 35 and len(passed) >= 20:
-                break
+        # stop early once we have enough confirmed-good nodes
+        if len(passed) >= min_ok and i >= 20:
+            break
+        if len(passed) >= max(20, min_ok) and i >= 40:
+            break
     return passed
 
 
@@ -1145,7 +1146,7 @@ def build_snapshot(
     if not candidates:
         raise RuntimeError("Нет валидных кандидатов после сбора источников")
     # Take a larger TLS-passed pool so REALITY/hy2 survive into real generate_204 testing.
-    tls_pool_limit = max(top_limit, int(os.getenv("FREE_NODES_TLS_POOL", "120")))
+    tls_pool_limit = max(top_limit, int(os.getenv("FREE_NODES_TLS_POOL", "500")))
     selected, latencies, probed_total = select_fastest_with_latencies(
         candidates, probe, max_workers=max_workers, limit=tls_pool_limit, banlist=banlist
     )
