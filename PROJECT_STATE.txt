@@ -3114,3 +3114,12 @@ oAccessBlock), показ кнопок «Активировать 3 дня бе�
 - Проверки: python scripts/check_text_hygiene.py OK; pytest tests -q = 81 passed, 2 warnings; 
 px wrangler deploy --dry-run --config cloudflare/wrangler.toml OK. python scripts/test_ghoststream_live.py на текущем snapshot = 0/5 (все generate_204 failed). Запущена ограниченная локальная пересборка snapshot (FREE_NODES_TOP=12 FREE_NODES_PROBE_LIMIT=120) в фоне — результат нужно подтвердить после завершения.
 - НЕ сделано в этой сессии (требует подтверждения/доступов/времени): дождаться пересборки snapshot с реальными generate_204-OK узлами и обновить generated/bundle.json, прогнать полный live-тест после свежего snapshot, задеплоить worker/pages, закоммитить/запушить (не коммитить opencode.json/.opencode/.playwright-mcp/.secrets/protocol-donors), провести Playwright mobile аудит 360x800/390x844 по сценариям A/B на живом preview, проверить Android Kotlin unit-тесты при изменении ShieldVPN (ShieldConfig.kt не менялся).
+
+=== 2026-12-07 (fast collector / cleanup pass) ===
+- Killed hung python build_free_snapshot.py process (PID 14396).
+- scripts/build_free_snapshot.py: generate_204 validation now parallel (ThreadPoolExecutor, default 20 workers), timeout default 4000ms, early stop at 8-12 OK nodes, progress prints with flush. Added dead-source auto-prune (404/500/empty/no TLS-passed candidates) with safe real-run guard.
+- shared/free_sources.txt: added requested raw sources + mined working raw sources (kort0881/aviamastersgh/Subzio/ShellShift/indelingDanil/BIN-Network etc.), deduped.
+- .github/workflows/update-nodes.yml: added dead-source audit step, faster build env/args, commits shared/free_sources.txt.
+- cloudflare/worker.ts: emergency link collection includes EMERGENCY_VLESS_URL alias (plus existing CF_* vars); reserve/WARP already appended in feed.
+- Checks: text hygiene OK; pytest 81 passed (1 warning); wrangler dry-run OK.
+- In progress: real RF snapshot build python scripts/build_free_snapshot.py --limit 30 --probe-limit 600 running in background (log: generated/build_snapshot_run3.log). Pending: live generate_204 test on top-5, deploy worker/pages, commit+push.

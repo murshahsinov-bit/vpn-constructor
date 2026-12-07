@@ -53,8 +53,8 @@ from shared.ru_bypass import parse_ru_transit_candidates  # noqa: E402
 USER_AGENT = "taskovpn-node-builder/1.0"
 MAX_WORKERS = 16
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
-SOURCE_TIMEOUT = 8.0
-TLS_TIMEOUT = 3.0
+SOURCE_TIMEOUT = 5.0
+TLS_TIMEOUT = 1.5
 MAX_LATENCY_MS = float(os.getenv("FREE_NODES_MAX_LATENCY_MS", "700"))
 TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "60")))
 PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "300")))
@@ -67,6 +67,10 @@ BANLIST_FILE = OUTPUT_DIR / "host_banlist.json"
 STABLE_PROBES = max(1, int(os.getenv("FREE_NODES_STABLE_PROBES", "3")))
 STABLE_SPREAD_MS = float(os.getenv("FREE_NODES_STABLE_SPREAD_MS", "50"))
 STABLE_PROBE_GAP_S = float(os.getenv("FREE_NODES_STABLE_GAP_S", "0.15"))
+G204_TIMEOUT_MS = max(1000, int(os.getenv("FREE_NODES_G204_TIMEOUT_MS", "4000")))
+G204_WORKERS = max(1, int(os.getenv("FREE_NODES_G204_WORKERS", "20")))
+G204_TARGET_OK = min(12, max(8, int(os.getenv("FREE_NODES_G204_TARGET", "10"))))
+G204_MAX_TEST = max(G204_TARGET_OK, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "120")))
 ASN_FILTER_ENABLED = os.getenv("FREE_NODES_ASN_FILTER", "1").strip().lower() not in {"0", "false", "off", "no"}
 ASN_DENY_KEYWORDS = tuple(x.strip().lower() for x in os.getenv(
     "FREE_NODES_ASN_DENY",
@@ -118,6 +122,81 @@ def load_sources(root: Path = ROOT) -> list[dict[str, str]]:
                 tail = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1] or "source"
                 add(f"aggregator:{tail}", url)
     return sources
+
+
+def _is_dead_source_response(url: str, timeout: float = 6.0) -> tuple[bool, str]:
+    """Return (is_dead, reason) for obviously dead source URLs."""
+    req = Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        resp = urlopen(req, timeout=timeout)
+    except Exception as e:
+        msg = str(e)
+        # HTTP errors from urllib come as HTTPError with .code
+        code = getattr(e, "code", None)
+        if code in (404, 410, 500, 502, 503):
+            return True, f"http_{code}"
+        # DNS/timeout/etc are transient; don't delete on transient network errors.
+        return False, f"fetch_error:{type(e).__name__}"
+    try:
+        code = int(getattr(resp, "getcode", lambda: 200)() or 200)
+        raw = resp.read(MAX_SOURCE_BYTES + 1)
+    finally:
+        close = getattr(resp, "close", None)
+        if callable(close):
+            close()
+    if code in (404, 410, 500, 502, 503):
+        return True, f"http_{code}"
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_SOURCE_BYTES:
+            return False, "too_large"
+        text = raw.decode("utf-8", "ignore")
+    else:
+        text = str(raw or "")
+    if not text.strip():
+        return True, "empty"
+    links = extract_links(text)
+    if not links:
+        # may be base64/plain but no recognizable links at all
+        # try base64 decode hint: if very short or no protocol markers, dead
+        lowered = text.lower()
+        if not any(proto in lowered for proto in ("vless://", "vmess://", "trojan://", "ss://", "hysteria2://", "hy2://", "tuic://")) and len(text.strip()) < 32:
+            return True, "no_links"
+    return False, "ok"
+
+
+def prune_dead_sources_file(root: Path = ROOT, *, dead_urls: set[str] | None = None, timeout: float = 6.0) -> list[str]:
+    """Remove dead source lines from shared/free_sources.txt. Returns removed URLs."""
+    path = root / "shared" / "free_sources.txt"
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    kept: list[str] = []
+    removed: list[str] = []
+    provided = dead_urls is not None
+    dead = {str(u).strip() for u in (dead_urls or set()) if str(u).strip()}
+    for line in lines:
+        raw = line.rstrip("\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "\t" not in line:
+            kept.append(raw)
+            continue
+        _name, url = line.split("\t", 1)
+        url = url.strip()
+        is_dead = url in dead
+        reason = "dead-during-build"
+        if not is_dead and not provided:
+            is_dead, reason = _is_dead_source_response(url, timeout=timeout)
+        if is_dead:
+            removed.append(url)
+            print(f"[sources] remove dead: {reason} {url}", flush=True)
+        else:
+            kept.append(raw)
+    if removed:
+        path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        print(f"[sources] removed {len(removed)} dead sources from {path}", flush=True)
+    else:
+        print("[sources] no dead sources removed", flush=True)
+    return removed
 
 
 def load_ru_transit_sources(root: Path = ROOT) -> list[dict[str, str]]:
@@ -433,10 +512,16 @@ def stable_tls_probe(link: str) -> float | None:
     return round(sum(samples) / len(samples), 2)
 
 
-def _safe_fetch(fetcher: Fetcher, source: dict[str, str]) -> list[str]:
+def _safe_fetch(fetcher: Fetcher, source: dict[str, str], *, dead_urls_out: set[str] | None = None) -> list[str]:
     try:
-        return list(fetcher(source) or [])
-    except Exception:  # недоступный источник не должен ронять весь снимок
+        links = list(fetcher(source) or [])
+        if not links and dead_urls_out is not None:
+            dead_urls_out.add(str(source.get("url") or ""))
+        return links
+    except Exception as e:  # недоступный источник не должен ронять весь снимок
+        code = getattr(e, "code", None)
+        if dead_urls_out is not None and code in (404, 410, 500, 502, 503):
+            dead_urls_out.add(str(source.get("url") or ""))
         return []
 
 
@@ -455,6 +540,8 @@ def collect_candidates(
     per_source_limit: int = PER_SOURCE_LIMIT,
     probe_limit: int = PROBE_LIMIT,
     banlist: dict[str, dict[str, Any]] | None = None,
+    dead_urls_out: set[str] | None = None,
+    source_host_map_out: dict[str, set[str]] | None = None,
 ) -> list[str]:
     """Скачивает источники параллельно и оставляет уникальные валидные ссылки."""
     ordered = list(sources)
@@ -462,7 +549,7 @@ def collect_candidates(
     if ordered:
         workers = max(1, min(MAX_WORKERS, max_workers))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(_safe_fetch, fetcher, source): index
+            futures = {pool.submit(_safe_fetch, fetcher, source, dead_urls_out=dead_urls_out): index
                        for index, source in enumerate(ordered)}
             for future in as_completed(futures):
                 outcomes[futures[future]] = future.result()
@@ -470,7 +557,9 @@ def collect_candidates(
     candidates: list[str] = []
     seen: set[tuple[str, str, int]] = set()
     now_ts = time.time()
-    for links in outcomes:
+    for src, links in zip(ordered, outcomes):
+        source_url = str(src.get("url") or "")
+        host_set = source_host_map_out.setdefault(source_url, set()) if source_host_map_out is not None else None
         # scan deeper per source to find REALITY/hy2
         for link in links[:max(0, per_source_limit)]:
             if not is_supported_link(link):
@@ -481,6 +570,8 @@ def collect_candidates(
             if address is None:
                 continue
             host = (address[0] or "").strip().lower()
+            if host_set is not None and host:
+                host_set.add(host)
             if banlist and _is_host_banned(host, banlist, now_ts=now_ts):
                 continue
             if _is_denied_asn(host):
@@ -828,10 +919,42 @@ def _parse_link_for_xray(link: str) -> dict[str, Any] | None:
             return None
         v = dict(v)
         v["protocol"] = "vless"
+        # parse_vless returns only core fields; enrich from query for REALITY/xray config.
+        q = dict(parse_qs(urlsplit(link).query, keep_blank_values=True))
+        def _q(name: str, *alts: str) -> str:
+            for k in (name, *alts):
+                vals = q.get(k)
+                if vals and str(vals[0]).strip():
+                    return str(vals[0]).strip()
+            return ""
+        for dst, keys in {
+            "pbk": ("pbk", "publicKey"),
+            "sid": ("sid", "shortId"),
+            "fp": ("fp",),
+            "spx": ("spx", "spiderX"),
+            "alpn": ("alpn",),
+            "path": ("path",),
+            "host_header": ("host",),
+            "mode": ("mode",),
+            "serviceName": ("serviceName",),
+            "encryption": ("encryption"),
+        }.items():
+            if not str(v.get(dst) or "").strip():
+                val = _q(keys[0], *keys[1:])
+                if val:
+                    v[dst] = val
+        if not str(v.get("sni") or "").strip():
+            v["sni"] = _q("sni", "servername", "peer")
+        if not str(v.get("type") or "").strip():
+            v["type"] = _q("type", "net")
+        if not str(v.get("security") or "").strip():
+            v["security"] = _q("security")
+        if not str(v.get("flow") or "").strip():
+            v["flow"] = _q("flow")
         return v
     if proto == "trojan":
         try:
-            from urllib.parse import urlsplit, parse_qsl, unquote
+            from urllib.parse import parse_qsl, unquote
             u = urlsplit(link.strip())
             q = dict(parse_qsl(u.query, keep_blank_values=True))
             return {
@@ -972,13 +1095,17 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
                 pass
 
 
-def _xray_generate204_filter(links: list[str], *, timeout_ms: int = 3500) -> list[str]:
+def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT_MS) -> list[str]:
     """Real generate_204 pass. Mandatory when xray is available: only passing nodes returned."""
     if not links:
         return links
     # Allow explicit skip for unit tests / controlled environments.
     if os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"):
         return links
+    target_ok = min(12, max(8, int(os.getenv("FREE_NODES_G204_TARGET", str(G204_TARGET_OK)))))
+    max_test = max(target_ok, int(os.getenv("FREE_NODES_REALTEST_LIMIT", str(G204_MAX_TEST))))
+    workers = max(1, min(20, int(os.getenv("FREE_NODES_G204_WORKERS", str(G204_WORKERS)))))
+    timeout_ms = max(1000, int(timeout_ms or G204_TIMEOUT_MS))
     # Prefer xray-knife if explicitly provided
     knife = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
     if knife:
@@ -1029,24 +1156,43 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = 3500) -> lis
             return []
         return links
 
-    # Real test via xray.exe (sequential to avoid port conflicts / resource spikes).
-    timeout_s = max(8, int(timeout_ms / 1000) + 5)
-    max_test = max(10, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "250")))
+    # Real test via xray.exe in parallel with early stop.
+    timeout_s = max(4, int(timeout_ms / 1000) + 2)
     ordered = sorted(list(links), key=lambda l: (_priority_tier(l), l))
     to_test = ordered[:max_test]
     passed: list[str] = []
     base_port = 20000 + random.randint(0, 500)
-    min_ok = max(10, int(os.getenv("FREE_NODES_MIN_OK", "15")))
-    for i, link in enumerate(to_test):
-        ok, _lat = _xray_generate204_one(link, xray, base_port + (i % 20), timeout_s=timeout_s)
-        if ok:
-            passed.append(link)
-        # stop early once we have enough confirmed-good nodes
-        if len(passed) >= min_ok and i >= 20:
-            break
-        if len(passed) >= max(20, min_ok) and i >= 40:
-            break
-    return passed
+    total = len(to_test)
+    print(f"[g204] start: candidates={total} workers={workers} timeout={timeout_ms}ms target_ok={target_ok}", flush=True)
+
+    def _probe_one(index_link: tuple[int, str]) -> tuple[str, bool, float | None]:
+        idx, link = index_link
+        ok, lat = _xray_generate204_one(link, xray, base_port + (idx % max(1, workers)), timeout_s=timeout_s)
+        return (link, ok, lat)
+
+    done = 0
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        future_map = {pool.submit(_probe_one, (i, link)): link for i, link in enumerate(to_test)}
+        for future in as_completed(future_map):
+            link = future_map.get(future, "")
+            try:
+                _, ok, _lat = future.result()
+            except Exception:
+                ok = False
+            done += 1
+            if ok and link:
+                passed.append(link)
+            if done % 5 == 0 or ok or done == total:
+                print(f"[g204] progress {done}/{total} ok={len(passed)}", flush=True)
+            if len(passed) >= target_ok:
+                print(f"[g204] early stop: collected {len(passed)} ok nodes", flush=True)
+                break
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    # Preserve original priority order among passed links.
+    passed_set = set(passed)
+    return [l for l in ordered if l in passed_set]
 
 
 def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
@@ -1135,6 +1281,8 @@ def build_snapshot(
     out = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     banlist = _load_banlist(out)
 
+    dead_urls: set[str] = set()
+    source_host_map: dict[str, set[str]] = {}
     candidates = collect_candidates(
         selected_sources,
         fetch,
@@ -1142,6 +1290,8 @@ def build_snapshot(
         per_source_limit=per_source_limit,
         probe_limit=probe_limit,
         banlist=banlist,
+        dead_urls_out=dead_urls,
+        source_host_map_out=source_host_map,
     )
     if not candidates:
         raise RuntimeError("Нет валидных кандидатов после сбора источников")
@@ -1150,12 +1300,18 @@ def build_snapshot(
     selected, latencies, probed_total = select_fastest_with_latencies(
         candidates, probe, max_workers=max_workers, limit=tls_pool_limit, banlist=banlist
     )
+    # Mark sources as dead when they produced candidates but none passed basic TLS probe.
+    passed_hosts = {_host_from_link(link) for link in selected if _host_from_link(link)}
+    for src_url, hosts in source_host_map.items():
+        hosts = {h for h in hosts if h}
+        if hosts and hosts.isdisjoint(passed_hosts):
+            dead_urls.add(src_url)
     if not selected:
         _save_banlist(banlist, out)
         raise RuntimeError("No TLS-passing candidates")
     # Mandatory real generate_204 pass (xray/xray-knife). Keeps only truly working nodes.
     pre_filter_count = len(selected)
-    filtered = _xray_generate204_filter(selected, timeout_ms=int(os.getenv("FREE_NODES_G204_TIMEOUT_MS", "12000")))
+    filtered = _xray_generate204_filter(selected, timeout_ms=G204_TIMEOUT_MS)
     min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
     if filtered:
         dropped = [l for l in selected if l not in set(filtered)]
@@ -1188,6 +1344,13 @@ def build_snapshot(
         status=status,
     )
     _save_banlist(banlist, out)
+    # Auto-prune dead sources only for real (non-test) runs.
+    if sources is None and fetcher is None and prober is None and os.getenv("FREE_NODES_PRUNE_DEAD_SOURCES", "1").strip().lower() not in {"0", "false", "off", "no"}:
+        try:
+            removed = prune_dead_sources_file(ROOT, dead_urls=dead_urls)
+            result["dead_sources_removed"] = removed
+        except Exception as e:
+            print(f"[sources] prune failed: {e}", flush=True)
     return result
 
 
@@ -1209,7 +1372,7 @@ def main(argv: list[str] | None = None) -> int:
         shard_count=args.shards,
         shard_seed=args.shard_seed,
     )
-    print(f"снимок обновлён: {snapshot['count']} узлов")
+    print(f"снимок обновлён: {snapshot['count']} узлов", flush=True)
     return 0
 
 

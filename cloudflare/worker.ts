@@ -584,7 +584,8 @@ export function normalizeEmergencyVless(link: string, name = "Резервный
 }
 
 export function collectEmergencyLinks(env: Env): string[] {
-  const raw = `${env.CF_VLESS_EMERGENCY_LINKS || ""},${env.CF_VLESS_EMERGENCY_LINK || ""}`;
+  const envAny = env as any;
+  const raw = `${envAny.EMERGENCY_VLESS_URL || ""},${envAny.CF_VLESS_EMERGENCY_LINKS || ""},${envAny.CF_VLESS_EMERGENCY_LINK || ""},${envAny.CF_EMERGENCY_VLESS_LINK || ""}`;
   const seen = new Set<string>(); const out: string[] = [];
   for (const p of raw.split(/[\n,\s,;]+/)) {
     const l = p.trim();

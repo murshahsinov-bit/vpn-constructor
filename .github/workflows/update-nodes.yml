@@ -31,14 +31,30 @@ jobs:
         with:
           go-version: '1.22.x'
 
+      - name: Audit dead sources (remove 404/500/empty)
+        run: |
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, '.')
+          from scripts.build_free_snapshot import prune_dead_sources_file
+          removed = prune_dead_sources_file()
+          print(f'removed_dead_sources={len(removed)}')
+          PY
+
       - name: Build snapshot (Go collector, Python fallback)
+        env:
+          FREE_NODES_G204_TIMEOUT_MS: "4000"
+          FREE_NODES_G204_WORKERS: "20"
+          FREE_NODES_G204_TARGET: "10"
+          FREE_NODES_REALTEST_LIMIT: "120"
+          FREE_NODES_PROBE_LIMIT: "600"
         run: |
           set -e
-          if go run ./scripts/free_nodes_go --out generated --limit 150 --probe-limit 1200; then
+          if go run ./scripts/free_nodes_go --out generated --limit 30 --probe-limit 600; then
             echo "Go collector OK"
           else
             echo "Go collector failed, fallback to Python"
-            python scripts/build_free_snapshot.py
+            python scripts/build_free_snapshot.py --limit 30 --probe-limit 600
           fi
 
       - name: Guard minimum valid nodes
@@ -69,7 +85,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json
+          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json shared/free_sources.txt
           git rm -f --ignore-unmatch generated/nodes_backup.txt generated/nodes_backup_*.txt generated/incy_backup.txt generated/subscription_auto_happ.txt generated/subscription_incy.txt || true
           if git diff --cached --quiet; then
             echo "Snapshot unchanged"
