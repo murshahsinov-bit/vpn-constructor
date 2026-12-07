@@ -20,13 +20,13 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "assets" / "bot"
 SIZE = 1024
-SS = 2  # суперсэмплинг: рисуем в 2x и усредняем
+SS = 2                                          
 W = H = SIZE * SS
 
-BG = (9, 13, 22)          # #090D16
-SURFACE = (17, 24, 39)    # #111827
+BG = (9, 13, 22)                   
+SURFACE = (17, 24, 39)             
 SURFACE_LIGHT = (26, 35, 53)
-EMERALD = (16, 185, 129)  # #10B981
+EMERALD = (16, 185, 129)           
 MINT = (110, 231, 183)
 DEEP = (4, 47, 46)
 WHITE = (226, 241, 255)
@@ -42,7 +42,7 @@ def write_png(path: Path, width: int, height: int, pixels: bytearray) -> None:
     stride = width * 3
     raw = bytearray()
     for y in range(height):
-        raw.append(0)  # фильтр PNG: None
+        raw.append(0)                    
         raw.extend(pixels[y * stride : (y + 1) * stride])
 
     def chunk(kind: bytes, data: bytes) -> bytes:
@@ -65,7 +65,7 @@ class Canvas:
     def __init__(self) -> None:
         self.buf = bytearray()
         for y in range(H):
-            # Почти ровный фон: допустим только +/-1 уровень для мягкого света.
+                                                                               
             lift = 1 if y < H * 0.45 else 0
             row = bytes(BG[i] + lift for i in range(3))
             self.buf.extend(row * W)
@@ -178,7 +178,7 @@ class Canvas:
                               + self.buf[i1 + 1] + self.buf[i1 + 4]) // 4
                 out[j + 2] = (self.buf[i0 + 2] + self.buf[i0 + 5]
                               + self.buf[i1 + 2] + self.buf[i1 + 5]) // 4
-        # детерминированный шум +/-1 уровень против бандинга
+                                                            
         seed = 0x9E3779B9
         for j in range(0, len(out), 3):
             seed = (1103515245 * seed + 12345) & 0x7FFFFFFF

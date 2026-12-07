@@ -170,7 +170,7 @@ def make_config_any(node, mode="mobile_aggressive"):
         return make_config(node, mode)
     if proto == 'hysteria2':
         return make_config_hy2(node)
-    # trojan
+            
     if mode == "mobile_aggressive":
         frag = {"packets":"tlshello","length":"10-30","interval":"5-15"}
         noise_delay, noise_pkt = "5-20", "10-30"
@@ -241,10 +241,10 @@ def test_once(link, mode="mobile_aggressive", timeout=20):
     if not node:
         return {"ok":False,"error":"parse_failed","link_prefix":link[:60]}
 
-    # Hysteria2: prefer xray-knife when local xray lacks outbound support.
+                                                                          
     if node.get('protocol') == 'hysteria2':
         knife_res = test_hy2_with_knife(link, node, timeout=timeout)
-        # If knife gave a definitive result, return it. Otherwise fall back to xray attempt.
+                                                                                            
         if knife_res is not None:
             return knife_res
 
@@ -266,7 +266,7 @@ def test_once(link, mode="mobile_aggressive", timeout=20):
         if proc.poll() is not None:
             logf.close()
             detail = log_path.read_text(encoding="utf-8", errors="ignore")[-500:]
-            # Fallback for hy2 when local xray doesn't support it
+                                                                 
             if node.get('protocol') == 'hysteria2':
                 knife_res = test_hy2_with_knife(link, node, timeout=timeout)
                 if knife_res is not None:

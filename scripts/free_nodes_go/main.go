@@ -59,7 +59,7 @@ func main() {
 	root := findRoot()
 	outDir := flag.String("out", filepath.Join(root, "generated"), "output dir")
 	limit := flag.Int("limit", envInt("FREE_NODES_TOP_LIMIT", 60), "max nodes")
-	probeLimit := flag.Int("probe-limit", envInt("FREE_NODES_PROBE_LIMIT", 3000), "max candidates to probe")
+	probeLimit := flag.Int("probe-limit", envInt("FREE_NODES_PROBE_LIMIT", 1200), "max candidates to probe")
 	workers := flag.Int("workers", 16, "probe workers")
 	flag.Parse()
 

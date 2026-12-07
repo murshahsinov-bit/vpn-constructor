@@ -15,7 +15,7 @@ SNAPSHOT_URL = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-construct
 SNAPSHOT_TTL_SECONDS = "180"
 BOT_SITE_URL = "https://taskovpn-sub.pages.dev"
 SUBSCRIPTION_BASE_URL = "https://taskovpn-sub.pages.dev"
-TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=11"
+TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=12"
 SUPPORT_URL = "https://t.me/SKPbITb"
 # Monetization / ads (set real values via `wrangler secret put ...` or dashboard)
 # GRAMADS_TOKEN = ""

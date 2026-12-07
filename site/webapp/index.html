@@ -212,7 +212,7 @@
         <div class="sub-link-box mt-16">
           <div class="sub-link-label">Ссылка подписки</div>
           <div class="sub-link mono" id="subLinkDevices">Сначала активируйте пробный период или оформите подписку.</div>
-          <div class="hint" id="mirrorLinkHintDevices" style="margin-top:8px;word-break:break-all;">Если основной домен недоступен без VPN, используйте запасную ссылку (jsDelivr): <span id="bootstrapMirrorUrlDevices">https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json</span> <button type="button" class="text-btn" id="copyMirrorBtnDevices" style="margin-left:8px;">Скопировать</button></div>
+
         </div>
         <button class="secondary-btn mt-16" id="copyBtnDevices" type="button">Скопировать универсальную ссылку</button>
       </section>
@@ -424,21 +424,6 @@
   <script src="./vendor/qrcode.min.js"></script>
   <script src="https://js.onclckmn.com/static/onclicka.js" data-admpid="475158"></script>
   <script src="./app.js"></script>
-<script>
-(function(){
-  function bindCopy(btnId, spanId){
-    var btn=document.getElementById(btnId); if(!btn) return;
-    btn.addEventListener('click', async function(){
-      var el=document.getElementById(spanId); if(!el) return;
-      var txt=(el.textContent||'').trim(); if(!txt) return;
-      try { await navigator.clipboard.writeText(txt); btn.textContent='Скопировано'; }
-      catch(e){ var t=document.createElement('textarea'); t.value=txt; document.body.appendChild(t); t.select(); try{document.execCommand('copy'); btn.textContent='Скопировано';}catch(_){} document.body.removeChild(t); }
-      setTimeout(function(){ btn.textContent='Скопировать'; }, 1500);
-    });
-  }
-  bindCopy('copyMirrorBtn','bootstrapMirrorUrl');
-  bindCopy('copyMirrorBtnDevices','bootstrapMirrorUrlDevices');
-})();
-</script>
+
 </body>
 </html>

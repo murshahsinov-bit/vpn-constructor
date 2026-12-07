@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.build_free_snapshot import write_outputs  # noqa: E402
+from scripts.build_free_snapshot import write_outputs              
 
 PASS_STATUSES = {"passed", "semi-passed"}
 DEFAULT_PRESETS = ["google"]
@@ -70,7 +70,7 @@ def _latency_ms(item: dict[str, Any]) -> float | None:
             n = float(v)
         except (TypeError, ValueError):
             continue
-        # xray-knife may report seconds; normalize obvious cases
+                                                                
         if 0 < n < 20 and key in ("delay", "latency", "ttfb"):
             n = n * 1000.0
         if n >= 0:
@@ -164,8 +164,8 @@ def run_validation(
     if not any_ok:
         return list(links), False
     if not current:
-        # Если ни один узел не прошёл проверку, оставляем исходный список,
-        # чтобы пайплайн не остался совсем без узлов.
+                                                                          
+                                                     
         return list(links), True
     return current, True
 

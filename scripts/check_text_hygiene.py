@@ -45,16 +45,16 @@ SKIP_PARTS = {
     "build", ".gradle", ".idea", "vendor", "github", ".secrets", ".playwright-mcp",
 }
 
-# Files that define checker patterns themselves.
+                                                
 SELF_SKIP = {str((ROOT / "scripts" / "check_text_hygiene.py").resolve()).lower()}
 
 MOJIBAKE = ["\u0420\u045f", "\u0420\u00b0", "\u0420\u00b1", "\u0420\u00b2", "\u0420\u00b5", "\u0420\u0455", "\u0420\u0451", "\u0420\u0458", "\u0420\u00b8", "\u0421\u201a", "\u0421\u0453", "\u0421\u20ac", "\ufffd"]
 BROKEN_QUESTION_MARK_EXTS = {".ts", ".js", ".html", ".py", ".kt"}
 
 # Double-encoding UTF-8 -> CP1251/Latin1 mojibake markers (common in broken Russian text).
-# We flag when a line has multiple suspicious pairs or obvious Latin1-mojibake chars.
+                                                                                     
 DOUBLE_MOJIBAKE_RES = [
-    # UTF-8 Cyrillic decoded as Latin-1/CP1252 then re-saved as UTF-8 (e.g. \u00D0\u0178, \u00D1\u0081)
+                                                                                                       
     re.compile(r"[\u00D0\u00D1][\u0080-\u00BF]"),
     re.compile(r"\u00C3[\u0080-\u00BF]"),
     re.compile(r"\u00C2[\u00A0-\u00BF]"),
@@ -74,7 +74,7 @@ LEGACY_PATTERNS = [
     r"happ\.su",
 ]
 
-# Banned words/phrases in user-facing content. "VPN"/"TASKO VPN" allowed.
+                                                                         
 BANNED_PATTERNS = [
     r"\bобход\w*",
     r"\bблокиров\w*",
@@ -145,7 +145,7 @@ def iter_files():
 def is_banned_checked(path: Path) -> bool:
     norm = str(path.resolve()).replace("\\", "/")
     if path.name == "free_sources.txt":
-        # External source allowlist: names/URLs are identifiers, not user copy.
+                                                                               
         return False
     if any(s in norm for s in BANNED_INCLUDE_PATH_SUBSTRINGS):
         return True
@@ -192,7 +192,7 @@ def main() -> int:
         # Double-encoding mojibake (UTF-8 -> CP1251/Latin1) — check line by line.
         for i, line in enumerate(text.splitlines(), 1):
             if any(rx.search(line) for rx in DOUBLE_MOJIBAKE_RES):
-                # avoid flagging lines that are clearly code identifiers/urls only
+                                                                                  
                 if "http" in line.lower() and not re.search(r'[А-Яа-яЁё]{2,}', line):
                     continue
                 bad.append(f"{f}:{i}: contains double-encoded mojibake pattern")
@@ -203,7 +203,7 @@ def main() -> int:
                 if "???" not in line:
                     continue
                 stripped = line.strip()
-                # Allow regex/pattern definitions that intentionally mention ??? (rare); block literal broken text.
+                                                                                                                   
                 if f.suffix.lower() == ".py" and (
                     stripped.startswith(("r'", 'r"', "re.", "pattern", "#"))
                     or "re.compile" in line or "re.search" in line or "\\?\\?\\?" in line

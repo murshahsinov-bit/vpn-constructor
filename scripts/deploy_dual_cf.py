@@ -21,13 +21,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 TARGETS = {
-    # Primary = account with production D1 + bot + pages
+                                                        
     "primary": {
         "account_env": "CLOUDFLARE_ACCOUNT_ID_2",
         "token_env": "CLOUDFLARE_API_TOKEN_2",
         "label": "Account2 primary (D1+bot+pages)",
     },
-    # Secondary = emergency/fallback worker account
+                                                   
     "secondary": {
         "account_env": "CLOUDFLARE_ACCOUNT_ID_1",
         "token_env": "CLOUDFLARE_API_TOKEN_1",
@@ -59,7 +59,7 @@ def deploy_one(target: str) -> int:
     if code != 0:
         return code
 
-    # Deploy pages only for primary (owns taskovpn-sub project).
+                                                                
     if target == "primary":
         print(f"\n==> Deploying Pages to {spec['label']}")
         code = run(["npx", "wrangler", "pages", "deploy", "site", "--project-name", "taskovpn-sub", "--branch", "main"], env)
@@ -81,7 +81,7 @@ def main() -> int:
             failed = rc
             print(f"[error] target={t} exit={rc}")
             if args.target == "both":
-                # continue to attempt secondary/remaining, but return failure
+                                                                             
                 continue
             return rc
     return failed

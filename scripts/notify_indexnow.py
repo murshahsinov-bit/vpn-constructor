@@ -72,8 +72,8 @@ def main() -> int:
     for endpoint in INDEXNOW_ENDPOINTS:
         status, response = notify(endpoint, urls, args.timeout)
         print(f"{endpoint}: {status} {response[:120]}")
-        # IndexNow использует 200 для принятого запроса и 202 для поставленного
-        # в очередь; оба кода означают успешную отправку.
+                                                                               
+                                                         
         if status not in (200, 202, 204):
             failed = True
     return 1 if failed else 0

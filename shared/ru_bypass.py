@@ -19,11 +19,11 @@ from __future__ import annotations
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-# Единый uTLS-отпечаток по умолчанию для обычных фидов.
+                                                       
 RU_TLS_FINGERPRINT = "firefox"
-# Ротация для операторских/нестабильных сетей (бесплатно, на стороне клиента).
+                                                                              
 RU_TLS_FINGERPRINTS = ["chrome", "firefox", "safari", "ios"]
-# Безопасные параметры fragment для операторских фидов (только там, где клиент их поддерживает).
+                                                                                                
 OPERATOR_FRAGMENT_PARAMS = {
     "fragment": "1-3,10-20,tlshello",
     "fragmentPackets": "tlshello",
@@ -101,7 +101,7 @@ def parse_ru_transit_candidates(text: str) -> list[str]:
             continue
         if "://" not in line:
             continue
-        # Берём только прокси-схемы; не тащим произвольные URL.
+                                                               
         scheme = line.split(":", 1)[0].lower()
         if scheme not in {"vless", "trojan", "ss", "vmess"}:
             continue

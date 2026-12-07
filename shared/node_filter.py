@@ -24,8 +24,8 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 SECURE_VLESS = ("reality", "tls")
 LINK_PROTOCOLS = ("vless", "trojan", "hysteria2", "hy2", "ss", "ssr", "vmess")
 
-# Современные методы Xray/Shadowsocks-2022. Всё остальное (rc4-md5, aes-*-cfb,
-# chacha20, "none" и мусор вроде Join_Bedin) считается слабым и отбрасывается.
+                                                                              
+                                                                              
 STRONG_SS_METHODS = frozenset(
     {
         "2022-blake3-aes-128-gcm",
@@ -291,7 +291,7 @@ def extract_links(text: str) -> list[str]:
     """Достаёт ссылки из текста или base64-подписки, не обращаясь к сети."""
     body = str(text or "")
     if not _LINK_RE.search(body):
-        # Подписка часто приходит одним base64-блоком без переносов строк.
+                                                                          
         compact = "".join(body.split())
         if compact:
             for candidate in (compact, compact.replace("-", "+").replace("_", "/")):

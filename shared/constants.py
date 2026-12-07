@@ -20,14 +20,14 @@ FRAGMENT_KEYS = {
     "fragmentmaxsplit",
 }
 
-# INCY читает фрагментацию из отдельных query-параметров.
+                                                         
 INCY_FRAGMENT_PARAMS = (
     ("fragmentPackets", "tlshello"),
     ("fragmentLength", "100-200"),
     ("fragmentInterval", "10-20"),
 )
 
-# Happ читает один параметр: length,interval,packets[,maxSplit].
+                                                                
 HAPP_FRAGMENT_PARAMS = (
     ("fragment", "100-200,10-20,tlshello"),
 )

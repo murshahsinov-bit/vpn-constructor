@@ -16,7 +16,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,6 +30,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.22.x'
+          cache: false
 
       - name: Install xray-knife
         run: |
@@ -52,14 +53,14 @@ jobs:
           FREE_NODES_G204_WORKERS: "20"
           FREE_NODES_G204_TARGET: "12"
           FREE_NODES_REALTEST_LIMIT: "200"
-          FREE_NODES_PROBE_LIMIT: "3000"
+          FREE_NODES_PROBE_LIMIT: "1200"
         run: |
           set -e
-          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 60 --probe-limit 3000); then
+          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 60 --probe-limit 1200); then
             echo "Go collector OK"
           else
             echo "Go collector failed, fallback to Python"
-            python scripts/build_free_snapshot.py --limit 60 --probe-limit 3000
+            python scripts/build_free_snapshot.py --limit 60 --probe-limit 1200
           fi
 
       - name: Guard minimum valid nodes
@@ -77,7 +78,7 @@ jobs:
 
       - name: Validate nodes over real HTTP
         continue-on-error: true
-        run: python scripts/xray_http_validate.py generated/free_snapshot.json
+        run: timeout 180s python scripts/xray_http_validate.py generated/free_snapshot.json
 
       - name: Commit generated files
         env:

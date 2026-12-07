@@ -16,7 +16,7 @@ def gen_keypair():
 def _post_json(payload:dict, proxy:str|None)->dict:
     data=json.dumps(payload)
     if proxy and proxy.lower().startswith('socks5'):
-        # use curl for socks5 support on Windows
+                                                
         cmd=['curl.exe','-sS','--max-time','25','-X','POST',API,
              '-H',f'User-Agent: {UA}','-H','Content-Type: application/json',
              '--proxy',proxy,'--data-binary',data]
@@ -24,7 +24,7 @@ def _post_json(payload:dict, proxy:str|None)->dict:
         if p.returncode!=0:
             raise RuntimeError(f'curl_failed:{p.returncode}')
         return json.loads(p.stdout)
-    # plain http(s) via urllib
+                              
     import urllib.request
     req=urllib.request.Request(API,data=data.encode(),headers={'User-Agent':UA,'Content-Type':'application/json'})
     opener=urllib.request.build_opener()

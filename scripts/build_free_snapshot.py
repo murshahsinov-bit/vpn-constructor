@@ -39,16 +39,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from shared.node_filter import (  # noqa: E402
+from shared.node_filter import (              
     extract_host_port_sni,
     extract_links,
     is_supported_link,
     link_protocol,
     parse_vless,
 )
-from shared.countries import COUNTRY_BY_CODE  # noqa: E402
-from shared.geoip import country_code as geo_country_code  # noqa: E402
-from shared.ru_bypass import parse_ru_transit_candidates  # noqa: E402
+from shared.countries import COUNTRY_BY_CODE              
+from shared.geoip import country_code as geo_country_code              
+from shared.ru_bypass import parse_ru_transit_candidates              
 
 USER_AGENT = "taskovpn-node-builder/1.0"
 MAX_WORKERS = 16
@@ -104,8 +104,8 @@ def load_sources(root: Path = ROOT) -> list[dict[str, str]]:
             if len(parts) == 2 and not line.lstrip().startswith("#"):
                 add(parts[0], parts[1])
 
-    # Агрегатор хранит URLs literals в SOURCES_MAP; читаем их через ast, чтобы
-    # не импортировать агрегатор и не тянуть его зависимости в stdlib-CI.
+                                                                              
+                                                                         
     selector = root / "aggregator" / "filter" / "source_selector.py"
     if selector.is_file():
         try:
@@ -131,11 +131,11 @@ def _is_dead_source_response(url: str, timeout: float = 6.0) -> tuple[bool, str]
         resp = urlopen(req, timeout=timeout)
     except Exception as e:
         msg = str(e)
-        # HTTP errors from urllib come as HTTPError with .code
+                                                              
         code = getattr(e, "code", None)
         if code in (404, 410, 500, 502, 503):
             return True, f"http_{code}"
-        # DNS/timeout/etc are transient; don't delete on transient network errors.
+                                                                                  
         return False, f"fetch_error:{type(e).__name__}"
     try:
         code = int(getattr(resp, "getcode", lambda: 200)() or 200)
@@ -156,8 +156,8 @@ def _is_dead_source_response(url: str, timeout: float = 6.0) -> tuple[bool, str]
         return True, "empty"
     links = extract_links(text)
     if not links:
-        # may be base64/plain but no recognizable links at all
-        # try base64 decode hint: if very short or no protocol markers, dead
+                                                              
+                                                                            
         lowered = text.lower()
         if not any(proto in lowered for proto in ("vless://", "vmess://", "trojan://", "ss://", "hysteria2://", "hy2://", "tuic://")) and len(text.strip()) < 32:
             return True, "no_links"
@@ -267,9 +267,9 @@ def _client_hello(server_name: str | None) -> bytes:
         if name:
             entry = b"\x00" + len(name).to_bytes(2, "big") + name
             extensions += _extension(0x0000, entry)
-    extensions += _extension(0x000A, b"\x00\x04\x00\x1D\x00\x17")  # x25519, secp256r1
-    extensions += _extension(0x000B, b"\x02\x00\x01")  # ec_point_formats
-    extensions += _extension(0x002B, b"\x02\x03\x04\x03\x03")  # TLS 1.3, 1.2
+    extensions += _extension(0x000A, b"\x00\x04\x00\x1D\x00\x17")                     
+    extensions += _extension(0x000B, b"\x02\x00\x01")                    
+    extensions += _extension(0x002B, b"\x02\x03\x04\x03\x03")                
     alpn = b"\x02h2\x08http/1.1"
     extensions += _extension(0x0010, len(alpn).to_bytes(2, "big") + alpn)
     ciphers = bytes.fromhex("130113021303c02fc02cc030002f0035")
@@ -311,7 +311,7 @@ def _tls_context() -> ssl.SSLContext:
     context.verify_mode = ssl.CERT_NONE
     try:
         context.set_alpn_protocols(["h2", "http/1.1"])
-    except (ValueError, OSError):  # pragma: no cover - платформенная защита
+    except (ValueError, OSError):                                           
         pass
     return context
 
@@ -369,7 +369,7 @@ def _asn_org_for_ip(ip: str, timeout: float = 2.5) -> str:
         return _ASN_CACHE[ip]
     org = ""
     try:
-        # Team Cymru whois: " -v <ip>" returns "AS | IP | BGP Prefix | CC | Registry | Allocated | AS Name"
+                                                                                                           
         query = f" -v {ip}\r\n".encode("utf-8", "ignore")
         with socket.create_connection(("whois.cymru.com", 43), timeout=timeout) as sock:
             sock.settimeout(timeout)
@@ -431,9 +431,9 @@ def _mark_host_result(host: str, ok: bool, banlist: dict[str, dict[str, Any]], *
     rec = banlist.get(host)
     if not isinstance(rec, dict):
         rec = {"fail_count": 0, "banned_until": 0, "last_seen": 0}
-    # expire old ban
+                    
     if float(rec.get("banned_until") or 0) <= now:
-        # keep fail_count but don't keep stale ban flag
+                                                       
         if rec.get("banned_until"):
             rec["banned_until"] = 0
             rec["fail_count"] = 0
@@ -518,7 +518,7 @@ def _safe_fetch(fetcher: Fetcher, source: dict[str, str], *, dead_urls_out: set[
         if not links and dead_urls_out is not None:
             dead_urls_out.add(str(source.get("url") or ""))
         return links
-    except Exception as e:  # недоступный источник не должен ронять весь снимок
+    except Exception as e:                                                     
         code = getattr(e, "code", None)
         if dead_urls_out is not None and code in (404, 410, 500, 502, 503):
             dead_urls_out.add(str(source.get("url") or ""))
@@ -528,7 +528,7 @@ def _safe_fetch(fetcher: Fetcher, source: dict[str, str], *, dead_urls_out: set[
 def _safe_probe(prober: Prober, link: str) -> float | None:
     try:
         return prober(link)
-    except Exception:  # ошибка рукопожатия = узел не проходит
+    except Exception:                                         
         return None
 
 
@@ -571,7 +571,7 @@ def collect_candidates(
     for src, links in zip(ordered, outcomes):
         source_url = str(src.get("url") or "")
         host_set = source_host_map_out.setdefault(source_url, set()) if source_host_map_out is not None else None
-        # scan deeper per source to find REALITY/hy2
+                                                    
         for link in links[:max(0, per_source_limit)]:
             if not is_supported_link(link):
                 continue
@@ -596,10 +596,10 @@ def collect_candidates(
                 continue
             seen.add(key)
             candidates.append(link)
-    # Prioritize REALITY+pbk and hy2 so they survive probe_limit trimming.
+                                                                          
     candidates.sort(key=lambda l: (_priority_tier(l), l))
     if len(candidates) > probe_limit:
-        # keep all tier-0/1 then fill rest
+                                          
         priority = [l for l in candidates if _priority_tier(l) <= 1]
         rest = [l for l in candidates if _priority_tier(l) > 1]
         keep = priority + rest
@@ -717,8 +717,8 @@ def build_status_stats(
         if not vals:
             continue
         avg_ms = round(sum(vals) / len(vals), 1)
-        # Availability per country: share of selected nodes in this country relative to probed share is unknown;
-        # use stable estimate from latency consistency and overall uptime.
+                                                                                                                
+                                                                          
         avail = max(85.0, min(99.9, round(uptime_pct - max(0.0, (avg_ms - avg_latency_ms)) / 120, 1)))
         name = COUNTRY_BY_CODE.get(code, code)
         countries.append({
@@ -730,7 +730,7 @@ def build_status_stats(
             "rating": _rating(avg_ms, avail),
         })
     countries.sort(key=lambda x: (-x["availability_pct"], x["avg_ms"], x["name"]))
-    # Keep main popular countries present when available; otherwise top by quality.
+                                                                                   
     preferred = ["DE", "NL", "US", "FI", "PL", "GB", "TR", "SG"]
     ordered = []
     seen_codes: set[str] = set()
@@ -816,7 +816,7 @@ def select_fastest_with_latencies(
         host = _host_from_link(link)
         tier = _priority_tier(link)
         if latency is None:
-            # REALITY/hy2 may fail plain TLS probe; keep for mandatory real generate_204 test.
+                                                                                              
             if tier <= 1:
                 scored.append((tier, 9999.0, link))
                 latency_map[link] = 9999.0
@@ -840,12 +840,12 @@ def select_fastest_with_latencies(
                 _mark_host_result(host, True, banlist, now_ts=now_ts)
         else:
             if tier <= 1:
-                # keep for real test; latency too high for TLS but maybe works
+                                                                              
                 scored.append((tier, value, link))
                 latency_map[link] = round(value, 2)
             elif banlist is not None:
                 _mark_host_result(host, False, banlist, now_ts=now_ts)
-    # REALITY+pbk first, then hy2, then others; by latency inside tier
+                                                                      
     scored.sort(key=lambda item: (item[0], item[1], item[2]))
     selected = [link for _, _, link in scored[: max(0, limit)]]
     selected_latencies = {link: latency_map[link] for link in selected if link in latency_map}
@@ -911,10 +911,10 @@ def _is_emergency_bridge(link: str) -> bool:
         net = (q.get("type", [""])[0] or q.get("net", [""])[0] or "tcp").lower()
         sec = (q.get("security", [""])[0] or "none").lower()
         host = (parsed.hostname or "").lower()
-        # Masked transports / CDN-friendly bridges
+                                                  
         if net in {"xhttp", "splithttp", "ws", "grpc", "httpupgrade"} and sec in {"tls", "reality"}:
             return True
-        # Reality with domain SNI is more resilient than bare IP
+                                                                
         if sec == "reality" and host and not re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host):
             return True
         return False
@@ -929,7 +929,7 @@ def _find_xray_bin() -> str | None:
         p = shutil.which(name)
         if p:
             return p
-    # Known local path (INCY install)
+                                     
     cand = Path(r"C:\Program Files\INCY\app\resources\bin\xray.exe")
     if cand.exists():
         return str(cand)
@@ -944,7 +944,7 @@ def _parse_link_for_xray(link: str) -> dict[str, Any] | None:
             return None
         v = dict(v)
         v["protocol"] = "vless"
-        # parse_vless returns only core fields; enrich from query for REALITY/xray config.
+                                                                                          
         q = dict(parse_qs(urlsplit(link).query, keep_blank_values=True))
         def _q(name: str, *alts: str) -> str:
             for k in (name, *alts):
@@ -1124,14 +1124,14 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
     """Real generate_204 pass. Mandatory when xray is available: only passing nodes returned."""
     if not links:
         return links
-    # Allow explicit skip for unit tests / controlled environments.
+                                                                   
     if os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"):
         return links
     target_ok = min(12, max(8, int(os.getenv("FREE_NODES_G204_TARGET", str(G204_TARGET_OK)))))
     max_test = max(target_ok, int(os.getenv("FREE_NODES_REALTEST_LIMIT", str(G204_MAX_TEST))))
     workers = max(1, min(20, int(os.getenv("FREE_NODES_G204_WORKERS", str(G204_WORKERS)))))
     timeout_ms = max(1000, int(timeout_ms or G204_TIMEOUT_MS))
-    # Prefer xray-knife if explicitly provided
+                                              
     knife = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
     if knife:
         with tempfile.TemporaryDirectory(prefix="tasko-xray-g204-") as tmp:
@@ -1171,17 +1171,17 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                     return out
             except Exception:
                 pass
-        # fall through to xray.exe
+                                  
 
     xray = _find_xray_bin()
     if not xray:
-        # No real tester available: fail closed for safety? but keeps builder usable in CI without xray.
-        # In local RF run we want mandatory check; honor env.
+                                                                                                        
+                                                             
         if os.getenv("FREE_NODES_REQUIRE_GENERATE204", "0").strip() in {"1","true","yes"}:
             return []
         return links
 
-    # Real test via xray.exe in parallel with early stop.
+                                                         
     timeout_s = max(4, int(timeout_ms / 1000) + 2)
     ordered = sorted(list(links), key=lambda l: (_priority_tier(l), l))
     to_test = ordered[:max_test]
@@ -1215,7 +1215,7 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                 break
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-    # Preserve original priority order among passed links.
+                                                          
     passed_set = set(passed)
     return [l for l in ordered if l in passed_set]
 
@@ -1257,7 +1257,7 @@ def write_outputs(
         "emergency_bridges": emergency_bridges,
     }
     if status is not None:
-        # Never include IPs/domains/links in status.
+                                                    
         safe_status = dict(status)
         safe_status.setdefault("updated_at", stamp)
         snapshot["status"] = safe_status
@@ -1265,7 +1265,7 @@ def write_outputs(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     write_bundle(links, incy, output_dir, updated_at=stamp, emergency_bridges=emergency_bridges)
-    # Remove legacy open mirrors if they exist locally.
+                                                       
     for name in [
         "nodes_backup.txt",
         "incy_backup.txt",
@@ -1322,12 +1322,12 @@ def build_snapshot(
     print(f"[build] candidates={len(candidates)} dead_fetches={len(dead_urls)}", flush=True)
     if not candidates:
         raise RuntimeError("Нет валидных кандидатов после сбора источников")
-    # Take a larger TLS-passed pool so REALITY/hy2 survive into real generate_204 testing.
+                                                                                          
     tls_pool_limit = max(top_limit, int(os.getenv("FREE_NODES_TLS_POOL", "500")))
     selected, latencies, probed_total = select_fastest_with_latencies(
         candidates, probe, max_workers=max_workers, limit=tls_pool_limit, banlist=banlist
     )
-    # Mark sources as dead when they produced candidates but none passed basic TLS probe.
+                                                                                         
     passed_hosts = {_host_from_link(link) for link in selected if _host_from_link(link)}
     for src_url, hosts in source_host_map.items():
         hosts = {h for h in hosts if h}
@@ -1336,7 +1336,7 @@ def build_snapshot(
     if not selected:
         _save_banlist(banlist, out)
         raise RuntimeError("No TLS-passing candidates")
-    # Mandatory real generate_204 pass (xray/xray-knife). Keeps only truly working nodes.
+                                                                                         
     pre_filter_count = len(selected)
     filtered = _xray_generate204_filter(selected, timeout_ms=G204_TIMEOUT_MS)
     min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
@@ -1347,12 +1347,12 @@ def build_snapshot(
         selected = filtered
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
     else:
-        # If no real-tester was available, keep TLS-only; if tester existed but none passed, fail.
+                                                                                                  
         if _find_xray_bin() or os.getenv("XRAY_KNIFE_BIN"):
             _save_banlist(banlist, out)
             raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
-        # no tester: keep TLS-only
-    # Final trim to requested top_limit, preserving priority order then latency.
+                                  
+                                                                                
     selected = sorted(selected, key=lambda l: (_priority_tier(l), latencies.get(l, 99999), l))[: max(0, top_limit)]
     if len(selected) < min_ok:
         _save_banlist(banlist, out)
@@ -1371,7 +1371,7 @@ def build_snapshot(
         status=status,
     )
     _save_banlist(banlist, out)
-    # Auto-prune dead sources only for real (non-test) runs.
+                                                            
     if sources is None and fetcher is None and prober is None and os.getenv("FREE_NODES_PRUNE_DEAD_SOURCES", "1").strip().lower() not in {"0", "false", "off", "no"}:
         try:
             removed = prune_dead_sources_file(ROOT, dead_urls=dead_urls)
