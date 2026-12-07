@@ -548,11 +548,22 @@ def collect_candidates(
     outcomes: list[list[str]] = [[] for _ in ordered]
     if ordered:
         workers = max(1, min(MAX_WORKERS, max_workers))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
             futures = {pool.submit(_safe_fetch, fetcher, source, dead_urls_out=dead_urls_out): index
                        for index, source in enumerate(ordered)}
-            for future in as_completed(futures):
-                outcomes[futures[future]] = future.result()
+            for future in as_completed(futures, timeout=max(30, int(SOURCE_TIMEOUT * 4))):
+                idx = futures.get(future)
+                if idx is None:
+                    continue
+                try:
+                    outcomes[idx] = future.result(timeout=1)
+                except Exception:
+                    outcomes[idx] = []
+        except Exception:
+            pass
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     candidates: list[str] = []
     seen: set[tuple[str, str, int]] = set()
@@ -781,8 +792,22 @@ def select_fastest_with_latencies(
     if not candidates:
         return [], {}, 0
     workers = max(1, min(MAX_WORKERS, max_workers))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        latencies = list(pool.map(lambda link: _safe_probe(prober, link), candidates))
+    latencies: list[float | None] = [None] * len(candidates)
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        future_map = {pool.submit(_safe_probe, prober, link): i for i, link in enumerate(candidates)}
+        for future in as_completed(future_map, timeout=max(20, int(TLS_TIMEOUT * 10))):
+            i = future_map.get(future)
+            if i is None:
+                continue
+            try:
+                latencies[i] = future.result(timeout=1)
+            except Exception:
+                latencies[i] = None
+    except Exception:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     scored: list[tuple[int, float, str]] = []
     latency_map: dict[str, float] = {}
@@ -1283,6 +1308,7 @@ def build_snapshot(
 
     dead_urls: set[str] = set()
     source_host_map: dict[str, set[str]] = {}
+    print(f"[build] sources={len(selected_sources)} fetch_workers={max_workers} probe_limit={probe_limit}", flush=True)
     candidates = collect_candidates(
         selected_sources,
         fetch,
@@ -1293,6 +1319,7 @@ def build_snapshot(
         dead_urls_out=dead_urls,
         source_host_map_out=source_host_map,
     )
+    print(f"[build] candidates={len(candidates)} dead_fetches={len(dead_urls)}", flush=True)
     if not candidates:
         raise RuntimeError("Нет валидных кандидатов после сбора источников")
     # Take a larger TLS-passed pool so REALITY/hy2 survive into real generate_204 testing.

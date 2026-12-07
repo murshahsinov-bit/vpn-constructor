@@ -31,6 +31,11 @@ jobs:
         with:
           go-version: '1.22.x'
 
+      - name: Install xray-knife
+        run: |
+          go install github.com/lilendian0x00/xray-knife/v11@v11.5.0
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+
       - name: Audit dead sources (remove 404/500/empty)
         run: |
           python - <<'PY'
@@ -50,7 +55,7 @@ jobs:
           FREE_NODES_PROBE_LIMIT: "600"
         run: |
           set -e
-          if go run ./scripts/free_nodes_go --out generated --limit 30 --probe-limit 600; then
+          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 30 --probe-limit 600); then
             echo "Go collector OK"
           else
             echo "Go collector failed, fallback to Python"
@@ -69,11 +74,6 @@ jobs:
               sys.exit(1)
           print(f'OK: snapshot has {count} valid nodes')
           PY
-
-      - name: Install xray-knife
-        run: |
-          go install github.com/lilendian0x00/xray-knife/v11@v11.5.0
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
       - name: Validate nodes over real HTTP
         continue-on-error: true
