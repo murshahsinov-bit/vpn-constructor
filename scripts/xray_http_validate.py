@@ -120,6 +120,7 @@ def run_validation(
     """
     if not links:
         return [], False
+    links = list(links[:80])  # hard cap to keep CI within budget
     binary = binary or os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife")
     if not binary:
         return list(links), False
@@ -144,10 +145,12 @@ def run_validation(
                 "--diagnose=false", "--check-preset", pr,
             ]
             try:
-                proc = run(cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
-            except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+                proc = run(cmd, capture_output=True, text=True, timeout=min(timeout_s, 240), check=False)
+            except (FileNotFoundError, OSError):
                 continue
-            if getattr(proc, "returncode", None) not in (0, 3, 4):
+            except subprocess.TimeoutExpired:
+                proc = None  # salvage partial results if knife wrote them
+            if proc is not None and getattr(proc, "returncode", None) not in (0, 3, 4):
                 continue
             if not results_path.exists():
                 continue

@@ -1134,13 +1134,14 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                                               
     knife = os.getenv("XRAY_KNIFE_BIN") or shutil.which("xray-knife") or shutil.which("xray-knife.exe")
     if knife:
+        knife_links = list(links[:80])  # hard cap to keep CI within budget
         with tempfile.TemporaryDirectory(prefix="tasko-xray-g204-") as tmp:
             links_path = Path(tmp) / "links.txt"
             results_path = Path(tmp) / "results.json"
-            links_path.write_text("\n".join(links) + "\n", encoding="utf-8")
+            links_path.write_text("\n".join(knife_links) + "\n", encoding="utf-8")
             cmd = [
                 knife, "http", "-f", str(links_path),
-                "-t", str(min(16, max(4, len(links)))),
+                "-t", str(min(16, max(4, len(knife_links)))),
                 "-o", str(results_path), "-x", "json", "--sort",
                 "--timeout", str(max(1000, timeout_ms)),
                 "--mdelay", "1200",
@@ -1148,7 +1149,10 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                 "--diagnose=false", "--check-preset", "google",
             ]
             try:
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30, len(links) * 5), check=False)
+                try:
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=240, check=False)
+                except subprocess.TimeoutExpired:
+                    proc = None  # salvage partial results if knife wrote them
                 if results_path.exists():
                     raw = json.loads(results_path.read_text(encoding="utf-8"))
                     items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])

@@ -5,6 +5,7 @@ import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.UrlContentRequest
 import okhttp3.Credentials
+import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -225,6 +226,18 @@ object HttpUtil {
         }
     }
 
+    private val preferIpv4Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            return try {
+                val addrs = Dns.SYSTEM.lookup(hostname)
+                val sorted = addrs.sortedWith(compareBy<InetAddress> { it is Inet6Address })
+                if (sorted.isEmpty()) addrs else sorted
+            } catch (e: Exception) {
+                Dns.SYSTEM.lookup(hostname)
+            }
+        }
+    }
+
     private fun buildOkHttpClient(
         timeout: Int,
         httpPort: Int,
@@ -233,6 +246,7 @@ object HttpUtil {
         followRedirects: Boolean
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            .dns(preferIpv4Dns)
             .connectTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
             .followRedirects(followRedirects)
