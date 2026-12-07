@@ -320,16 +320,16 @@
     });
   }
 
-  document.getElementById('import-form').addEventListener('submit', function (event) {
+  document.getElementById('import-form')?.addEventListener('submit', function (event) {
     event.preventDefault();
-    var value = normalizeImport(document.getElementById('import-token').value);
+    var _it=document.getElementById('import-token'); var value = normalizeImport(_it?_it.value:'');
     importValue = value;
     renderQr(value);
   });
 
   document.querySelectorAll('[data-import-open]').forEach(function (button) {
     button.addEventListener('click', function () {
-      openDeepLink(button.dataset.importOpen, document.getElementById('import-token').value || importValue);
+      var _it2=document.getElementById('import-token'); openDeepLink(button.dataset.importOpen, (_it2?_it2.value:'') || importValue);
     });
   });
 
@@ -340,16 +340,16 @@
     });
   });
 
-  document.getElementById('qr-close').addEventListener('click', function () {
+  document.getElementById('qr-close')?.addEventListener('click', function () {
     document.getElementById('qr-panel').hidden = true;
   });
 
-  document.getElementById('qr-copy').addEventListener('click', async function () {
+  document.getElementById('qr-copy')?.addEventListener('click', async function () {
     if (!currentImportUrl) return;
     if (await copyText(currentImportUrl)) this.textContent = 'Скопировано';
   });
 
-  document.getElementById('qr-download').addEventListener('click', function () {
+  document.getElementById('qr-download')?.addEventListener('click', function () {
     if (!currentImportUrl || !window.QRCode || !window.QRCode.toDataURL) return;
     window.QRCode.toDataURL(currentImportUrl, {
       width: 880,

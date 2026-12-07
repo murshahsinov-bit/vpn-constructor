@@ -205,7 +205,9 @@ async function tokenFp(token: string): Promise<string> {
 }
 
 async function subFileIdForToken(token: string): Promise<string> {
-  return (await sha256Hex(String(token || "").trim())).slice(0, 32);
+  // Must match Pages fallback and prompt: sha256(token[:24]).slice(0,16)
+  const clean = String(token || "").trim();
+  return (await sha256Hex(clean.slice(0, 24))).slice(0, 16);
 }
 
 function toBase64Utf8(s: string): string {
@@ -215,23 +217,99 @@ function toBase64Utf8(s: string): string {
   return btoa(bin);
 }
 
+function b64MetaUtf8(v: string): string {
+  return "base64:" + toBase64Utf8(v);
+}
+
+async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
+  const secret = (env.LICENSE_SECRET || "").trim();
+  let exp = 0;
+  if (secret) {
+    const payload = await verifySvs1(token, secret).catch(() => null);
+    if (payload && typeof payload.exp === "number") exp = payload.exp;
+  }
+  const supportUrl = env.SUPPORT_URL || "https://t.me/SKPbITb";
+  const webUrl = env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev/";
+  return [
+    "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
+    "#profile-description: " + b64MetaUtf8("Адаптивная маскировка · Автовыбор лучшего сервера"),
+    "#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=" + (exp || 0),
+    "#profile-update-interval: 1",
+    "#support-url: " + supportUrl,
+    "#profile-web-page-url: " + webUrl,
+    "#announce: " + b64MetaUtf8("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера."),
+    "#fragmentation-packets: 1-3",
+    "#fragmentation-length: 10-30",
+    "#fragmentation-interval: 5-15",
+    "#noises-packet: 10-20",
+    "#noises-delay: 5-15",
+    "#autorouting: 1",
+  ];
+}
+
 async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""): Promise<string> {
-  const feed = await buildIncyFeed(env, token, plmn);
-  // base64 subscription content (INCY/V2Ray compatible)
-  return toBase64Utf8(feed.endsWith("\n") ? feed : (feed + "\n"));
+  const feed = await buildIncyFeed(env, token, plmn, { paid: false, mobileBadNetwork: true });
+  const meta = await buildSubMetaLines(env, token);
+  // Plain text with # metadata lines (jsDelivr serves static file without custom headers; INCY reads # comments).
+  return [...meta, feed.endsWith("\n") ? feed.trimEnd() : feed].join("\n") + "\n";
 }
 
 function jsdelivrSubUrl(subId: string): string {
   return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
 }
 
+function syncSha256Hex(input: string): string {
+  // Minimal sync SHA-256 for deterministic sub IDs (same as WebCrypto result).
+  function rotr(n:number,x:number){return (x>>>n)|(x<<(32-n));}
+  function ch(x:number,y:number,z:number){return (x&y)^(~x&z);} 
+  function maj(x:number,y:number,z:number){return (x&y)^(x&z)^(y&z);} 
+  function S0(x:number){return rotr(2,x)^rotr(13,x)^rotr(22,x);} 
+  function S1(x:number){return rotr(6,x)^rotr(11,x)^rotr(25,x);} 
+  function s0(x:number){return rotr(7,x)^rotr(18,x)^(x>>>3);} 
+  function s1(x:number){return rotr(17,x)^rotr(19,x)^(x>>>10);} 
+  const K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  const enc=new TextEncoder().encode(input);
+  const l=enc.length;
+  const bitLen=l*8;
+  const withOne=l+1;
+  const k=(withOne%64<=56)?(56-withOne%64):(56+64-withOne%64);
+  const total=withOne+k+8;
+  const buf=new Uint8Array(total);
+  buf.set(enc,0); buf[l]=0x80;
+  const view=new DataView(buf.buffer);
+  const hi=Math.floor(bitLen/0x100000000);
+  const lo=bitLen>>>0;
+  view.setUint32(total-8,hi,false); view.setUint32(total-4,lo,false);
+  let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+  const w=new Uint32Array(64);
+  for(let i=0;i<total;i+=64){
+    for(let j=0;j<16;j++) w[j]=view.getUint32(i+j*4,false);
+    for(let j=16;j<64;j++) w[j]=(s1(w[j-2])+w[j-7]+s0(w[j-15])+w[j-16])>>>0;
+    let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+    for(let j=0;j<64;j++){
+      const t1=(h+S1(e)+ch(e,f,g)+K[j]+w[j])>>>0;
+      const t2=(S0(a)+maj(a,b,c))>>>0;
+      h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+    }
+    h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0; h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+  }
+  const out=[h0,h1,h2,h3,h4,h5,h6,h7];
+  return out.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+
+function subIdForTokenSync(token: string): string {
+  const clean = String(token || "").trim();
+  return syncSha256Hex(clean.slice(0, 24)).slice(0, 16);
+}
+
 function universalSubLink(token: string, env?: Env): string {
   const clean = String(token || "").trim();
   if (!clean) return "";
-  const base = (String(env?.SUBSCRIPTION_BASE_URL || "https://taskovpn-edge.tabasaranbusinessman.workers.dev")).replace(/\/+$/, "");
-  // /sub/* is served by the worker; prefer worker origin for universal auto-detect link
-  const origin = base.includes("pages.dev") ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : base;
-  return `${origin}/sub/${encodeURIComponent(clean)}`;
+  const owner = String((env as any)?.GITHUB_REPO_OWNER || "murshahsinov-bit").trim();
+  const repo = String((env as any)?.GITHUB_REPO_NAME || "vpn-constructor").trim();
+  const branch = String((env as any)?.GITHUB_REPO_BRANCH || "main").trim();
+  const subId = subIdForTokenSync(clean);
+  return `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/sub/${encodeURIComponent(subId)}`;
 }
 
 async function githubUpsertFile(env: Env, path: string, contentText: string, message: string): Promise<{ok:boolean; skipped?:boolean; error?:string}> {
@@ -3334,7 +3412,26 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const isProfile = clean === "профиль" || lower === "профиль" || clean === "мой профиль" || lower === "мой профиль" || cmd === "/profile";
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
-      if (isMine) { const uid = String(from.id); const lic = await tgGetUserLicense(env, uid); if (lic?.license_key) { const sub = universalSubLink(String(String(lic.license_key||""||""), env)); const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "-"; await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } }); } else { await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), "\u0410\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430.\n\n\u041c\u043e\u0436\u043d\u043e \u043d\u0430\u0447\u0430\u0442\u044c \u0441 \u043f\u0440\u043e\u0431\u043d\u043e\u0433\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0442\u0430\u0440\u0438\u0444.", { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); } return json(200, { ok: true }); }
+      if (isMine) {
+        const uid = String(from.id);
+        const lic = await tgGetUserLicense(env, uid);
+        const expUnix = Number(lic?.expires_at || 0);
+        const isActive = !!(lic?.license_key) && String(lic?.status || "active").toLowerCase() === "active" && (!expUnix || expUnix > Math.floor(Date.now()/1000));
+        if (isActive) {
+          const token = String(lic.license_key||"");
+          const pub = await publishPersonalSub(env, token, "").catch(()=>null);
+          const sub = (pub && pub.url) ? pub.url : universalSubLink(token, env);
+          const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438 (\u0435\u0434\u0438\u043d\u0430\u044f \u0434\u043b\u044f TASKO VPN \u0438 INCY):\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } });
+        } else {
+          const expired = !!(lic?.license_key) && !isActive;
+          const msg = expired
+            ? "\u0414\u043e\u0441\u0442\u0443\u043f \u043d\u0435 \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u043d: \u0441\u0440\u043e\u043a \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0438\u0441\u0442\u0451\u043a.\n\n\u0412\u043e\u0437\u044c\u043c\u0438\u0442\u0435 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f (\u0435\u0441\u043b\u0438 \u0435\u0449\u0451 \u043d\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d) \u0438\u043b\u0438 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444. \u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438 \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438."
+            : "\u0414\u043e\u0441\u0442\u0443\u043f \u043d\u0435 \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u043d.\n\n\u0412\u043e\u0437\u044c\u043c\u0438\u0442\u0435 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f \u0438\u043b\u0438 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444. \u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438 \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438.";
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), msg, { reply_markup: { inline_keyboard: [[{text:"\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"\u041a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f", callback_data:"buy"}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } });
+        }
+        return json(200, { ok: true });
+      }
       if (isProfile) {
         const uid = String(from.id);
         const lic = await tgGetUserLicense(env, uid).catch(() => null);

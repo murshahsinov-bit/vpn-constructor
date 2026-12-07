@@ -220,55 +220,38 @@
 
   <section id="import" class="section">
     <div class="section-head">
-      <div><div class="section-index">05 / Подписка</div><h2>Одна универсальная ссылка</h2></div>
-      <p class="section-note">Одна ссылка подходит и для <strong>TASKO VPN</strong>, и для <strong>INCY</strong> (iPhone, iPad, ПК Windows/macOS и Android). Скопируйте её в боте и вставьте в нужное приложение.</p>
+      <div><div class="section-index">05 / Подписка</div><h2>Одна персональная ссылка</h2></div>
+      <p class="section-note">Одна ссылка работает и в <strong>TASKO VPN</strong> (Android), и в <strong>INCY</strong> (Windows/macOS, iPhone/iPad, Android). Ссылка персональная и появляется только после активации пробного периода или оплаты.</p>
     </div>
     <div class="import-grid">
-      <article class="import-card" data-app="taskovpn">
+      <article class="import-card">
         <div class="import-icon"><svg class="icon accent"><use href="#i-shield"/></svg></div>
-        <h3>Универсальная ссылка · TASKO VPN / INCY</h3><p>Работает в TASKO VPN на Android и в INCY на iPhone, iPad, ПК и Android. Одна ссылка — один ключ.</p>
-        <button class="btn btn-primary btn-sm" type="button" data-import-open="taskovpn">Скопировать универсальную ссылку</button>
+        <h3>Как получить доступ</h3><p>1. Откройте Telegram-бота.<br>2. Нажмите «Пробный период» (3 дня) или выберите тариф.<br>3. После активации в боте, мини-приложении и личном кабинете появится ваша единая ссылка.</p>
+        <a class="btn btn-primary btn-sm" href="https://t.me/taskovpnbot" target="_blank" rel="noopener">Открыть бота</a>
       </article>
-      <article class="import-card" data-app="incy-android">
+      <article class="import-card">
         <div class="import-icon"><svg class="icon accent"><use href="#i-phone"/></svg></div>
-        <h3>Как использовать в INCY</h3><p>Откройте INCY, нажмите «Добавить подписку» и вставьте ту же универсальную ссылку.</p>
-        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-android">Показать QR / ссылку</button>
-        <a class="card-link" data-incy-link href="https://incy.app" target="_blank" rel="noopener">Открыть INCY</a>
+        <h3>Уже есть ключ?</h3><p>Введите свой персональный ключ в личном кабинете на сайте — там появится ваша ссылка для TASKO VPN и INCY после проверки доступа.</p>
+        <a class="btn btn-secondary btn-sm" href="#cabinet">Открыть личный кабинет</a>
       </article>
-      <article class="import-card" data-app="incy-ios">
+      <article class="import-card">
         <div class="import-icon"><svg class="icon accent"><use href="#i-key"/></svg></div>
-        <h3>Как использовать в TASKO VPN</h3><p>Вставьте ту же универсальную ссылку в поле активации или откройте deep-link из бота.</p>
-        <button class="btn btn-secondary btn-sm" type="button" data-import-open="incy-ios">Показать QR / ссылку</button>
-        <a class="card-link" href="https://t.me/taskovpnbot" target="_blank" rel="noopener">Открыть бота</a>
+        <h3>Важно</h3><p>Публичной общей ссылки нет. Персональная ссылка выдаётся только владельцу активного пробного периода или подписки и не показывается гостям без доступа.</p>
+        <a class="card-link" href="#pricing">Выбрать тариф</a>
       </article>
     </div>
     <div class="import-tool">
       <div class="guide">
         <h3>Инструкции</h3>
         <div class="guide__tabs" role="tablist" aria-label="Инструкции по клиентам">
-          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO APK</button>
-          <button class="guide__tab" type="button" data-guide="incy-android">INCY Android</button>
-          <button class="guide__tab" type="button" data-guide="incy-ios">INCY iPhone</button>
+          <button class="guide__tab active" type="button" data-guide="taskovpn">TASKO VPN (Android)</button>
+          <button class="guide__tab" type="button" data-guide="incy-android">INCY (Android)</button>
+          <button class="guide__tab" type="button" data-guide="incy-ios">INCY (iPhone / iPad / ПК)</button>
         </div>
         <pre id="guide-steps" class="guide__steps" aria-live="polite"></pre>
       </div>
-      <div class="qr-panel" id="qr-panel" hidden>
-        <div class="qr-panel__head"><strong id="qr-title">QR-код для TASKO</strong><button class="btn btn-ghost btn-sm" type="button" id="qr-close">Закрыть</button></div>
-        <canvas id="qr-canvas" width="220" height="220" aria-label="QR-код с ссылкой для выбранного клиента"></canvas>
-        <p id="qr-note" class="muted">Наведите камеру нужного устройства, чтобы открыть ссылку.</p>
-        <code id="qr-token" class="muted"></code>
-        <div class="qr-panel__actions">
-          <button class="btn btn-secondary btn-sm" type="button" id="qr-copy">Скопировать ссылку</button>
-          <button class="btn btn-ghost btn-sm" type="button" id="qr-download">Скачать PNG</button>
-        </div>
-      </div>
     </div>
-    <form id="import-form" class="inline-form import-form">
-      <label class="sr-only" for="import-token">Лицензия или ссылка на подписку</label>
-      <input id="import-token" name="token" type="text" placeholder="Ссылка активации или подписки" autocomplete="off">
-      <button class="btn btn-secondary btn-sm" type="submit">Показать QR</button>
-    </form>
-    <p class="muted import-hint">QR и кнопка «Скопировать» используют выбранную вкладку инструкций.</p>
+    <p class="muted import-hint">Ссылка подписки отображается только в боте, мини-приложении или личном кабинете после активации пробного периода или оплаты.</p>
     <p id="import-result" class="result" aria-live="polite"></p>
   </section>
 

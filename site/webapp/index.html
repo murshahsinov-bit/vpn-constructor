@@ -56,27 +56,39 @@
           <div class="status-pill" id="statusPill">Проверка</div>
         </div>
         <div class="status-meta" id="statusMeta"></div>
-        <div class="hero-actions">
-          <button class="primary-btn" id="connectBtn" type="button">
-            <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z" stroke="#042f1f" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
-            Подключить
-          </button>
-          <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
+        <div id="noAccessBlock" class="no-access-block">
+          <div class="sub-link-label">Доступ не активирован</div>
+          <p class="muted" id="noAccessText">Возьмите бесплатный пробный период на 3 дня или выберите тариф — после этого здесь появится ваша единая ссылка для TASKO VPN и INCY.</p>
+          <div class="hero-actions" style="margin-top:12px;">
+            <button class="primary-btn" id="trialBtnInline" type="button">Активировать 3 дня бесплатно</button>
+            <button class="secondary-btn" id="choosePlanBtn" type="button">Выбрать тариф</button>
+          </div>
         </div>
-        <div class="sub-link-box">
-          <div class="sub-link-label">Ссылка подписки</div>
-          <div class="sub-link mono" id="subLink">Сначала активируйте пробный период или оформите подписку.</div>
-          <div class="hint" id="mirrorLinkHint" style="margin-top:8px;word-break:break-all;">Если основной домен недоступен без VPN, используйте запасную ссылку (jsDelivr): <span id="bootstrapMirrorUrl">https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json</span> <button type="button" class="text-btn" id="copyMirrorBtn" style="margin-left:8px;">Скопировать</button></div>
-        </div>
-        <div class="inline-actions">
-          <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
-          <span class="dot-sep"></span>
-          <span class="hint-inline" id="operatorHint">Оператор определится автоматически.</span>
-        </div>
-        <div class="qr-wrap" id="qrWrap" hidden>
-          <div id="qrBox" class="qr-box" aria-label="QR-код подписки"></div>
-        </div>
-      </section>
+        <div id="accessBlock" hidden>
+          <div class="hero-actions">
+            <button class="primary-btn" id="connectBtn" type="button">
+              <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z" stroke="#042f1f" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+              Подключить
+            </button>
+            <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
+          </div>
+          <div class="sub-link-box">
+            <div class="sub-link-label">Единая ссылка подписки (TASKO VPN / INCY)</div>
+            <div class="sub-link mono" id="subLink">Ссылка появится после активации.</div>
+            <div class="hint" id="mirrorLinkHint" style="margin-top:8px; display:none;"></div>
+            <div class="sub-link mono" id="mirrorLink" style="display:none; font-size:12px; opacity:.8; margin-top:6px;"></div>
+            <button class="secondary-btn" id="copyMirrorBtn" type="button" style="display:none; margin-top:8px;">Скопировать зеркало</button>
+          </div>
+          <div class="inline-actions">
+            <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
+            <span class="dot-sep"></span>
+            <span class="hint-inline" id="operatorHint">Оператор определится автоматически.</span>
+          </div>
+          <div class="qr-wrap" id="qrWrap" hidden>
+            <div id="qrBox" class="qr-box" aria-label="QR-код подписки"></div>
+          </div>
+          <p class="hint" style="margin-top:10px;">Эта же ссылка работает в INCY (Windows/macOS, iPhone/iPad, Android) и в TASKO VPN (Android).</p>
+        </div></section>
 
 
 

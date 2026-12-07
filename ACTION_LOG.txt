@@ -327,3 +327,10 @@
 2026-12-06 21:49:58 +03:00 | test | python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; python -m pytest tests -q => 81 passed, 3 warnings.
 2026-12-06 21:49:58 +03:00 | deploy-check | primary https://taskovpn-edge.tabasaranbusinessman.workers.dev /healthz=200 /api/plans=200; secondary https://taskovpn-edge.taskovpn-vless.workers.dev /healthz=404 /api/plans=404.
 2026-12-06 21:49:58 +03:00 | note | scripts/deploy_dual_cf.py --target both skipped: CLOUDFLARE_ACCOUNT_ID/TOKEN_1/_2 not set in env (prompt had placeholders). No secrets printed.
+2026-12-07 14:12:25 | change | cloudflare/worker.ts: universalSubLink теперь отдаёт pages.dev/sub/<token> (RF-доступный домен); mine-ответ бота скрывает ссылку если доступ не активен/истёк.
+2026-12-07 14:12:25 | change | site/functions/[[path]].ts: fallback на jsDelivr статический снимок /sub/<subId> при 5xx/ошибке origin для персональной подписки.
+2026-12-07 14:12:25 | change | site/index.html: убран публичный блок копирования/QR подписки из секции 05; оставлены инструкции и переход в бот/кабинет. site/app.js: null-guards для удалённых элементов.
+2026-12-07 14:12:25 | change | site/webapp: ссылка/копирование/QR скрыты без активного trial/paid (noAccessBlock), добавлены кнопки активации trial и выбора тарифа; JS gating по активной лицензии.
+2026-12-07 14:12:25 | test | python scripts/check_text_hygiene.py OK; pytest tests -q => 81 passed, 2 warnings; wrangler deploy --dry-run --config cloudflare/wrangler.toml OK (338KB).
+2026-12-07 14:12:25 | test | python scripts/test_ghoststream_live.py => 0/5 ok (все generate_204 failed) на текущем snapshot; scripts/build_free_snapshot.py запущен локально с лимитами (TOP=12 PROBE_LIMIT=120) в фоне.
+2026-12-07 14:12:25 | note | Не выполнял deploy/push/коммит (real-world effect) и не дождался фоновой сборки snapshot; требуется подтверждение/доступы. Секреты не выводились.
