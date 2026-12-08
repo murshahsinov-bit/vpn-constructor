@@ -1,13 +1,12 @@
 {
   "updated_at": "2026-12-07T15:00:07Z",
-  "count": 3,
+  "count": 2,
   "links": [
     "trojan://a75243d0f5c2e31bd6c8c118b4f6442f81ad@176.122.173.224:443/?type=tcp&security=tls&sni=176.122.173.224&allowInsecure=1#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%2C%20Los%20Angeles%20%28Downtown%20Los%20Angeles%29%20%7C%20%5BBL%5D",
-    "hysteria2://aeMYG6D9j9a9WwKELztMbmoo@107.174.40.74:443?auth=aeMYG6D9j9a9WwKELztMbmoo&insecure=1&sni=www.microsoft.com#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%2C%20Los%20Angeles%20%7C%20%5BBL%5D",
     "hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%F0%9F%87%B3%F0%9F%87%B1%20The%20Netherlands%2C%20Amsterdam%20%7C%20%5BBL%5D"
   ],
   "emergency_bridges": [
-    "hysteria2://aeMYG6D9j9a9WwKELztMbmoo@107.174.40.74:443?auth=aeMYG6D9j9a9WwKELztMbmoo&insecure=1&sni=www.microsoft.com#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%2C%20Los%20Angeles%20%7C%20%5BBL%5D",
     "hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%F0%9F%87%B3%F0%9F%87%B1%20The%20Netherlands%2C%20Amsterdam%20%7C%20%5BBL%5D"
-  ]
+  ],
+  "telegram_nodes": []
 }
