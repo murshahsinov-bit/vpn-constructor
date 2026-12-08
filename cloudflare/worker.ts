@@ -563,6 +563,26 @@ function prettifyFeedNames(links: string[], prefix = "TASKO GhostStream"): strin
   return links.map((l, i) => renameLink(l, prettifyNodeName(l, i, prefix)));
 }
 
+
+function applyEmergencyCleanIp(link: string, env: Env): string {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() !== "vless:") return link;
+    const host = u.hostname.toLowerCase();
+    if (!host.endsWith(".workers.dev")) return link;
+    const cleanIp = String((env as any).CF_CLEAN_IP || "104.16.132.229").trim();
+    if (!cleanIp) return link;
+    const q = parseQuery(u.search);
+    if (!q.get("sni")) q.set("sni", host);
+    if (!q.get("host")) q.set("host", host);
+    u.hostname = cleanIp;
+    if (!u.port) u.port = "443";
+    u.search = buildQuery(q);
+    return u.toString();
+  } catch {
+    return link;
+  }
+}
 export function normalizeEmergencyVless(link: string, name = "Резервный ключ (Cloudflare)"): string {
   try {
     const u = new URL(link.trim());
@@ -610,6 +630,26 @@ async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
     return [];
   }
 }
+
+async function fetchSnapshotTelegramNodes(env: Env): Promise<Array<{link:string; latency_ms:number}>> {
+  try {
+    const data = await fetchSnapshotData(env);
+    const arr: any[] = Array.isArray(data?.telegram_nodes) ? data.telegram_nodes : [];
+    const out: Array<{link:string; latency_ms:number}> = [];
+    for (const it of arr) {
+      const link = String(it?.link || it?.uri || "").trim();
+      if (!link) continue;
+      if (!(link.startsWith("ss://") || link.startsWith("socks5://") || link.startsWith("socks://") || link.startsWith("tg://"))) continue;
+      const latency = Number(it?.latency_ms ?? it?.ping_ms ?? 9999);
+      out.push({ link, latency_ms: Number.isFinite(latency) ? latency : 9999 });
+    }
+    out.sort((a,b)=>a.latency_ms-b.latency_ms || a.link.localeCompare(b.link));
+    return out.slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
 
 export async function pickEmergencyLink(env: Env, token: string): Promise<string | null> {
   const envLinks = collectEmergencyLinks(env);
@@ -971,7 +1011,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   const emergency = await pickEmergencyLink(env, token);
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
-  const emergencyNorm = emergencyNormRaw ? hardenVless(emergencyNormRaw, 0, rotateFp, operatorFragment) : "";
+  const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
+  const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
   const warp = await pickWarpLink(env, token);
   const reserveCount = (emergencyNorm ? 1 : 0) + (warp ? 1 : 0);
   const regularTarget = reserveCount > 0 ? Math.max(3, 5 - reserveCount) : 5;
@@ -987,9 +1028,20 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const out: string[] = [];
   const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
+  const telegramNodes = await fetchSnapshotTelegramNodes(env);
+  const pushTelegram = () => {
+    let n = 0;
+    for (const t of telegramNodes) {
+      if (n >= 2) break;
+      const ms = Math.max(1, Math.round(Number(t.latency_ms || 0)));
+      n++;
+      pushUnique(renameLink(t.link, `💬 Только Telegram · Канал ${n} (${ms} ms)`));
+    }
+  };
   if (isPaid) {
     // Paid: emergency Cloudflare bridge first (stable route), then fastest public nodes + WARP reserve.
     if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+    pushTelegram();
     const fast = regular[0] || (snapshotPreferred[0] || ownPreferred[0] || "");
     if (fast) pushUnique(renameLink(fast, "? Auto (fast)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
@@ -1001,6 +1053,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   } else {
     // Trial/ad: emergency Cloudflare bridge first, then public snapshot pool, then reserves.
     if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+    pushTelegram();
     for (let i = 0; i < regular.length && out.length < 5; i++) {
       pushUnique(renameLink(regular[i], out.length === 1 ? "? Auto (fast)" : `Auto ${out.length + 1}`));
     }
@@ -1055,13 +1108,24 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
 
   const emergency = await pickEmergencyLink(env, token);
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
-  const emergencyNorm = emergencyNormRaw ? hardenVless(emergencyNormRaw, 0, rotateFp, operatorFragment) : "";
+  const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
+  const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
   const warp = await pickWarpLink(env, token);
   const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
   // Emergency Cloudflare bridge first so Auto has a stable route with real ping.
   if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+  try {
+    const telegramNodes = await fetchSnapshotTelegramNodes(env);
+    let n = 0;
+    for (const t of telegramNodes) {
+      if (n >= 2) break;
+      const ms = Math.max(1, Math.round(Number(t.latency_ms || 0)));
+      n++;
+      pushUnique(renameLink(t.link, `💬 Только Telegram · Канал ${n} (${ms} ms)`));
+    }
+  } catch {}
   if (isPaid) {
     // Paid: fastest verified snapshot nodes after stable bridge, then WARP.
     const snap = topSnapshot.slice(0, 150);

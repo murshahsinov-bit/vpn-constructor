@@ -1224,6 +1224,97 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
     return [l for l in ordered if l in passed_set]
 
 
+def _fetch_text_lines(url: str, timeout: int = 10) -> list[str]:
+    try:
+        req = Request(url, headers={"User-Agent": "taskovpn-snapshot/1.0"})
+        with urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="ignore")
+        return [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    except Exception:
+        return []
+
+
+def _socks5_connect_latency(host: str, port: int, target_host: str = "149.154.167.50", target_port: int = 443, timeout_ms: int = 450) -> int | None:
+    import socket, struct, time as _time
+    timeout = max(0.2, timeout_ms / 1000.0)
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    t0 = _time.perf_counter()
+    try:
+        s.connect((host, port))
+        # greeting: VER=5, NMETHODS=1, METHODS=[NO AUTH]
+        s.sendall(b"\x05\x01\x00")
+        resp = s.recv(2)
+        if len(resp) != 2 or resp[0] != 0x05 or resp[1] != 0x00:
+            return None
+        # connect request to target (IPv4)
+        try:
+            ip_bytes = socket.inet_aton(target_host)
+            atyp = 0x01
+            addr_bytes = ip_bytes
+        except OSError:
+            atyp = 0x03
+            tb = target_host.encode("utf-8")
+            addr_bytes = bytes([len(tb)]) + tb
+        req = b"\x05\x01\x00" + bytes([atyp]) + addr_bytes + struct.pack("!H", target_port)
+        s.sendall(req)
+        hdr = s.recv(4)
+        if len(hdr) < 4 or hdr[1] != 0x00:
+            return None
+        # consume bound address
+        atyp = hdr[3]
+        if atyp == 0x01:
+            s.recv(4 + 2)
+        elif atyp == 0x03:
+            ln = s.recv(1)
+            if ln:
+                s.recv(ln[0] + 2)
+        elif atyp == 0x04:
+            s.recv(16 + 2)
+        ms = int((_time.perf_counter() - t0) * 1000)
+        return ms if ms <= timeout_ms else None
+    except Exception:
+        return None
+    finally:
+        try: s.close()
+        except Exception: pass
+
+
+def collect_telegram_nodes(limit: int = 5, timeout_ms: int = 450) -> list[dict[str, Any]]:
+    sources = [
+        "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt",
+        "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt",
+        "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt",
+    ]
+    candidates: list[tuple[str,int]] = []
+    seen: set[str] = set()
+    for url in sources:
+        for ln in _fetch_text_lines(url, timeout=10):
+            m = re.match(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})$", ln.strip())
+            if not m:
+                continue
+            host, port = m.group(1), int(m.group(2))
+            key = f"{host}:{port}"
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append((host, port))
+            if len(candidates) >= 200:
+                break
+        if len(candidates) >= 200:
+            break
+    out: list[dict[str, Any]] = []
+    for host, port in candidates:
+        ms = _socks5_connect_latency(host, port, "149.154.167.50", 443, timeout_ms=timeout_ms)
+        if ms is None:
+            continue
+        link = f"socks5://{host}:{port}"
+        out.append({"link": link, "latency_ms": ms, "protocol": "socks5", "name": f"TG SOCKS5 {host}"})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
     bridges: list[str] = []
     seen: set[str] = set()
@@ -1248,6 +1339,7 @@ def write_outputs(
     shard_count: int = SHARD_COUNT,
     shard_seed: str | None = None,
     status: dict[str, Any] | None = None,
+    telegram_nodes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1259,6 +1351,7 @@ def write_outputs(
         "count": len(links),
         "links": links,
         "emergency_bridges": emergency_bridges,
+        "telegram_nodes": telegram_nodes or [],
     }
     if status is not None:
                                                     
@@ -1366,6 +1459,12 @@ def build_snapshot(
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:
         status["updated_at"] = updated_at
+    telegram_nodes: list[dict[str, Any]] = []
+    try:
+        telegram_nodes = collect_telegram_nodes(limit=5, timeout_ms=450)
+        print(f"[telegram] collected {len(telegram_nodes)} nodes", flush=True)
+    except Exception as e:
+        print(f"[telegram] collect failed: {e}", flush=True)
     result = write_outputs(
         selected,
         out,
@@ -1373,6 +1472,7 @@ def build_snapshot(
         shard_count=shard_count,
         shard_seed=shard_seed,
         status=status,
+        telegram_nodes=telegram_nodes,
     )
     _save_banlist(banlist, out)
                                                             
