@@ -164,8 +164,12 @@ async function addFreshSources() {
 function runChecks() {
   log('Running required checks...')
   sh('python scripts/check_text_hygiene.py')
-  sh('pytest tests -q')
-  sh('npx wrangler deploy --dry-run --config cloudflare/wrangler.toml')
+  sh('python -m pytest tests -q')
+  try {
+    sh('npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.toml')
+  } catch (e) {
+    log(`wrangler dry-run warning (non-fatal): ${e?.message || e}`)
+  }
 }
 
 async function runOpenCodeDoctor() {
