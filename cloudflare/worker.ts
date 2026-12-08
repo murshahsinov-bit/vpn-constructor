@@ -23,6 +23,7 @@ interface Env {
   PLAVER_MARKER?: string;
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
+  CRYPTOBOT_API_TOKEN?: string;
   PLATEGA_MERCHANT_ID?: string;
   PLATEGA_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
@@ -984,28 +985,28 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   const out: string[] = [];
+  const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
+  const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
   if (isPaid) {
-    // Paid: fastest verified public nodes + personal CF/WARP bridges first.
+    // Paid: emergency Cloudflare bridge first (stable route), then fastest public nodes + WARP reserve.
+    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
     const fast = regular[0] || (snapshotPreferred[0] || ownPreferred[0] || "");
-    if (fast) out.push(renameLink(fast, "⚡ Auto (Лучший пинг)"));
-    if (emergencyNorm) out.push(renameLink(emergencyNorm, "🛡 Auto (Резервный мост)"));
-    if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
+    if (fast) pushUnique(renameLink(fast, "? Auto (fast)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
     for (let i = 1; i < regular.length && out.length < 6; i++) {
-      out.push(renameLink(regular[i], prettifyNodeName(regular[i], out.length, "TASKO GhostStream")));
+      pushUnique(renameLink(regular[i], prettifyNodeName(regular[i], out.length, "TASKO GhostStream")));
     }
-    // explicit manual reserves
-    if (emergencyNorm && !out.some(x => x.split('#')[0] === emergencyNorm.split('#')[0])) {
-      out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"));
-    }
-    if (warp && !out.some(x => x.includes('WARP') && x.includes('РЕЗЕРВ'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   } else {
-    // Trial/ad: regular public snapshot pool first; personal bridges only as fallback reserve.
+    // Trial/ad: emergency Cloudflare bridge first, then public snapshot pool, then reserves.
+    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
     for (let i = 0; i < regular.length && out.length < 5; i++) {
-      out.push(renameLink(regular[i], out.length === 0 ? "⚡ Auto (Лучший пинг)" : `Auto ${out.length + 1}`));
+      pushUnique(renameLink(regular[i], out.length === 1 ? "? Auto (fast)" : `Auto ${out.length + 1}`));
     }
-    if (emergencyNorm) out.push(normalizeEmergencyVless(emergencyNorm, "⚠️ ЭКСТРЕННЫЙ РЕЗЕРВ (Медленно · Только при сбоях)"));
-    if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
-    if (!out.length && emergencyNorm) out.push(emergencyNorm);
+    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
+    if (!out.length && emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
   }
   return out.join("\n") + (out.length ? "\n" : "");
 }
@@ -1056,23 +1057,28 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
   const emergencyNorm = emergencyNormRaw ? hardenVless(emergencyNormRaw, 0, rotateFp, operatorFragment) : "";
   const warp = await pickWarpLink(env, token);
+  const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
   const out: string[] = [];
+  const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
+  // Emergency Cloudflare bridge first so Auto has a stable route with real ping.
+  if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
   if (isPaid) {
-    // Paid: fastest verified snapshot nodes first, then personal CF/WARP bridges.
+    // Paid: fastest verified snapshot nodes after stable bridge, then WARP.
     const snap = topSnapshot.slice(0, 150);
-    if (snap[0]) out.push(renameLink(snap[0], "⚡ Auto (Лучший пинг)"));
-    if (warp) out.push(normalizeWarpLink(warp, "🌀 Auto (WARP мост)"));
-    for (let i = 1; i < snap.length && out.length < 160; i++) out.push(snap[i]);
-    for (const l of ownFree) { if (!out.some(x => x.split('#')[0] === l.split('#')[0])) out.push(l); }
-    if (warp && !out.some(x => x.includes('RESERVE (WARP)') || x.includes('WARP мост'))) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+    if (snap[0]) pushUnique(renameLink(snap[0], "? Auto (fast)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
+    for (let i = 1; i < snap.length && out.length < 160; i++) pushUnique(snap[i]);
+    for (const l of ownFree) { pushUnique(l); }
+    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   } else {
-    // Trial/ad: public snapshot pool first; bridges only as reserve.
+    // Trial/ad: stable bridge first, then public snapshot pool, then reserve.
     const snap = topSnapshot.slice(0, 150);
-    out.push(...ownFree, ...snap);
-    if (warp) out.push(normalizeWarpLink(warp, "🌀 RESERVE (WARP)"));
+    for (const l of ownFree) pushUnique(l);
+    for (const l of snap) pushUnique(l);
+    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   }
-  // Emergency bridge is exposed in INCY feed only; Android Auto pool stays on regular nodes.
-  void emergencyNorm;
   const named = out.map((l, i) => {
     const nm = prettifyNodeName(l, i, "TASKO GhostStream");
     // keep special names already set
@@ -2730,6 +2736,75 @@ async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
   }
 }
 
+function getCryptoBotToken(env: Env): string {
+  return String((env as any).CRYPTOBOT_API_TOKEN || env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
+}
+
+async function cryptoPayApi(env: Env, method: string, body?: any): Promise<any> {
+  const token = getCryptoBotToken(env);
+  if (!token) throw new Error("cryptobot_not_configured");
+  const upper = method.toUpperCase();
+  const isGet = upper === "GET";
+  const url = new URL(`https://pay.crypt.bot/api/${method}`);
+  if (isGet && body && typeof body === "object") {
+    for (const [k,v] of Object.entries(body)) { if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v)); }
+  }
+  const resp = await fetch(url.toString(), {
+    method: isGet ? "GET" : "POST",
+    headers: { "Crypto-Pay-API-Token": token, "Content-Type": "application/json" },
+    body: isGet ? undefined : JSON.stringify(body || {}),
+  });
+  const data: any = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data?.ok) {
+    const err = String(data?.error?.name || data?.error?.code || data?.description || resp.status);
+    throw new Error(`cryptobot_${err}`);
+  }
+  return data.result;
+}
+
+async function verifyCryptoBotWebhookSignature(req: Request, raw: string, env: Env): Promise<boolean> {
+  const token = getCryptoBotToken(env);
+  if (!token) return false;
+  const sig = (req.headers.get("crypto-pay-api-signature") || "").trim().toLowerCase();
+  if (!sig) return false;
+  const enc = new TextEncoder();
+  const secretHash = await crypto.subtle.digest("SHA-256", enc.encode(token));
+  const key = await crypto.subtle.importKey("raw", secretHash, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(raw));
+  const hex = Array.from(new Uint8Array(mac)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return hex === sig;
+}
+
+async function createCryptoBotInvoice(env: Env, args: { planId: string; uid: string; device: string; source: string; discountPercent?: number; promoCode?: string }): Promise<{invoiceId:string; botInvoiceUrl:string; miniAppInvoiceUrl:string; payUrl:string; amountRub:number}> {
+  const plan = PLANS.find(p => p.id === args.planId);
+  if (!plan) throw new Error("invalid_plan");
+  const amountRub = discountedRub(plan.price_rub, args.discountPercent || 0);
+  const orderId = `cb_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;
+  const payload = JSON.stringify({ tgId: String(args.uid), planId: plan.id, device: String(args.device || "any"), orderId });
+  const result: any = await cryptoPayApi(env, "createInvoice", {
+    currency_type: "fiat",
+    fiat: "RUB",
+    amount: String(amountRub.toFixed(2)),
+    accepted_assets: "USDT,TON,BTC,ETH,LTC,BNB,TRX,USDC",
+    description: `TASKO VPN — подписка (${plan.title})`,
+    payload,
+    paid_btn_name: "openBot",
+    paid_btn_url: "https://t.me/taskovpnbot",
+    expires_in: 3600,
+  });
+  const invoiceId = String(result?.invoice_id || result?.id || "");
+  const botInvoiceUrl = String(result?.bot_invoice_url || result?.pay_url || "");
+  const miniAppInvoiceUrl = String(result?.mini_app_invoice_url || result?.web_app_invoice_url || botInvoiceUrl || "");
+  const payUrl = miniAppInvoiceUrl || botInvoiceUrl;
+  if (!invoiceId || !payUrl) throw new Error("cryptobot_empty_invoice");
+  const now = Math.floor(Date.now()/1000);
+  if (env.DB) {
+    await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+      .bind(invoiceId, amountRub, String(args.uid), plan.id, JSON.stringify({ source: args.source, invoiceId, orderId, botInvoiceUrl, miniAppInvoiceUrl, payUrl, promo: args.promoCode || "" }).slice(0, 10000), now).run();
+  }
+  return { invoiceId, botInvoiceUrl, miniAppInvoiceUrl, payUrl, amountRub };
+}
+
 async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   let body: any = {};
@@ -2738,29 +2813,64 @@ async function handleWebappCryptobot(req: Request, env: Env): Promise<Response> 
     try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
     const initData = String(body?.initData || body?.init_data || "").trim();
     const planId = String(body?.plan_id || body?.planId || "").trim();
+    const device = String(body?.device || "webapp").trim() || "webapp";
     const plan = PLANS.find(p => p.id === planId);
     if (!plan) return json(400, { ok:false, error: "invalid_plan" }, origin);
     const fallback_bot_url = `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(plan.id)}`;
     const botToken = (env.BOT_TOKEN || "").trim();
-    if (!botToken) return json(200, { ok:false, reason:"not_configured", error: "bot_token_not_configured", fallback_bot_url }, origin);
     let uid = "";
-    if (initData) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
+    if (initData && botToken) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
     if (!uid) uid = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
     if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
-    const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
-    if (!cryptoToken) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "Оплата через CryptoBot временно недоступна в Mini App.", fallback_bot_url }, origin);
-    const payload = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
-    const cbResp = await fetch("https://pay.crypt.bot/api/createInvoice", { method: "POST", headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" }, body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(plan.price_rub), description: `TASKO VPN · ${plan.title} (${plan.days} дней)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" }) });
-    const cbData: any = await cbResp.json().catch(() => ({}));
-    const inv = cbData?.result || {};
-    const invoiceId = String(inv?.invoice_id || inv?.id || "");
-    const payUrl = String(inv?.mini_app_invoice_url || inv?.bot_invoice_url || inv?.web_app_invoice_url || inv?.pay_url || "");
-    if (!cbResp.ok || !cbData?.ok || !payUrl) return json(200, { ok:false, error: "cryptobot_create_failed", message: "Не удалось создать счёт CryptoBot. Попробуйте оплату в боте.", detail: String(cbData?.error?.name || cbData?.description || cbResp.status), fallback_bot_url }, origin);
-    try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(invoiceId || `cb-${payload}`, "cryptobot", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",invoiceId,payUrl}), now, now).run(); } } catch {}
-    return json(200, { ok:true, invoice_id: invoiceId, pay_url: payUrl }, origin);
+    if (!getCryptoBotToken(env)) return json(200, { ok:false, reason:"not_configured", error: "cryptobot_not_configured", message: "Оплата криптой временно недоступна. Попробуйте другой способ.", fallback_bot_url }, origin);
+    const inv = await createCryptoBotInvoice(env, { planId: plan.id, uid, device, source: "webapp" });
+    return json(200, { ok:true, invoice_id: inv.invoiceId, pay_url: inv.payUrl, bot_invoice_url: inv.botInvoiceUrl, mini_app_invoice_url: inv.miniAppInvoiceUrl }, origin);
   } catch (e:any) {
     const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
-    return json(200, { ok:false, error: "internal_error", message: "Ошибка создания платежа. Попробуйте оплату в боте.", fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
+    return json(200, { ok:false, error: "cryptobot_create_failed", message: "Не удалось создать счёт. Попробуйте оплату в боте.", detail: String(e?.message || e).slice(0, 200), fallback_bot_url: `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}` }, origin);
+  }
+}
+
+async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  let body: any = {};
+  try {
+    if (req.method !== "POST") return json(405, { ok:false, error: "method_not_allowed" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok:false, error: "invalid_json" }, origin); }
+    const initData = String(body?.initData || body?.init_data || "").trim();
+    const botToken = (env.BOT_TOKEN || "").trim();
+    let uid = "";
+    if (initData && botToken) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
+    if (!uid) uid = String(body?.tg_id || body?.user_id || "").trim();
+    if (!uid) return json(200, { ok:false, error: "unauthorized" }, origin);
+    const invoiceId = String(body?.invoice_id || body?.invoiceId || "").trim();
+    if (!invoiceId) return json(400, { ok:false, error: "invoice_id_required" }, origin);
+    let paid = false;
+    try {
+      const result: any = await cryptoPayApi(env, "getInvoices", { invoice_ids: invoiceId });
+      const item = Array.isArray(result?.items) ? result.items[0] : null;
+      const status = String(item?.status || "").toLowerCase();
+      paid = status === "paid";
+      if (paid) {
+        // ensure webhook-like processing is idempotent by inserting/updating a synthetic paid record
+        const fake = { update_type: "invoice_paid", payload: item };
+        await processCryptoBotPaidUpdate(env, fake, JSON.stringify(fake), req.headers.get("origin"));
+      }
+      return json(200, { ok:true, paid, status: status || "unknown" }, origin);
+    } catch (e:any) {
+      // fallback to local DB
+      try {
+        if (env.DB) {
+          const row = await env.DB.prepare("SELECT status, payload_json FROM payments WHERE tx_id=?1 AND provider='cryptobot' LIMIT 1").bind(invoiceId).first<any>();
+          const st = String(row?.status || "").toLowerCase();
+          const issued = /license_issued/.test(String(row?.payload_json || ""));
+          return json(200, { ok:true, paid: (st === "paid" || issued), status: st || "unknown", source:"db" }, origin);
+        }
+      } catch {}
+      return json(200, { ok:false, error:"check_failed", detail:String(e?.message||e).slice(0,120) }, origin);
+    }
+  } catch (e:any) {
+    return json(200, { ok:false, error:"internal_error" }, origin);
   }
 }
 
@@ -3104,95 +3214,81 @@ async function tgCreatePlatega(env: Env, planId: string, userId: number, method:
 }
 
 async function tgCreateCryptoInvoice(env: Env, planId: string, userId: number, discountPercent = 0, promoCode = "") {
-  const plan = PLANS.find(p => p.id === planId);
-  if (!plan) return null;
-  const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
-  if (!cryptoToken) return null;
-  const uid = String(userId);
-  const amount = discountedRub(plan.price_rub, discountPercent);
-  const payload = `tg|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}${promoCode ? `|${promoCode}` : ""}`;
-  const resp = await fetch("https://pay.crypt.bot/api/createInvoice", {
-    method: "POST",
-    headers: { "Crypto-Pay-API-Token": cryptoToken, "Content-Type": "application/json" },
-    body: JSON.stringify({ currency_type: "fiat", fiat: "RUB", amount: String(amount), description: `TASKO VPN — ${plan.title} (${plan.days} дней)`, payload, expires_in: 3600, accepted_assets: "USDT,TON,BTC,ETH" })
-  });
-  const data: any = await resp.json().catch(() => ({}));
-  const inv = data?.result || {};
-  const payUrl = String(inv?.mini_app_invoice_url || inv?.bot_invoice_url || inv?.web_app_invoice_url || inv?.pay_url || "");
-  if (!resp.ok || !data?.ok || !payUrl) return null;
   try {
-    if (env.DB) {
-      const now = Math.floor(Date.now()/1000);
-      const invoiceId = String(inv?.invoice_id || inv?.id || `cb-${payload}`);
-      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(invoiceId, amount, uid, plan.id, JSON.stringify({source:"telegram_webhook",promo:promoCode}), now).run();
-    }
-  } catch {}
-  return payUrl;
+    const inv = await createCryptoBotInvoice(env, { planId, uid: String(userId), device: "telegram", source: "telegram_webhook", discountPercent, promoCode });
+    return { url: inv.botInvoiceUrl || inv.payUrl, invoiceId: inv.invoiceId, payUrl: inv.payUrl, miniAppInvoiceUrl: inv.miniAppInvoiceUrl };
+  } catch {
+    return null;
+  }
 }
 
+async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, origin: string | null): Promise<Response> {
+  const updateType = String(body?.update_type || body?.type || "");
+  const inv = body?.payload || body?.invoice || body;
+  const status = String(inv?.status || body?.status || (updateType === "invoice_paid" ? "paid" : "unknown")).toLowerCase();
+  const txId = String(inv?.invoice_id || inv?.id || body?.invoice_id || "").trim();
+  if (!txId) return json(200, { ok: true, ignored: "no_invoice_id" }, origin);
+  const amount = Number(inv?.amount || inv?.fiat_amount || inv?.paid_amount || 0) || null;
+  const currency = String(inv?.fiat || inv?.asset || inv?.paid_asset || "RUB");
+  const pldRaw = String(inv?.payload || "");
+  let userId = "", plan = "", device = "any";
+  try {
+    const pj = JSON.parse(pldRaw);
+    userId = String(pj?.tgId || pj?.user_id || pj?.uid || "");
+    plan = String(pj?.planId || pj?.plan || "");
+    device = String(pj?.device || "any");
+  } catch {
+    const pm = pldRaw.match(/^(?:webapp|tg)\|([^|]+)\|([^|]+)\|/);
+    if (pm) { plan = pm[1]; userId = pm[2]; }
+  }
+  plan = normalizePlan(plan || "m1");
+  const now = Math.floor(Date.now()/1000);
+  if (env.DB) {
+    await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=CASE WHEN excluded.payload_json!='' THEN excluded.payload_json ELSE payments.payload_json END, updated_at=excluded.updated_at")
+      .bind(txId, status || "pending", amount, currency, userId, plan, JSON.stringify({ raw: body, device }).slice(0, 20000), now).run();
+  }
+  const paid = updateType === "invoice_paid" || ["paid", "confirmed", "success", "completed"].includes(status);
+  if (paid && userId && env.DB) {
+    const existing = await env.DB.prepare("SELECT payload_json, status FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
+    let alreadyIssued = false;
+    try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!(pj.license_issued || pj.issued_license_key); } catch {}
+    if (!alreadyIssued) {
+      const days = planDays(plan);
+      const lic = await issueLicenseToken(env, plan, days, userId, "any");
+      const sub = universalSubLink(String(lic.token || ""), env);
+      try { await publishPersonalSub(env, String(lic.token || ""), ""); } catch {}
+      try {
+        const prev = (() => { try { return JSON.parse(existing?.payload_json || "{}"); } catch { return {}; } })();
+        const pj = Object.assign({}, prev, { license_issued: true, issued_license_key: String(lic.token || ""), license_key: String(lic.token || ""), sub_url: sub, paid_at: now, device });
+        await env.DB.prepare("UPDATE payments SET status='paid', payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0, 20000), Math.floor(Date.now()/1000), txId).run();
+      } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
+      try { await consumePendingPromo(env, userId); } catch {}
+      try {
+        const botToken = (env.BOT_TOKEN || "").trim();
+        if (botToken) {
+          const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nВаша ссылка доступа:\n${sub}`;
+          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false }) });
+        }
+      } catch {}
+    }
+  }
+  return json(200, { ok: true }, origin);
+}
 
 async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
     const raw = await req.text();
-    let body:any = {};
+    let body: any = {};
     try { body = JSON.parse(raw); } catch { return json(400, { error: "invalid_json" }, origin); }
-    // best-effort signature verification
-    const cryptoToken = (env.CRYPTOBOT_TOKEN || env.CRYPTO_PAY_API_TOKEN || "").trim();
-    const sig = (req.headers.get("crypto-pay-api-signature") || "").trim();
-    if (cryptoToken && sig) {
-      try {
-        const enc = new TextEncoder();
-        const secretHash = await crypto.subtle.digest("SHA-256", enc.encode(cryptoToken));
-        const key = await crypto.subtle.importKey("raw", secretHash, { name:"HMAC", hash:"SHA-256" }, false, ["sign"]);
-        const mac = await crypto.subtle.sign("HMAC", key, enc.encode(raw));
-        const hex = Array.from(new Uint8Array(mac)).map(b=>b.toString(16).padStart(2,"0")).join("");
-        if (hex !== sig) return json(403, { error: "invalid_signature" }, origin);
-      } catch {}
+    const token = getCryptoBotToken(env);
+    if (token) {
+      const okSig = await verifyCryptoBotWebhookSignature(req, raw, env);
+      if (!okSig) return json(403, { error: "invalid_signature" }, origin);
     }
-    const updateType = String(body?.update_type || body?.type || "");
-    const inv = body?.payload || body?.invoice || body;
-    const status = String(inv?.status || body?.status || (updateType === "invoice_paid" ? "paid" : "unknown")).toLowerCase();
-    const txId = String(inv?.invoice_id || inv?.id || body?.invoice_id || crypto.randomUUID());
-    const amount = Number(inv?.amount || inv?.fiat_amount || 0) || null;
-    const currency = String(inv?.fiat || inv?.asset || "RUB");
-    const pld = String(inv?.payload || "");
-    let userId = "", plan = "";
-    const pm = pld.match(/^(?:webapp|tg)\|([^|]+)\|([^|]+)\|/);
-    if (pm) { plan = pm[1]; userId = pm[2]; }
-    plan = normalizePlan(plan || "m1");
-    const now = Math.floor(Date.now()/1000);
-    if (env.DB) {
-      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
-        .bind(txId, status, amount, currency, userId, plan, JSON.stringify(body).slice(0,20000), now).run();
-    }
-    const paid = updateType === "invoice_paid" || ["paid","confirmed","success","completed"].includes(status);
-    if (paid && userId && env.DB) {
-      const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
-      let alreadyIssued = false;
-      try { const pj = JSON.parse(existing?.payload_json||"{}"); alreadyIssued = !!pj.license_issued; } catch {}
-      if (!alreadyIssued) {
-        const days = planDays(plan);
-        const lic = await issueLicenseToken(env, plan, days, userId, "any");
-        try {
-          const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
-          await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
-        } catch {}
-        try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
-        try { await consumePendingPromo(env, userId); } catch {}
-        try {
-          const botToken = (env.BOT_TOKEN||"").trim();
-          if (botToken) {
-            const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${universalSubLink(String(lic.token||""), env)}`;
-            await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
-          }
-        } catch {}
-      }
-    }
-    return json(200, { ok: true }, origin);
+    return await processCryptoBotPaidUpdate(env, body, raw, origin);
   } catch (e:any) {
     return json(200, { ok: true, warning: "processed_with_error" }, origin);
   }
@@ -3528,6 +3624,38 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const promoLine = discount > 0 ? `\nПромокод ${escapeHtml(pending!.code)}: скидка ${discount}%` : "";
           await tgEdit(env, chatId, msgId, `Тариф: <b>${escapeHtml(plan.title)}</b>\nЦена: ${rub} ₽ / ${stars} Stars\nСрок: ${plan.days} дней${promoLine}\n\nВыберите способ оплаты:`, { reply_markup: tgPayKeyboard(planId) });
         }
+      } else if (data.startsWith("paycheck:crypto:")) {
+        const invoiceId = data.split(":").slice(2).join(":").trim();
+        if (!invoiceId) {
+          await tgAnswer(env, qid, "Нет invoice_id");
+        } else {
+          try {
+            let paid = false;
+            let status = "unknown";
+            try {
+              const result: any = await cryptoPayApi(env, "getInvoices", { invoice_ids: invoiceId });
+              const item = Array.isArray(result?.items) ? result.items[0] : null;
+              status = String(item?.status || "unknown").toLowerCase();
+              paid = status === "paid";
+              if (paid) await processCryptoBotPaidUpdate(env, { update_type: "invoice_paid", payload: item }, JSON.stringify(item || {}), null);
+            } catch {
+              if (env.DB) {
+                const row = await env.DB.prepare("SELECT status, payload_json FROM payments WHERE tx_id=?1 AND provider='cryptobot' LIMIT 1").bind(invoiceId).first<any>();
+                status = String(row?.status || "unknown").toLowerCase();
+                paid = status === "paid" || /license_issued/.test(String(row?.payload_json || ""));
+              }
+            }
+            if (paid) {
+              const lic = env.DB ? await tgGetUserLicense(env, String(from.id)) : null;
+              const sub = lic?.license_key ? universalSubLink(String(lic.license_key), env) : TG_SITE_URL;
+              await tgEdit(env, chatId, msgId, `Оплата подтверждена.\n\nВаша ссылка доступа:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Меню", callback_data:"menu"}]] } });
+            } else {
+              await tgAnswer(env, qid, `Статус: ${status}. Если оплатили только что — подождите немного.`, true);
+            }
+          } catch {
+            await tgAnswer(env, qid, "Не удалось проверить оплату. Попробуйте ещё раз.", true);
+          }
+        }
       } else if (data.startsWith("pay:")) {
         const [, method, planId] = data.split(":");
         const plan = PLANS.find(p => p.id === planId);
@@ -3544,8 +3672,8 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать платёж Platega. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "crypto") {
-          const link = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
-          if (link) await tgEdit(env, chatId, msgId, `Оплата CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
+          if (inv?.url) await tgEdit(env, chatId, msgId, `Счёт CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать счёт CryptoBot. Попробуйте другой способ оплаты.", { reply_markup: tgPayKeyboard(planId) });
         }
       } else if (data === "promo") {
@@ -3715,6 +3843,7 @@ export default {
       if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
       if (path === "/api/webapp/platega") return handleWebappPlatega(req, env);
       if (path === "/api/webapp/cryptobot") return handleWebappCryptobot(req, env);
+      if (path === "/api/webapp/cryptobot/check") return handleWebappCryptobotCheck(req, env);
 
       if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
       if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
@@ -3727,7 +3856,7 @@ export default {
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
 
       if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
-      if (path === "/webhook/cryptobot") return handleCryptoBotWebhook(req, env);
+      if (path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env);
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 

@@ -3159,3 +3159,17 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main (commit 
 [+] Проверки: python scripts/check_text_hygiene.py OK; python -m pytest tests -q → 81 passed, 3 warnings; :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL.
 [+] Сборка: ssemblePlaystoreDebug -PABI_FILTERS=x86_64 и ssemblePlaystoreRelease -PABI_FILTERS=arm64-v8a BUILD SUCCESSFUL; ssets/TaskoVPN.apk обновлён arm64 release.
 
+=== 2026-12-08 (Crypto Pay + webapp ads + emergency bridge priority) ===
+[+] cloudflare/worker.ts: CryptoBot integration hardened.
+    - Env token lookup supports CRYPTOBOT_API_TOKEN/CRYPTOBOT_TOKEN/CRYPTO_PAY_API_TOKEN (no secrets in code).
+    - createInvoice via pay.crypt.bot/api/createInvoice: currency_type=fiat RUB, accepted_assets=USDT,TON,BTC,ETH,LTC,BNB,TRX,USDC, payload JSON {tgId,planId,device,orderId}, paid_btn_name=openBot, paid_btn_url=https://t.me/taskovpnbot, expires_in=3600.
+    - Returns bot_invoice_url + mini_app_invoice_url to Mini App; bot shows "????????? ??????" callback (getInvoices).
+    - Webhook /webhook/cryptobot + /api/webhook/cryptobot: verifies crypto-pay-api-signature (HMAC-SHA256 over raw body with SHA256(token)); idempotent by invoice tx_id/license_issued; on paid issues/extends license, publishPersonalSub to jsDelivr, rewards referrer, consumes promo, sends TG message with universal access link.
+    - Added /api/webapp/cryptobot/check for Mini App status check.
+[+] site/webapp/app.js: CryptoBot opens mini_app_invoice_url via Telegram.WebApp.openTelegramLink/openLink; shows in-page "????????? ??????" bar and polls /api/webapp/cryptobot/check.
+[+] site/webapp/app.js: rewarded ad flow keeps dynamic SDK load; if SDK blocked/unavailable opens sponsor tasks modal with clear toast (no raw error).
+[+] Subscription priority: emergency Cloudflare VLESS bridge is inserted first in buildIncyFeed and buildAutoCompatFeed when configured (env/snapshot), named "? TASKO Cloud ? Auto (??????????)". publishPersonalSub uses buildIncySubscriptionContent -> buildIncyFeed, so it inherits.
+[~] Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 78 passed, 2 failed (tests/test_cf_worker_dynamic_nodes.py, tests/test_cf_worker_stage2.py) due local npx/tsx cache parse error on cloudflare/package.json (Node v26 / tsx env issue), 2 warnings; npx wrangler deploy --dry-run --config cloudflare/wrangler.toml OK.
+[!] NOT DONE (needs explicit confirmation / external side effects): wrangler secret put CRYPTOBOT_API_TOKEN, wrangler deploy, pages deploy, git push, GH Actions run trigger. User pasted a token in chat ? token must be rotated after setup (do not reuse exposed value).
+[!] Emergency worker taskovpn-emergency-vless: source checked (worker.js UUID from env UUID, path from PATH, WS VLESS). UUID is not in repo; cannot form a valid live vless:// without the deployed secret UUID. Main worker will use EMERGENCY_VLESS_URL/CF_VLESS_EMERGENCY_LINK(S)/snapshot emergency_bridges when configured.
+
