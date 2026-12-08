@@ -37,6 +37,17 @@ jobs:
           go install github.com/lilendian0x00/xray-knife/v11@v11.5.0
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
+      - name: Install Xray core (generate_204 fallback)
+        run: |
+          set -euo pipefail
+          XRAY_VER="v24.12.31"
+          curl -fsSL -o /tmp/xray.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip"
+          unzip -o /tmp/xray.zip -d /tmp/xray
+          install -m 0755 /tmp/xray/xray /usr/local/bin/xray
+          echo "xray=$(command -v xray)"
+          xray version | head -n 2 || true
+          echo "xray_knife=$(command -v xray-knife || true)"
+
       - name: Audit dead sources (remove 404/500/empty)
         run: |
           python - <<'PY'
@@ -49,12 +60,15 @@ jobs:
 
       - name: Build snapshot
         env:
+          FREE_NODES_MAX_SOURCES: "18"
           FREE_NODES_G204_TIMEOUT_MS: "4000"
           FREE_NODES_G204_WORKERS: "20"
           FREE_NODES_REALTEST_LIMIT: "80"
           FREE_NODES_PROBE_LIMIT: "250"
-          FREE_NODES_MAX_RUNTIME_SEC: "150"
-          FREE_NODES_G204_TARGET: "25"
+          FREE_NODES_MAX_RUNTIME_SEC: "120"
+          FREE_NODES_G204_TARGET: "15"
+          FREE_NODES_MIN_G204_OK: "5"
+          FREE_NODES_TLS_FALLBACK_TARGET: "20"
         run: timeout -s TERM 180s python scripts/build_free_snapshot.py --limit 30 --probe-limit 250 || true
 
       - name: Guard minimum valid nodes

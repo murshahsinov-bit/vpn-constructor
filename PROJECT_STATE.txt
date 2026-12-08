@@ -3173,3 +3173,12 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main (commit 
 [!] NOT DONE (needs explicit confirmation / external side effects): wrangler secret put CRYPTOBOT_API_TOKEN, wrangler deploy, pages deploy, git push, GH Actions run trigger. User pasted a token in chat ? token must be rotated after setup (do not reuse exposed value).
 [!] Emergency worker taskovpn-emergency-vless: source checked (worker.js UUID from env UUID, path from PATH, WS VLESS). UUID is not in repo; cannot form a valid live vless:// without the deployed secret UUID. Main worker will use EMERGENCY_VLESS_URL/CF_VLESS_EMERGENCY_LINK(S)/snapshot emergency_bridges when configured.
 
+
+=== 2026-12-08 (fix update-nodes: fast 40s + non-empty snapshot) ===
+[+] scripts/build_free_snapshot.py: per-run source cap (default 18, env FREE_NODES_MAX_SOURCES) with priority sources (igareck/vpn-configs-for-russia, Hidashimora/free-vpn-anti-rkn, zieng2/wl) + random sample of rest; shuffled order.
+[+] scripts/build_free_snapshot.py: updated_at is always current UTC in _save_partial_snapshot() and final write_outputs().
+[+] scripts/build_free_snapshot.py: when real generate_204 returns <5 nodes, top up to 15-20 best TLS-passed candidates (<1000ms) so snapshot/bundle are never empty (0); safety fallback keeps TLS nodes if g204 yields 0.
+[+] .github/workflows/update-nodes.yml: added Xray-core install (Xray-linux-64.zip) as generate_204 fallback; xray-knife already installed; build env sets FREE_NODES_MAX_SOURCES=18, FREE_NODES_MIN_G204_OK=5, FREE_NODES_TLS_FALLBACK_TARGET=20, G204_TARGET=15, MAX_RUNTIME_SEC=120.
+[+] Verified: collect_telegram_nodes() already does 150 SOCKS5 candidates / 25 workers / 450ms / stop at 5 and is written to generated/free_snapshot.json in same cycle.
+[+] Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 3 warnings.
+[~] Pending: commit+push to origin/main (only workflow+script), trigger Update free node snapshot run #42 in GitHub Actions, pull and report actual updated_at/nodes/telegram_nodes.

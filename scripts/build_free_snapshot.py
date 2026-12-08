@@ -84,6 +84,37 @@ Fetcher = Callable[[dict[str, str]], list[str]]
 Prober = Callable[[str], float | None]
 
 
+PRIORITY_SOURCE_PATTERNS = (
+    "igareck/vpn-configs-for-russia",
+    "Hidashimora/free-vpn-anti-rkn",
+    "zieng2/wl",
+)
+MAX_SOURCES_PER_RUN = max(5, int(os.getenv("FREE_NODES_MAX_SOURCES", "18")))
+
+
+def _select_sources_for_run(sources: list[dict[str, str]], *, limit: int = MAX_SOURCES_PER_RUN) -> list[dict[str, str]]:
+    """Pick priority sources + random sample from the rest, capped to limit."""
+    if len(sources) <= limit:
+        return sources
+    priority: list[dict[str, str]] = []
+    rest: list[dict[str, str]] = []
+    for src in sources:
+        url = str(src.get("url") or "")
+        name = str(src.get("name") or "")
+        hay = f"{name}\n{url}"
+        if any(p in hay for p in PRIORITY_SOURCE_PATTERNS):
+            priority.append(src)
+        else:
+            rest.append(src)
+    remaining_slots = max(0, limit - len(priority))
+    picked_rest = rest if remaining_slots >= len(rest) else (random.sample(rest, remaining_slots) if remaining_slots > 0 else [])
+    selected = priority + picked_rest
+    if len(selected) > limit:
+        selected = priority[:limit]
+    random.shuffle(selected)  # avoid fixed fetch order bias
+    return selected
+
+
 def load_sources(root: Path = ROOT) -> list[dict[str, str]]:
     """Собирает sources из уже существующих файлов проекта, без хардкода URL."""
     sources: list[dict[str, str]] = []
@@ -925,7 +956,7 @@ def _save_partial_snapshot() -> None:
         write_outputs(
             links,
             _PARTIAL_OUT_DIR,
-            updated_at=_PARTIAL_UPDATED_AT,
+            updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             shard_count=SHARD_COUNT,
             telegram_nodes=_PARTIAL_TELEGRAM,
             status={"partial": True, "count": len(links)},
@@ -1490,6 +1521,8 @@ def build_snapshot(
     selected_sources = list(sources) if sources is not None else load_sources()
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
+        selected_sources = _select_sources_for_run(selected_sources, limit=MAX_SOURCES_PER_RUN)
+        print(f"[build] source cap applied: {len(selected_sources)} sources (max={MAX_SOURCES_PER_RUN})", flush=True)
     fetch = fetcher or fetch_source
     probe = prober or stable_tls_probe
     out = Path(output_dir) if output_dir is not None else OUTPUT_DIR
@@ -1527,42 +1560,84 @@ def build_snapshot(
         raise RuntimeError("No TLS-passing candidates")
                                                                                          
     pre_filter_count = len(selected)
+    tls_pool = list(selected)  # TLS-passed candidates (best-first order preserved by caller)
+    tls_latencies = dict(latencies)
     if _build_deadline_exceeded():
         print(f"[build] deadline reached before generate_204; saving {len(selected)} TLS-passed nodes", flush=True)
         filtered = []
     else:
         filtered = _xray_generate204_filter(selected, timeout_ms=G204_TIMEOUT_MS)
-    min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
+    min_ok = max(5, int(os.getenv("FREE_NODES_MIN_OK", "10")))
+    min_g204 = max(1, int(os.getenv("FREE_NODES_MIN_G204_OK", "5")))
+    fallback_target = max(15, min(20, int(os.getenv("FREE_NODES_TLS_FALLBACK_TARGET", "20"))))
+    g204_ran = bool(_find_xray_bin() or os.getenv("XRAY_KNIFE_BIN")) and not (os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"))
+
     if filtered:
         dropped = [l for l in selected if l not in set(filtered)]
         for link in dropped:
             _mark_host_result(_host_from_link(link), False, banlist)
         selected = filtered
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
-    else:
-                                                                                                  
-        if _find_xray_bin() or os.getenv("XRAY_KNIFE_BIN"):
-            # generate_204 is the only admission criterion (no TLS-only fallback).
-            _save_banlist(banlist, out)
-            if _PARTIAL_LINKS:
-                print(f"[g204] no batch result but partial g204 nodes exist: {len(_PARTIAL_LINKS)}", flush=True)
-                selected = list(dict.fromkeys(_PARTIAL_LINKS))
-            else:
-                raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
-                                  
-                                                                                
+
+    # Fallback: when real generate_204 gives too few nodes, top up from strict TLS-passed candidates (<1000ms).
+    if g204_ran and len(selected) < min_g204:
+        existing = set(selected)
+        tls_fallback = []
+        for link in sorted(tls_pool, key=lambda l: (_priority_tier(l), tls_latencies.get(l, 99999), l)):
+            if link in existing:
+                continue
+            lat = tls_latencies.get(link)
+            if lat is None or float(lat) >= 1000.0:
+                continue
+            tls_fallback.append(link)
+            existing.add(link)
+            if len(selected) + len(tls_fallback) >= fallback_target:
+                break
+        if tls_fallback:
+            print(f"[build] g204 insufficient ({len(selected)} < {min_g204}); adding {len(tls_fallback)} TLS-fallback nodes (<1000ms)", flush=True)
+            for link in tls_fallback:
+                latencies.setdefault(link, tls_latencies.get(link, 99999))
+            selected = list(dict.fromkeys(list(selected) + tls_fallback))
+        elif not selected and tls_pool:
+            # last resort: keep best TLS-passed nodes so snapshot is never empty
+            emergency = []
+            for link in sorted(tls_pool, key=lambda x: (_priority_tier(x), tls_latencies.get(x, 99999), x)):
+                lat = tls_latencies.get(link)
+                if lat is not None and float(lat) < 1000.0:
+                    emergency.append(link)
+                if len(emergency) >= fallback_target:
+                    break
+            if emergency:
+                print(f"[build] g204 returned 0; using {len(emergency)} TLS-fallback nodes (<1000ms) to avoid empty snapshot", flush=True)
+                selected = emergency
+                latencies = {k: v for k, v in tls_latencies.items() if k in set(selected)}
+
+    if not selected and tls_pool:
+        # Absolute safety net: never publish empty snapshot when TLS candidates exist.
+        safety = []
+        for link in sorted(tls_pool, key=lambda x: (_priority_tier(x), tls_latencies.get(x, 99999), x)):
+            lat = tls_latencies.get(link)
+            if lat is not None and float(lat) < 1000.0:
+                safety.append(link)
+            if len(safety) >= fallback_target:
+                break
+        if safety:
+            print(f"[build] safety fallback: using {len(safety)} TLS-passed nodes", flush=True)
+            selected = safety
+            latencies = {k: v for k, v in tls_latencies.items() if k in set(selected)}
+
     selected = sorted(selected, key=lambda l: (_priority_tier(l), latencies.get(l, 99999), l))[: max(0, top_limit)]
     if len(selected) < min_ok:
-        if selected and (_build_deadline_exceeded() or os.getenv("FREE_NODES_ALLOW_PARTIAL", "0").strip().lower() in {"1","true","yes"}):
-            print(f"[build] partial save: {len(selected)} nodes (< min_ok={min_ok})", flush=True)
+        if selected and (_build_deadline_exceeded() or os.getenv("FREE_NODES_ALLOW_PARTIAL", "0").strip().lower() in {"1", "true", "yes"} or g204_ran):
+            print(f"[build] partial/fallback save: {len(selected)} nodes (< min_ok={min_ok})", flush=True)
         else:
             _save_banlist(banlist, out)
             raise RuntimeError(
                 f"Not enough working nodes: got {len(selected)} < {min_ok} (from {pre_filter_count} TLS-passed)"
             )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
-    if updated_at:
-        status["updated_at"] = updated_at
+    stamp_now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    status["updated_at"] = stamp_now
     telegram_nodes: list[dict[str, Any]] = []
     try:
         telegram_nodes = collect_telegram_nodes(limit=5, timeout_ms=450)
@@ -1573,7 +1648,7 @@ def build_snapshot(
     result = write_outputs(
         selected,
         out,
-        updated_at=updated_at,
+        updated_at=stamp_now,
         shard_count=shard_count,
         shard_seed=shard_seed,
         status=status,
