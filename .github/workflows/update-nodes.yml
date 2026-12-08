@@ -51,7 +51,6 @@ jobs:
         env:
           FREE_NODES_G204_TIMEOUT_MS: "4000"
           FREE_NODES_G204_WORKERS: "20"
-          FREE_NODES_G204_TARGET: "12"
           FREE_NODES_REALTEST_LIMIT: "80"
           FREE_NODES_PROBE_LIMIT: "250"
           FREE_NODES_MAX_RUNTIME_SEC: "150"
