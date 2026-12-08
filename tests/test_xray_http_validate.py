@@ -80,11 +80,18 @@ def test_main_rewrites_outputs_for_passed_links(monkeypatch, tmp_path):
     def fake_validation(*args, **kwargs):
         return ["b"], True
 
-    def fake_write(links, output_dir, updated_at, status=None):
-        calls.append((list(links), output_dir, updated_at, status))
+    def fake_write(links, output_dir, **kwargs):
+        calls.append((list(links), output_dir, kwargs))
 
     monkeypatch.setattr(validator, "run_validation", fake_validation)
     monkeypatch.setattr(validator, "write_outputs", fake_write)
 
     assert validator.main([str(snapshot), "--binary", "xray-knife"]) == 0
-    assert calls == [(["b"], snapshot.parent, "2026-11-29T00:00:00Z", None)]
+    assert len(calls) == 1
+    links, output_dir, kwargs = calls[0]
+    assert links == ["b"]
+    assert output_dir == snapshot.parent
+    # Validator must refresh updated_at (never preserve stale snapshot timestamp).
+    assert kwargs["updated_at"] != "2026-11-29T00:00:00Z"
+    assert kwargs["updated_at"].endswith("Z")
+    assert kwargs["status"] is None

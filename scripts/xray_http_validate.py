@@ -198,12 +198,17 @@ def main(argv: list[str] | None = None) -> int:
     report = {"ok": ok, "total": len(links), "passed": len(passed), "presets": [x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()]}
     print(json.dumps(report, ensure_ascii=False))
     if ok:
-        write_outputs(
-            passed,
-            args.snapshot.parent,
-            updated_at=str(data.get("updated_at") or ""),
+        from datetime import datetime, timezone
+        kwargs = dict(
+            updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             status=data.get("status") if isinstance(data.get("status"), dict) else None,
+            telegram_nodes=data.get("telegram_nodes") if isinstance(data.get("telegram_nodes"), list) else None,
         )
+        try:
+            write_outputs(passed, args.snapshot.parent, **kwargs)
+        except TypeError:
+            kwargs.pop("telegram_nodes", None)
+            write_outputs(passed, args.snapshot.parent, **kwargs)
     return 0
 
 
