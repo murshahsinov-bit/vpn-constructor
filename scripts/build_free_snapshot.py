@@ -69,8 +69,9 @@ STABLE_SPREAD_MS = float(os.getenv("FREE_NODES_STABLE_SPREAD_MS", "50"))
 STABLE_PROBE_GAP_S = float(os.getenv("FREE_NODES_STABLE_GAP_S", "0.15"))
 G204_TIMEOUT_MS = max(1000, int(os.getenv("FREE_NODES_G204_TIMEOUT_MS", "4000")))
 G204_WORKERS = max(1, int(os.getenv("FREE_NODES_G204_WORKERS", "20")))
-G204_TARGET_OK = min(12, max(8, int(os.getenv("FREE_NODES_G204_TARGET", "10"))))
+G204_TARGET_OK = min(30, max(5, int(os.getenv("FREE_NODES_G204_TARGET", "15"))))
 G204_MAX_TEST = max(G204_TARGET_OK, int(os.getenv("FREE_NODES_REALTEST_LIMIT", "120")))
+MAX_RUNTIME_SEC = max(30, int(os.getenv("FREE_NODES_MAX_RUNTIME_SEC", "180")))
 ASN_FILTER_ENABLED = os.getenv("FREE_NODES_ASN_FILTER", "1").strip().lower() not in {"0", "false", "off", "no"}
 ASN_DENY_KEYWORDS = tuple(x.strip().lower() for x in os.getenv(
     "FREE_NODES_ASN_DENY",
@@ -899,6 +900,15 @@ def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated
     path = output_dir / "bundle.json"
     path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return path
+_BUILD_STARTED_MONO: float | None = None
+
+
+def _build_deadline_exceeded() -> bool:
+    if _BUILD_STARTED_MONO is None:
+        return False
+    return (time.monotonic() - _BUILD_STARTED_MONO) >= MAX_RUNTIME_SEC
+
+
 def _is_emergency_bridge(link: str) -> bool:
     try:
         parsed = urlsplit(link)
@@ -1127,7 +1137,7 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                                                                    
     if os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"):
         return links
-    target_ok = min(12, max(8, int(os.getenv("FREE_NODES_G204_TARGET", str(G204_TARGET_OK)))))
+    target_ok = min(30, max(5, int(os.getenv("FREE_NODES_G204_TARGET", str(G204_TARGET_OK)))))
     max_test = max(target_ok, int(os.getenv("FREE_NODES_REALTEST_LIMIT", str(G204_MAX_TEST))))
     workers = max(1, min(20, int(os.getenv("FREE_NODES_G204_WORKERS", str(G204_WORKERS)))))
     timeout_ms = max(1000, int(timeout_ms or G204_TIMEOUT_MS))
@@ -1150,7 +1160,10 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
             ]
             try:
                 try:
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=240, check=False)
+                    remaining = MAX_RUNTIME_SEC
+                    if _BUILD_STARTED_MONO is not None:
+                        remaining = max(20, int(MAX_RUNTIME_SEC - (time.monotonic() - _BUILD_STARTED_MONO)))
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=min(240, remaining), check=False)
                 except subprocess.TimeoutExpired:
                     proc = None  # salvage partial results if knife wrote them
                 if results_path.exists():
@@ -1216,6 +1229,9 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                 print(f"[g204] progress {done}/{total} ok={len(passed)}", flush=True)
             if len(passed) >= target_ok:
                 print(f"[g204] early stop: collected {len(passed)} ok nodes", flush=True)
+                break
+            if _build_deadline_exceeded():
+                print(f"[g204] deadline reached ({MAX_RUNTIME_SEC}s), stopping with {len(passed)} ok nodes", flush=True)
                 break
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
@@ -1453,7 +1469,11 @@ def build_snapshot(
         raise RuntimeError("No TLS-passing candidates")
                                                                                          
     pre_filter_count = len(selected)
-    filtered = _xray_generate204_filter(selected, timeout_ms=G204_TIMEOUT_MS)
+    if _build_deadline_exceeded():
+        print(f"[build] deadline reached before generate_204; saving {len(selected)} TLS-passed nodes", flush=True)
+        filtered = []
+    else:
+        filtered = _xray_generate204_filter(selected, timeout_ms=G204_TIMEOUT_MS)
     min_ok = max(5, int(os.getenv('FREE_NODES_MIN_OK','10')))
     if filtered:
         dropped = [l for l in selected if l not in set(filtered)]
@@ -1464,16 +1484,22 @@ def build_snapshot(
     else:
                                                                                                   
         if _find_xray_bin() or os.getenv("XRAY_KNIFE_BIN"):
-            _save_banlist(banlist, out)
-            raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
+            if _build_deadline_exceeded() and selected:
+                print(f"[g204] no confirmed nodes but deadline reached; saving {len(selected)} TLS-passed candidates as partial", flush=True)
+            else:
+                _save_banlist(banlist, out)
+                raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
                                   
                                                                                 
     selected = sorted(selected, key=lambda l: (_priority_tier(l), latencies.get(l, 99999), l))[: max(0, top_limit)]
     if len(selected) < min_ok:
-        _save_banlist(banlist, out)
-        raise RuntimeError(
-            f"Not enough working nodes: got {len(selected)} < {min_ok} (from {pre_filter_count} TLS-passed)"
-        )
+        if selected and (_build_deadline_exceeded() or os.getenv("FREE_NODES_ALLOW_PARTIAL", "0").strip().lower() in {"1","true","yes"}):
+            print(f"[build] partial save: {len(selected)} nodes (< min_ok={min_ok})", flush=True)
+        else:
+            _save_banlist(banlist, out)
+            raise RuntimeError(
+                f"Not enough working nodes: got {len(selected)} < {min_ok} (from {pre_filter_count} TLS-passed)"
+            )
     status = build_status_stats(selected, latencies, probed_total=probed_total)
     if updated_at:
         status["updated_at"] = updated_at

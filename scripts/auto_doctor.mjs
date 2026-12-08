@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * TASKO VPN auto-doctor (free, scheduled).
  * - Uses @opencode/sdk (OpenCode.create) for agentic maintenance.
@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
-import { fileURLToPath, pathToFileUrl } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -177,9 +177,9 @@ async function runOpenCodeDoctor() {
     const localSdk = path.join(ROOT, 'tools', 'doctor', 'node_modules', '@opencode-ai', 'sdk', 'dist', 'index.js')
     const localSdk2 = path.join(ROOT, 'tools', 'doctor', 'node_modules', '@opencode', 'sdk', 'dist', 'index.js')
     if (fs.existsSync(localSdk2)) {
-      ({ OpenCode } = await import(pathToFileUrl(localSdk2).href))
+      ({ OpenCode } = await import(pathToFileURL(localSdk2).href))
     } else if (fs.existsSync(localSdk)) {
-      ({ OpenCode } = await import(pathToFileUrl(localSdk).href))
+      ({ OpenCode } = await import(pathToFileURL(localSdk).href))
     } else {
       ({ OpenCode } = await import('@opencode/sdk'))
     }
@@ -239,6 +239,13 @@ async function main() {
   const pruned = await pruneDeadSources()
   const added = await addFreshSources()
   const sdk = await runOpenCodeDoctor()
+  if (!sdk.ran) {
+    log(`OpenCode unavailable (${sdk.reason || 'unknown'}). Running deterministic fallback audit.`)
+    // Fallback audit: endpoint health + dead-source cleanup (no OpenCode dependency).
+    const fallbackEndpoints = await checkEndpoints()
+    const fallbackPruned = await pruneDeadSources()
+    log(`fallback audit: endpoints=${fallbackEndpoints.filter(x=>x.ok).length}/${fallbackEndpoints.length} removed=${fallbackPruned.removed.length}`)
+  }
 
   // Re-run deterministic prune after agentic step in case it added junk.
   const pruned2 = await pruneDeadSources()

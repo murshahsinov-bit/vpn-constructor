@@ -34,6 +34,9 @@ jobs:
         working-directory: tools/doctor
         run: npm install --no-audit --no-fund
 
+      - name: Install OpenCode CLI (best effort)
+        run: npm install -g opencode-ai@latest || true
+
       - name: Install test deps
         run: |
           python -m pip install --upgrade pip

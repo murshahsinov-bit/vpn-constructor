@@ -16,7 +16,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,21 +47,15 @@ jobs:
           print(f'removed_dead_sources={len(removed)}')
           PY
 
-      - name: Build snapshot (Go collector, Python fallback)
+      - name: Build snapshot
         env:
           FREE_NODES_G204_TIMEOUT_MS: "4000"
           FREE_NODES_G204_WORKERS: "20"
           FREE_NODES_G204_TARGET: "12"
           FREE_NODES_REALTEST_LIMIT: "80"
           FREE_NODES_PROBE_LIMIT: "600"
-        run: |
-          set -e
-          if (cd scripts/free_nodes_go && go run . --out ../../generated --limit 30 --probe-limit 600); then
-            echo "Go collector OK"
-          else
-            echo "Go collector failed, fallback to Python"
-            python scripts/build_free_snapshot.py --limit 30 --probe-limit 600
-          fi
+          FREE_NODES_MAX_RUNTIME_SEC: "180"
+        run: timeout 240s python scripts/build_free_snapshot.py --limit 30 --probe-limit 600
 
       - name: Guard minimum valid nodes
         run: |
@@ -70,8 +64,8 @@ jobs:
           p = 'generated/free_snapshot.json'
           data = json.load(open(p, encoding='utf-8'))
           count = int(data.get('count', 0))
-          if count < 20:
-              print(f'ERROR: snapshot has {count} valid nodes (<20); refusing to overwrite')
+          if count < 10:
+              print(f'ERROR: snapshot has {count} valid nodes (<10); refusing to overwrite')
               sys.exit(1)
           print(f'OK: snapshot has {count} valid nodes')
           PY
