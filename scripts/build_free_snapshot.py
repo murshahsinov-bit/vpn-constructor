@@ -554,6 +554,9 @@ def collect_candidates(
             futures = {pool.submit(_safe_fetch, fetcher, source, dead_urls_out=dead_urls_out): index
                        for index, source in enumerate(ordered)}
             for future in as_completed(futures, timeout=max(30, int(SOURCE_TIMEOUT * 4))):
+                if _build_deadline_exceeded():
+                    print("[build] deadline reached during source fetch, stopping early", flush=True)
+                    break
                 idx = futures.get(future)
                 if idx is None:
                     continue
@@ -805,6 +808,9 @@ def select_fastest_with_latencies(
                 latencies[i] = future.result(timeout=1)
             except Exception:
                 latencies[i] = None
+            if _build_deadline_exceeded():
+                print("[tls] deadline reached, stopping probe early", flush=True)
+                break
     except Exception:
         pass
     finally:
@@ -901,9 +907,12 @@ def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated
     path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return path
 _BUILD_STARTED_MONO: float | None = None
+_FORCE_DEADLINE = False
 
 
 def _build_deadline_exceeded() -> bool:
+    if _FORCE_DEADLINE:
+        return True
     if _BUILD_STARTED_MONO is None:
         return False
     return (time.monotonic() - _BUILD_STARTED_MONO) >= MAX_RUNTIME_SEC
