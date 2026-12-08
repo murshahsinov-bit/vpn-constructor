@@ -1448,6 +1448,41 @@ def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
     return bridges
 
 
+DEFAULT_CF_PROXY_IP_SEEDS = [
+    "188.114.96.1", "188.114.97.1", "188.114.98.1", "188.114.99.1",
+    "162.159.192.1", "162.159.193.1", "162.159.195.1",
+    "104.16.0.1", "104.17.0.1", "104.18.0.1", "104.19.0.1",
+    "172.64.32.1", "172.64.33.1", "173.245.49.1",
+]
+
+
+def _probe_cf_proxy_ip(ip: str, timeout_s: float = 1.5) -> bool:
+    try:
+        with socket.create_connection((ip, 443), timeout=timeout_s):
+            return True
+    except Exception:
+        return False
+
+
+def collect_live_cf_proxy_ips(limit: int = 8) -> list[str]:
+    # Env override/additions: comma/space/newline separated IPs.
+    raw = os.getenv("CF_PROXY_IPS_SEEDS", "").strip()
+    extra = [p.strip() for p in re.split(r"[\s,;]+", raw) if p.strip()] if raw else []
+    seeds = []
+    seen: set[str] = set()
+    for ip in extra + DEFAULT_CF_PROXY_IP_SEEDS:
+        if ip not in seen:
+            seen.add(ip)
+            seeds.append(ip)
+    live: list[str] = []
+    for ip in seeds:
+        if _probe_cf_proxy_ip(ip, timeout_s=1.2):
+            live.append(ip)
+        if len(live) >= limit:
+            break
+    return live or seeds[: min(limit, len(seeds))]
+
+
 def write_outputs(
     links: list[str],
     output_dir: Path = OUTPUT_DIR,
@@ -1457,6 +1492,7 @@ def write_outputs(
     shard_seed: str | None = None,
     status: dict[str, Any] | None = None,
     telegram_nodes: list[dict[str, Any]] | None = None,
+    cf_proxy_ips: list[str] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1470,6 +1506,8 @@ def write_outputs(
         "emergency_bridges": emergency_bridges,
         "telegram_nodes": telegram_nodes or [],
     }
+    if cf_proxy_ips:
+        snapshot["cf_proxy_ips"] = [str(x).strip() for x in cf_proxy_ips if str(x).strip()]
     if status is not None:
                                                     
         safe_status = dict(status)
@@ -1645,6 +1683,12 @@ def build_snapshot(
         _PARTIAL_TELEGRAM = list(telegram_nodes)
     except Exception as e:
         print(f"[telegram] collect failed: {e}", flush=True)
+    cf_proxy_ips: list[str] = []
+    try:
+        cf_proxy_ips = collect_live_cf_proxy_ips(limit=8)
+        print(f"[cf-proxy] live ips={len(cf_proxy_ips)}", flush=True)
+    except Exception as e:
+        print(f"[cf-proxy] collect failed: {e}", flush=True)
     result = write_outputs(
         selected,
         out,
@@ -1653,6 +1697,7 @@ def build_snapshot(
         shard_seed=shard_seed,
         status=status,
         telegram_nodes=telegram_nodes,
+        cf_proxy_ips=cf_proxy_ips,
     )
     _save_banlist(banlist, out)
                                                             

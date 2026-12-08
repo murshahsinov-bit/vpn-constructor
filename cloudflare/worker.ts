@@ -2232,6 +2232,23 @@ async function ensureMonetizationTables(env: Env) {
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS subgram_webhooks (webhook_id TEXT PRIMARY KEY, user_id TEXT, status TEXT, payload_json TEXT, created_at TEXT NOT NULL)`).run(); } catch {}
 }
 
+async function bonusDaysGrantedToday(env: Env, tgId: string): Promise<number> {
+  if (!env.DB) return 0;
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    const row = await env.DB.prepare("SELECT COALESCE(SUM(days_added),0) as s FROM offerwall_claims WHERE tg_id=?1 AND substr(created_at,1,10)=?2")
+      .bind(String(tgId), day).first<{s:number}>();
+    return Math.max(0, Number(row?.s || 0));
+  } catch {
+    return 0;
+  }
+}
+
+async function canGrantBonusDays(env: Env, tgId: string, daysToAdd: number, dailyLimit = 2): Promise<boolean> {
+  const used = await bonusDaysGrantedToday(env, tgId);
+  return (used + Math.max(0, Math.floor(daysToAdd))) <= Math.max(0, dailyLimit);
+}
+
 function planPriceRub(plan: string): number {
   const p = PLANS.find(x => x.id === normalizePlan(plan));
   return p ? Number(p.price_rub || 0) : 0;
@@ -2463,6 +2480,9 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
         const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
         if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
       } catch {}
+      if (!(await canGrantBonusDays(env, uid, 1, 2))) {
+        return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+      }
       const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
       try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
       return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
@@ -2489,6 +2509,9 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
         const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, rewardKey).first<any>();
         if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0, message: "Бонус уже начислялся за последние 24 часа." }, origin);
       } catch {}
+      if (!(await canGrantBonusDays(env, uid, 2, 2))) {
+        return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+      }
       const ext = await extendUserLicenseDays(env, uid, 2, "subgram");
       try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, rewardKey, new Date().toISOString()).run(); } catch {}
       return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null }, origin);
@@ -2502,6 +2525,9 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
       const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
       if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
     } catch {}
+    if (!(await canGrantBonusDays(env, uid, 1, 2))) {
+      return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+    }
     const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
     try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
     return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
@@ -2517,6 +2543,9 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено. Подпишитесь и попробуйте снова." }, origin);
 
   const days = taskId === "channel_sub" ? 1 : 3;
+  if (!(await canGrantBonusDays(env, uid, days, 2))) {
+    return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+  }
   const ext = await extendUserLicenseDays(env, uid, days, "offerwall");
   try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)").bind(uid, provider, taskId, days, new Date().toISOString()).run(); } catch {}
   return json(200, { ok: true, days_added: days, expires_at: ext.expires_at || null }, origin);
@@ -2532,6 +2561,9 @@ async function grantAdsgramReward(env: Env, uid: string, slotHint?: string): Pro
     const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id LIKE ?2").bind(userId, `${taskPrefix}%`).first<any>();
     if (Number(cnt?.c || 0) >= 2) return { status: 429, body: { ok: false, error: "daily_limit", message: "Лимит на сегодня исчерпан: не более 2 просмотров в сутки." } };
   } catch {}
+  if (!(await canGrantBonusDays(env, userId, 1, 2))) {
+    return { status: 429, body: { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." } };
+  }
   const slot = `${taskPrefix}${(slotHint || String(Date.now())).replace(/[^a-zA-Z0-9:_-]/g, "").slice(0, 80)}`;
   // Idempotency: same slot must not grant twice.
   try {

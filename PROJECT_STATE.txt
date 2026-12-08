@@ -3182,3 +3182,13 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main (commit 
 [+] Verified: collect_telegram_nodes() already does 150 SOCKS5 candidates / 25 workers / 450ms / stop at 5 and is written to generated/free_snapshot.json in same cycle.
 [+] Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 3 warnings.
 [~] Pending: commit+push to origin/main (only workflow+script), trigger Update free node snapshot run #42 in GitHub Actions, pull and report actual updated_at/nodes/telegram_nodes.
+=== 2026-12-08 (audit fixes: bonus/trial limits, OnClickA fallback, policy buffers, latest APK release, secrets hygiene) ===
+[+] cloudflare/worker.ts: added global daily bonus cap helper (canGrantBonusDays, D1 offerwall_claims SUM by UTC day) and enforced <= +2 bonus days/day per tg_id for AdsGram/SubGram/manual reward paths; /api/trial already limited to 2 trials/day per /24 subnet (kept).
+[+] site/webapp/app.js: watchRewardedAd() now has 3s timeout race; on OnClickA SDK unavailable/timeout shows toast and opens sponsor tasks modal automatically.
+[+] cloudflare-emergency-vless/worker.js + cloudflare-pages-vless/_worker.js: confirmed direct-connect then PROXY_IPS fallback pool rotation via connectWithFallback(); no code change needed.
+[+] scripts/build_free_snapshot.py: collects/probes live cf_proxy_ips seeds and writes cf_proxy_ips into generated/free_snapshot.json for bridge/proxy rotation use.
+[+] ShieldVPN CoreConfigManager.kt: policy.levels.0 forced to bufferSize=256, connIdle=120, uplinkOnly=2, downlinkOnly=3.
+[+] .github/workflows/build.yml: on push to main (ShieldVPN/**) or workflow_dispatch builds arm64-v8a release, copies TaskoVPN.apk, publishes/updates GitHub Release tag `latest` via softprops/action-gh-release (GITHUB_TOKEN).
+[+] scripts/sync_secrets.py: quiet wrangler secret put from local .secrets/current.env (stdin, no secret values printed). RUNBOOK.md updated with pre-commit install and GitHub Push Protection steps.
+[+] Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed; npx wrangler deploy --dry-run --config cloudflare/wrangler.toml OK; ShieldVPN .\gradlew.bat :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL.
+[+] Deployed taskovpn-edge (wrangler deploy). 

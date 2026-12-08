@@ -440,19 +440,28 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     try{
       toast("Загружаем ролик…");
       let shown = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try { await loadOnClicka(); } catch (_) {}
-        // wait briefly for SDK to initialize
-        for (let i=0;i<10;i++){
-          shown = await showOnce();
-          if (shown !== null) break;
-          await new Promise(r=>setTimeout(r, 300));
-        }
-        if (shown !== null) break;
-      }
-      if (shown === null){
-        toast("\u0420\u0435\u043a\u043b\u0430\u043c\u043d\u044b\u0439 \u043c\u043e\u0434\u0443\u043b\u044c \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0441\u044f. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0441\u043f\u043e\u043d\u0441\u043e\u0440\u043e\u0432.");
+      const unavailable = async () => {
+        toast("Рекламный модуль недоступен. Откройте задания спонсоров.");
         try { openTasksModal(); } catch {}
+      };
+      const loadAndShow = (async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try { await loadOnClicka(); } catch (_) {}
+          // wait briefly for SDK to initialize (max ~3s total inside this loop)
+          for (let i=0;i<10;i++){
+            shown = await showOnce();
+            if (shown !== null) return shown;
+            await new Promise(r=>setTimeout(r, 300));
+          }
+        }
+        return null;
+      })();
+      shown = await Promise.race([
+        loadAndShow,
+        new Promise((resolve) => setTimeout(() => resolve("__timeout__"), 3000)),
+      ]);
+      if (shown === "__timeout__" || shown === null){
+        await unavailable();
         return;
       }
       if(!shown){

@@ -1,23 +1,18 @@
-name: Release TASKO VPN APK
+﻿name: Build TASKO VPN APK (latest)
 
-# Push a tag such as v1.0.0 and this workflow builds the universal APK and
-# attaches it to a GitHub Release. The landing page (site/index.html) links to
-# /releases/latest, so a fresh tag is all it takes to publish a new download.
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - 'ShieldVPN/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to publish (e.g. v1.0.0)"
-        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: taskovpn-release
+  group: taskovpn-latest-release
   cancel-in-progress: false
 
 jobs:
@@ -56,16 +51,10 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Restore release keystore
-        # Without the secret the APK is signed with the debug key, which is still
-        # installable (IzzyOnDroid rebuilds from source anyway).
-        #
-        # The check lives in the shell on purpose: GitHub rejects the whole
-        # workflow file ("Unrecognized named-value: 'secrets'") when a step-level
-        # `if:` references the secrets context.
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_BASE64:-}" ]; then
-            echo "KEYSTORE_BASE64 is not set - releasing with the debug signing key."
+            echo "KEYSTORE_BASE64 is not set - building with the debug signing key."
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > keystore.jks
@@ -84,16 +73,12 @@ jobs:
       - name: Fetch prebuilt native libraries
         run: bash scripts/fetch-libs.sh
 
-      - name: Build release APKs
-        # One APK per ABI instead of a 48 MB universal file: the Xray core plus the
-        # 23 MB geoip.dat are packaged once per architecture, which keeps every
-        # download at ~36 MB (IzzyOnDroid's per-APK budget is 30 MB, exceptions
-        # above that; v2rayNG itself ships similar sizes).
+      - name: Build release APK (arm64-v8a)
         run: |
           set -euo pipefail
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assemblePlaystoreRelease \
-            -PABI_FILTERS="arm64-v8a;armeabi-v7a" \
+            -PABI_FILTERS="arm64-v8a" \
             -PFIREBASE_API_KEY="$FIREBASE_API_KEY" \
             -PFIREBASE_APP_ID="$FIREBASE_APP_ID" \
             -PFIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
@@ -105,24 +90,26 @@ jobs:
           FIREBASE_WEB_CLIENT_ID: ${{ secrets.FIREBASE_WEB_CLIENT_ID }}
 
       - name: Rename artifacts
-        # The Gradle output already carries version and ABI
-        # (TaskoVPN_1.1.0_arm64-v8a.apk). Also publish a stable TaskoVPN.apk alias
-        # for /download and Obtainium (arm64-v8a is the default target).
         run: |
           set -euo pipefail
           mkdir -p dist
-          for apk in app/build/outputs/apk/playstore/release/*.apk; do
-            cp "$apk" "dist/$(basename "$apk")"
-          done
-          STABLE=$(ls dist/*arm64-v8a.apk | head -n 1 || true)
-          if [ -n "$STABLE" ]; then cp "$STABLE" dist/TaskoVPN.apk; fi
+          APK=$(ls app/build/outputs/apk/playstore/release/*arm64-v8a.apk | head -n 1)
+          cp "$APK" dist/$(basename "$APK")
+          cp "$APK" dist/TaskoVPN.apk
           ls -lh dist
 
-      - name: Publish GitHub Release
+      - name: Publish latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: TASKO VPN ${{ github.ref_name }}
-          tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
+          tag_name: latest
+          name: TASKO VPN latest
+          body: Automated latest TASKO VPN Android build (arm64-v8a).
+          generate_release_notes: false
+          prerelease: false
+          make_latest: true
+          allowUpdates: true
+          replacesArtifacts: true
           files: ShieldVPN/dist/*.apk
           fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

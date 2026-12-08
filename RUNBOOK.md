@@ -29,3 +29,21 @@ pytest tests -q
 npx wrangler deploy --dry-run --config cloudflare/wrangler.toml
 python scripts/test_ghoststream_live.py
 ```
+
+## Local hooks / secret hygiene
+
+One-time pre-commit hook install (blocks mojibake / hygiene failures before commit):
+
+```bash
+cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# Windows PowerShell:
+# Copy-Item scripts/pre-commit .git/hooks/pre-commit -Force
+```
+
+Enable GitHub Push Protection (free, public repo): GitHub repo Settings -> Code security and analysis -> enable "Secret scanning" and "Push protection".
+
+Quiet secret sync to Cloudflare Worker (reads local `.secrets/current.env`, never prints values):
+
+```bash
+python scripts/sync_secrets.py --config cloudflare/wrangler.toml --env-file .secrets/current.env
+```
