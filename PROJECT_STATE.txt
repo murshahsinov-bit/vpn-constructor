@@ -3192,3 +3192,7 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main (commit 
 [+] scripts/sync_secrets.py: quiet wrangler secret put from local .secrets/current.env (stdin, no secret values printed). RUNBOOK.md updated with pre-commit install and GitHub Push Protection steps.
 [+] Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed; npx wrangler deploy --dry-run --config cloudflare/wrangler.toml OK; ShieldVPN .\gradlew.bat :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL.
 [+] Deployed taskovpn-edge (wrangler deploy). 
+=== 2026-12-08 (personal VIP licenses) ===
+[+] Созданы 4 пожизненные VIP-лицензии (m12, 3650 дней, SVS1) для создателя/мамы/сестры/семьи (iOS/Android) локальным скриптом с использованием LICENSE_SECRET из локального резервного файла (значение не выводилось). 
+[+] Лицензии записаны в D1 (taskovpn-edge, bot_licenses, remote execute). Персональные sub-файлы опубликованы в repo (`sub/*`) и запушены в origin/main для доступа через jsDelivr.
+[+] Подробные ссылки/токены сохранены локально в C:\Users\el\Desktop\TASKO_VPN_личные_подписки.txt (в чат/логи не выводились). 
