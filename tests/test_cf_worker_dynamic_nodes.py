@@ -29,8 +29,18 @@ def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def test_cf_worker_dynamic_nodes_logic():
-    r = run(["npx", "--yes", "tsx", "tests/cf_worker_dynamic_nodes_check.ts"])
-    assert r.returncode == 0, f"tsx check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    # Prefer local tsx to avoid broken global npx cache on some machines.
+    candidates = [
+        ["npx", "--yes", "tsx@4.19.2", "tests/cf_worker_dynamic_nodes_check.ts"],
+        ["npx", "--yes", "tsx", "tests/cf_worker_dynamic_nodes_check.ts"],
+    ]
+    last = None
+    for cmd in candidates:
+        last = run(cmd)
+        if last.returncode == 0:
+            return
+    r = last
+    assert r is not None and r.returncode == 0, f"tsx check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
 
 
 def test_pages_vless_worker_syntax():
