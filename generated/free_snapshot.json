@@ -1,11 +1,145 @@
 {
-  "updated_at": "2026-12-07T15:00:07Z",
-  "count": 1,
+  "updated_at": "2026-12-08T17:49:43.614833Z",
+  "count": 2,
   "links": [
-    "hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%F0%9F%87%B3%F0%9F%87%B1%20The%20Netherlands%2C%20Amsterdam%20%7C%20%5BBL%5D"
+    "vless://02fcc1a4-ee90-4970-8bbb-4ffaa8109d24@195.123.213.28:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=NMgy1XgCSXExOg6Tg8xG9lCWttMF6sjdpB41lZy6FWo&security=reality&sid=5c256336e3b673fa&sni=www.cloudflare.com&type=raw#%F0%9F%87%B1%F0%9F%87%BB%20Latvia%20%E2%80%94%20%2340",
+    "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2380"
   ],
-  "emergency_bridges": [
-    "hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%F0%9F%87%B3%F0%9F%87%B1%20The%20Netherlands%2C%20Amsterdam%20%7C%20%5BBL%5D"
+  "emergency_bridges": [],
+  "telegram_nodes": [
+    {
+      "link": "socks5://192.111.129.145:16894",
+      "latency_ms": 172,
+      "protocol": "socks5",
+      "name": "TG SOCKS5 192.111.129.145"
+    },
+    {
+      "link": "socks5://192.111.139.163:19404",
+      "latency_ms": 173,
+      "protocol": "socks5",
+      "name": "TG SOCKS5 192.111.139.163"
+    },
+    {
+      "link": "socks5://192.111.130.5:17002",
+      "latency_ms": 175,
+      "protocol": "socks5",
+      "name": "TG SOCKS5 192.111.130.5"
+    },
+    {
+      "link": "socks5://192.111.138.29:4145",
+      "latency_ms": 175,
+      "protocol": "socks5",
+      "name": "TG SOCKS5 192.111.138.29"
+    },
+    {
+      "link": "socks5://192.252.211.197:14921",
+      "latency_ms": 175,
+      "protocol": "socks5",
+      "name": "TG SOCKS5 192.252.211.197"
+    }
   ],
-  "telegram_nodes": []
+  "status": {
+    "updated_at": "2026-12-08T17:49:08.361768Z",
+    "avg_latency_ms": 9999.0,
+    "uptime_pct": 12.0,
+    "status": "degraded",
+    "countries": [
+      {
+        "code": "US",
+        "flag": "🇺🇸",
+        "name": "Соединенные Штаты",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "GB",
+        "flag": "🇬🇧",
+        "name": "Великобритания",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "ZZ",
+        "flag": "🇿🇿",
+        "name": "ZZ",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "HK",
+        "flag": "🇭🇰",
+        "name": "Гонконг (САР)",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "ES",
+        "flag": "🇪🇸",
+        "name": "Испания",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "KZ",
+        "flag": "🇰🇿",
+        "name": "Казахстан",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "LT",
+        "flag": "🇱🇹",
+        "name": "Литва",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "RO",
+        "flag": "🇷🇴",
+        "name": "Румыния",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "SK",
+        "flag": "🇸🇰",
+        "name": "Словакия",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "FR",
+        "flag": "🇫🇷",
+        "name": "Франция",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "CZ",
+        "flag": "🇨🇿",
+        "name": "Чехия",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "EE",
+        "flag": "🇪🇪",
+        "name": "Эстония",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      }
+    ]
+  }
 }

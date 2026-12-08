@@ -37,7 +37,6 @@ blueknight_net-sub-link/BlueKnight.txt#60	https://raw.githubusercontent.com/Blue
 port-based-v2ray-configs/443.txt#61	https://raw.githubusercontent.com/hamedcode/port-based-v2ray-configs/main/detailed/trojan/443.txt
 ByeWhiteLists2/ByeWhiteLists2.txt#62	https://raw.githubusercontent.com/ByeWhiteLists/ByeWhiteLists2/refs/heads/main/ByeWhiteLists2.txt
 proxy-sub/speed.txt#63	https://raw.githubusercontent.com/ndsphonemy/proxy-sub/refs/heads/main/speed.txt
-F0rc3Run/proxies.txt#65	https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/refs/heads/main/Best-Results/proxies.txt
 Keyfreetee/razlo4ka7#67	https://raw.githubusercontent.com/free1zona/Keyfreetee/refs/heads/main/razlo4ka7
 v2rayExtractor/sub.html#69	https://raw.githubusercontent.com/arshiacomplus/v2rayExtractor/refs/heads/main/mix/sub.html
 multi-proxy-config-fetcher/proxy_configs.txt#70	https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/main/configs/proxy_configs.txt
@@ -167,7 +166,6 @@ ScrapeAndCategorize/Austria.txt#225	https://raw.githubusercontent.com/10ium/Scra
 ScrapeAndCategorize/India.txt#226	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/India.txt
 ScrapeAndCategorize/Romania.txt#227	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Romania.txt
 4Diana/BY.txt#228	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/BY.txt
-vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile.txt#229	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile.txt
 4Diana/EE.txt#231	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/EE.txt
 4Diana/VN.txt#236	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/VN.txt
 FNET00/Normal#237	https://raw.githubusercontent.com/FNET00bot/FNET00/Config/Donate/Normal
@@ -187,7 +185,6 @@ ScrapeAndCategorize/SouthAfrica.txt#249	https://raw.githubusercontent.com/10ium/
 F0rc3Run/vless.txt#253	https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/main/splitted-by-protocol/vless.txt
 ScrapeAndCategorize/Denmark.txt#255	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Denmark.txt
 ScrapeAndCategorize/Kazakhstan.txt#258	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Kazakhstan.txt
-ScrapeAndCategorize/Luxembourg.txt#259	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Luxembourg.txt
 4Diana/AU.txt#261	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/AU.txt
 4Diana/GR.txt#263	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/GR.txt
 4Diana/TW.txt#265	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/TW.txt
@@ -200,7 +197,6 @@ igareck/BLACK_VLESS_RUS.txt#new	https://raw.githubusercontent.com/igareck/vpn-co
 wl/vless.txt#new	https://raw.githubusercontent.com/zieng2/wl/main/vless.txt
 free-vpn-anti-rkn/30.txt#new	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/30.txt
 free-vpn-anti-rkn/33.1.txt#new	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/33.1.txt
-free-vpn-anti-rkn/28.1.txt#new	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/28.1.txt
 goida-vpn-configs/26.txt#new	https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/26.txt
 aviamastersgh/all_configs.txt#new	https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/all_configs.txt
 aviamastersgh/verified_configs.txt#new	https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt
