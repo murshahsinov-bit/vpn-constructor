@@ -1286,7 +1286,7 @@ def collect_telegram_nodes(limit: int = 5, timeout_ms: int = 450) -> list[dict[s
         "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt",
         "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt",
     ]
-    candidates: list[tuple[str,int]] = []
+    candidates: list[tuple[str, int]] = []
     seen: set[str] = set()
     for url in sources:
         for ln in _fetch_text_lines(url, timeout=10):
@@ -1299,20 +1299,38 @@ def collect_telegram_nodes(limit: int = 5, timeout_ms: int = 450) -> list[dict[s
                 continue
             seen.add(key)
             candidates.append((host, port))
-            if len(candidates) >= 200:
+                    # Limit input to first 150 candidates to avoid long CI runs.
+            if len(candidates) >= 150:
                 break
-        if len(candidates) >= 200:
+        if len(candidates) >= 150:
             break
+
+    candidates = candidates[:150]
+
     out: list[dict[str, Any]] = []
-    for host, port in candidates:
-        ms = _socks5_connect_latency(host, port, "149.154.167.50", 443, timeout_ms=timeout_ms)
-        if ms is None:
-            continue
-        link = f"socks5://{host}:{port}"
-        out.append({"link": link, "latency_ms": ms, "protocol": "socks5", "name": f"TG SOCKS5 {host}"})
-        if len(out) >= limit:
-            break
-    return out
+    pool = ThreadPoolExecutor(max_workers=25)
+    try:
+        future_map = {
+            pool.submit(_socks5_connect_latency, host, port, "149.154.167.50", 443, timeout_ms): (host, port)
+            for host, port in candidates
+        }
+        for future in as_completed(future_map):
+            host, port = future_map.get(future, ("", 0))
+            try:
+                ms = future.result()
+            except Exception:
+                ms = None
+            if ms is None:
+                continue
+            link = f"socks5://{host}:{port}"
+            out.append({"link": link, "latency_ms": ms, "protocol": "socks5", "name": f"TG SOCKS5 {host}"})
+            if len(out) >= limit:
+                break
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+    out.sort(key=lambda x: (int(x.get("latency_ms", 9999)), str(x.get("link", ""))))
+    return out[:limit]
 
 
 def _select_emergency_bridges(links: list[str], limit: int = 5) -> list[str]:
