@@ -17,6 +17,7 @@ from __future__ import annotations
 import shutil, subprocess, tempfile
 
 import argparse
+import signal
 import ast
 import base64
 import hashlib
@@ -908,6 +909,38 @@ def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated
     return path
 _BUILD_STARTED_MONO: float | None = None
 _FORCE_DEADLINE = False
+_PARTIAL_OUT_DIR: Path | None = None
+_PARTIAL_LINKS: list[str] = []
+_PARTIAL_TELEGRAM: list[dict[str, Any]] = []
+_PARTIAL_UPDATED_AT: str | None = None
+
+
+def _save_partial_snapshot() -> None:
+    if _PARTIAL_OUT_DIR is None:
+        return
+    try:
+        links = list(dict.fromkeys(_PARTIAL_LINKS))
+        if not links:
+            return
+        write_outputs(
+            links,
+            _PARTIAL_OUT_DIR,
+            updated_at=_PARTIAL_UPDATED_AT,
+            shard_count=SHARD_COUNT,
+            telegram_nodes=_PARTIAL_TELEGRAM,
+            status={"partial": True, "count": len(links)},
+        )
+        print(f"[partial] saved {len(links)} nodes", flush=True)
+    except Exception as e:
+        print(f"[partial] save failed: {e}", flush=True)
+
+
+def _sig_handler(signum, frame):
+    global _FORCE_DEADLINE
+    _FORCE_DEADLINE = True
+    print(f"[signal] received {signum}, saving partial snapshot...", flush=True)
+    _save_partial_snapshot()
+    raise SystemExit(0)
 
 
 def _build_deadline_exceeded() -> bool:
@@ -1193,7 +1226,12 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                         link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
                         if link in allowed:
                             passed.add(link)
-                    out = [l for l in links if l in passed]
+                    out = [l for l in links if l in passed][:max(30, target_ok)]
+                    try:
+                        _PARTIAL_LINKS[:] = list(dict.fromkeys(out))
+                        _save_partial_snapshot()
+                    except Exception:
+                        pass
                     return out
             except Exception:
                 pass
@@ -1234,6 +1272,11 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
             done += 1
             if ok and link:
                 passed.append(link)
+                try:
+                    _PARTIAL_LINKS[:] = list(dict.fromkeys(passed))
+                    _save_partial_snapshot()
+                except Exception:
+                    pass
             if done % 5 == 0 or ok or done == total:
                 print(f"[g204] progress {done}/{total} ok={len(passed)}", flush=True)
             if len(passed) >= target_ok:
@@ -1438,6 +1481,12 @@ def build_snapshot(
     shard_seed: str | None = None,
 ) -> dict[str, Any]:
     """Собирает снимок: сбор кандидатов, TLS-проверка, отбор топ-узлов."""
+    global _BUILD_STARTED_MONO, _PARTIAL_OUT_DIR, _PARTIAL_LINKS, _PARTIAL_TELEGRAM, _PARTIAL_UPDATED_AT
+    _BUILD_STARTED_MONO = time.monotonic()
+    _PARTIAL_OUT_DIR = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    _PARTIAL_LINKS = []
+    _PARTIAL_TELEGRAM = []
+    _PARTIAL_UPDATED_AT = updated_at or datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
     selected_sources = list(sources) if sources is not None else load_sources()
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
@@ -1493,10 +1542,12 @@ def build_snapshot(
     else:
                                                                                                   
         if _find_xray_bin() or os.getenv("XRAY_KNIFE_BIN"):
-            if _build_deadline_exceeded() and selected:
-                print(f"[g204] no confirmed nodes but deadline reached; saving {len(selected)} TLS-passed candidates as partial", flush=True)
+            # generate_204 is the only admission criterion (no TLS-only fallback).
+            _save_banlist(banlist, out)
+            if _PARTIAL_LINKS:
+                print(f"[g204] no batch result but partial g204 nodes exist: {len(_PARTIAL_LINKS)}", flush=True)
+                selected = list(dict.fromkeys(_PARTIAL_LINKS))
             else:
-                _save_banlist(banlist, out)
                 raise RuntimeError(f"No nodes passed real generate_204 test (tested from {pre_filter_count} TLS-passed)")
                                   
                                                                                 
@@ -1516,6 +1567,7 @@ def build_snapshot(
     try:
         telegram_nodes = collect_telegram_nodes(limit=5, timeout_ms=450)
         print(f"[telegram] collected {len(telegram_nodes)} nodes", flush=True)
+        _PARTIAL_TELEGRAM = list(telegram_nodes)
     except Exception as e:
         print(f"[telegram] collect failed: {e}", flush=True)
     result = write_outputs(
@@ -1539,6 +1591,15 @@ def build_snapshot(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Save partial results on CI timeout / manual interruption.
+    try:
+        signal.signal(signal.SIGTERM, _sig_handler)
+    except Exception:
+        pass
+    try:
+        signal.signal(signal.SIGINT, _sig_handler)
+    except Exception:
+        pass
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
     parser.add_argument("--workers", type=int, default=MAX_WORKERS)

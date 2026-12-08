@@ -1039,27 +1039,24 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
   };
   if (isPaid) {
-    // Paid: emergency Cloudflare bridge first (stable route), then fastest public nodes + WARP reserve.
-    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+    // Paid: fastest public nodes first; emergency Cloudflare bridge LAST reserve (protect CF quota).
     pushTelegram();
     const fast = regular[0] || (snapshotPreferred[0] || ownPreferred[0] || "");
     if (fast) pushUnique(renameLink(fast, "? Auto (fast)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
-    for (let i = 1; i < regular.length && out.length < 6; i++) {
+    for (let i = 1; i < regular.length && out.length < 5; i++) {
       pushUnique(renameLink(regular[i], prettifyNodeName(regular[i], out.length, "TASKO GhostStream")));
     }
-    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
+    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
   } else {
-    // Trial/ad: emergency Cloudflare bridge first, then public snapshot pool, then reserves.
-    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+    // Trial/ad: public snapshot pool first; emergency Cloudflare bridge LAST reserve.
     pushTelegram();
-    for (let i = 0; i < regular.length && out.length < 5; i++) {
-      pushUnique(renameLink(regular[i], out.length === 1 ? "? Auto (fast)" : `Auto ${out.length + 1}`));
+    for (let i = 0; i < regular.length && out.length < 4; i++) {
+      pushUnique(renameLink(regular[i], out.length === 0 ? "? Auto (fast)" : `Auto ${out.length + 1}`));
     }
-    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
-    if (!out.length && emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
   }
   return out.join("\n") + (out.length ? "\n" : "");
 }
@@ -1114,8 +1111,7 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
   const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
-  // Emergency Cloudflare bridge first so Auto has a stable route with real ping.
-  if (emergencyNorm) pushUnique(renameLink(emergencyNorm, emergencyName));
+  // Public nodes first; emergency Cloudflare bridge LAST (protect CF 100k/day quota).
   try {
     const telegramNodes = await fetchSnapshotTelegramNodes(env);
     let n = 0;
@@ -1126,40 +1122,20 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
       pushUnique(renameLink(t.link, `💬 Только Telegram · Канал ${n} (${ms} ms)`));
     }
   } catch {}
+  for (const l of ownFree) pushUnique(l);
   if (isPaid) {
-    // Paid: fastest verified snapshot nodes after stable bridge, then WARP.
     const snap = topSnapshot.slice(0, 150);
     if (snap[0]) pushUnique(renameLink(snap[0], "? Auto (fast)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
     for (let i = 1; i < snap.length && out.length < 160; i++) pushUnique(snap[i]);
-    for (const l of ownFree) { pushUnique(l); }
-    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
     if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   } else {
-    // Trial/ad: stable bridge first, then public snapshot pool, then reserve.
     const snap = topSnapshot.slice(0, 150);
-    for (const l of ownFree) pushUnique(l);
-    for (const l of snap) pushUnique(l);
-    if (emergencyNorm) pushUnique(normalizeEmergencyVless(emergencyNorm, "?? RESERVE (Cloudflare)"));
+    if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
+    for (let i = 0; i < snap.length && out.length < 160; i++) pushUnique(renameLink(snap[i], i === 0 ? "? Auto (fast)" : `Auto ${i + 1}`));
     if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   }
-  const named = out.map((l, i) => {
-    const nm = prettifyNodeName(l, i, "TASKO GhostStream");
-    // keep special names already set
-    try { const cur = decodeURIComponent(new URL(l.trim()).hash.replace(/^#/, "")); if (/Auto|WARP|RESERVE|TASKO/i.test(cur)) return l; } catch {}
-    return renameLink(l, nm);
-  });
-  return named.join("\n") + (named.length ? "\n" : "");
-}
-
-async function buildOperatorFeed(env: Env, token: string, plmn: string): Promise<string> {
-  const links = await fetchSnapshot(env);
-  const vless = links.filter(l => l.startsWith("vless://")).map((l, i) => hardenVless(l, i, true, true));
-  const shuffled = await deterministicShuffle(vless, token, "operator", 150);
-  const head = shuffled.slice(0, 8);
-  const out = head.map((l, i) => i === 0 ? renameLink(l, `Auto ? ${plmn || "Operator"}`) : l);
-  const emergency = await pickEmergencyLink(env, token);
-  if (emergency) out.push(renameLink(emergency, "Auto 5"));
+    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
   return out.join("\n") + (out.length ? "\n" : "");
 }
 

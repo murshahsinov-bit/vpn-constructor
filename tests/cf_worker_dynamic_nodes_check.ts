@@ -110,10 +110,9 @@ async function testIncyPriority() {
     const lines = body.trim().split(/\n+/);
     assert.ok(lines.length >= 2, "incy must return nodes");
     const names = lines.map(l => decodeURIComponent(l.split("#").pop() || ""));
-    assert.ok(names[0].includes("TASKO Cloud") || names[0].includes("Auto"), "first node should be emergency/auto");
-    assert.ok(lines[0].includes("emergency.example.com"), "emergency bridge should be first priority");
     assert.ok(lines.some(l => l.includes("custom.example.com")), "custom node should be present");
-    assert.ok(!lines.slice(1, 4).some(l => l.includes("emergency.example.com")), "emergency should not duplicate in regular slots");
+    assert.ok(lines[lines.length - 1].includes("emergency.example.com"), "emergency bridge should be LAST reserve");
+    assert.ok(!lines.slice(0, -1).some(l => l.includes("emergency.example.com")), "emergency should not appear before last reserve");
   });
 }
 
@@ -128,7 +127,7 @@ async function testAutoHappPriority() {
   await withSnapshot([WS_VLESS(1), WS_VLESS(2)], async () => {
     const body = await buildAutoCompatFeed(env, "token-1");
     const lines = body.trim().split(/\n+/);
-    assert.ok(lines[0].includes("emergency.example.com"), "emergency bridge should be first for stable auto connect");
+    assert.ok(lines[lines.length - 1].includes("emergency.example.com"), "emergency bridge should be LAST on Android (protect CF quota)");
     assert.ok(lines.some(l => l.includes("custom-pages.example.com")), "custom node should be included");
     assert.ok(lines.some(l => l.includes("abc1.trycloudflare.com")), "dynamic argo node should be included");
   });

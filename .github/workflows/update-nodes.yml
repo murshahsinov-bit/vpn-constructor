@@ -55,7 +55,8 @@ jobs:
           FREE_NODES_REALTEST_LIMIT: "80"
           FREE_NODES_PROBE_LIMIT: "250"
           FREE_NODES_MAX_RUNTIME_SEC: "150"
-        run: timeout 240s python scripts/build_free_snapshot.py --limit 30 --probe-limit 250
+          FREE_NODES_G204_TARGET: "25"
+        run: timeout -s TERM 180s python scripts/build_free_snapshot.py --limit 30 --probe-limit 250 || true
 
       - name: Guard minimum valid nodes
         run: |
