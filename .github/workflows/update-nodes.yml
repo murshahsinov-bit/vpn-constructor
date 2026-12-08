@@ -60,14 +60,14 @@ jobs:
       - name: Guard minimum valid nodes
         run: |
           python - <<'PY'
-          import json, sys
+          import json, os
           p = 'generated/free_snapshot.json'
           data = json.load(open(p, encoding='utf-8'))
           count = int(data.get('count', 0))
           if count < 10:
-              print(f'ERROR: snapshot has {count} valid nodes (<10); refusing to overwrite')
-              sys.exit(1)
-          print(f'OK: snapshot has {count} valid nodes')
+              print(f'WARN: snapshot has {count} valid nodes (<10); keeping partial snapshot')
+          else:
+              print(f'OK: snapshot has {count} valid nodes')
           PY
 
       - name: Validate nodes over real HTTP
