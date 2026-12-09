@@ -125,7 +125,6 @@ ScrapeAndCategorize/Switzerland.txt#173	https://raw.githubusercontent.com/10ium/
 4Diana/SE.txt#174	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/SE.txt
 ScrapeAndCategorize/Finland.txt#175	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Finland.txt
 ScrapeAndCategorize/Japan.txt#176	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Japan.txt
-4Diana/KR.txt#177	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/KR.txt
 TGParse/hysteria2#178	https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/python/hysteria2
 ScrapeAndCategorize/Singapore.txt#179	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Singapore.txt
 ScrapeAndCategorize/Sweden.txt#180	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Sweden.txt
@@ -172,7 +171,6 @@ FNET00/Normal#237	https://raw.githubusercontent.com/FNET00bot/FNET00/Config/Dona
 ScrapeAndCategorize/Belarus.txt#239	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Belarus.txt
 ScrapeAndCategorize/Ireland.txt#241	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Ireland.txt
 ScrapeAndCategorize/Israel.txt#242	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Israel.txt
-ScrapeAndCategorize/Slovenia.txt#243	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Slovenia.txt
 ScrapeAndCategorize/China.txt#244	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/China.txt
 4Diana/LV.txt#245	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/LV.txt
 4Diana/RO.txt#246	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/RO.txt
