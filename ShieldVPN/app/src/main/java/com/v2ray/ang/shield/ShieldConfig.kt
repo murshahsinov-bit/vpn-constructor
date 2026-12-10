@@ -67,6 +67,31 @@ object ShieldConfig {
         return "$subscriptionBase/${URLEncoder.encode(clean, "UTF-8")}$suffix"
     }
 
+    /**
+     * Problem 4: reserve config-fetch contour when workers.dev/pages.dev are blocked in RF.
+     * Tries alternate panel bases (canonical pages first, then direct worker, then mirrors).
+     * GitLab Snippets mirror can be added via BuildConfig/gradle property in future; jsDelivr/raw
+     * GitHub are already used for backup bundle delivery.
+     */
+    fun licenseSubscriptionFallbackUrls(token: String, plmn: String? = null, current: String = ""): List<String> {
+        val clean = token.trim()
+        if (clean.isEmpty()) return emptyList()
+        val operator = ShieldOperatorDetector.normalizePlmn(plmn)
+        val suffix = if (operator.isEmpty()) "" else "?operator=${URLEncoder.encode(operator, "UTF-8")}"
+        val bases = buildList {
+            add("https://$PAGES_HOST")
+            add("https://$SUBSCRIPTION_HOST")
+            add(GITHUB_PAGES_MIRROR_BASE.replace("/generated", "")) // https://murshahsinov-bit.github.io/vpn-constructor
+            add(JSDELIVR_MIRROR_BASE.replace("/generated", ""))       // https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main
+            add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main")
+            if (panelBase.isNotBlank()) add(panelBase)
+        }.distinct()
+        return bases.mapNotNull { base ->
+            val b = base.trim().removeSuffix("/")
+            if (b.isBlank()) null else "$b/sub/${URLEncoder.encode(clean, "UTF-8")}$suffix"
+        }.filter { it.isNotBlank() && it != current }.distinct()
+    }
+
     /** Deep link the bot and the activation page hand back to the app. */
     const val ACTIVATION_SCHEME = "taskovpn"
 

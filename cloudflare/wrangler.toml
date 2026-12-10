@@ -36,5 +36,6 @@ database_id = "b103f4d1-6f47-4ed6-a323-bc0e6d52faa5"
 migrations_dir = "migrations"
 
 [triggers]
-crons = ["0 9 * * *"]
+# Daily retention + 6-hour backup slot (problem 6). Backup is deduped by slot lock.
+crons = ["0 */6 * * *"]
 

@@ -56,7 +56,14 @@ def _is_dirty_result(item: dict[str, Any]) -> bool:
     if any(m in hay for m in DIRTY_MARKERS):
         return True
     code = str(item.get("status_code") or item.get("http_code") or item.get("code") or "").strip()
+    # Explicit Google clean-exit rule: only 200 without captcha/sorry redirect is acceptable.
+    if code and code != "200":
+        if code in {"301", "302", "303", "307", "308", "403", "429"}:
+            return True
     if code in {"429", "403"} and any(x in hay for x in ("captcha", "sorry", "unusual", "forbidden")):
+        return True
+    final_url = str(item.get("final_url") or item.get("location") or item.get("url") or "").lower()
+    if "google." in final_url and "/sorry/" in final_url:
         return True
     return False
 

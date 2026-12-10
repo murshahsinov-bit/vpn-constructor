@@ -15,15 +15,34 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     env:
       EDGE_URL: ${{ vars.KEEPALIVE_EDGE_URL || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev' }}
       SITE_URL: ${{ vars.KEEPALIVE_SITE_URL || 'https://taskovpn-sub.pages.dev' }}
+      SNAPSHOT_URL: ${{ vars.FREE_SNAPSHOT_URL || 'https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json' }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      ALERT_TG_CHAT_ID: ${{ secrets.ALERT_TG_CHAT_ID || vars.ALERT_TG_CHAT_ID }}
     steps:
-      - name: Probe public endpoints
+      - name: Probe public endpoints and alert
         shell: bash
         run: |
           set -uo pipefail
+          ALERTS=""
+
+          send_alert() {
+            local msg="$1"
+            echo "::warning::$msg"
+            echo "ALERT: $msg" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "${BOT_TOKEN:-}" ] && [ -n "${ALERT_TG_CHAT_ID:-}" ]; then
+              curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+                -d "chat_id=${ALERT_TG_CHAT_ID}" \
+                --data-urlencode "text=TASKO VPN ALERT: ${msg}" \
+                -d "disable_web_page_preview=true" >/dev/null || true
+            else
+              echo "WARN: alert not sent (BOT_TOKEN or ALERT_TG_CHAT_ID missing)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
           for base in "$EDGE_URL" "$SITE_URL"; do
             for path in /healthz /api/plans; do
               code=$(curl -sS -o /dev/null -w '%{http_code}' \
@@ -33,8 +52,29 @@ jobs:
                 echo "OK $base$path -> $code" >> "$GITHUB_STEP_SUMMARY"
               else
                 echo "WARN $base$path -> ${code:-no-response}" >> "$GITHUB_STEP_SUMMARY"
-                echo "::warning::keep-alive probe failed for $base$path (${code:-no-response})"
+                if [ "$path" = "/healthz" ]; then
+                  send_alert "/healthz failed for ${base} (HTTP ${code:-no-response})"
+                fi
               fi
             done
           done
+
+          # Problem 9: alert if free_snapshot.json has fewer than 10 live nodes.
+          snap_body=$(curl -sS --max-time 20 --retry 2 --retry-delay 2 "$SNAPSHOT_URL" || true)
+          node_count=$(printf '%s' "$snap_body" | python3 -c 'import sys,json
+try:
+  d=json.load(sys.stdin)
+  links=d.get("links") or d.get("nodes") or []
+  if isinstance(links, list):
+    print(len(links))
+  else:
+    print(int(d.get("count") or 0))
+except Exception:
+  print(-1)
+' 2>/dev/null || echo -1)
+          echo "Snapshot nodes: ${node_count}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$node_count" -lt 10 ]; then
+            send_alert "free_snapshot.json has too few live nodes: ${node_count} (<10). URL: ${SNAPSHOT_URL}"
+          fi
+
           exit 0

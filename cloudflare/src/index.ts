@@ -8,47 +8,81 @@ import { aiApp } from "./ai";
 
 const app = new Hono<{ Bindings: Env }>();
 
+function safeJson(message: string, status = 200) {
+  return new Response(JSON.stringify({ ok: status < 500, error: message }), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+async function isolated(
+  c: any,
+  label: string,
+  fn: () => Response | Promise<Response>,
+  fallback: () => Response,
+): Promise<Response> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(`[route:${label}]`, String(err));
+    return fallback();
+  }
+}
+
 // Health / static / public web endpoints
 app.route("/", webappApp);
 
-// Subscription delivery (Cache API + D1 auth)
-app.route("/sub", subApp);
+// Subscription delivery (Cache API + D1 auth) — must never fail hard.
+app.all("/sub/*", async (c) =>
+  await isolated(c, "sub", () => subApp.fetch(c.req.raw, c.env, c.executionCtx), () =>
+    new Response("", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }),
+  ),
+);
 
 // Telegram bot webhook and bot sync
-app.route("/telegram", botApp);
-app.route("/api/bot", botApp);
+app.all("/telegram/*", async (c) =>
+  await isolated(c, "telegram", () => botApp.fetch(c.req.raw, c.env, c.executionCtx), () => safeJson("temporary_unavailable", 200)),
+);
+app.all("/api/bot/*", async (c) =>
+  await isolated(c, "bot-api", () => botApp.fetch(c.req.raw, c.env, c.executionCtx), () => safeJson("temporary_unavailable", 200)),
+);
 
-// Payments, licenses, admin, webhooks
-app.route("/api/plans", paymentsApp);
-app.route("/api/version", paymentsApp);
-app.route("/api/license", paymentsApp);
-app.route("/api/activate", paymentsApp);
-app.route("/activate", paymentsApp);
-app.route("/api/trial", paymentsApp);
-app.route("/api/admin", paymentsApp);
-app.route("/webhook", paymentsApp);
-app.route("/api/quick-key", paymentsApp);
-app.route("/api/quick_key", paymentsApp);
-app.route("/api/operator", paymentsApp);
-app.route("/api/status", paymentsApp);
-app.route("/api/node-report", paymentsApp);
-app.route("/download", paymentsApp);
+// Payments, licenses, admin, webhooks — webhooks must not 500 to providers.
+const paymentsHandler = (label: string) => async (c: any) =>
+  await isolated(c, label, () => paymentsApp.fetch(c.req.raw, c.env, c.executionCtx), () => {
+    const p = new URL(c.req.url).pathname;
+    if (p.startsWith("/webhook/")) return safeJson("ok", 200); // ack webhook to avoid retries storms
+    return safeJson("temporary_unavailable", 503);
+  });
+for (const p of ["/api/plans/*", "/api/plans", "/api/version", "/api/version/*", "/api/license", "/api/license/*", "/api/activate", "/api/activate/*", "/activate/*", "/api/trial", "/api/trial/*", "/api/admin/*", "/webhook/*", "/api/quick-key", "/api/quick-key/*", "/api/quick_key", "/api/quick_key/*", "/api/operator", "/api/operator/*", "/api/status", "/api/status/*", "/api/node-report", "/api/node-report/*", "/download/*"]) {
+  app.all(p, paymentsHandler("payments"));
+}
 
 // Mini app / site APIs
-app.route("/api/site", webappApp);
-app.route("/api/webapp", webappApp);
-app.route("/legal", webappApp);
+for (const p of ["/api/site/*", "/api/webapp/*", "/legal/*"]) {
+  app.all(p, async (c) => await isolated(c, "webapp", () => webappApp.fetch(c.req.raw, c.env, c.executionCtx), () => safeJson("temporary_unavailable", 503)));
+}
 
-// AI assistant
-app.route("/api/ai", aiApp);
+// AI assistant — isolated so it never breaks anything else.
+app.all("/api/ai/*", async (c) =>
+  await isolated(c, "ai", () => aiApp.fetch(c.req.raw, c.env, c.executionCtx), () => safeJson("temporary_unavailable", 200)),
+);
 
-// Fallback: delegate any unmatched route to legacy worker implementation.
-app.all("*", async (c) => (await import("../worker")).default.fetch(c.req.raw, c.env, c.executionCtx));
+// Fallback: delegate any unmatched route to legacy worker implementation, but isolated.
+app.all("*", async (c) =>
+  await isolated(c, "legacy", async () => (await import("../worker") as any).default.fetch(c.req.raw, c.env, c.executionCtx), () => safeJson("temporary_unavailable", 503)),
+);
 
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    const worker = (await import("../worker")).default as any;
-    if (typeof worker.scheduled === "function") return worker.scheduled(event, env, ctx);
+    ctx.waitUntil((async () => {
+      try {
+        const worker = (await import("../worker")).default as any;
+        if (typeof worker.scheduled === "function") await worker.scheduled(event, env, ctx as any);
+      } catch (err) {
+        console.error("[scheduled]", String(err));
+      }
+    })());
   },
 };

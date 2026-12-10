@@ -859,22 +859,46 @@ async function isRevoked(env: Env, token: string): Promise<boolean> {
 }
 
 async function recordHwidDaily(env: Env, token: string, clientKey: string): Promise<boolean> {
-  if (!env.DB) return true;
   const limit = Math.max(1, Math.min(5, parseInt(env.HWID_DAILY_DEVICE_LIMIT || "2", 10) || 2));
   const fp = await tokenFp(token);
   const day = new Date().toISOString().slice(0, 10);
+
+  // Problem 2: Cache API counters first = 0 D1 writes on hot path.
+  try {
+    const cache = (caches as any).default;
+    if (cache) {
+      const seenReq = new Request(`https://internal.tasko.local/hwid-seen/${encodeURIComponent(fp)}/${encodeURIComponent(day)}/${encodeURIComponent(clientKey)}`);
+      const countReq = new Request(`https://internal.tasko.local/hwid-count/${encodeURIComponent(fp)}/${encodeURIComponent(day)}`);
+      const seenHit = await cache.match(seenReq);
+      if (seenHit) return true;
+      const countHit = await cache.match(countReq);
+      let count = countHit ? (parseInt((await countHit.text()) || "0", 10) || 0) : 0;
+      // Sync with in-memory isolate counter to reduce cache races.
+      const memCount = cacheGet<number>(`hwid-count:${fp}:${day}`);
+      if (typeof memCount === "number" && memCount > count) count = memCount;
+      if (count >= limit) return false;
+      await cache.put(seenReq, new Response("1", { headers: { "content-type": "text/plain", "cache-control": "max-age=172800" } }));
+      await cache.put(countReq, new Response(String(count + 1), { headers: { "content-type": "text/plain", "cache-control": "max-age=172800" } }));
+      cacheSet(`hwid-seen:${fp}:${day}:${clientKey}`, true);
+      cacheSet(`hwid-count:${fp}:${day}`, count + 1);
+      return true;
+    }
+  } catch {
+    // fall through to D1
+  }
+
+  if (!env.DB) return true;
   const now = Math.floor(Date.now() / 1000);
   const seenKey = `hwid-seen:${fp}:${day}:${clientKey}`;
   if (cacheGet<boolean>(seenKey)) return true;
   const countKey = `hwid-count:${fp}:${day}`;
   let count = cacheGet<number>(countKey);
   if (count === undefined) {
-    const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2").bind(fp, day).first<{c:number}>();
+    const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2").bind(fp, day).first<{c:number}>;
     count = Number(countRow?.c || 0);
     cacheSet(countKey, count);
   }
   if (count >= limit) {
-    // The isolate may not have seen this device yet even though the daily row exists.
     const exists = await env.DB.prepare("SELECT 1 as x FROM hwid_daily WHERE token_fp=?1 AND day_utc=?2 AND client_key=?3").bind(fp, day, clientKey).first();
     if (exists) { cacheSet(seenKey, true); return true; }
     return false;
@@ -949,6 +973,8 @@ function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<strin
     "profile-title": title.slice(0, 25),
     "profile-update-interval": "12",
     "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${payload.exp || 0}`,
+    // Problem 1: edge-cache subscription bodies (15-30 min) to save Worker invocations.
+    "cache-control": "public, max-age=900, s-maxage=1800, stale-while-revalidate=300",
   };
   if (daysLeft <= 7) {
     h["sub-expire"] = "true";
@@ -995,7 +1021,48 @@ function parseVlessLink(link: string): { uuid: string; host: string; port: numbe
   }
 }
 
-function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets: string; length: string; interval: string }): any | null {
+function parseWireguardLink(link: string): { privateKey: string; address: string[]; peers: any[]; mtu?: number; reserved?: number[] } | null {
+  try {
+    const raw = String(link || "").trim();
+    const u = new URL(raw.startsWith("wg://") ? "wireguard://" + raw.slice(5) : raw);
+    if (u.protocol.toLowerCase() !== "wireguard:") return null;
+    const privateKey = decodeURIComponent(u.username || "");
+    const host = u.hostname;
+    const port = parseInt(u.port || "2408", 10) || 2408;
+    const q = parseQuery(u.search);
+    const publicKey = q.get("publickey") || q.get("publicKey") || q.get("pbk") || "";
+    const address = (q.get("address") || "172.16.0.2/32").split(",").map(s => s.trim()).filter(Boolean);
+    const mtu = parseInt(q.get("mtu") || "1280", 10) || 1280;
+    const reservedRaw = (q.get("reserved") || "").split(",").map(s => s.trim()).filter(Boolean);
+    const reserved = reservedRaw.length ? reservedRaw.map(n => parseInt(n, 10)).filter(n => Number.isFinite(n)) : undefined;
+    if (!privateKey || !host || !publicKey) return null;
+    return {
+      privateKey,
+      address,
+      mtu,
+      reserved,
+      peers: [{ publicKey, endpoint: `${host}:${port}`, keepAlive: parseInt(q.get("keepalive") || "25", 10) || 25 }],
+    };
+  } catch { return null; }
+}
+
+function buildWarpWireguardOutbound(link: string, tag = "warp"): any | null {
+  const wg = parseWireguardLink(link);
+  if (!wg) return null;
+  return {
+    tag,
+    protocol: "wireguard",
+    settings: {
+      secretKey: wg.privateKey,
+      address: wg.address,
+      peers: wg.peers,
+      mtu: wg.mtu,
+      ...(wg.reserved ? { reserved: wg.reserved } : {}),
+    },
+  };
+}
+
+function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets: string; length: string; interval: string }, dialerProxy?: string): any | null {
   const p = parseVlessLink(link);
   if (!p) return null;
   const q = p.query;
@@ -1012,9 +1079,8 @@ function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets:
     wsSettings: network === "ws" ? { path, headers: { Host: hostHeader } } : undefined,
     tlsSettings: security === "tls" ? { serverName: sni, allowInsecure: false, fingerprint: fp, ...(alpn.length ? { alpn } : {}) } : undefined,
   };
-  if (fragment) {
-    // xray fragment settings (sockopt.dialerProxy not used here; fragment via sockopt where supported)
-    streamSettings.sockopt = { dialerProxy: "", tcpNoDelay: true };
+  if (fragment || dialerProxy) {
+    streamSettings.sockopt = { ...(streamSettings.sockopt || {}), dialerProxy: dialerProxy || "", tcpNoDelay: true };
   }
   const outbound: any = {
     tag,
@@ -1025,11 +1091,6 @@ function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets:
     streamSettings,
   };
   if (fragment) {
-    outbound.streamSettings.sockopt = {
-      ...(outbound.streamSettings.sockopt || {}),
-      tcpNoDelay: true,
-    };
-    // Xray-core fragment via "fragment" in outbound streamSettings for some clients; also add as top-level knob for INCY/Xray JSON
     outbound.streamSettings.fragment = {
       packets: fragment.packets,
       length: fragment.length,
@@ -1039,12 +1100,14 @@ function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets:
   return outbound;
 }
 
-function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: boolean; name?: string }): string | null {
-  const proxy = buildVlessWsOutbound(proxyLink, "proxy");
+function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: boolean; name?: string; warpLink?: string }): string | null {
+  // Problem 3.2: optionally wrap dirty/free node through WARP via dialerProxy for clean exit IP.
+  const warpOut = opts?.warpLink ? buildWarpWireguardOutbound(opts.warpLink, "warp") : null;
+  const proxy = buildVlessWsOutbound(proxyLink, "proxy", undefined, warpOut ? "warp" : undefined);
   if (!proxy) return null;
   const direct: any = { tag: "direct", protocol: "freedom" };
   const block: any = { tag: "block", protocol: "blackhole" };
-  const outbounds = [proxy, direct, block];
+  const outbounds = warpOut ? [proxy, warpOut, direct, block] : [proxy, direct, block];
   const routing: any = {
     domainStrategy: "AsIs",
     rules: [
@@ -1091,7 +1154,8 @@ async function pickTelegramOnlyBridgeLink(env: Env, token: string): Promise<stri
 
 async function buildExpiredTelegramOnlyFeed(env: Env, token: string): Promise<string> {
   const link = await pickTelegramOnlyBridgeLink(env, token);
-  const cfg = link ? buildTelegramOnlyXrayConfig(link, { expiredMode: true }) : null;
+  const warp = await pickWarpLink(env, token).catch(() => null);
+  const cfg = link ? buildTelegramOnlyXrayConfig(link, { expiredMode: true, warpLink: warp || undefined }) : null;
   if (cfg) return cfg;
   // last-resort: no bridge configured; return explicit message as empty-ish profile
   return JSON.stringify({ error: "bridge_unavailable", message: "Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot" });
@@ -1278,13 +1342,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const bypassBase = bypassPool.find(l => l.split("#")[0] !== (fastNode || "").split("#")[0]) || bypassPool[0] || fastNode;
   if (bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
 
-  // 4) 🐢 Резервный путь (Медленный) — emergency CF bridge
-  if (emergencyNorm) {
-    pushUnique(renameLink(emergencyNorm, "🐢 Резервный путь (Медленный)"));
-  } else if (warp) {
-    pushUnique(normalizeWarpLink(warp, "🐢 Резервный путь (Медленный)"));
+  // 4) Emergency bridge LAST. Problem 7: only for paid/verified users, never for trial.
+  // Keep canonical 4th profile name so the 4-profile contract/order stays intact.
+  const name4 = '🐢 Резервный путь (Медленный)';
+  if (isPaid && emergencyNorm) {
+    pushUnique(renameLink(emergencyNorm, name4));
+  } else if (isPaid && warp) {
+    pushUnique(normalizeWarpLink(warp, name4));
   } else if (bypassBase) {
-    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), "🐢 Резервный путь (Медленный)"));
+    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
   }
 
   // Ensure exactly 4 profiles in strict order when possible (fill only from real nodes/bridge)
@@ -1379,7 +1445,8 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
     for (let i = 0; i < snap.length && out.length < 160; i++) pushUnique(renameLink(snap[i], i === 0 ? "? Auto (fast)" : `Auto ${i + 1}`));
     if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
   }
-    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
+    // Problem 7: emergency LAST (Auto 4) and only for paid/verified users; never for trial.
+    if (isPaid && emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 4 (Emergency CF)"));
   return out.join("\n") + (out.length ? "\n" : "");
 }
 
@@ -1708,17 +1775,15 @@ async function handleActivatePage(req: Request, env: Env, tokenFromPath: string)
   const base = publicBase(env, req);
   const token = tokenFromPath.trim();
   const detected = detectOperatorFromRequest(req);
-  const opParam = detected.plmn ? `&operator=${encodeURIComponent(detected.plmn)}` : "";
   const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
-  const devSuffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
-  const subCompat = universalSubLink(String(token||""), env);
   const subIncy = universalSubLink(String(token||""), env);
+  const subCompat = universalSubLink(String(token||""), env);
   const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
   const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
   const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   const subDeep = `sub://${subB64}`;
-  const opLabel = detected.plmn ? `Определён оператор: ${detected.operator.toUpperCase()} (${detected.plmn})` : "Оператор будет выбран автоматически по сети";
-  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const opLabel = detected.plmn ? `Оператор: ${detected.operator.toUpperCase()} (${detected.plmn})` : "Оператор определится автоматически";
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#090D16">
@@ -1729,7 +1794,7 @@ main{max-width:640px;margin:0 auto;padding:32px 20px}
 h1{font-size:28px;margin:0 0 8px;font-weight:600}
 .card{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:20px;margin:16px 0}
 code{display:block;word-break:break-all;background:#090D16;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px;font-size:13px;color:rgba(232,237,246,.85)}
-a.btn{display:block;text-align:center;padding:14px;border-radius:14px;text-decoration:none;font-weight:600;margin-top:12px}
+a.btn,button.btn{display:block;text-align:center;padding:14px;border-radius:14px;text-decoration:none;font-weight:600;margin-top:12px;border:0;cursor:pointer;width:100%;box-sizing:border-box;font-size:16px}
 .primary{background:#10B981;color:#042F2E}
 .secondary{background:transparent;border:1px solid rgba(255,255,255,.14);color:#e8edf6}
 small{color:rgba(232,237,246,.6)}
@@ -1738,31 +1803,40 @@ small{color:rgba(232,237,246,.6)}
 </style></head><body><main>
 <h1>Активация TASKO VPN</h1>
 <p><small>${esc(opLabel)}. Подписка готова к подключению.</small></p>
+
+<div class="card">
+  <p><b>iPhone / iPad (INCY) — в 1 тап</b></p>
+  <p><small>Нажмите кнопку ниже — INCY откроется и добавит подписку автоматически (без ручного копирования).</small></p>
+  <a class="btn primary" id="incyBtn" href="${esc(incyDeep)}">Открыть в INCY (1 тап)</a>
+  <div class="row">
+    <a class="btn secondary" href="${esc(subDeep)}">Добавить по sub://</a>
+    <button class="btn secondary" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('subLink').textContent).then(()=>{this.textContent='Скопировано';setTimeout(()=>this.textContent='Скопировать ссылку',1500);})">Скопировать ссылку</button>
+  </div>
+  <p style="margin-top:14px"><small>Если кнопка не сработала, скопируйте ссылку и вставьте в INCY вручную:</small></p>
+  <code id="subLink">${esc(subIncy)}</code>
+</div>
+
 <div class="card">
   <p><b>Android (TASKO VPN)</b></p>
   <a class="btn primary" href="${esc(deepLink)}">Открыть в TASKO VPN</a>
-  <p><small>Если приложение установлено, ссылка откроет активацию автоматически.</small></p>
-</div>
-<div class="card">
-  <p><b>iPhone / iPad (INCY)</b></p>
-  <p><small>Ссылка подписки уже содержит параметры для вашего оператора. Добавьте её в INCY одним из способов:</small></p>
-  <div class="row">
-    <a class="btn primary" href="${esc(incyDeep)}">Открыть в INCY</a>
-    <a class="btn secondary" href="${esc(subDeep)}">Добавить по sub://</a>
-  </div>
-  <p style="margin-top:14px"><small>Если диплинк не сработал, скопируйте ссылку подписки и вставьте в INCY вручную:</small></p>
-  <code>${esc(subIncy)}</code>
-
-  <p style="margin-top:14px"><small>Если основной домен недоступен без VPN, используйте запасную ссылку (jsDelivr):</small></p>
-  <code id="bootstrapLink">https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/bundle.json</code>
-  <button class="btn secondary" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('bootstrapLink').textContent).then(()=>{this.textContent='Скопировано'; setTimeout(()=>this.textContent='Скопировать запасную ссылку',1500);})">Скопировать запасную ссылку</button>
-</div>
-<div class="card">
-  <p><b>Ссылка активации (резерв)</b></p>
+  <p><small>Если приложение не открылось, скопируйте ссылку активации ниже.</small></p>
   <code>${esc(deepLink)}</code>
-  <p style="margin-top:12px"><small>Подписка для клиента TASKO VPN (Android): </small></p>
+</div>
+
+<div class="card">
+  <p><b>Ссылка подписки (универсальная)</b></p>
   <code>${esc(subCompat)}</code>
 </div>
+<script>
+  // Best-effort 1-tap auto-import on iOS when opened from Safari.
+  (function(){
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    var p = new URLSearchParams(location.search);
+    if (isIOS && p.get('auto') === '1') {
+      setTimeout(function(){ location.href = document.getElementById('incyBtn').href; }, 250);
+    }
+  })();
+</script>
 </main></body></html>`;
   return text(200, html, origin, "text/html; charset=utf-8");
 }
@@ -4265,9 +4339,115 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
   return json(200, { ok: true });
 }
 
+async function backupD1ToTelegramAndGitHub(env: Env): Promise<void> {
+  if (!env.DB) return;
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  // Dump critical tables (problem 6).
+  const dump: Record<string, unknown> = { exported_at: now.toISOString(), tables: {} as Record<string, unknown[]> };
+  const tables = ["bot_licenses", "partner_balances", "referrals"];
+  for (const t of tables) {
+    try {
+      const rows = await env.DB.prepare(`SELECT * FROM ${t}`).all<any>();
+      (dump.tables as any)[t] = (rows as any).results || [];
+    } catch (e) {
+      (dump.tables as any)[t] = { error: String(e) };
+    }
+  }
+  const plain = JSON.stringify(dump);
+  const bytes = new TextEncoder().encode(plain);
+
+  // Encrypt if BACKUP_ENCRYPTION_KEY is set (AES-GCM).
+  let payload = bytes;
+  let filename = `taskovpn-backup-${stamp}.json`;
+  let contentType = "application/json";
+  const encKey = String((env as any).BACKUP_ENCRYPTION_KEY || "").trim();
+  if (encKey) {
+    try {
+      const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encKey));
+      const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt"]);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes));
+      const packed = new Uint8Array(iv.length + ct.length);
+      packed.set(iv, 0); packed.set(ct, iv.length);
+      payload = packed;
+      filename = `taskovpn-backup-${stamp}.json.enc`;
+      contentType = "application/octet-stream";
+    } catch (e) {
+      console.error("[backup] encrypt failed, sending plaintext json", String(e));
+      payload = bytes; filename = `taskovpn-backup-${stamp}.json`; contentType = "application/json";
+    }
+  }
+
+  // Send to Telegram channel/chat as document (free unlimited cloud).
+  const botToken = String((env as any).BOT_TOKEN || env.BOT_TOKEN || "").trim();
+  const chatId = String((env as any).BACKUP_TG_CHAT_ID || "").trim();
+  if (botToken && chatId) {
+    try {
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", `TASKO backup ${stamp} (${tables.join(",")})`);
+      const blob = new Blob([payload], { type: contentType });
+      form.append("document", blob, filename);
+      const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: "POST", body: form });
+      if (!tgResp.ok) console.error("[backup] telegram send failed", tgResp.status, await tgResp.text().catch(()=>""));
+    } catch (e) {
+      console.error("[backup] telegram error", String(e));
+    }
+  }
+
+  // Commit to private GitHub repo via REST API.
+  const ghRepo = String((env as any).BACKUP_GITHUB_REPO || "").trim(); // owner/repo
+  const ghToken = String((env as any).BACKUP_GITHUB_TOKEN || "").trim();
+  const ghBranch = String((env as any).BACKUP_GITHUB_BRANCH || "main").trim();
+  if (ghRepo && ghToken) {
+    try {
+      const path = `backups/${filename}`;
+      // GitHub contents API expects base64
+      let b64 = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < payload.length; i += chunk) {
+        b64 += String.fromCharCode(...payload.subarray(i, i + chunk));
+      }
+      b64 = btoa(b64);
+      const api = `https://api.github.com/repos/${ghRepo}/contents/${encodeURIComponent(path).replace(/%2F/g, "/")}`;
+      const res = await fetch(api, {
+        method: "PUT",
+        headers: {
+          "authorization": `Bearer ${ghToken}`,
+          "accept": "application/vnd.github+json",
+          "content-type": "application/json",
+          "user-agent": "taskovpn-backup-worker",
+        },
+        body: JSON.stringify({ message: `backup: ${stamp}`, content: b64, branch: ghBranch }),
+      });
+      if (!res.ok) console.error("[backup] github put failed", res.status, await res.text().catch(()=>""));
+    } catch (e) {
+      console.error("[backup] github error", String(e));
+    }
+  }
+}
+
+async function maybeRunBackup(env: Env): Promise<void> {
+  // Run every ~6 hours. Use Cache API lock to avoid duplicate runs across isolates.
+  try {
+    const cache = (caches as any).default;
+    const now = Date.now();
+    const slot = Math.floor(now / (6 * 3600 * 1000)); // 6-hour slot
+    const key = new Request(`https://internal.tasko.local/backup-slot/${slot}`);
+    const hit = cache ? await cache.match(key) : null;
+    if (hit) return;
+    await backupD1ToTelegramAndGitHub(env);
+    if (cache) await cache.put(key, new Response("1", { headers: { "cache-control": "max-age=25200" } }));
+  } catch (e) {
+    console.error("[backup] failed", String(e));
+  }
+}
+
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(handleScheduledRetention(env));
+    ctx.waitUntil(maybeRunBackup(env));
   },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);

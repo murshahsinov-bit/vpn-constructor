@@ -147,7 +147,30 @@ object ShieldRepository {
                 "subscription sync: configs=${result.configCount} ok=${result.successCount} " +
                     "fail=${result.failureCount}",
             )
-            val failed = isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)
+            var failed = isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)
+            if (failed) {
+                // Problem 4: reserve contour when workers.dev/pages.dev are blocked in RF.
+                // Try alternate panel bases (GitHub Pages/jsDelivr-backed endpoints) with the same token.
+                val altUrls = license?.let { ShieldConfig.licenseSubscriptionFallbackUrls(it.token, operatorPlmn, subscriptionUrl) }.orEmpty()
+                for (altUrl in altUrls) {
+                    runCatching {
+                        val altSub = (MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID) ?: cache.subscription).apply { url = altUrl }
+                        MmkvManager.encodeSubscription(ShieldConfig.SUBSCRIPTION_ID, altSub)
+                        val altCache = MmkvManager.decodeSubscriptions().firstOrNull { it.guid == ShieldConfig.SUBSCRIPTION_ID } ?: continue
+                        val altResult = AngConfigManager.updateConfigViaSub(altCache)
+                        LogUtil.i(TAG, "subscription fallback sync via $altUrl: ok=${altResult.successCount} fail=${altResult.failureCount}")
+                        if (!isSubscriptionRefreshFailure(altResult, imported.isNotEmpty(), failOnRefreshError)) {
+                            failed = false
+                        }
+                    }.onFailure { LogUtil.w(TAG, "subscription fallback failed: $altUrl ${it.message}") }
+                    if (!failed) break
+                }
+                // Restore canonical URL for future refreshes.
+                runCatching {
+                    val restore = (MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID) ?: cache.subscription).apply { url = subscriptionUrl }
+                    MmkvManager.encodeSubscription(ShieldConfig.SUBSCRIPTION_ID, restore)
+                }
+            }
             if (failed) {
                 val backupImported = runCatching { tryImportBackupNodes(cache.guid) }.getOrDefault(0)
                 if (backupImported > 0) {
