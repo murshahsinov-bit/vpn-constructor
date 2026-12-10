@@ -1185,7 +1185,40 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
                 except Exception:
                     code = None
             ok = (p.returncode == 0 and code in (200, 204))
-            return (ok, round(latency, 1) if ok else None)
+            if not ok:
+                return (False, None)
+
+            # #4 active probe: download 500 KB chunk through tunnel (timeout 4s).
+            # Drops nodes where TCP/TLS handshakes pass but real transfer stalls (mobile/RF).
+            dl_timeout = max(2, int(os.getenv("FREE_NODES_DL_TIMEOUT_SEC", "4")))
+            dl_bytes = max(128 * 1024, int(os.getenv("FREE_NODES_DL_BYTES", str(512 * 1024))))
+            dl_urls = [
+                f"https://speed.cloudflare.com/__down?bytes={dl_bytes}",
+                "https://proof.ovh.net/files/1Mb.dat",
+            ]
+            dl_ok = False
+            for dl_url in dl_urls:
+                try:
+                    out_path = Path(tmp) / "chunk.bin"
+                    # -r limits range for the OVH file; cloudflare endpoint honors bytes param.
+                    range_arg = ["-r", f"0-{dl_bytes - 1}"] if "proof.ovh.net" in dl_url else []
+                    dl_cmd = [curl, "-sS", "-L", "-m", str(dl_timeout), "--socks5-hostname", f"127.0.0.1:{socks_port}", *range_arg, "-o", str(out_path), "-w", "%{http_code}", dl_url]
+                    dp = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=dl_timeout + 5)
+                    http_code = 0
+                    try:
+                        http_code = int((dp.stdout or "").strip()[-3:])
+                    except Exception:
+                        http_code = 0
+                    size = out_path.stat().st_size if out_path.exists() else 0
+                    if dp.returncode == 0 and http_code in (200, 206) and size >= min(dl_bytes, 256 * 1024):
+                        dl_ok = True
+                        break
+                except Exception:
+                    continue
+            if not dl_ok:
+                return (False, None)
+
+            return (True, round(latency, 1))
         except Exception:
             return (False, None)
         finally:
@@ -1258,6 +1291,22 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                         if link in allowed:
                             passed.add(link)
                     out = [l for l in links if l in passed][:max(30, target_ok)]
+                    # #4: xray-knife doesn't do 500KB transfer test; apply download probe on passed nodes.
+                    xray_bin = _find_xray_bin()
+                    if xray_bin and out and not (os.getenv("FREE_NODES_SKIP_DL_PROBE", "0").strip().lower() in {"1", "true", "yes"}):
+                        dl_checked: list[str] = []
+                        base_port = 21000 + random.randint(0, 300)
+                        for i, link in enumerate(out[:40]):
+                            if _build_deadline_exceeded():
+                                dl_checked.extend(out[i:])
+                                break
+                            ok, _lat = _xray_generate204_one(link, xray_bin, base_port + (i % 10), timeout_s=max(4, int(timeout_ms / 1000) + 2))
+                            if ok:
+                                dl_checked.append(link)
+                            if len(dl_checked) >= target_ok:
+                                break
+                        if dl_checked:
+                            out = dl_checked
                     try:
                         _PARTIAL_LINKS[:] = list(dict.fromkeys(out))
                         _save_partial_snapshot()
@@ -1493,12 +1542,15 @@ def write_outputs(
     status: dict[str, Any] | None = None,
     telegram_nodes: list[dict[str, Any]] | None = None,
     cf_proxy_ips: list[str] | None = None,
+    tls_fallback_links: list[str] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = updated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     emergency_bridges = _select_emergency_bridges(links, limit=5)
     incy = [link for link in links if _incy_compatible(link)] or list(links)
+    tls_fb = [str(x).strip() for x in (tls_fallback_links or []) if str(x).strip()]
+    tls_fb_set = set(tls_fb)
     snapshot: dict[str, Any] = {
         "updated_at": stamp,
         "count": len(links),
@@ -1506,6 +1558,13 @@ def write_outputs(
         "emergency_bridges": emergency_bridges,
         "telegram_nodes": telegram_nodes or [],
     }
+    # Problem #3: mark TLS-fallback nodes so clients can deprioritize them.
+    if tls_fb:
+        snapshot["tls_fallback_links"] = tls_fb
+        snapshot["items"] = [
+            {"uri": link, "latency_ms": None, "tls_fallback": link in tls_fb_set, "g204_ok": link not in tls_fb_set}
+            for link in links
+        ]
     if cf_proxy_ips:
         snapshot["cf_proxy_ips"] = [str(x).strip() for x in cf_proxy_ips if str(x).strip()]
     if status is not None:
@@ -1610,6 +1669,7 @@ def build_snapshot(
     fallback_target = max(15, min(20, int(os.getenv("FREE_NODES_TLS_FALLBACK_TARGET", "20"))))
     g204_ran = bool(_find_xray_bin() or os.getenv("XRAY_KNIFE_BIN")) and not (os.getenv("FREE_NODES_SKIP_GENERATE204", "0").strip().lower() in {"1", "true", "yes"} or os.getenv("PYTEST_CURRENT_TEST"))
 
+    tls_fallback_selected: list[str] = []
     if filtered:
         dropped = [l for l in selected if l not in set(filtered)]
         for link in dropped:
@@ -1618,6 +1678,7 @@ def build_snapshot(
         latencies = {k: v for k, v in latencies.items() if k in set(selected)}
 
     # Fallback: when real generate_204 gives too few nodes, top up from strict TLS-passed candidates (<1000ms).
+    # Mark them as tls_fallback so worker/client can deprioritize them (Problem #3).
     if g204_ran and len(selected) < min_g204:
         existing = set(selected)
         tls_fallback = []
@@ -1635,6 +1696,7 @@ def build_snapshot(
             print(f"[build] g204 insufficient ({len(selected)} < {min_g204}); adding {len(tls_fallback)} TLS-fallback nodes (<1000ms)", flush=True)
             for link in tls_fallback:
                 latencies.setdefault(link, tls_latencies.get(link, 99999))
+            tls_fallback_selected.extend(tls_fallback)
             selected = list(dict.fromkeys(list(selected) + tls_fallback))
         elif not selected and tls_pool:
             # last resort: keep best TLS-passed nodes so snapshot is never empty
@@ -1647,6 +1709,7 @@ def build_snapshot(
                     break
             if emergency:
                 print(f"[build] g204 returned 0; using {len(emergency)} TLS-fallback nodes (<1000ms) to avoid empty snapshot", flush=True)
+                tls_fallback_selected.extend(emergency)
                 selected = emergency
                 latencies = {k: v for k, v in tls_latencies.items() if k in set(selected)}
 
@@ -1698,6 +1761,7 @@ def build_snapshot(
         status=status,
         telegram_nodes=telegram_nodes,
         cf_proxy_ips=cf_proxy_ips,
+        tls_fallback_links=tls_fallback_selected,
     )
     _save_banlist(banlist, out)
                                                             

@@ -306,11 +306,27 @@ function subIdForTokenSync(token: string): string {
 function universalSubLink(token: string, env?: Env): string {
   const clean = String(token || "").trim();
   if (!clean) return "";
-  const owner = String((env as any)?.GITHUB_REPO_OWNER || "murshahsinov-bit").trim();
-  const repo = String((env as any)?.GITHUB_REPO_NAME || "vpn-constructor").trim();
-  const branch = String((env as any)?.GITHUB_REPO_BRANCH || "main").trim();
-  const subId = subIdForTokenSync(clean);
-  return `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/sub/${encodeURIComponent(subId)}`;
+  // New users/links: dynamic Pages endpoint (Cache API on worker side, TTL 10 min).
+  // Keep jsDelivr fallback in site/functions/[[path]].ts for old static links.
+  const base = publicBase(env as Env, undefined).replace(/\/+$/, "");
+  return `${base}/sub/${encodeURIComponent(clean)}`;
+}
+
+async function invalidateSubCacheForToken(env: Env, token: string): Promise<void> {
+  const cache = getCache();
+  const clean = String(token || "").trim();
+  if (!cache || !clean) return;
+  const base = publicBase(env, undefined).replace(/\/+$/, "");
+  const urls = [
+    `${base}/sub/${encodeURIComponent(clean)}`,
+    `${base}/sub/${encodeURIComponent(clean)}?`,
+  ];
+  // Also invalidate common legacy query-style endpoints that may include token.
+  for (const p of ["/sub/incy.txt", "/sub/auto_happ.txt", "/sub/auto-happ.txt", "/sub/happ_auto.txt", "/sub/happ-auto.txt", "/sub/auto.txt"]) {
+    urls.push(`${base}${p}?token=${encodeURIComponent(clean)}`);
+    urls.push(`${base}${p}?token=${encodeURIComponent(clean)}&__universal=1`);
+  }
+  await Promise.all(urls.map((u) => cache.delete(new Request(u, { method: "GET" })).catch(() => false)));
 }
 
 async function githubUpsertFile(env: Env, path: string, contentText: string, message: string): Promise<{ok:boolean; skipped?:boolean; error?:string}> {
@@ -342,6 +358,16 @@ async function githubUpsertFile(env: Env, path: string, contentText: string, mes
 }
 
 async function publishPersonalSub(env: Env, token: string, plmn = ""): Promise<{ok:boolean; subId?:string; url?:string; error?:string; skipped?:boolean}> {
+  // #2: do not publish static personal sub files for new users. Dynamic /sub/<token> on Pages/Worker
+  // is the source of truth; jsDelivr fallback in site/functions/[[path]].ts remains for legacy links.
+  // Keep this as an explicit no-op to avoid breaking callers while preventing new sub/* file churn.
+  const enabled = String((env as any).PUBLISH_PERSONAL_SUB_LEGACY || "").trim().toLowerCase();
+  if (enabled !== "1" && enabled !== "true" && enabled !== "yes") {
+    const clean = String(token || "").trim();
+    let subId = "";
+    try { if (clean) subId = await subFileIdForToken(clean); } catch {}
+    return { ok: true, skipped: true, subId: subId || undefined, url: clean ? universalSubLink(clean, env) : undefined, error: "disabled_for_new_users" };
+  }
   try {
     const subId = await subFileIdForToken(token);
     const content = await buildIncySubscriptionContent(env, token, plmn);
@@ -744,6 +770,19 @@ export async function listActiveDynamicNodes(env: Env, now = Math.floor(Date.now
   return out;
 }
 
+const DYN_NODE_LASTSEEN_TTL_MS = 15 * 60 * 1000;
+const DYN_NODE_CLEANUP_TTL_MS = 5 * 60 * 1000;
+
+async function cacheSeenRecently(cacheKey: string, ttlMs: number): Promise<boolean> {
+  const cache = getCache();
+  if (!cache) return false;
+  const req = new Request(`https://cache.taskovpn.internal/${cacheKey}`);
+  const hit = await cache.match(req).catch(() => null);
+  if (hit) return true;
+  await cache.put(req, new Response("1", { headers: { "cache-control": `max-age=${Math.max(60, Math.floor(ttlMs / 1000))}` } })).catch(() => null);
+  return false;
+}
+
 export async function registerDynamicNode(env: Env, link: string, now = Math.floor(Date.now() / 1000)): Promise<{ok: boolean; host?: string; expires_at?: number; error?: string}> {
   if (!env.DB) return { ok: false, error: "db_not_configured" };
   const l = String(link || "").trim();
@@ -757,6 +796,11 @@ export async function registerDynamicNode(env: Env, link: string, now = Math.flo
   if (!isTrycloudflareHost(host)) return { ok: false, error: "host_not_allowed" };
   const id = (await sha256Hex(`argo|${host}|${l}`)).slice(0, 32);
   const expiresAt = now + ARGO_TUNNEL_TTL_SECONDS;
+  // Limit last_seen D1 writes: refresh at most once per 15 minutes per node.
+  const seenKey = `dyn-node-seen:${id}`;
+  if (await cacheSeenRecently(seenKey, DYN_NODE_LASTSEEN_TTL_MS)) {
+    return { ok: true, host, expires_at: expiresAt, deferred: true } as any;
+  }
   await env.DB.prepare("INSERT INTO dynamic_nodes(id,kind,link,host,created_at,expires_at,last_seen_at) VALUES(?1,'argo',?2,?3,?4,?5,?4) ON CONFLICT(id) DO UPDATE SET link=excluded.link, host=excluded.host, last_seen_at=excluded.created_at, expires_at=excluded.expires_at")
     .bind(id, l, host, now, expiresAt).run();
   return { ok: true, host, expires_at: expiresAt };
@@ -930,20 +974,28 @@ function hasValidRealityParams(link: string): boolean {
   } catch { return false; }
 }
 
-async function fetchSnapshotEntries(env: Env): Promise<Array<{link:string;latency_ms:number}>> {
+type SnapshotEntry = {link:string; latency_ms:number; tlsFallback?: boolean};
+
+async function fetchSnapshotEntries(env: Env): Promise<SnapshotEntry[]> {
   try {
     const data = await fetchSnapshotData(env);
+    const fallbackSet = new Set<string>(
+      (Array.isArray((data as any)?.tls_fallback_links) ? (data as any).tls_fallback_links : [])
+        .filter((x: unknown): x is string => typeof x === "string")
+        .map((x: string) => x.trim())
+    );
     const items: unknown[] = Array.isArray((data as any)?.items) ? (data as any).items : [];
     if (items.length > 0 && typeof items[0] === "object" && items[0] !== null) {
       return items.map((it:any) => {
         const link = String(it?.uri || it?.link || it?.url || "").trim();
         const latency = Number(it?.latency_ms ?? it?.latency ?? it?.ping ?? NaN);
-        return { link, latency_ms: Number.isFinite(latency) && latency >= 0 ? latency : Number.POSITIVE_INFINITY };
+        const tlsFallback = it?.tls_fallback === true || it?.g204_ok === false || fallbackSet.has(link);
+        return { link, latency_ms: Number.isFinite(latency) && latency >= 0 ? latency : Number.POSITIVE_INFINITY, tlsFallback };
       }).filter(x => x.link.includes("://"));
     }
     const links: unknown[] = Array.isArray(data) ? data : Array.isArray((data as any)?.links) ? (data as any).links : [];
     return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://"))
-      .map(x => ({ link: x.trim(), latency_ms: Number.POSITIVE_INFINITY }));
+      .map(x => ({ link: x.trim(), latency_ms: Number.POSITIVE_INFINITY, tlsFallback: fallbackSet.has(x.trim()) }));
   } catch { return []; }
 }
 
@@ -979,16 +1031,17 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   const snapSeen = new Set<string>();
-  const snapshotTcp: Array<{link:string; latency_ms:number}> = [];
+  const snapshotTcp: Array<{link:string; latency_ms:number; tlsFallback?: boolean}> = [];
   for (const e of snapshotEntries) {
     const l = String(e.link || "").trim();
+    const tlsFallback = e.tlsFallback === true;
     const proto = l.toLowerCase();
     if (proto.startsWith("hy2://") || proto.startsWith("hysteria2://")) {
       const h = hardenHy2(l, operatorFragment);
       const key = h.split("#")[0];
       if (ownSeen.has(key) || snapSeen.has(key)) continue;
       snapSeen.add(key);
-      snapshotTcp.push({ link: h, latency_ms: e.latency_ms });
+      snapshotTcp.push({ link: h, latency_ms: e.latency_ms, tlsFallback });
       continue;
     }
     if (!l.startsWith("vless://")) continue;
@@ -998,11 +1051,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const key = h.split("#")[0];
     if (ownSeen.has(key) || snapSeen.has(key)) continue;
     snapSeen.add(key);
-    snapshotTcp.push({ link: h, latency_ms: e.latency_ms });
+    snapshotTcp.push({ link: h, latency_ms: e.latency_ms, tlsFallback });
   }
 
-  // Strictly sort snapshot nodes by latency_ms ascending (Infinity last)
-  snapshotTcp.sort((a,b) => (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
+  // Problem #3: real generate_204-passed nodes first, TLS-fallback nodes strictly after.
+  snapshotTcp.sort((a,b) => (Number(!!a.tlsFallback) - Number(!!b.tlsFallback)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
   const snapshotDirect = snapshotTcp.filter((x) => { try { const u = new URL(x.link); return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname); } catch { return false; } });
   const snapshotPreferred = (snapshotDirect.length ? snapshotDirect : snapshotTcp).slice(0, 150).map(x => x.link);
 
@@ -1066,7 +1119,7 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim();
   const rotateFp = mobileBadNetwork;
   const operatorFragment = mobileBadNetwork;
-  const snapshotLinks = await fetchSnapshot(env).catch(() => [] as string[]);
+  const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as SnapshotEntry[]);
   const custom = collectCustomFreeNodes(env).map((l, i) => {
     const p = l.trim().toLowerCase();
     if (p.startsWith("hy2://") || p.startsWith("hysteria2://")) return hardenHy2(l, operatorFragment);
@@ -1089,19 +1142,24 @@ export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid
   }
 
   const snapSeen = new Set<string>();
-  const snapshotVless: string[] = [];
-  for (const l of snapshotLinks) {
-    const p = l.trim().toLowerCase();
+  const snapshotGood: string[] = [];
+  const snapshotFallback: string[] = [];
+  for (const e of snapshotEntries) {
+    const l = String(e.link || "").trim();
+    const p = l.toLowerCase();
     const h = (p.startsWith("hy2://") || p.startsWith("hysteria2://"))
       ? hardenHy2(l, operatorFragment)
-      : (p.startsWith("vless://") ? hardenVless(l, ownFree.length + snapshotVless.length, rotateFp, operatorFragment) : "");
+      : (p.startsWith("vless://") ? hardenVless(l, ownFree.length + snapshotGood.length + snapshotFallback.length, rotateFp, operatorFragment) : "");
     if (!h) continue;
     const key = h.split("#")[0];
     if (ownSeen.has(key) || snapSeen.has(key)) continue;
     snapSeen.add(key);
-    snapshotVless.push(h);
+    (e.tlsFallback ? snapshotFallback : snapshotGood).push(h);
   }
-  const topSnapshot = await deterministicShuffle(snapshotVless, token, "tasko", 150);
+  // Problem #3: prefer real generate_204-passed nodes; TLS-fallback only after them.
+  const topGood = await deterministicShuffle(snapshotGood, token, "tasko", 150);
+  const topFallback = await deterministicShuffle(snapshotFallback, token, "tasko-fb", 150);
+  const topSnapshot = [...topGood, ...topFallback].slice(0, 150);
 
   const emergency = await pickEmergencyLink(env, token);
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
@@ -1200,6 +1258,27 @@ async function setTelegramWebhook(env: Env, origin: string): Promise<any> {
   }
 }
 
+async function getTelegramWebhookInfo(env: Env): Promise<any> {
+  const token = (env.BOT_TOKEN || "").trim();
+  if (!token) return { ok: false, error: "bot_token_not_configured" };
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+    const data: any = await resp.json().catch(() => ({}));
+    return { ok: !!data?.ok, result: data?.result || null, description: data?.description, error_code: data?.error_code };
+  } catch (e: any) {
+    return { ok: false, error: String(e?.message || e || "telegram_request_failed") };
+  }
+}
+
+function resolveWebhookFailoverOrigin(env: Env, currentOrigin: string): string {
+  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://taskovpn-sub.pages.dev").trim().replace(/\/+$/, "");
+  const primary = String((env as any).WEBHOOK_PRIMARY_ORIGIN || currentOrigin || "").trim().replace(/\/+$/, "");
+  // If we are already on fallback, keep it; otherwise prefer explicit pages.dev fallback.
+  if (currentOrigin.replace(/\/+$/, "") === explicit) return explicit;
+  // Default reserve is pages.dev per #7.
+  return explicit || primary || currentOrigin;
+}
+
 async function ensureTelegramWebhook(env: Env, origin: string, force = false): Promise<any> {
   const token = (env.BOT_TOKEN || "").trim();
   if (!token) return { ok: false, skipped: true, reason: "bot_token_not_configured" };
@@ -1213,6 +1292,10 @@ async function ensureTelegramWebhook(env: Env, origin: string, force = false): P
       const age = now - Number(row?.updated_at || 0);
       if (v?.url === webhookUrl && v?.ok === true && age >= 0 && age < 6 * 3600) {
         return { ok: true, skipped: true, url: webhookUrl, age_seconds: age };
+      }
+      // #7: if we previously failed over to reserve, don't overwrite it on routine health checks.
+      if (!force && v?.failover_to && String(v.failover_to).includes("/telegram/webhook") && age >= 0 && age < 6 * 3600) {
+        return { ok: true, skipped: true, failover_active: v.failover_to, url: String(v.failover_to), age_seconds: age };
       }
     } catch {}
   }
@@ -1228,7 +1311,39 @@ async function ensureTelegramWebhook(env: Env, origin: string, force = false): P
 
 async function handleHealth(req: Request, env: Env): Promise<Response> {
   const origin = new URL(req.url).origin;
-  const webhook = await ensureTelegramWebhook(env, origin, false).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+  const force = String(new URL(req.url).searchParams.get("fix_webhook") || "").trim() === "1";
+  let webhook = await ensureTelegramWebhook(env, origin, force).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+
+  // #7: failover - if primary workers.dev webhook is unhealthy, switch to reserve pages.dev.
+  try {
+    const info = await getTelegramWebhookInfo(env);
+    const currentUrl = String((info as any)?.result?.url || "").trim();
+    const pending = Number((info as any)?.result?.pending_update_count || 0);
+    const lastErr = String((info as any)?.result?.last_error_message || "").trim();
+    const lastErrDate = Number((info as any)?.result?.last_error_date || 0);
+    const now = Math.floor(Date.now() / 1000);
+    const recentErr = !!lastErr && (!lastErrDate || (now - lastErrDate) < 15 * 60);
+    const onWorkers = /\.workers\.dev\b/i.test(currentUrl) || /\.workers\.dev\b/i.test(origin);
+    const failoverOrigin = resolveWebhookFailoverOrigin(env, origin);
+    const shouldFailover = !!failoverOrigin && failoverOrigin !== origin.replace(/\/+$/, "") && onWorkers && (recentErr || !currentUrl || (pending > 0 && recentErr));
+    if (shouldFailover) {
+      const switched = await setTelegramWebhook(env, failoverOrigin);
+      // Persist failover marker so routine health checks on primary do not flip webhook back.
+      if ((switched as any)?.ok && env.DB) {
+        try {
+          const nowTs = Math.floor(Date.now() / 1000);
+          await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+            .bind("webhook_configured_v2", JSON.stringify({ ok: true, failover_to: `${failoverOrigin}/telegram/webhook`, from: currentUrl || origin, reason: lastErr || "workers_dev_unhealthy" }), nowTs).run();
+        } catch {}
+      }
+      webhook = { ...(webhook || {}), failover: { triggered: true, from: currentUrl || origin, to: `${failoverOrigin}/telegram/webhook`, reason: lastErr || "workers_dev_unhealthy", result: switched } };
+    } else {
+      webhook = { ...(webhook || {}), info: { url: currentUrl, pending_update_count: pending, has_recent_error: recentErr } };
+    }
+  } catch (e: any) {
+    webhook = { ...(webhook || {}), failover_check_error: String(e?.message || e) };
+  }
+
   return json(200, { status: "ok", edge: "cloudflare-worker", webhook }, req.headers.get("origin"));
 }
 
@@ -1466,6 +1581,17 @@ small{color:rgba(232,237,246,.6)}
   return text(200, html, origin, "text/html; charset=utf-8");
 }
 
+async function ensureTrialAbuseTables(db: D1Database): Promise<void> {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS trials (device_id TEXT PRIMARY KEY, subnet_hash TEXT, token_fp TEXT, created_at INTEGER, expires_at INTEGER, plan TEXT)`).run().catch(() => null);
+  await db.prepare(`CREATE TABLE IF NOT EXISTS trial_claims (claim_key TEXT PRIMARY KEY, tg_id TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL DEFAULT '', subnet_hash TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'trial', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL DEFAULT 0)`).run().catch(() => null);
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_claims_tg ON trial_claims(tg_id, kind)`).run().catch(() => null);
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_claims_device ON trial_claims(device_id, kind)`).run().catch(() => null);
+}
+
+function normalizeDeviceId(raw: unknown): string {
+  return String(raw || "").trim().slice(0, 128);
+}
+
 async function handleTrial(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
@@ -1475,7 +1601,7 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   if (!db) return json(503, { error: "D1 not configured" }, origin);
   let body:any = {};
   try { body = await req.json(); } catch { return json(400, { error: "invalid json" }, origin); }
-  const deviceId = String(body?.device_id || body?.deviceId || body?.hwid || "").trim();
+  const deviceId = normalizeDeviceId(body?.device_id || body?.deviceId || body?.hwid || body?.android_id || body?.androidId);
   const plan = "trial";
   const days = Math.max(1, Math.min(14, parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3));
   if (!deviceId) return json(400, { error: "device_id required" }, origin);
@@ -1483,19 +1609,44 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
   const subnet = ip.includes(".") ? ip.split(".").slice(0,3).join(".") : ip.split(":").slice(0,3).join(":");
   const subnetHash = (await sha256Hex(subnet)).slice(0,16);
   const now = Math.floor(Date.now()/1000);
-  const existing = await db.prepare("SELECT token_fp, expires_at FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<{token_fp:string,expires_at:number}>();
+  const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
+  await ensureTrialAbuseTables(db);
+  // #8 anti-abuse
+  if (tgId) {
+    const byPair = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND device_id=?2 AND kind='trial' LIMIT 1").bind(tgId, deviceId).first<any>();
+    if (byPair) return json(409, { ok:false, error: "trial_already_used", message: "Trial already used for this Telegram account and device." }, origin);
+    const byTg = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind IN ('trial','trial_tg') LIMIT 1").bind(tgId).first<any>();
+    if (byTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
+    const byDevice = await db.prepare("SELECT claim_key FROM trial_claims WHERE device_id=?1 AND kind IN ('trial','trial_device') LIMIT 1").bind(deviceId).first<any>();
+    if (byDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
+    // Legacy fallback: old records without trial_claims rows.
+    const legacyDevice = await db.prepare("SELECT token_fp FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<any>();
+    if (legacyDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
+    const legacyTg = await db.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND plan='trial' LIMIT 1").bind(tgId).first<any>();
+    if (legacyTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
+  } else {
+    const existing = await db.prepare("SELECT token_fp, expires_at FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<{token_fp:string,expires_at:number}>();
   if (existing) return json(409, { ok:false, error: "trial_already_used", message: "Пробный период уже был использован на этом устройстве." }, origin);
   const ipCount = await db.prepare("SELECT COUNT(*) as c FROM trials WHERE subnet_hash=?1 AND created_at>=?2").bind(subnetHash, now-86400).first<{c:number}>();
   if (Number(ipCount?.c||0) >= 2) return json(429, { ok:false, error:"trial_ip_limit", message:"С этого IP уже выдано слишком много пробных периодов." }, origin);
+  }
   const subId = crypto.randomUUID().replace(/-/g,"").slice(0,16);
   const payload: Svs1Payload = { v:1, sub: subId, plan, dev: String(body?.device || "any"), iat: now, exp: now + days*86400 };
   if (deviceId) payload.hwid = deviceId;
   const token = await issueSvs1(secret, payload);
   const fp = await tokenFp(token);
   await db.prepare("INSERT OR REPLACE INTO trials(device_id,subnet_hash,token_fp,created_at,expires_at,plan) VALUES(?1,?2,?3,?4,?5,?6)").bind(deviceId, subnetHash, fp, now, payload.exp, plan).run();
-  const base = publicBase(env, req);
-  const suffix = `&device_id=${encodeURIComponent(deviceId)}`;
-  const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
+  try {
+    const claimKey = tgId ? `trial:tg:${tgId}:dev:${deviceId}` : `trial:dev:${deviceId}`;
+    await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2,?3,?4,'trial',?5,?6)")
+      .bind(claimKey, tgId || "", deviceId, subnetHash, now, Number(payload.exp || 0)).run();
+    if (tgId) {
+      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2,'','', 'trial_tg',?3,?4)")
+        .bind(`trial_tg:${tgId}`, tgId, now, Number(payload.exp || 0)).run();
+      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,'',?2,?3,'trial_device',?4,?5)")
+        .bind(`trial_device:${deviceId}`, deviceId, subnetHash, now, Number(payload.exp || 0)).run();
+    }
+  } catch {}
   if (tgId) await maybeGramAds(env, tgId);
   const subPub = await publishPersonalSub(env, token, "").catch(()=>null as any);
   const subUrl = (subPub && (subPub as any).url) ? (subPub as any).url : universalSubLink(String(token||""), env);
@@ -1743,8 +1894,14 @@ async function applyPromo(env: Env, tgId: string, rawCode: unknown): Promise<{ o
         const baseExp = Math.max(now, Number(lic.expires_at || now));
         await env.DB!.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(baseExp + bonusDays * 86400, now, String(lic.license_key)).run();
       } else {
-        await issueLicenseToken(env, "m1", bonusDays, uid, "any");
+        const issued = await issueLicenseToken(env, "m1", bonusDays, uid, "any");
+        await invalidateSubCacheForToken(env, String((issued as any)?.token || "")).catch(() => null);
       }
+      // Invalidate current active license sub cache if we extended existing key.
+      try {
+        const lic2 = await env.DB!.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
+        if (lic2?.license_key) await invalidateSubCacheForToken(env, String(lic2.license_key));
+      } catch {}
       return { ok: true, code: promo.code, bonus_days: bonusDays, message: `Промокод активирован: +${bonusDays} дней к подписке.` };
     } catch {
       return { ok: false, message: "Не удалось применить промокод. Попробуйте позже." };
@@ -2163,6 +2320,7 @@ async function issueLicenseToken(env: Env, plan: string, days: number, userId: s
         .bind(token, String(userId||""), normalizePlan(plan), payload.exp, now, now, JSON.stringify({source:"worker",userId,plan,days})).run();
     } catch {}
   }
+  await invalidateSubCacheForToken(env, token).catch(() => null);
   return { token, payload };
 }
 
@@ -2322,10 +2480,12 @@ async function extendUserLicenseDays(env: Env, userId: string, days: number, rea
     const baseExp = Math.max(now, Number(lic.expires_at || now));
     const newExp = baseExp + addDays * 86400;
     try { await env.DB.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(newExp, now, String(lic.license_key)).run(); } catch {}
+    await invalidateSubCacheForToken(env, String(lic.license_key)).catch(() => null);
     return { ok: true, expires_at: newExp, license_key: String(lic.license_key) };
   }
   const issued = await issueLicenseToken(env, "m1", addDays, uid, "any");
   try { await env.DB.prepare("UPDATE bot_licenses SET payload_json=?1 WHERE license_key=?2").bind(JSON.stringify({ source: reason, days: addDays }).slice(0, 10000), issued.token).run(); } catch {}
+  await invalidateSubCacheForToken(env, String(issued.token || "")).catch(() => null);
   return { ok: true, expires_at: Number(issued.payload.exp || 0), license_key: issued.token };
 }
 
@@ -3466,7 +3626,99 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
 function makeComebackPromo(userId: string): string { const ymd = new Date().toISOString().slice(0,10).replace(/-/g, ""); const suffix = String(userId || "").replace(/\D/g, "").slice(-4).padStart(4, "0"); return `BACK20-${ymd}-${suffix}`.toUpperCase(); }
 async function retentionAlreadySent(env: Env, userId: string, kind: string, periodKey: string): Promise<boolean> { try { if (!env.DB) return false; await env.DB.prepare("CREATE TABLE IF NOT EXISTS retention_sent (tg_id TEXT NOT NULL, kind TEXT NOT NULL, period_key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tg_id, kind, period_key))").run(); const row = await env.DB.prepare("SELECT 1 as x FROM retention_sent WHERE tg_id=?1 AND kind=?2 AND period_key=?3 LIMIT 1").bind(userId, kind, periodKey).first<{x:number}>(); return !!(row as any)?.x; } catch { return false; } }
 async function markRetentionSent(env: Env, userId: string, kind: string, periodKey: string): Promise<void> { try { if (!env.DB) return; await env.DB.prepare("INSERT OR IGNORE INTO retention_sent(tg_id,kind,period_key,created_at) VALUES(?1,?2,?3,unixepoch())").bind(userId, kind, periodKey).run(); } catch {} }
-async function handleScheduledRetention(env: Env): Promise<void> { if (!env.DB || !(env.BOT_TOKEN || "").trim()) return; const now = Math.floor(Date.now() / 1000); const day = 86400; try { const fromTs = now + (2 * day); const toTs = now + (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at ASC LIMIT 200").bind(fromTs, toTs).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const periodKey = `exp:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "before_expiry_2d", periodKey)) continue; const daysLeft = Math.max(1, Math.ceil((Number((r as any).expires_at||0) - now) / day)); const text = `⏳ <b>Подписка TASKO VPN скоро закончится</b>\n\nДо окончания доступа осталось: <b>${daysLeft} дн.</b>\nПродлите доступ заранее, чтобы защищённое подключение продолжало работать без пауз.`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Продлить доступ", url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12") }], [{text:"Тарифы", callback_data:"buy"}]] } }); await markRetentionSent(env, uid, "before_expiry_2d", periodKey); } } catch {} try { const fromExp = now - (4 * day); const toExp = now - (3 * day); const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at DESC LIMIT 200").bind(fromExp, toExp).all<any>(); for (const r of ((rows as any).results || [])) { const uid = String((r as any).user_id || "").trim(); if (!uid || !/^\d+$/.test(uid)) continue; const hasActive = await env.DB.prepare("SELECT 1 as x FROM bot_licenses WHERE user_id=?1 AND status='active' AND expires_at > ?2 LIMIT 1").bind(uid, now).first<{x:number}>(); if ((hasActive as any)?.x) continue; const periodKey = `expired:${String((r as any).expires_at||0)}`; if (await retentionAlreadySent(env, uid, "after_expiry_3d", periodKey)) continue; const code = makeComebackPromo(uid); try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL DEFAULT 0, bonus_days INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)").run(); await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, active=1").bind(code, 20, 0, 1).run(); } catch {} const text = `🎁 <b>Возвращайтесь в TASKO VPN</b>\n\nВаша подписка закончилась. Для вас доступен персональный промокод: <code>${code}</code>\nСкидка 20% на следующий платёж (одно использование).`; await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text:"Открыть тарифы", callback_data:"buy" }], [{text:"Открыть мини-приложение", web_app:{url:(env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12")}}]] } }); await markRetentionSent(env, uid, "after_expiry_3d", periodKey); } } catch {} }
+
+async function flushNodeReportBuffer(env: Env, force = false): Promise<{flushed:number; buffered:number}> {
+  const NR_BUF = ((globalThis as any).__taskoNrBuf ||= new Map<string, {node:string; ok:number; bad:number; latencySum:number; latencyCount:number; lastReason:string; ip:string; lastTs:number}>());
+  const NR_STATE = ((globalThis as any).__taskoNrState ||= { lastFlush: 0, lastCleanup: 0, tableReady: false });
+  const now = Math.floor(Date.now() / 1000);
+  if (!env.DB) return { flushed: 0, buffered: NR_BUF.size };
+  const shouldFlush = force || NR_BUF.size >= 50 || (NR_STATE.lastFlush > 0 && (now - NR_STATE.lastFlush) >= 300) || (NR_STATE.lastFlush === 0 && NR_BUF.size > 0);
+  if (!shouldFlush) return { flushed: 0, buffered: NR_BUF.size };
+  const entries = Array.from(NR_BUF.values());
+  NR_BUF.clear();
+  NR_STATE.lastFlush = now;
+  let flushed = 0;
+  if (entries.length) {
+    if (!NR_STATE.tableReady) {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS node_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        node TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        latency_ms INTEGER NOT NULL DEFAULT 0,
+        reason TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )`).run().catch(() => null);
+      NR_STATE.tableReady = true;
+    }
+    const stmt = env.DB.prepare(`INSERT INTO node_reports(node, ok, latency_ms, reason, ip, created_at) VALUES (?1,?2,?3,?4,?5,?6)`);
+    for (let i = 0; i < entries.length; i += 25) {
+      const chunk = entries.slice(i, i + 25);
+      const batch = chunk.map((e) => stmt.bind(e.node, e.bad > e.ok ? 0 : 1, e.latencyCount ? Math.round(e.latencySum / e.latencyCount) : 0, (e.lastReason || "").slice(0, 120), (e.ip || "").slice(0, 64), Math.floor(e.lastTs || now)));
+      await env.DB.batch(batch).catch(async () => { for (const b of batch) await b.run().catch(() => null); });
+      flushed += chunk.length;
+    }
+  }
+  return { flushed, buffered: NR_BUF.size };
+}
+
+async function cleanupD1Retention(env: Env): Promise<void> {
+  if (!env.DB) return;
+  const now = Math.floor(Date.now() / 1000);
+  const cutoffUnix = now - 14 * 86400;
+  const cutoffDate = new Date(cutoffUnix * 1000).toISOString().slice(0, 10);
+  // #11: keep free D1 under 500MB by deleting stale telemetry/usage rows.
+  await env.DB.prepare(`DELETE FROM node_reports WHERE created_at < ?1`).bind(cutoffUnix).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM hwid_daily WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM ai_daily_usage WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
+}
+
+async function handleScheduledRetention(env: Env): Promise<void> {
+  if (!env.DB) return;
+  // #1/#11: flush buffered node reports and purge old telemetry even when bot token is absent.
+  await flushNodeReportBuffer(env, true).catch(() => null);
+  await cleanupD1Retention(env).catch(() => null);
+  if (!(env.BOT_TOKEN || "").trim()) return;
+  const now = Math.floor(Date.now() / 1000);
+  const day = 86400;
+  try {
+    const fromTs = now + (2 * day);
+    const toTs = now + (3 * day);
+    const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at ASC LIMIT 200").bind(fromTs, toTs).all<any>();
+    for (const r of ((rows as any).results || [])) {
+      const uid = String((r as any).user_id || "").trim();
+      if (!uid || !/^\d+$/.test(uid)) continue;
+      const periodKey = `exp:${String((r as any).expires_at || 0)}`;
+      if (await retentionAlreadySent(env, uid, "before_expiry_2d", periodKey)) continue;
+      const daysLeft = Math.max(1, Math.ceil((Number((r as any).expires_at || 0) - now) / day));
+      const text = `Подписка TASKO VPN скоро закончится.\n\nДо окончания доступа осталось: <b>${daysLeft} дн.</b>\nПродлите доступ заранее, чтобы защищённое подключение продолжило работать без пауз.`;
+      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Продлить доступ", url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12") }], [{ text: "Тарифы", callback_data: "buy" }]] } });
+      await markRetentionSent(env, uid, "before_expiry_2d", periodKey);
+    }
+  } catch {}
+  try {
+    const fromExp = now - (4 * day);
+    const toExp = now - (3 * day);
+    const rows = await env.DB.prepare("SELECT user_id, license_key, expires_at FROM bot_licenses WHERE status='active' AND expires_at > ?1 AND expires_at <= ?2 ORDER BY expires_at DESC LIMIT 200").bind(fromExp, toExp).all<any>();
+    for (const r of ((rows as any).results || [])) {
+      const uid = String((r as any).user_id || "").trim();
+      if (!uid || !/^\d+$/.test(uid)) continue;
+      const hasActive = await env.DB.prepare("SELECT 1 as x FROM bot_licenses WHERE user_id=?1 AND status='active' AND expires_at > ?2 LIMIT 1").bind(uid, now).first<{ x: number }>();
+      if ((hasActive as any)?.x) continue;
+      const periodKey = `expired:${String((r as any).expires_at || 0)}`;
+      if (await retentionAlreadySent(env, uid, "after_expiry_3d", periodKey)) continue;
+      const code = makeComebackPromo(uid);
+      try {
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, discount_percent INTEGER NOT NULL DEFAULT 0, bonus_days INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)").run();
+        await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, active=1").bind(code, 20, 0, 1).run();
+      } catch {}
+      const text = `Возвращайтесь в TASKO VPN\n\nВаша подписка закончилась. Для вас доступен персональный промокод: <code>${code}</code>\nСкидка 20% на следующий платёж (одно использование).`;
+      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Открыть тарифы", callback_data: "buy" }], [{ text: "Открыть мини-приложение", web_app: { url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12") } }]] } });
+      await markRetentionSent(env, uid, "after_expiry_3d", periodKey);
+    }
+  } catch {}
+}
+
 async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   let update: any = {};
@@ -3752,22 +4004,27 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         await setPromoWaiting(env, String(from.id));
         await tgEdit(env, chatId, msgId, "Отправьте промокод одним сообщением. Скидка применится к следующей покупке, бонусные дни начислятся сразу.", { reply_markup: { inline_keyboard: [[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data === "trial") {
-        // issue trial directly for this telegram user if not already issued
+        // #8 Anti-abuse: bot/mini-app trial must be bound to tg_id + ANDROID_ID (1 trial forever).
+        // Telegram callback has no ANDROID_ID, so do not issue unbound trial here.
         try {
           const uid = String(from.id);
           let existing: any = null;
-          if (env.DB) existing = await env.DB.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
-          if (existing?.license_key) {
-            const sub = universalSubLink(String(String(existing.license_key||""||""), env)); await publishPersonalSub(env, String(existing.license_key||""), "").catch(()=>null);
-            await tgEdit(env, chatId, msgId, `Пробный период уже активирован.\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть ссылку подписки", url:sub}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          if (env.DB) {
+            await ensureTrialAbuseTables(env.DB);
+            existing = await env.DB.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind='trial_tg' LIMIT 1").bind(uid).first<any>();
+            if (!existing) {
+              existing = await env.DB.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
+            }
+          }
+          if (existing) {
+            const lic = await tgGetUserLicense(env, uid);
+            const sub = lic?.license_key ? universalSubLink(String(lic.license_key), env) : TG_SITE_URL;
+            await tgEdit(env, chatId, msgId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nВаша ссылка:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
           } else {
-            const lic = await issueLicenseToken(env, "trial", 3, uid, "any");
-            const sub = universalSubLink(String(lic.token||""), env); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
-            await tgEdit(env, chatId, msgId, `Пробный период на 3 дня активирован.\n\nСсылка подписки:\n${sub}\n\nОткройте ссылку в INCY или нажмите кнопку ниже.`, { reply_markup: { inline_keyboard: [[{text:"Скопировать/открыть ссылку", url:universalSubLink(String(lic.token||""), env)}],[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
-            await maybeGramAds(env, uid);
+            await tgEdit(env, chatId, msgId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
           }
         } catch (e:any) {
-          await tgEdit(env, chatId, msgId, "Не удалось активировать пробный период. Попробуйте через мини-приложение.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          await tgEdit(env, chatId, msgId, "Не удалось проверить пробный период. Попробуйте через мини-приложение или приложение TASKO VPN.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
         }
       } else if (data === "mine") {
         const uidMine = String(from.id);
@@ -3845,30 +4102,91 @@ export default {
       if (!node) return json(400, { error: "node_required" }, origin);
       const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 64);
       const now = Math.floor(Date.now() / 1000);
-      if (env.DB) {
-        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS node_reports (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          node TEXT NOT NULL,
-          ok INTEGER NOT NULL,
-          latency_ms INTEGER NOT NULL DEFAULT 0,
-          reason TEXT NOT NULL DEFAULT '',
-          ip TEXT NOT NULL DEFAULT '',
-          created_at INTEGER NOT NULL
-        )`).run().catch(() => null);
-        // simple rate limit: 1 report per node+ip per 60s
-        const recent = await env.DB.prepare(`SELECT id FROM node_reports WHERE node=?1 AND ip=?2 AND created_at > ?3 LIMIT 1`).bind(node, ip, now - 60).first<any>().catch(() => null);
-        if (!recent) {
-          await env.DB.prepare(`INSERT INTO node_reports(node, ok, latency_ms, reason, ip, created_at) VALUES (?1,?2,?3,?4,?5,?6)`)
-            .bind(node, ok ? 1 : 0, Math.max(0, Math.min(60000, Math.round(latency))), reason, ip, now).run().catch(() => null);
+
+      // #1: in-memory aggregation to protect D1 write quota (100k/day).
+      // Keep per-node counters in isolate memory and flush to D1 in batches.
+      const NR_BUF = ((globalThis as any).__taskoNrBuf ||= new Map<string, {node:string; ok:number; bad:number; latencySum:number; latencyCount:number; lastReason:string; ip:string; lastTs:number}>());
+      const NR_IP_SEEN = ((globalThis as any).__taskoNrIpSeen ||= new Map<string, number>()); // node|ip -> ts
+      const NR_STATE = ((globalThis as any).__taskoNrState ||= { lastFlush: 0, lastCleanup: 0, tableReady: false });
+      const ipKey = `${node}|${ip || "-"}`;
+      const seenTs = Number(NR_IP_SEEN.get(ipKey) || 0);
+      const accepted = (now - seenTs) >= 60; // 1 report per node+ip per 60s
+      if (accepted) {
+        NR_IP_SEEN.set(ipKey, now);
+        // cap dedupe map
+        if (NR_IP_SEEN.size > 5000) {
+          for (const [k, ts] of NR_IP_SEEN) { if ((now - ts) > 300) NR_IP_SEEN.delete(k); if (NR_IP_SEEN.size <= 4000) break; }
         }
-        // mark node unhealthy when recent failures dominate (crowdsourced)
-        const stats = await env.DB.prepare(`SELECT SUM(CASE WHEN ok=1 THEN 1 ELSE 0 END) as okc, SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) as badc FROM node_reports WHERE node=?1 AND created_at > ?2`).bind(node, now - 1800).first<any>().catch(() => null);
-        const badc = Number((stats as any)?.badc || 0);
-        const okc = Number((stats as any)?.okc || 0);
-        const unhealthy = badc >= 3 && badc >= okc;
-        return json(200, { ok: true, stored: true, unhealthy, window: { ok: okc, bad: badc } }, origin);
+        const prev = NR_BUF.get(node) || { node, ok: 0, bad: 0, latencySum: 0, latencyCount: 0, lastReason: "", ip, lastTs: now };
+        if (ok) prev.ok += 1; else prev.bad += 1;
+        if (latency > 0) { prev.latencySum += Math.max(0, Math.min(60000, Math.round(latency))); prev.latencyCount += 1; }
+        if (reason) prev.lastReason = reason;
+        prev.ip = ip || prev.ip;
+        prev.lastTs = now;
+        NR_BUF.set(node, prev);
       }
-      return json(200, { ok: true, stored: false }, origin);
+
+      // Compute unhealthy from in-memory buffer (+ lightweight D1 read of recent window).
+      let dbOk = 0;
+      let dbBad = 0;
+      if (env.DB) {
+        const stats = await env.DB.prepare(`SELECT SUM(CASE WHEN ok=1 THEN 1 ELSE 0 END) as okc, SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) as badc FROM node_reports WHERE node=?1 AND created_at > ?2`).bind(node, now - 1800).first<any>().catch(() => null);
+        dbOk = Number((stats as any)?.okc || 0);
+        dbBad = Number((stats as any)?.badc || 0);
+      }
+      const mem = NR_BUF.get(node);
+      const okc = dbOk + (mem?.ok || 0);
+      const badc = dbBad + (mem?.bad || 0);
+      const unhealthy = badc >= 3 && badc >= okc;
+
+      // Flush buffered aggregates to D1 in batches (every 5 min or 50 nodes).
+      let flushed = 0;
+      if (env.DB) {
+        const shouldFlush = NR_BUF.size >= 50 || (NR_STATE.lastFlush > 0 && (now - NR_STATE.lastFlush) >= 300) || (NR_STATE.lastFlush === 0 && NR_BUF.size > 0);
+        if (shouldFlush) {
+          const entries = Array.from(NR_BUF.values());
+          NR_BUF.clear();
+          NR_STATE.lastFlush = now;
+          if (!NR_STATE.tableReady) {
+            await env.DB.prepare(`CREATE TABLE IF NOT EXISTS node_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              node TEXT NOT NULL,
+              ok INTEGER NOT NULL,
+              latency_ms INTEGER NOT NULL DEFAULT 0,
+              reason TEXT NOT NULL DEFAULT '',
+              ip TEXT NOT NULL DEFAULT '',
+              created_at INTEGER NOT NULL
+            )`).run().catch(() => null);
+            NR_STATE.tableReady = true;
+          }
+          const stmt = env.DB.prepare(`INSERT INTO node_reports(node, ok, latency_ms, reason, ip, created_at) VALUES (?1,?2,?3,?4,?5,?6)`);
+          for (let i = 0; i < entries.length; i += 25) {
+            const chunk = entries.slice(i, i + 25);
+            const batch = chunk.map((e) => stmt.bind(
+              e.node,
+              e.bad > e.ok ? 0 : 1,
+              e.latencyCount ? Math.round(e.latencySum / e.latencyCount) : 0,
+              (e.lastReason || "").slice(0, 120),
+              (e.ip || "").slice(0, 64),
+              Math.floor(e.lastTs || now)
+            ));
+            await env.DB.batch(batch).catch(async () => {
+              for (const b of batch) await b.run().catch(() => null);
+            });
+            flushed += chunk.length;
+          }
+          // #11 retention: cleanup old rows occasionally (once per 6h).
+          if ((now - NR_STATE.lastCleanup) > 6 * 3600) {
+            NR_STATE.lastCleanup = now;
+            const cutoff = now - 14 * 86400;
+            await env.DB.prepare(`DELETE FROM node_reports WHERE created_at < ?1`).bind(cutoff).run().catch(() => null);
+            await env.DB.prepare(`DELETE FROM hwid_daily WHERE date < ?1`).bind(new Date((now - 14 * 86400) * 1000).toISOString().slice(0, 10)).run().catch(() => null);
+            await env.DB.prepare(`DELETE FROM ai_daily_usage WHERE date < ?1`).bind(new Date((now - 14 * 86400) * 1000).toISOString().slice(0, 10)).run().catch(() => null);
+          }
+        }
+      }
+
+      return json(200, { ok: true, stored: accepted, buffered: NR_BUF.size, flushed, unhealthy, window: { ok: okc, bad: badc } }, origin);
     } catch (e: any) {
       return json(200, { ok: false, error: "report_failed" }, origin);
     }

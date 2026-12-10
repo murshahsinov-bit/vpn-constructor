@@ -1,4 +1,4 @@
-import os
+﻿import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,10 +29,10 @@ def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def test_cf_worker_dynamic_nodes_logic():
-    # Prefer local tsx to avoid broken global npx cache on some machines.
+    # Node 22+/26 can execute TS directly; avoids broken npx/tsx caches.
     candidates = [
+        ["node", "--experimental-strip-types", "tests/cf_worker_dynamic_nodes_check.ts"],
         ["npx", "--yes", "tsx@4.19.2", "tests/cf_worker_dynamic_nodes_check.ts"],
-        ["npx", "--yes", "tsx", "tests/cf_worker_dynamic_nodes_check.ts"],
     ]
     last = None
     for cmd in candidates:
@@ -40,7 +40,7 @@ def test_cf_worker_dynamic_nodes_logic():
         if last.returncode == 0:
             return
     r = last
-    assert r is not None and r.returncode == 0, f"tsx check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert r is not None and r.returncode == 0, f"TS check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
 
 
 def test_pages_vless_worker_syntax():

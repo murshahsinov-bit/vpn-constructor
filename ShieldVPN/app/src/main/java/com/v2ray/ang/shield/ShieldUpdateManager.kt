@@ -9,15 +9,19 @@ import kotlinx.coroutines.withContext
 
 /** Загрузка метаданных обновления с панели. Сеть только здесь и только в IO. */
 object ShieldUpdateManager {
+    private const val GITHUB_LATEST_RELEASE_API =
+        "https://api.github.com/repos/murshahsinov-bit/tasko-vpn-releases/releases/latest"
+
     suspend fun check(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        for (base in ShieldConfig.PANEL_API_BASE_URLS) {
-            val url = "${base.trimEnd('/')}/api/version"
-            val body = runCatching {
-                HttpUtil.getUrlContent(UrlContentRequest(url = url, timeout = 5000))
-            }.getOrNull()
-            val info = AppUpdateChecker.parse(body)
-            if (info != null) return@withContext info
-        }
-        null
+        val body = runCatching {
+            HttpUtil.getUrlContent(
+                UrlContentRequest(
+                    url = GITHUB_LATEST_RELEASE_API,
+                    timeout = 5000,
+                    requestHeaders = "Accept: application/vnd.github+json\nUser-Agent: TaskoVPN-Android",
+                ),
+            )
+        }.getOrNull()
+        AppUpdateChecker.parseGitHubRelease(body)
     }
 }

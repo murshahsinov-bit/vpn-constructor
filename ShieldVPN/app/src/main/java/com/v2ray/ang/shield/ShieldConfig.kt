@@ -175,8 +175,8 @@ object ShieldConfig {
 
     // -------------------------------------------------------------- watchdog
 
-    const val WATCHDOG_INTERVAL_MS = 20_000L
-    const val WATCHDOG_PROBE_TIMEOUT_MS = 2_500L
+    const val WATCHDOG_INTERVAL_MS = 45_000L
+    const val WATCHDOG_PROBE_TIMEOUT_MS = 4_000L
     const val WATCHDOG_FAILURES_BEFORE_FAILOVER = 2
     const val AUTO_QUARANTINE_MS = 5 * 60_000L
 

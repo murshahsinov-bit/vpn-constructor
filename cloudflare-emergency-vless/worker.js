@@ -14,6 +14,25 @@ import { connect } from "cloudflare:sockets";
 
 const UUID_BYTES = 16;
 const CMD_TCP = 0x01;
+const SNAPSHOT_URL = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json";
+let _cfProxyCache = { ips: /** @type {string[]} */ ([]), ts: 0 };
+
+async function getSnapshotProxyIps() {
+  const now = Date.now();
+  if (_cfProxyCache.ips.length && (now - _cfProxyCache.ts) < 10 * 60 * 1000) return _cfProxyCache.ips;
+  try {
+    const resp = await fetch(SNAPSHOT_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
+    if (!resp.ok) return _cfProxyCache.ips;
+    const data = await resp.json();
+    const ips = Array.isArray(data?.cf_proxy_ips)
+      ? data.cf_proxy_ips.filter((x) => typeof x === "string" && x.trim())
+      : [];
+    if (ips.length) _cfProxyCache = { ips, ts: now };
+    return _cfProxyCache.ips;
+  } catch {
+    return _cfProxyCache.ips;
+  }
+}
 
 function uuidToBytes(value) {
   const hex = (value || "").replace(/-/g, "").trim().toLowerCase();
@@ -201,13 +220,15 @@ export default {
       return new Response("Worker is not configured", { status: 503 });
     }
 
-    const proxyIps = parseProxyIps([env.PROXY_IPS, env.PROXY_IP].filter(Boolean).join(","));
+    // Problem #7: merge env-provided proxy IPs with fresh cf_proxy_ips from snapshot.
+    // Secrets (UUID/PATH) remain in Worker secrets; only public IP hints are pulled.
+    const envProxyIps = parseProxyIps([env.PROXY_IPS, env.PROXY_IP].filter(Boolean).join(","));
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
 
     let started = false;
-    server.addEventListener("message", (event) => {
+    server.addEventListener("message", async (event) => {
       if (started) return;
       started = true;
       const data =
@@ -219,7 +240,16 @@ export default {
         server.close();
         return;
       }
-      relay(server, target, target.payload, proxyIps);
+      let snapshotIps = [];
+      try { snapshotIps = (await getSnapshotProxyIps()).map((ip) => ({ host: ip, port: 443 })); } catch {}
+      const merged = [];
+      const seen = new Set();
+      for (const p of [...envProxyIps, ...snapshotIps]) {
+        const k = `${p.host}:${p.port}`;
+        if (seen.has(k)) continue;
+        seen.add(k); merged.push(p);
+      }
+      relay(server, target, target.payload, merged);
     });
 
     return new Response(null, { status: 101, webSocket: client });

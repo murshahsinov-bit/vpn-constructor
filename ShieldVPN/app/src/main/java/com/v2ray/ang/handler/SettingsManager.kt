@@ -469,9 +469,11 @@ object SettingsManager {
 
     /**
      * Get the VPN MTU from settings, defaulting to AppConfig.VPN_MTU.
+     * Forced to 1280 for mobile-network stability (#3).
      */
     fun getVpnMtu(): Int {
-        return Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_MTU), AppConfig.VPN_MTU)
+        val configured = Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_MTU), AppConfig.VPN_MTU)
+        return minOf(configured, 1280)
     }
 
     /**

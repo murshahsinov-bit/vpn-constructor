@@ -15,9 +15,10 @@ def run(cmd):
     return subprocess.run(_resolve(cmd), cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", shell=False)
 
 def test_cf_worker_stage2_logic():
+    # Node 22+/26 can execute TS directly; avoids broken npx/tsx caches.
     candidates = [
+        ["node", "--experimental-strip-types", "tests/cf_worker_stage2_check.ts"],
         ["npx", "--yes", "tsx@4.19.2", "tests/cf_worker_stage2_check.ts"],
-        ["npx", "--yes", "tsx", "tests/cf_worker_stage2_check.ts"],
     ]
     last = None
     for cmd in candidates:
@@ -25,7 +26,7 @@ def test_cf_worker_stage2_logic():
         if last.returncode == 0:
             return
     r = last
-    assert r is not None and r.returncode == 0, f"tsx check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert r is not None and r.returncode == 0, f"TS check failed\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
 
 def test_emergency_vless_worker_syntax():
     r = run(["node", "--check", "cloudflare-emergency-vless/worker.js"])

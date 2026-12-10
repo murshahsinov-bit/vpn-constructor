@@ -74,6 +74,20 @@ class CoreVpnService : VpnService(), ServiceControl {
         NotificationManager.cancelNotification()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // #9: quiet auto-restart when app is swiped away while VPN is active.
+        if (isRunning) {
+            try {
+                val restartIntent = Intent(applicationContext, CoreVpnService::class.java)
+                applicationContext.startService(restartIntent)
+                LogUtil.w(AppConfig.TAG, "StartCore-VPN: task removed while running, requested service restart")
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: failed to request restart on task removed", e)
+            }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
@@ -201,7 +215,8 @@ class CoreVpnService : VpnService(), ServiceControl {
         val bypassLan = SettingsManager.routingRulesetsBypassLan()
 
         // Configure IPv4 settings
-        builder.setMtu(SettingsManager.getVpnMtu())
+        val mtu = resolveVpnMtu()
+        builder.setMtu(mtu)
         builder.addAddress(vpnConfig.ipv4Client, 30)
 
         // Configure routing rules
@@ -317,6 +332,15 @@ class CoreVpnService : VpnService(), ServiceControl {
         if (bypassApps && smartRuBypass) {
             com.v2ray.ang.shield.ShieldSmartSplitPolicy.DIRECT_PACKAGES.forEach { disallow(it) }
         }
+    }
+
+    private fun resolveVpnMtu(): Int {
+        val configured = SettingsManager.getVpnMtu()
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val isMobile = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        // #3: force MTU 1280 on mobile networks (RF/mobile instability with larger MTU).
+        return if (isMobile) minOf(configured, 1280) else minOf(configured, 1280)
     }
 
     /**

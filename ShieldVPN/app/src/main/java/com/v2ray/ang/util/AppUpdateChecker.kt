@@ -31,6 +31,55 @@ object AppUpdateChecker {
         return AppUpdateInfo(name, code, url, notes)
     }
 
+    /**
+     * Parse GitHub Releases API (/releases/latest) response.
+     * Expects an APK asset in the official releases repo and version_code in body
+     * (e.g. "version_code: 12") or falls back to parsing tag_name/build metadata.
+     */
+    fun parseGitHubRelease(payload: String?): AppUpdateInfo? {
+        if (payload.isNullOrBlank()) return null
+        val root = runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull() ?: return null
+        val tag = runCatching { root.getAsJsonPrimitive("tag_name").asString }.getOrDefault("").trim()
+        val body = runCatching { root.getAsJsonPrimitive("body").asString }.getOrDefault("")
+        val name = runCatching { root.getAsJsonPrimitive("name").asString }.getOrDefault(tag).ifBlank { tag }
+
+        var code = Regex("""(?im)version[_\s-]*code\s*[:=]\s*(\d+)""").find(body)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        if (code <= 0) {
+            // Fallback: allow tag like v1.2.3+12 or v1.2.3-12
+            code = Regex("""[+._-](\d{1,6})$""").find(tag)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        }
+
+        var apkUrl = ""
+        val assets = runCatching { root.getAsJsonArray("assets") }.getOrNull()
+        if (assets != null) {
+            for (el in assets) {
+                val obj = runCatching { el.asJsonObject }.getOrNull() ?: continue
+                val url = runCatching { obj.getAsJsonPrimitive("browser_download_url").asString }.getOrDefault("")
+                val assetName = runCatching { obj.getAsJsonPrimitive("name").asString }.getOrDefault("")
+                if (url.isBlank()) continue
+                if (assetName.endsWith(".apk", ignoreCase = true) && isTrustedApkUrl(url)) {
+                    apkUrl = url
+                    if (code <= 0) {
+                        // Try version code from asset name: TaskoVPN_..._vc12.apk or _12.apk
+                        code = Regex("""(?:vc|versioncode|build)[-_]?(\d+)""", RegexOption.IGNORE_CASE)
+                            .find(assetName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: code
+                    }
+                    break
+                }
+            }
+        }
+        if (apkUrl.isBlank()) {
+            // Fallback to stable release asset URL pattern.
+            val fallback = "https://github.com/murshahsinov-bit/tasko-vpn-releases/releases/latest/download/TaskoVPN.apk"
+            if (isTrustedApkUrl(fallback)) apkUrl = fallback
+        }
+
+        if (code <= 0 || !isTrustedApkUrl(apkUrl)) return null
+        val notes = body.lineSequence().firstOrNull { it.isNotBlank() }?.take(280) ?: ""
+        val versionName = name.removePrefix("v").ifBlank { tag.removePrefix("v") }
+        return AppUpdateInfo(versionName, code, apkUrl, notes)
+    }
+
     /** Show update only when remote versionCode is actually newer. */
     fun shouldUpdate(currentCode: Int, remoteCode: Int): Boolean =
         remoteCode > 0 && remoteCode > currentCode
