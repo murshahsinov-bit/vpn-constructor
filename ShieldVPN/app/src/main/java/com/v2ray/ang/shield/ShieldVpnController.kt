@@ -346,6 +346,49 @@ class ShieldVpnController(private val context: Context) {
         }
     }
 
+    /**
+     * Expired-license helper: start a minimal Telegram-only tunnel and open the bot for payment.
+     */
+    fun connectTelegramOnlyForPayment() {
+        if (telegramJob?.isActive == true) return
+        telegramJob = scope.launch {
+            _state.update { it.copy(message = "Включаем Telegram для оплаты...", failure = null) }
+            val token = _state.value.license?.token ?: ShieldPrefs.licenseToken()
+            if (token.isNullOrBlank()) {
+                _state.update { it.copy(message = "Сначала активируйте или получите доступ в боте.", needsActivation = true) }
+                return@launch
+            }
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val url = "${ShieldConfig.PANEL_API_BASE_URL}/api/sub/telegram-only?token=${java.net.URLEncoder.encode(token, "UTF-8")}"
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 10_000
+                    conn.readTimeout = 15_000
+                    conn.setRequestProperty("User-Agent", "TaskoVPN-Android")
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    conn.disconnect()
+                    if (code !in 200..299 || body.isBlank() || !body.trimStart().startsWith("{")) {
+                        error("Не удалось получить Telegram-профиль ($code)")
+                    }
+                    val profile = com.v2ray.ang.fmt.CustomFmt.parse(body)
+                    profile.remarks = "✈️ Только Telegram (оплата)"
+                    val guid = MmkvManager.encodeServerConfig("", profile)
+                    MmkvManager.encodeServerRaw(guid, body)
+                    MmkvManager.setSelectServer(guid)
+                    guid
+                }.onFailure { LogUtil.w("ShieldVPN", "telegram-only profile failed: ${it.message}") }.getOrNull()
+            }
+            if (ok != null) {
+                _state.update { it.copy(selectedGuid = ok, selectedTitle = "✈️ Только Telegram (оплата)") }
+                // start tunnel (bypass license gate for expired-payment flow)
+                connect(preferredGuid = ok, keepAuto = false, bypassLicense = true)
+            } else {
+                _state.update { it.copy(message = "Не удалось включить режим Telegram. Проверьте сеть и попробуйте ещё раз.") }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ license
 
     /**
@@ -497,9 +540,9 @@ class ShieldVpnController(private val context: Context) {
         }
     }
 
-    fun connect(preferredGuid: String? = null, keepAuto: Boolean = false) {
+    fun connect(preferredGuid: String? = null, keepAuto: Boolean = false, bypassLicense: Boolean = false) {
         if (connectJob?.isActive == true) return
-        if (_state.value.license?.isActive != true) {
+        if (!bypassLicense && _state.value.license?.isActive != true) {
             _state.update {
                 it.copy(
                     status = ShieldStatus.Error,

@@ -224,6 +224,10 @@ class ShieldActivity : HelperBaseComponentActivity() {
                 onActivate = viewModel::activateLicense,
                 onTrial = viewModel::claimTrial,
                 onBuy = ::openBot,
+                onTelegramOnlyPayment = {
+                    viewModel.connectTelegramOnlyForPayment()
+                    openBot()
+                },
             )
             return
         }

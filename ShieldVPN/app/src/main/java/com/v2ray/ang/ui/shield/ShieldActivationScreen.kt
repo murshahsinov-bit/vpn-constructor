@@ -132,6 +132,7 @@ internal fun ShieldActivationScreen(
     onActivate: (String) -> Unit,
     onTrial: () -> Unit,
     onBuy: () -> Unit,
+    onTelegramOnlyPayment: () -> Unit = {},
 ) {
     var link by rememberSaveable { mutableStateOf("") }
 
@@ -197,6 +198,41 @@ internal fun ShieldActivationScreen(
                                 color = Warning,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
+                    }
+
+                    val expiredLicense = state.license?.let { !it.isActive } == true
+                    AnimatedVisibility(
+                        visible = expiredLicense,
+                        enter = fadeIn() + slideInVertically { it / 3 },
+                        exit = fadeOut() + slideOutVertically { it / 3 },
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = onTelegramOnlyPayment,
+                                enabled = !state.licenseBusy,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Accent,
+                                    contentColor = CtaInk,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                            ) {
+                                Text(
+                                    text = "Войти в Telegram для оплаты (прокси включится сам)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Text(
+                                text = "Доступ будет только к Telegram, чтобы оплатить продление без VPN.",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                     }

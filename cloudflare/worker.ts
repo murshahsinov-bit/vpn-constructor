@@ -170,7 +170,7 @@ function timingSafeEq(a: Uint8Array, b: Uint8Array): boolean {
 
 type Svs1Payload = { v?: number; sub?: string; plan?: string; dev?: string; iat?: number; exp?: number; hwid?: string; [k: string]: unknown };
 
-async function verifySvs1(token: string, secret: string): Promise<Svs1Payload | null> {
+async function verifySvs1(token: string, secret: string, opts?: { allowExpired?: boolean }): Promise<Svs1Payload | null> {
   const t = (token || "").trim();
   const parts = t.split(".");
   if (parts.length !== 3 || parts[0] !== "SVS1") return null;
@@ -181,12 +181,13 @@ async function verifySvs1(token: string, secret: string): Promise<Svs1Payload | 
     if (!timingSafeEq(expected, got)) return null;
     const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body))) as Svs1Payload;
     const now = Math.floor(Date.now() / 1000);
-    if (typeof payload.exp !== "number" || payload.exp < now) return null;
+    if (typeof payload.exp !== "number") return null;
+    if (payload.exp < now && !opts?.allowExpired) return null;
     return payload;
   } catch { return null; }
 }
 
-async function issueSvs1(secret: string, payload: Svs1Payload): Promise<string> {
+export async function issueSvs1(secret: string, payload: Svs1Payload): Promise<string> {
   const body = b64urlEncode(new TextEncoder().encode(JSON.stringify(payload, Object.keys(payload).sort())));
   // Python json.dumps(sort_keys=True,separators=(",",":")) - we must match.
   const sortedPayload: Record<string, unknown> = {};
@@ -919,15 +920,18 @@ function isIncyClient(req: Request): boolean {
   return ua.includes("incy") || ua.includes("ha"+"pp") || ua.includes("streisand") || ua.includes("v2raytun") || ua.includes("sing-box") || ua.includes("nekobox") || ua.includes("v2rayng");
 }
 
-async function authToken(req: Request, env: Env): Promise<{token:string,payload:Svs1Payload}|Response> {
+async function authToken(req: Request, env: Env, opts?: { allowExpired?: boolean }): Promise<{token:string,payload:Svs1Payload; expired:boolean}|Response> {
   const url = new URL(req.url);
   const token = (url.searchParams.get("token") || url.searchParams.get("license") || tokenFromPath(url.pathname) || "").trim();
   const secret = (env.LICENSE_SECRET || "").trim();
   if (!token) return json(400, { error: "token required" }, req.headers.get("origin"));
   if (!secret) return json(503, { error: "license secret not configured" }, req.headers.get("origin"));
-  const payload = await verifySvs1(token, secret);
+  const payload = await verifySvs1(token, secret, { allowExpired: !!opts?.allowExpired });
   if (!payload) return json(401, { error: "invalid_or_expired" }, req.headers.get("origin"));
   if (await isRevoked(env, token)) return json(403, { error: "revoked" }, req.headers.get("origin"));
+  const now = Math.floor(Date.now() / 1000);
+  const expired = typeof payload.exp === "number" ? payload.exp < now : false;
+  if (expired && !opts?.allowExpired) return json(401, { error: "invalid_or_expired" }, req.headers.get("origin"));
   const enforce = (env.HWID_ENFORCE_SUBS || "true").toLowerCase() !== "false";
   if (enforce) {
     const deviceId = (url.searchParams.get("device_id") || req.headers.get("x-device-id") || req.headers.get("x-hwid") || "").trim();
@@ -935,7 +939,7 @@ async function authToken(req: Request, env: Env): Promise<{token:string,payload:
     const ok = await recordHwidDaily(env, token, ck.slice(0, 32));
     if (!ok) return json(429, { error: "hwid_daily_limit_exceeded", message: "Превышен лимит: слишком много устройств за сутки для этой подписки (не более 2 устройств в день)." }, req.headers.get("origin"));
   }
-  return { token, payload };
+  return { token, payload, expired };
 }
 
 function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<string, string> {
@@ -972,6 +976,167 @@ function hasValidRealityParams(link: string): boolean {
     }
     return true;
   } catch { return false; }
+}
+
+function parseVlessLink(link: string): { uuid: string; host: string; port: number; query: Record<string, string>; name: string } | null {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() !== "vless:") return null;
+    const uuid = decodeURIComponent(u.username || "").trim();
+    const host = u.hostname;
+    const port = parseInt(u.port || "443", 10) || 443;
+    const query: Record<string, string> = {};
+    for (const [k, v] of u.searchParams.entries()) query[k] = v;
+    const name = decodeURIComponent((u.hash || "").replace(/^#/, "")) || host;
+    if (!uuid || !host) return null;
+    return { uuid, host, port, query, name };
+  } catch {
+    return null;
+  }
+}
+
+function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets: string; length: string; interval: string }): any | null {
+  const p = parseVlessLink(link);
+  if (!p) return null;
+  const q = p.query;
+  const security = (q.security || "tls").toLowerCase();
+  const network = (q.type || q.net || "ws").toLowerCase();
+  const sni = q.sni || q.host || p.host;
+  const fp = q.fp || "chrome";
+  const alpn = (q.alpn || "").split(",").map(s => s.trim()).filter(Boolean);
+  const path = q.path || "/";
+  const hostHeader = q.host || sni;
+  const streamSettings: any = {
+    network,
+    security,
+    wsSettings: network === "ws" ? { path, headers: { Host: hostHeader } } : undefined,
+    tlsSettings: security === "tls" ? { serverName: sni, allowInsecure: false, fingerprint: fp, ...(alpn.length ? { alpn } : {}) } : undefined,
+  };
+  if (fragment) {
+    // xray fragment settings (sockopt.dialerProxy not used here; fragment via sockopt where supported)
+    streamSettings.sockopt = { dialerProxy: "", tcpNoDelay: true };
+  }
+  const outbound: any = {
+    tag,
+    protocol: "vless",
+    settings: {
+      vnext: [{ address: p.host, port: p.port, users: [{ id: p.uuid, encryption: q.encryption || "none", flow: q.flow || "" }] }],
+    },
+    streamSettings,
+  };
+  if (fragment) {
+    outbound.streamSettings.sockopt = {
+      ...(outbound.streamSettings.sockopt || {}),
+      tcpNoDelay: true,
+    };
+    // Xray-core fragment via "fragment" in outbound streamSettings for some clients; also add as top-level knob for INCY/Xray JSON
+    outbound.streamSettings.fragment = {
+      packets: fragment.packets,
+      length: fragment.length,
+      interval: fragment.interval,
+    };
+  }
+  return outbound;
+}
+
+function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: boolean; name?: string }): string | null {
+  const proxy = buildVlessWsOutbound(proxyLink, "proxy");
+  if (!proxy) return null;
+  const direct: any = { tag: "direct", protocol: "freedom" };
+  const block: any = { tag: "block", protocol: "blackhole" };
+  const outbounds = [proxy, direct, block];
+  const routing: any = {
+    domainStrategy: "AsIs",
+    rules: [
+      { type: "field", outboundTag: "proxy", domain: ["geosite:telegram"] },
+      { type: "field", outboundTag: "proxy", ip: ["geoip:telegram"] },
+      { type: "field", outboundTag: opts?.expiredMode ? "block" : "direct", network: "tcp,udp" },
+    ],
+  };
+  const config: any = {
+    log: { loglevel: "warning" },
+    inbounds: [],
+    outbounds,
+    routing,
+  };
+  if (opts?.expiredMode) {
+    config.policy = {
+      levels: {
+        "0": {
+          handshake: 4,
+          connIdle: 60,
+          uplinkOnly: 1,
+          downlinkOnly: 1,
+          bufferSize: 64,
+        },
+      },
+    };
+  }
+  return JSON.stringify(config);
+}
+
+async function pickTelegramOnlyBridgeLink(env: Env, token: string): Promise<string | null> {
+  const emergency = await pickEmergencyLink(env, token);
+  const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
+  const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, false, false) : "";
+  if (emergencyNorm) return emergencyNorm;
+  // fallback: try snapshot/own pool
+  const entries = await fetchSnapshotEntries(env).catch(() => [] as SnapshotEntry[]);
+  const best = entries.find(e => !e.tlsFallback && String(e.link||"").startsWith("vless://"))?.link || entries[0]?.link || "";
+  if (best) return hardenVless(best, 0, false, false);
+  const own = collectCustomFreeNodes(env).find(l => l.startsWith("vless://"));
+  return own ? hardenVless(own, 0, false, false) : null;
+}
+
+async function buildExpiredTelegramOnlyFeed(env: Env, token: string): Promise<string> {
+  const link = await pickTelegramOnlyBridgeLink(env, token);
+  const cfg = link ? buildTelegramOnlyXrayConfig(link, { expiredMode: true }) : null;
+  if (cfg) return cfg;
+  // last-resort: no bridge configured; return explicit message as empty-ish profile
+  return JSON.stringify({ error: "bridge_unavailable", message: "Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot" });
+}
+
+function isRussianRuSniNode(link: string): boolean {
+  try {
+    const u = new URL(link.trim());
+    const q = parseQuery(u.search);
+    const sni = (q.get("sni") || q.get("host") || u.hostname || "").toLowerCase();
+    return /\.(ru|su|rf|xn--p1ai)(?::\d+)?$/.test(sni) || /(^|\.)?(yandex|vk|mail|ok|sber|gosuslugi|rutube|avito|ozon|wildberries|tinkoff)\./i.test(sni);
+  } catch { return false; }
+}
+
+function hardenVlessRuBypassProfile(link: string, index = 0): string {
+  try {
+    const u = new URL(link.trim());
+    if (u.protocol.toLowerCase() !== "vless:") return link;
+    const q = parseQuery(u.search);
+    if (!q.get("encryption")) q.set("encryption", "none");
+    if ((q.get("security") || "").toLowerCase() !== "reality") {
+      if (!q.get("security")) q.set("security", "tls");
+      q.set("fp", "firefox");
+      if (!q.get("alpn")) q.set("alpn", "http/1.1");
+    } else {
+      // Reality: keep pbk/sid/spx; prefer firefox fingerprint for RU-filter profile
+      q.set("fp", "firefox");
+      const spx = q.get("spx") || q.get("spiderX") || "/";
+      q.set("spx", spx);
+    }
+    // aggressive TLS fragmentation for RU-filter profile
+    q.set("fragment", "tlshello");
+    q.set("fragmentPackets", "tlshello");
+    q.set("fragmentLength", "10-20");
+    q.set("fragmentInterval", "3-10");
+    if (!q.get("type")) q.set("type", (q.get("security") || "").toLowerCase() === "reality" ? "tcp" : "ws");
+    if ((q.get("type") || q.get("net") || "").toLowerCase() === "ws") {
+      if (!q.get("host")) q.set("host", q.get("sni") || u.hostname);
+      if (!q.get("path")) q.set("path", "/");
+    }
+    u.search = buildQuery(q);
+    return u.toString();
+  } catch {
+    return link;
+  }
 }
 
 type SnapshotEntry = {link:string; latency_ms:number; tlsFallback?: boolean};
@@ -1079,39 +1244,60 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   const out: string[] = [];
-  const emergencyName = "⚡ TASKO Cloud · Auto (Стабильный)";
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
-  const telegramNodes = await fetchSnapshotTelegramNodes(env);
-  const pushTelegram = () => {
-    let n = 0;
-    for (const t of telegramNodes) {
-      if (n >= 2) break;
-      const ms = Math.max(1, Math.round(Number(t.latency_ms || 0)));
-      n++;
-      pushUnique(renameLink(t.link, `💬 Только Telegram · Канал ${n} (${ms} ms)`));
+
+  // Fastest verified (generate_204-passed) node first; fallback to any available pool node.
+  const fastestVerified = (snapshotTcp.find(x => !x.tlsFallback)?.link) || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
+  const fastNode = fastestVerified || pool[0] || "";
+
+  // 1) ⚡ Auto (Лучший сервер)
+  if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto (Лучший сервер)"));
+
+  // 2) ✈️ Только Telegram (JSON Xray config endpoint profile link; also usable as named node)
+  if (fastNode) {
+    try {
+      const u = new URL(fastNode);
+      u.searchParams.set("tgonly", "1");
+      pushUnique(renameLink(u.toString(), "✈️ Только Telegram"));
+    } catch {
+      pushUnique(renameLink(fastNode, "✈️ Только Telegram"));
     }
-  };
-  if (isPaid) {
-    // Paid: fastest public nodes first; emergency Cloudflare bridge LAST reserve (protect CF quota).
-    pushTelegram();
-    const fast = regular[0] || (snapshotPreferred[0] || ownPreferred[0] || "");
-    if (fast) pushUnique(renameLink(fast, "? Auto (fast)"));
-    if (warp) pushUnique(normalizeWarpLink(warp, "WARP Auto"));
-    for (let i = 1; i < regular.length && out.length < 5; i++) {
-      pushUnique(renameLink(regular[i], prettifyNodeName(regular[i], out.length, "TASKO GhostStream")));
-    }
-    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
-    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
-  } else {
-    // Trial/ad: public snapshot pool first; emergency Cloudflare bridge LAST reserve.
-    pushTelegram();
-    for (let i = 0; i < regular.length && out.length < 4; i++) {
-      pushUnique(renameLink(regular[i], out.length === 0 ? "? Auto (fast)" : `Auto ${out.length + 1}`));
-    }
-    if (warp) pushUnique(normalizeWarpLink(warp, "RESERVE (WARP)"));
-    if (emergencyNorm) pushUnique(renameLink(emergencyNorm, "Auto 5 (Резерв Cloudflare)"));
   }
-  return out.join("\n") + (out.length ? "\n" : "");
+
+  // 3) 🛡️ Режим строгой сети (RU/ASN filter logic + aggressive fragment + fp=firefox + spiderX)
+  const bypassPoolRaw = [...ownPreferred, ...snapshotPreferred, ...pool];
+  const bypassSeen = new Set<string>();
+  const bypassPool: string[] = [];
+  for (const l of bypassPoolRaw) {
+    const k = l.split("#")[0];
+    if (!l || bypassSeen.has(k)) continue;
+    bypassSeen.add(k);
+    bypassPool.push(l);
+  }
+  bypassPool.sort((a, b) => Number(isRussianRuSniNode(b)) - Number(isRussianRuSniNode(a)));
+  const bypassBase = bypassPool.find(l => l.split("#")[0] !== (fastNode || "").split("#")[0]) || bypassPool[0] || fastNode;
+  if (bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
+
+  // 4) 🐢 Резервный путь (Медленный) — emergency CF bridge
+  if (emergencyNorm) {
+    pushUnique(renameLink(emergencyNorm, "🐢 Резервный путь (Медленный)"));
+  } else if (warp) {
+    pushUnique(normalizeWarpLink(warp, "🐢 Резервный путь (Медленный)"));
+  } else if (bypassBase) {
+    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), "🐢 Резервный путь (Медленный)"));
+  }
+
+  // Ensure exactly 4 profiles in strict order when possible (fill only from real nodes/bridge)
+  const ordered: string[] = [];
+  const takeByName = (name: string) => out.find(l => decodeURIComponent((l.split("#")[1] || "")).includes(name) || (l.split("#")[1] || "").includes(encodeURIComponent(name)));
+  for (const name of ["⚡ Auto (Лучший сервер)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Медленный)"]) {
+    const found = takeByName(name);
+    if (found) ordered.push(found);
+  }
+  // de-dup preserving order
+  const seen = new Set<string>();
+  const finalOut = ordered.filter(l => { const k = l.split("#")[0] + "#" + (l.split("#")[1]||""); if (seen.has(k)) return false; seen.add(k); return true; });
+  return finalOut.slice(0, 4).join("\n") + (finalOut.length ? "\n" : "");
 }
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
@@ -4260,20 +4446,38 @@ export default {
       };
 
       if (path === "/sub/incy.txt") {
-        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = wantsTaskoFormat(req);
         const detected = detectOperatorFromRequest(req);
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detected.plmn;
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        if (auth.expired) {
+          const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
+          const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+          const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+          headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
+          headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
+          return new Response(expiredBody, { status: 200, headers });
+        }
         const bodyRaw = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true });
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
       if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {
-        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
+        if (auth.expired) {
+          const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
+          const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+          const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+          headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
+          headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
+          return new Response(expiredBody, { status: 200, headers });
+        }
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = wantsTaskoFormat(req);
         const detected = detectOperatorFromRequest(req);
@@ -4286,7 +4490,15 @@ export default {
       }
 
       if (path === "/sub/operator.txt") {
-        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
+        if (auth.expired) {
+          const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
+          const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+          const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+          headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
+          headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          return new Response(expiredBody, { status: 200, headers });
+        }
         const cache = getCache();
         const cacheKey = new Request(url.toString(), { method: "GET" });
         const cached = cache ? await cache.match(cacheKey) : null;
@@ -4301,7 +4513,15 @@ export default {
         return cacheResp;
       }
       if (path === "/sub/mobile.txt") {
-        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
+        if (auth.expired) {
+          const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
+          const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+          const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+          headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
+          headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          return new Response(expiredBody, { status: 200, headers });
+        }
         const cache = getCache();
         const cacheKey = new Request(url.toString(), { method: "GET" });
         const cached = cache ? await cache.match(cacheKey) : null;
@@ -4314,18 +4534,52 @@ export default {
         return cacheResp;
       }
 
+      // Telegram-only Xray JSON config (for Android "pay via Telegram" mode / INCY helper)
+      if (path === "/api/sub/telegram-only" || path === "/sub/telegram-only" || path === "/sub/telegram-only.json") {
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
+        const body = await buildExpiredTelegramOnlyFeed(env, auth.token); // same minimal Telegram-only profile (safe even when active)
+        const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+        const msg = auth.expired
+          ? "Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot"
+          : "Режим: только Telegram";
+        const headers: Record<string, string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
+        headers["profile-title"] = b64u(auth.expired ? "⛔ Срок закончился · @taskovpnbot" : "✈️ Только Telegram");
+        headers["announce"] = b64u(msg);
+        headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
+        return new Response(body, { status: 200, headers });
+      }
+
       // Universal subscription link: /sub/<token>
       // Auto-detect client: TASKO VPN gets tasko:// branded metadata; INCY/others get standard vless/hy2 + INCY profile headers.
       if (path.startsWith("/sub/") && !path.endsWith(".txt") && !path.endsWith(".json")) {
-        const auth = await authToken(req, env); if (auth instanceof Response) return auth;
+        const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = isTaskoClient(req) || wantsTaskoFormat(req);
         const detected = detectOperatorFromRequest(req);
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detected.plmn;
         const mobileBadNetwork = !!plmn || /android|iphone|ipad|ios|mobile/i.test(req.headers.get("user-agent") || "");
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
+
+        if (auth.expired) {
+          const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
+          const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
+          const expiredMsg = "Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot";
+          const headers = subHeaders(auth.payload, "TASKO VPN", env);
+          headers["content-type"] = "application/json; charset=utf-8";
+          headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
+          headers["profile-update-interval"] = "1";
+          headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpnbot";
+          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/";
+          headers["announce"] = b64u(expiredMsg);
+          headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
+          const resp = new Response(expiredBody, { status: 200, headers });
+          const ch = new Headers(resp.headers); ch.set("cache-control", "public, max-age=120");
+          const cacheResp = new Response(resp.body, { status: 200, headers: ch });
+          const c = getCache(); if (c) await c.put(cacheKey, cacheResp.clone());
+          return cacheResp;
+        }
 
         // INCY/standard clients get INCY feed (vless/hy2) with profile headers; TASKO app gets same feed + tasko metadata wrapper.
         const feed = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork });

@@ -61,6 +61,7 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
     fun pingAll() = controller.pingAll()
 
     fun openTelegram() = controller.openTelegram()
+    fun connectTelegramOnlyForPayment() = controller.connectTelegramOnlyForPayment()
 
     fun setAutoConnect(enabled: Boolean) = controller.setAutoConnect(enabled)
 

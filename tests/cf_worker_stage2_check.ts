@@ -180,6 +180,56 @@ async function main() {
     assert.match(auto, /fp=/);
   }
 
+  // INCY feed: exactly 4 profiles in strict order
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
+      CUSTOM_FREE_NODES: "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own",
+      FREE_NODES_SNAPSHOT: JSON.stringify({
+        items: [
+          { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", latency_ms: 120, g204_ok: true }
+        ]
+      }),
+    });
+    const incy = await buildIncyFeed(env, "tokentest", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
+    const lines = incy.trim().split(/\r?\n/).filter(Boolean);
+    assert.equal(lines.length, 4, `expected 4 profiles, got ${lines.length}: ${incy}`);
+    assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /⚡ Auto \(Лучший сервер\)/);
+    assert.match(decodeURIComponent(lines[1].split("#")[1] || ""), /✈️ Только Telegram/);
+    assert.match(decodeURIComponent(lines[2].split("#")[1] || ""), /🛡️ Режим строгой сети/);
+    assert.match(decodeURIComponent(lines[3].split("#")[1] || ""), /🐢 Резервный путь \(Медленный\)/);
+    // whitelist bypass profile must carry aggressive fragment + firefox
+    assert.match(lines[2], /fragmentPackets=tlshello/);
+    assert.match(lines[2], /fp=firefox/);
+  }
+
+  // Expired subscription => not 403, returns Telegram-only JSON config + headers
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
+    });
+    const { issueSvs1 } = await import("../cloudflare/worker.ts");
+    const now = Math.floor(Date.now() / 1000);
+    const token = await issueSvs1(env.LICENSE_SECRET, { sub: "expired1", plan: "m1", dev: "android", iat: now - 7200, exp: now - 3600 });
+    const res = await worker.fetch(new Request(`https://edge.test/sub/incy.txt?token=${encodeURIComponent(token)}`), env);
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    const cfg = JSON.parse(body);
+    assert.equal(Array.isArray(cfg.outbounds), true);
+    const rules = cfg?.routing?.rules || [];
+    assert.equal(rules.some((r: any) => JSON.stringify(r.domain || []).includes("geosite:telegram")), true);
+    assert.equal(rules.some((r: any) => JSON.stringify(r.ip || []).includes("geoip:telegram")), true);
+    const last = rules[rules.length - 1];
+    assert.equal(last?.outboundTag, "block");
+    assert.equal(cfg?.policy?.levels?.["0"]?.bufferSize, 64);
+    assert.equal(cfg?.policy?.levels?.["0"]?.downlinkOnly, 1);
+    const pt = res.headers.get("profile-title") || "";
+    const ann = res.headers.get("announce") || "";
+    const b64dec = (v: string) => decodeURIComponent(escape(atob(v.replace(/^base64:/, ""))));
+    assert.match(b64dec(pt), /Срок закончился/);
+    assert.match(b64dec(ann), /Telegram доступен для оплаты/);
+  }
+
   console.log("ok");
 }
 
