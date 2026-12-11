@@ -31,6 +31,35 @@ object CoreConfigManager {
     private var initConfigCache: String? = null
     private var initConfigCacheWithTun: String? = null
 
+    private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig) {
+        try {
+            val policy = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }.getOrNull() ?: return
+            val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean().apply {
+                tag = "zapret-dialer"
+                protocol = "freedom"
+                settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply {
+                    // fragment/noises via finalmask style not directly in settings for freedom in this DTO;
+                    // but keep minimal: use domainStrategy and rely on proxy-side fragment where possible.
+                }
+            }
+            // Add as first outbound if not present
+            if (config.outbounds.none { it.tag == "zapret-dialer" }) {
+                config.outbounds.add(0, zapret)
+            }
+            // Set dialerProxy on the first real proxy outbound
+            val proxyOut = config.outbounds.firstOrNull { it.tag != "zapret-dialer" && it.tag != "direct" && it.tag != "block" && it.protocol != "freedom" }
+            proxyOut?.let { out ->
+                val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                if (so.dialerProxy.isNullOrEmpty()) {
+                    so.dialerProxy = "zapret-dialer"
+                }
+            }
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "injectZapretDialer failed: ${e.message}")
+        }
+    }
+
     //region get config function
 
     /**
@@ -47,7 +76,9 @@ object CoreConfigManager {
             if (configContext.isCustom) {
                 return buildV2rayCustomConfig(configContext)
             }
-            return toConfigResult(configContext, buildUnifiedConfig(configContext))
+            val v2rayConfig = buildUnifiedConfig(configContext)
+            injectZapretDialer(v2rayConfig)
+            return toConfigResult(configContext, v2rayConfig)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to get V2ray config", e)
             return ConfigResult(
@@ -75,6 +106,7 @@ object CoreConfigManager {
                 return buildV2rayCustomConfig(configContext)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
+            injectZapretDialer(v2rayConfig)
             postProcessForSpeedtest(v2rayConfig)
 
             return toConfigResult(configContext, v2rayConfig)
