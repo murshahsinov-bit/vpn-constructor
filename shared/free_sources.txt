@@ -52,7 +52,6 @@ ScrapeAndCategorize/Germany.txt#82	https://raw.githubusercontent.com/10ium/Scrap
 V2rayCollector_Py/mix.txt#85	https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector_Py/refs/heads/main/sub/Mix/mix.txt
 4Diana/NL.txt#86	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/NL.txt
 V.O.I.D-VPN_Bypass/url_work.txt#87	https://raw.githubusercontent.com/VOID-Anonymity/V.O.I.D-VPN_Bypass/refs/heads/main/url_work.txt
-vpn-configs-for-russia/BLACK_SS_2BAll_RUS.txt#88	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_SS%2BAll_RUS.txt
 xray-config-toolkit/mix-uri#89	https://raw.githubusercontent.com/wuqb2i4f/xray-config-toolkit/refs/heads/main/output/base64/mix-uri
 cid-vpn-config/general.txt#90	https://raw.githubusercontent.com/CidVpn/cid-vpn-config/refs/heads/main/general.txt
 rjsxrd/bypass-all.txt#91	https://raw.githubusercontent.com/whoahaow/rjsxrd/refs/heads/main/githubmirror/bypass/bypass-all.txt
