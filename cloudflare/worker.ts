@@ -452,6 +452,13 @@ export function hardenVless(link: string, index = 0, rotateFp = false, operatorF
     if (operatorFragment) {
       for (const [k, v] of Object.entries(OPERATOR_FRAGMENT)) q.set(k, v);
     }
+    // Light zapret-desync baseline: soft fragment + light noise hints (for clients that read them)
+    if (!q.get("fragment") && !q.get("fragmentPackets")) {
+      q.set("fragment", "1-3,10-30,5-15");
+      q.set("fragmentPackets", "tlshello");
+    }
+    if (!q.get("noisesPacket")) q.set("noisesPacket", "10-20");
+    if (!q.get("noisesDelay")) q.set("noisesDelay", "5-15");
     u.search = buildQuery(q);
     return u.toString();
   } catch { return link.trim(); }
@@ -1138,6 +1145,30 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
   return JSON.stringify(config);
 }
 
+function buildAntiDpiRuDirectConfig(): string {
+  // 🚀 Direct RU (no foreign server): freedom with fragment + noises
+  const freedom: any = {
+    tag: "direct",
+    protocol: "freedom",
+    settings: {
+      fragment: {
+        packets: "tlshello",
+        length: "10-20",
+        interval: "3-10",
+        maxSplit: "100",
+      },
+      noises: [{ type: "rand", packet: "10-20", delay: "5-15" }],
+    },
+  };
+  const config: any = {
+    log: { loglevel: "warning" },
+    inbounds: [],
+    outbounds: [freedom],
+    routing: { domainStrategy: "AsIs", rules: [] },
+  };
+  return JSON.stringify(config);
+}
+
 async function pickTelegramOnlyBridgeLink(env: Env, token: string): Promise<string | null> {
   const emergency = await pickEmergencyLink(env, token);
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
@@ -1342,28 +1373,80 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const bypassBase = bypassPool.find(l => l.split("#")[0] !== (fastNode || "").split("#")[0]) || bypassPool[0] || fastNode;
   if (bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
 
-  // 4) Emergency bridge LAST. Problem 7: only for paid/verified users, never for trial.
-  // Keep canonical 4th profile name so the 4-profile contract/order stays intact.
+  // 4) Emergency bridge LAST (triple cascade JSON) for paid users
   const name4 = '🐢 Резервный путь (Медленный)';
   if (isPaid && emergencyNorm) {
-    pushUnique(renameLink(emergencyNorm, name4));
+    const zapretOut: any = {
+      tag: 'zapret-desync',
+      protocol: 'freedom',
+      settings: {
+        fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' },
+        noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }],
+      },
+    };
+    const bridgeOut = buildVlessWsOutbound(emergencyNorm, 'cdn-bridge', undefined, 'zapret-desync');
+    if (bridgeOut) {
+      if (warp) {
+        const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
+        if (warpOut) {
+          // warp goes through cdn-bridge
+          (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
+          (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
+          const cfg = {
+            log: { loglevel: 'warning' },
+            inbounds: [],
+            outbounds: [zapretOut, bridgeOut, warpOut],
+            routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
+          };
+          pushUnique(JSON.stringify(cfg) + '#' + name4);
+        } else {
+          // no warp -> 2-step: zapret -> bridge
+          const cfg = {
+            log: { loglevel: 'warning' },
+            inbounds: [],
+            outbounds: [zapretOut, bridgeOut],
+            routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
+          };
+          pushUnique(JSON.stringify(cfg) + '#' + name4);
+        }
+      } else {
+        // no warp -> 2-step
+        const cfg = {
+          log: { loglevel: 'warning' },
+          inbounds: [],
+          outbounds: [zapretOut, bridgeOut],
+          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
+        };
+        pushUnique(JSON.stringify(cfg) + '#' + name4);
+      }
+    } else if (warp) {
+      pushUnique(normalizeWarpLink(warp, name4));
+    } else {
+      pushUnique(renameLink(emergencyNorm, name4));
+    }
   } else if (isPaid && warp) {
     pushUnique(normalizeWarpLink(warp, name4));
   } else if (bypassBase) {
     pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
   }
 
-  // Ensure exactly 4 profiles in strict order when possible (fill only from real nodes/bridge)
+  // 5) Direct mode (RU IP, no foreign proxy)
+  const antiDpiJson = buildAntiDpiRuDirectConfig();
+  pushUnique(antiDpiJson + "#🚀 Прямой доступ (RU)");
+
   const ordered: string[] = [];
-  const takeByName = (name: string) => out.find(l => decodeURIComponent((l.split("#")[1] || "")).includes(name) || (l.split("#")[1] || "").includes(encodeURIComponent(name)));
-  for (const name of ["⚡ Auto (Лучший сервер)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Медленный)"]) {
-    const found = takeByName(name);
+  const takeByName = (name: string) => out.find(l => {
+    const frag = l.split("#").slice(1).join("#");
+    try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
+  });
+  const names = ["⚡ Auto (Лучший сервер)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Медленный)", "🚀 Прямой доступ (RU)"];
+  for (const name of names) {
+    const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
   }
-  // de-dup preserving order
   const seen = new Set<string>();
-  const finalOut = ordered.filter(l => { const k = l.split("#")[0] + "#" + (l.split("#")[1]||""); if (seen.has(k)) return false; seen.add(k); return true; });
-  return finalOut.slice(0, 4).join("\n") + (finalOut.length ? "\n" : "");
+  const finalOut = ordered.filter(l => { const k = l.split("#")[0] || l; if (seen.has(k)) return false; seen.add(k); return true; });
+  return finalOut.slice(0, 5).join("\n") + (finalOut.length ? "\n" : "");
 }
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {

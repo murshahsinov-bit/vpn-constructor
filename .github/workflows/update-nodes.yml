@@ -88,13 +88,17 @@ jobs:
         continue-on-error: true
         run: timeout 240s python scripts/xray_http_validate.py generated/free_snapshot.json
 
+      - name: Generate static sub/incy.txt
+        run: |
+          python -c "import json, pathlib; p=pathlib.Path('generated/free_snapshot.json'); data=json.loads(p.read_text(encoding='utf-8')); links=data.get('links',[]) or []; open('sub/incy.txt','w',encoding='utf-8').write('\n'.join(links) + ('\n' if links else ''))"
+
       - name: Commit generated files
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json shared/free_sources.txt
+          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json shared/free_sources.txt sub/incy.txt
           git rm -f --ignore-unmatch generated/nodes_backup.txt generated/nodes_backup_*.txt generated/incy_backup.txt generated/subscription_auto_happ.txt generated/subscription_incy.txt || true
           if git diff --cached --quiet; then
             echo "Snapshot unchanged"

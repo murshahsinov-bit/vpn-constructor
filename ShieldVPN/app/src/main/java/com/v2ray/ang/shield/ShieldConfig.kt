@@ -69,27 +69,41 @@ object ShieldConfig {
 
     /**
      * Problem 4: reserve config-fetch contour when workers.dev/pages.dev are blocked in RF.
-     * Tries alternate panel bases (canonical pages first, then direct worker, then mirrors).
-     * GitLab Snippets mirror can be added via BuildConfig/gradle property in future; jsDelivr/raw
-     * GitHub are already used for backup bundle delivery.
+     * Tries alternate panel bases and static mirrors (sub/<subId> published via GitHub/jsDelivr).
      */
     fun licenseSubscriptionFallbackUrls(token: String, plmn: String? = null, current: String = ""): List<String> {
         val clean = token.trim()
         if (clean.isEmpty()) return emptyList()
         val operator = ShieldOperatorDetector.normalizePlmn(plmn)
         val suffix = if (operator.isEmpty()) "" else "?operator=${URLEncoder.encode(operator, "UTF-8")}"
+        val subId = try {
+            val hex = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(clean.take(24).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            hex.substring(0, 16)
+        } catch (_: Throwable) {
+            ""
+        }
+        val urls = mutableListOf<String>()
+        // 1) Dynamic endpoints (pages/workers/custom panel)
         val bases = buildList {
             add("https://$PAGES_HOST")
             add("https://$SUBSCRIPTION_HOST")
-            add(GITHUB_PAGES_MIRROR_BASE.replace("/generated", "")) // https://murshahsinov-bit.github.io/vpn-constructor
-            add(JSDELIVR_MIRROR_BASE.replace("/generated", ""))       // https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main
-            add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main")
             if (panelBase.isNotBlank()) add(panelBase)
         }.distinct()
-        return bases.mapNotNull { base ->
-            val b = base.trim().removeSuffix("/")
-            if (b.isBlank()) null else "$b/sub/${URLEncoder.encode(clean, "UTF-8")}$suffix"
-        }.filter { it.isNotBlank() && it != current }.distinct()
+        for (b in bases) {
+            val base = b.trim().removeSuffix("/")
+            if (base.isNotBlank()) urls.add("$base/sub/${URLEncoder.encode(clean, "UTF-8")}$suffix")
+        }
+        // 2) Static mirrors by subId (jsDelivr, raw, gh-pages sub path if published)
+        if (subId.isNotEmpty()) {
+            urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/$subId")
+            urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/$subId")
+        }
+        // 3) Last-resort static INCY subscription (no token needed; updated by CI)
+        urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt")
+        urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt")
+        return urls.filter { it.isNotBlank() && it != current }.distinct()
     }
 
     /** Deep link the bot and the activation page hand back to the app. */

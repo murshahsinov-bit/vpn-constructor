@@ -22,8 +22,9 @@ object ShieldInternetProbe {
     fun isSuccessful(responseCode: Int?): Boolean = responseCode != null && responseCode in 200..299
 
     private val endpoints = listOf(
+        URL("https://cp.cloudflare.com/generate_204"),
+        URL("https://captive.apple.com/hotspot-detect.html"),
         URL("http://${ShieldConfig.HEALTH_HOST}${ShieldConfig.HEALTH_PATH}"),
-        URL("https://clients3.google.com/generate_204"),
     )
 
     suspend fun probeViaVpn(context: Context): Boolean = withContext(Dispatchers.IO) {

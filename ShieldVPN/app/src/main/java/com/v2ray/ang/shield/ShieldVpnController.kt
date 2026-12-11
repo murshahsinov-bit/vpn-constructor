@@ -983,8 +983,7 @@ class ShieldVpnController(private val context: Context) {
             }
         } else {
             val plain = runCatching {
-                // quick direct reachability of panel API host
-                val url = java.net.URL("https://connectivitycheck.gstatic.com/generate_204")
+                val url = java.net.URL("https://cp.cloudflare.com/generate_204")
                 val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                     connectTimeout = 2500
                     readTimeout = 2500

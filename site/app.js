@@ -191,17 +191,33 @@
     return [h0,h1,h2,h3,h4,h5,h6,h7].map(function(x){return x.toString(16).padStart(8,'0');}).join('');
   }
 
+  async function subIdFromToken(token) {
+    try {
+      var enc = new TextEncoder().encode(String(token || '').slice(0, 24));
+      var buf = await crypto.subtle.digest('SHA-256', enc);
+      var arr = Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+      return arr.slice(0, 16);
+    } catch (e) { return ''; }
+  }
   function subscriptionFor(value, platform) {
     value = normalizeImport(value);
     if (!value) return '';
     if (/^https?:\/\//i.test(value)) return value;
-    // New users: dynamic Pages/Worker link (/sub/<token>) with Cache API. jsDelivr remains fallback for old static links.
     if (/^SVS1\./i.test(value)) {
       return SUB_BASE + '/sub/' + encodeURIComponent(value);
     }
-    // Fallback for legacy/manual tokens: keep Worker endpoint.
     var file = platform === 'ios' ? 'incy.txt' : 'auto_happ.txt';
     return SUB_BASE + '/sub/' + file + '?token=' + encodeURIComponent(value);
+  }
+  async function subscriptionMirrorUrls(value) {
+    var license = extractLicense(value);
+    if (!license) return { jsdelivr: '', raw: '', staticIncy: 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt' };
+    var sid = await subIdFromToken(license);
+    return {
+      jsdelivr: sid ? ('https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/' + sid) : '',
+      raw: sid ? ('https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/' + sid) : '',
+      staticIncy: 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt'
+    };
   }
 
   function activationFor(value) {

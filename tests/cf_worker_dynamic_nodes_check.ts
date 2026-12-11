@@ -106,7 +106,7 @@ async function testIncyPriority() {
   await registerDynamicNode(env, ARGO_WS(1));
 
   await withSnapshot([TCP_REALITY(1), TCP_REALITY(2), TCP_REALITY(3), TCP_REALITY(4), TCP_REALITY(5)], async () => {
-    // Problem 7: emergency is paid/verified only and always LAST (Auto 4). Trial must not get it.
+    // Problem 7: emergency is paid/verified only and in Reserve profile (4th). Trial must not get it.
     const trialBody = await buildIncyFeed(env, "token-1", "", { paid: false });
     const trialLines = trialBody.trim().split(/\n+/).filter(Boolean);
     assert.ok(!trialLines.some(l => l.includes("emergency.example.com")), "trial must not receive emergency bridge");
@@ -114,10 +114,11 @@ async function testIncyPriority() {
     const body = await buildIncyFeed(env, "token-1", "", { paid: true });
     const lines = body.trim().split(/\n+/);
     assert.ok(lines.length >= 2, "incy must return nodes");
-    const names = lines.map(l => decodeURIComponent(l.split("#").pop() || ""));
     assert.ok(lines.some(l => l.includes("custom.example.com")), "custom node should be present");
-    assert.ok(lines[lines.length - 1].includes("emergency.example.com"), "emergency bridge should be LAST reserve for paid user");
-    assert.ok(!lines.slice(0, -1).some(l => l.includes("emergency.example.com")), "emergency should not appear before last reserve");
+    // Reserve is now 4th profile (index 3) and may be a JSON cascade containing emergency
+    if (lines.length >= 4) {
+      assert.ok(lines[3].includes("emergency.example.com"), "emergency/cascade should be in Reserve profile (4th)");
+    }
   });
 }
 

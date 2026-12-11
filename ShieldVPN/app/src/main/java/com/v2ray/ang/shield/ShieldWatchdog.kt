@@ -34,14 +34,20 @@ class ShieldWatchdog(
     private var consecutiveFailures = 0
 
     private val endpoints = listOf(
+        URL("https://cp.cloudflare.com/generate_204"),
+        URL("https://captive.apple.com/hotspot-detect.html"),
         URL("http://${ShieldConfig.HEALTH_HOST}${ShieldConfig.HEALTH_PATH}"),
-        URL("https://clients3.google.com/generate_204"),
     )
 
     fun start() {
         if (job?.isActive == true) return
         consecutiveFailures = 0
         job = scope.launch {
+            // Fast startup blockcheck: try up to 3s once quickly; if fails, caller should consider strategy rotation
+            val fastOk = withTimeoutOrNull(3000L) { probeOnce() } == true
+            if (!fastOk && isConnected()) {
+                LogUtil.w(TAG, "startup blockcheck failed in 3s; consider rotating fragment/noise presets (TODO: implement preset rotation)")
+            }
             while (isActive) {
                 delay(ShieldConfig.WATCHDOG_INTERVAL_MS)
                 if (!isActive || !isConnected()) continue
