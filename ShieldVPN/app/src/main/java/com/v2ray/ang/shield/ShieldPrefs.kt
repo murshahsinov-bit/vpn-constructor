@@ -136,6 +136,18 @@ object ShieldPrefs {
         }
     }
 
+    // ---------------------------------------------------------------- zapret preset rotation (per network)
+
+    fun lastZapretPresetIndex(networkKey: String): Int = runCatching {
+        val key = "shield_zapret_preset_idx_${networkKey.ifBlank { "default" }}"
+        MmkvManager.decodeSettingsInt(key, -1)
+    }.getOrDefault(-1)
+
+    fun setLastZapretPresetIndex(networkKey: String, idx: Int) {
+        val key = "shield_zapret_preset_idx_${networkKey.ifBlank { "default" }}"
+        runCatching { MmkvManager.encodeSettings(key, idx) }
+    }
+
     // ---------------------------------------------------------------- masking
 
     fun maskingMode(): ShieldMaskingMode = runCatching {
