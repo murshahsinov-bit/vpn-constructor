@@ -34,20 +34,21 @@ object CoreConfigManager {
     private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig) {
         try {
             val policy = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }.getOrNull() ?: return
-            val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean().apply {
-                tag = "zapret-dialer"
-                protocol = "freedom"
+            val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "zapret-dialer").apply {
                 settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply {
                     domainStrategy = "UseIP"
+                    // Objective Step 2.1: noises as specified
+                    noises = listOf(
+                        com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean.NoiseBean().apply {
+                            type = "rand"
+                            packet = "10-20"
+                            delay = "5-15"
+                        }
+                    )
                 }
+                // best-effort stream settings
+                streamSettings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean()
             }
-            // attach fragment/noise finalmask to dialer (best effort)
-            try {
-                val ss = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean()
-                // finalmask is set by CoreOutboundBuilder in normal flow; for injected dialer, set minimal sockopt-like hints not directly supported.
-                // Keep as-is; fragment is often applied on proxy outbounds. This is a pragmatic base.
-                zapret.streamSettings = ss
-            } catch (_: Throwable) {}
             if (config.outbounds.none { it.tag == "zapret-dialer" }) {
                 config.outbounds.add(0, zapret)
             }

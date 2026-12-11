@@ -46,10 +46,11 @@ class ShieldWatchdog(
         job = scope.launch {
             // Fast startup blockcheck: try up to 3s once quickly; if fails, try preset rotation
             var fastOk = withTimeoutOrNull(3000L) { probeOnce() } == true
-            if (!fastOk && isConnected() && onStartupRotation != null) {
+            val rotator = onStartupRotation
+            if (!fastOk && isConnected() && rotator != null) {
                 LogUtil.w(TAG, "startup blockcheck failed; attempting preset rotation...")
                 try {
-                    fastOk = withTimeoutOrNull(20000L) { onStartupRotation.invoke() } == true
+                    fastOk = withTimeoutOrNull(20000L) { rotator.invoke() } == true
                 } catch (t: Throwable) {
                     LogUtil.w(TAG, "preset rotation failed: ${t.message}")
                 }

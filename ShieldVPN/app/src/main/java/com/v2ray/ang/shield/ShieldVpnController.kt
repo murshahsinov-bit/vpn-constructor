@@ -613,10 +613,10 @@ class ShieldVpnController(private val context: Context) {
             try {
                 ShieldPrefs.setLastZapretPresetIndex(netKey, i)
                 LogUtil.w("ShieldVpnController", "tryRotateZapretPresets: preset=$i for net=$netKey")
-                stopService()
+                stopAndWait()
                 delay(800)
                 val targetGuid = currentGuid ?: ShieldRepository.selectedGuid() ?: "auto"
-                startServer(targetGuid, _state.value.selectedTitle)
+                connect(targetGuid)
                 withTimeoutOrNull(6000L) {
                     while (isActive && _state.value.status != ShieldStatus.Connected) delay(200)
                 }
