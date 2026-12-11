@@ -1,48 +1,57 @@
 {
-  "updated_at": "2026-12-10T23:51:10.559735Z",
-  "count": 1,
+  "updated_at": "2026-12-11T13:51:02.279821Z",
+  "count": 2,
   "links": [
-    "vless://07a4351f-f5c8-4739-b70a-f76c08c9c9a0@38.145.220.193:443?flow=xtls-rprx-vision&fp=chrome&host=www.cloudflare.com&pbk=vVI2d7f6Kor_qq5G9dj9Mgl3uzN0aN9EVndPbP3y5GY&security=reality&sid=446efed1ff571486&sni=www.cloudflare.com&type=tcp#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%C2%B7%20Redondo%20Beach%20%C2%B7%20ddf24594"
+    "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2353",
+    "vless://1b4b11d5-4c2d-4533-9a55-636757cdee94@195.211.98.43:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=xPnpkXu5qfwIArlHKvJsqKJnGdGbJK1tT2GzWMyLohA&security=reality&sid=9c56fddf237e8eaf&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2357"
   ],
   "emergency_bridges": [],
   "telegram_nodes": [
     {
-      "link": "socks5://192.111.139.163:19404",
+      "link": "socks5://192.252.211.197:14921",
       "latency_ms": 310,
       "protocol": "socks5",
-      "name": "TG SOCKS5 192.111.139.163"
+      "name": "TG SOCKS5 192.252.211.197"
     },
     {
       "link": "socks5://192.111.129.145:16894",
-      "latency_ms": 328,
+      "latency_ms": 311,
       "protocol": "socks5",
       "name": "TG SOCKS5 192.111.129.145"
     },
     {
-      "link": "socks5://192.252.216.86:4145",
-      "latency_ms": 331,
+      "link": "socks5://192.111.130.5:17002",
+      "latency_ms": 311,
       "protocol": "socks5",
-      "name": "TG SOCKS5 192.252.216.86"
+      "name": "TG SOCKS5 192.111.130.5"
     },
     {
-      "link": "socks5://98.178.72.21:10919",
-      "latency_ms": 383,
+      "link": "socks5://192.111.137.37:18762",
+      "latency_ms": 311,
       "protocol": "socks5",
-      "name": "TG SOCKS5 98.178.72.21"
+      "name": "TG SOCKS5 192.111.137.37"
     },
     {
-      "link": "socks5://98.170.57.231:4145",
-      "latency_ms": 388,
+      "link": "socks5://192.111.135.18:18301",
+      "latency_ms": 312,
       "protocol": "socks5",
-      "name": "TG SOCKS5 98.170.57.231"
+      "name": "TG SOCKS5 192.111.135.18"
     }
   ],
   "status": {
-    "updated_at": "2026-12-09T16:00:57.752026Z",
+    "updated_at": "2026-12-11T13:50:24.975353Z",
     "avg_latency_ms": 9999.0,
     "uptime_pct": 12.0,
     "status": "degraded",
     "countries": [
+      {
+        "code": "DE",
+        "flag": "🇩🇪",
+        "name": "Германия",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
       {
         "code": "US",
         "flag": "🇺🇸",
@@ -68,9 +77,17 @@
         "rating": "Нагрузка"
       },
       {
-        "code": "KZ",
-        "flag": "🇰🇿",
-        "name": "Казахстан",
+        "code": "ES",
+        "flag": "🇪🇸",
+        "name": "Испания",
+        "avg_ms": 9999.0,
+        "availability_pct": 85.0,
+        "rating": "Нагрузка"
+      },
+      {
+        "code": "LT",
+        "flag": "🇱🇹",
+        "name": "Литва",
         "avg_ms": 9999.0,
         "availability_pct": 85.0,
         "rating": "Нагрузка"

@@ -72,7 +72,6 @@ V2RayAutoConfig/Hysteria2.txt#111	https://raw.githubusercontent.com/Argh94/V2Ray
 HardVPN-bypass-WhiteLists-/WHITELIST-ALL.txt#112	https://raw.githubusercontent.com/ksenkovsolo/HardVPN-bypass-WhiteLists-/main/vpn-lte/WHITELIST-ALL.txt
 ScrapeAndCategorize/Samoa.txt#113	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Samoa.txt
 VLESS-PO-GRIBI/1.txt#115	https://raw.githubusercontent.com/hiztin/VLESS-PO-GRIBI/main/deploy/subscriptions/1.txt
-GO_V2rayCollector/trojan_iran.txt#117	https://raw.githubusercontent.com/Stinsonysm/GO_V2rayCollector/refs/heads/main/trojan_iran.txt
 vlessforu/working_configs.txt#118	https://raw.githubusercontent.com/bobrinaw/vlessforu/refs/heads/main/working_configs.txt
 ScrapeAndCategorize/Iran.txt#119	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Iran.txt
 ScrapeAndCategorize/UK.txt#120	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/UK.txt
