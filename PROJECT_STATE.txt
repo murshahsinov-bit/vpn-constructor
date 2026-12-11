@@ -35,3 +35,8 @@ Updated: 2026-12-11
 - 98e9ca8 chore: partial Android Step3 zapret dialer injection + preset storage; ACTION_LOG update
 - 11a43d4 chore: add zapret preset storage per network in ShieldPrefs (Step 3 partial)
 - f8b20b3 chore: INCY 5-profile feed + cascade, update tests/workflow, android probe tweaks, deploy
+
+## 2026-12-11 (Android compile fixes + zapret-desync rename)
+- CoreConfigManager: zapret-dialer renamed to zapret-desync; added noises in outbound; proxy outbounds set dialerProxy=zapret-desync.
+- ShieldMasking: ZAPRET_PRESETS aligned to objective 4 presets.
+- Android shield unit tests BUILD SUCCESSFUL; pytest/hygiene OK.

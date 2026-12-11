@@ -33,11 +33,10 @@ object CoreConfigManager {
 
     private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig) {
         try {
-            val policy = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }.getOrNull() ?: return
-            val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "zapret-dialer").apply {
+            runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
+            val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "zapret-desync").apply {
                 settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply {
                     domainStrategy = "UseIP"
-                    // Objective Step 2.1: noises as specified
                     noises = listOf(
                         com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean.NoiseBean().apply {
                             type = "rand"
@@ -46,20 +45,19 @@ object CoreConfigManager {
                         }
                     )
                 }
-                // best-effort stream settings
                 streamSettings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean()
             }
-            if (config.outbounds.none { it.tag == "zapret-dialer" }) {
+            if (config.outbounds.none { it.tag == "zapret-desync" }) {
                 config.outbounds.add(0, zapret)
             }
             // Set dialerProxy on all proxy outbounds (base zapret-desync for all connections)
             config.outbounds.forEach { out ->
-                if (out.tag == "zapret-dialer" || out.tag == "direct" || out.tag == "block") return@forEach
-                if (out.protocol == "freedom") return@forEach
+                if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                if (out.protocol == "freedom" && out.tag != "proxy") return@forEach
                 val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
                 val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
                 if (so.dialerProxy.isNullOrEmpty()) {
-                    so.dialerProxy = "zapret-dialer"
+                    so.dialerProxy = "zapret-desync"
                 }
             }
         } catch (e: Exception) {

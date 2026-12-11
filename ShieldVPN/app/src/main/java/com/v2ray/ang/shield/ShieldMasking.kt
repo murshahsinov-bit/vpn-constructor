@@ -29,12 +29,12 @@ data class ShieldMaskingPolicy(
 )
 
 object ShieldMasking {
-    // 4 zapret-inspired presets (try on DPI block)
+    // 4 presets per objective (fragment length/interval variants)
     val ZAPRET_PRESETS = listOf(
-        ShieldMaskingPolicy(true, "tlshello", "1-3", "5-15", true, "5-20", "10-20", "chrome"),
-        ShieldMaskingPolicy(true, "tlshello", "5-10", "10-20", true, "5-15", "10-30", "firefox"),
-        ShieldMaskingPolicy(true, "tlshello", "10-20", "10-20", true, "10-20", "20-40", "chrome"),
-        ShieldMaskingPolicy(true, "tlshello", "20-40", "5-10", false, "10-20", "10-20", "chrome"),
+        ShieldMaskingPolicy(true, "tlshello", "1-3", "1-2", true, "5-15", "10-20", "chrome"),
+        ShieldMaskingPolicy(true, "tlshello", "2-5", "1-2", true, "5-15", "10-20", "chrome"),
+        ShieldMaskingPolicy(true, "tlshello", "1-1", "2-5", true, "5-15", "10-20", "chrome"),
+        ShieldMaskingPolicy(true, "http", "2-5", "1-2", true, "5-15", "10-20", "chrome"),
     )
 
     fun presetByIndex(i: Int): ShieldMaskingPolicy = ZAPRET_PRESETS.getOrElse(i.coerceIn(0, ZAPRET_PRESETS.lastIndex)) { ZAPRET_PRESETS[0] }
