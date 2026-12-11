@@ -29,6 +29,7 @@ class ShieldWatchdog(
     private val isConnected: () -> Boolean,
     private val onFailover: () -> Unit,
 ) {
+    var onStartupRotation: (suspend () -> Boolean)? = null
 
     private var job: Job? = null
     private var consecutiveFailures = 0
@@ -43,10 +44,18 @@ class ShieldWatchdog(
         if (job?.isActive == true) return
         consecutiveFailures = 0
         job = scope.launch {
-            // Fast startup blockcheck: try up to 3s once quickly; if fails, caller should consider strategy rotation
-            val fastOk = withTimeoutOrNull(3000L) { probeOnce() } == true
+            // Fast startup blockcheck: try up to 3s once quickly; if fails, try preset rotation
+            var fastOk = withTimeoutOrNull(3000L) { probeOnce() } == true
+            if (!fastOk && isConnected() && onStartupRotation != null) {
+                LogUtil.w(TAG, "startup blockcheck failed; attempting preset rotation...")
+                try {
+                    fastOk = withTimeoutOrNull(20000L) { onStartupRotation.invoke() } == true
+                } catch (t: Throwable) {
+                    LogUtil.w(TAG, "preset rotation failed: ${t.message}")
+                }
+            }
             if (!fastOk && isConnected()) {
-                LogUtil.w(TAG, "startup blockcheck failed in 3s; consider rotating fragment/noise presets (TODO: implement preset rotation)")
+                LogUtil.w(TAG, "startup blockcheck still failing after attempts")
             }
             while (isActive) {
                 delay(ShieldConfig.WATCHDOG_INTERVAL_MS)

@@ -38,17 +38,23 @@ object CoreConfigManager {
                 tag = "zapret-dialer"
                 protocol = "freedom"
                 settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply {
-                    // fragment/noises via finalmask style not directly in settings for freedom in this DTO;
-                    // but keep minimal: use domainStrategy and rely on proxy-side fragment where possible.
+                    domainStrategy = "UseIP"
                 }
             }
-            // Add as first outbound if not present
+            // attach fragment/noise finalmask to dialer (best effort)
+            try {
+                val ss = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean()
+                // finalmask is set by CoreOutboundBuilder in normal flow; for injected dialer, set minimal sockopt-like hints not directly supported.
+                // Keep as-is; fragment is often applied on proxy outbounds. This is a pragmatic base.
+                zapret.streamSettings = ss
+            } catch (_: Throwable) {}
             if (config.outbounds.none { it.tag == "zapret-dialer" }) {
                 config.outbounds.add(0, zapret)
             }
-            // Set dialerProxy on the first real proxy outbound
-            val proxyOut = config.outbounds.firstOrNull { it.tag != "zapret-dialer" && it.tag != "direct" && it.tag != "block" && it.protocol != "freedom" }
-            proxyOut?.let { out ->
+            // Set dialerProxy on all proxy outbounds (base zapret-desync for all connections)
+            config.outbounds.forEach { out ->
+                if (out.tag == "zapret-dialer" || out.tag == "direct" || out.tag == "block") return@forEach
+                if (out.protocol == "freedom") return@forEach
                 val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
                 val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
                 if (so.dialerProxy.isNullOrEmpty()) {

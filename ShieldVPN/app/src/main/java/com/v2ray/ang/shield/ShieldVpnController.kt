@@ -133,7 +133,9 @@ class ShieldVpnController(private val context: Context) {
         scope = scope,
         isConnected = { _state.value.status == ShieldStatus.Connected && serviceRunning },
         onFailover = { triggerWatchdogFailover() },
-    )
+    ).also {
+        it.onStartupRotation = { tryRotateZapretPresets() }
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receiverContext: Context?, intent: Intent?) {
@@ -603,6 +605,45 @@ class ShieldVpnController(private val context: Context) {
     }
 
     // ------------------------------------------------------------------ internals
+
+    private suspend fun tryRotateZapretPresets(): Boolean {
+        val netKey = ShieldPrefs.operatorPlmn().ifBlank { "default" }
+        val currentGuid = _state.value.selectedGuid
+        for (i in 0..3) {
+            try {
+                ShieldPrefs.setLastZapretPresetIndex(netKey, i)
+                LogUtil.w("ShieldVpnController", "tryRotateZapretPresets: preset=$i for net=$netKey")
+                stopService()
+                delay(800)
+                val targetGuid = currentGuid ?: ShieldRepository.selectedGuid() ?: "auto"
+                startServer(targetGuid, _state.value.selectedTitle)
+                withTimeoutOrNull(6000L) {
+                    while (isActive && _state.value.status != ShieldStatus.Connected) delay(200)
+                }
+                if (_state.value.status == ShieldStatus.Connected) {
+                    val ok = withContext(Dispatchers.IO) {
+                        try {
+                            val conn = java.net.URL("https://cp.cloudflare.com/generate_204").openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 3000
+                            conn.readTimeout = 3000
+                            conn.instanceFollowRedirects = false
+                            conn.requestMethod = "GET"
+                            val code = conn.responseCode
+                            conn.disconnect()
+                            code in 200..299
+                        } catch (_: Throwable) { false }
+                    }
+                    if (ok) {
+                        LogUtil.i("ShieldVpnController", "zapret preset $i works for $netKey")
+                        return true
+                    }
+                }
+            } catch (t: Throwable) {
+                LogUtil.w("ShieldVpnController", "preset $i failed: ${t.message}")
+            }
+        }
+        return false
+    }
 
     private fun triggerWatchdogFailover() {
         if (watchdogFailoverJob?.isActive == true) return

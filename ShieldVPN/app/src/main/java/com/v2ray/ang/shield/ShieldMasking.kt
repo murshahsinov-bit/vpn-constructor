@@ -29,8 +29,19 @@ data class ShieldMaskingPolicy(
 )
 
 object ShieldMasking {
+    // 4 zapret-inspired presets (try on DPI block)
+    val ZAPRET_PRESETS = listOf(
+        ShieldMaskingPolicy(true, "tlshello", "1-3", "5-15", true, "5-20", "10-20", "chrome"),
+        ShieldMaskingPolicy(true, "tlshello", "5-10", "10-20", true, "5-15", "10-30", "firefox"),
+        ShieldMaskingPolicy(true, "tlshello", "10-20", "10-20", true, "10-20", "20-40", "chrome"),
+        ShieldMaskingPolicy(true, "tlshello", "20-40", "5-10", false, "10-20", "10-20", "chrome"),
+    )
 
-    fun resolve(mode: ShieldMaskingMode = ShieldPrefs.maskingMode()): ShieldMaskingPolicy {
+    fun presetByIndex(i: Int): ShieldMaskingPolicy = ZAPRET_PRESETS.getOrElse(i.coerceIn(0, ZAPRET_PRESETS.lastIndex)) { ZAPRET_PRESETS[0] }
+
+    fun resolve(mode: ShieldMaskingMode = ShieldPrefs.maskingMode(), presetOverride: Int? = null): ShieldMaskingPolicy {
+        val idx = presetOverride ?: ShieldPrefs.lastZapretPresetIndex(ShieldPrefs.operatorPlmn().ifBlank { "default" })
+        if (idx >= 0) return presetByIndex(idx)
         val effective = when (mode) {
             ShieldMaskingMode.AUTO -> if (isMobileNetwork()) ShieldMaskingMode.MOBILE_AGGRESSIVE else ShieldMaskingMode.WIFI
             else -> mode
