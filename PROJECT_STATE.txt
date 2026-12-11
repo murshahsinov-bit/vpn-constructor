@@ -40,3 +40,5 @@ Updated: 2026-12-11
 - CoreConfigManager: zapret-dialer renamed to zapret-desync; added noises in outbound; proxy outbounds set dialerProxy=zapret-desync.
 - ShieldMasking: ZAPRET_PRESETS aligned to objective 4 presets.
 - Android shield unit tests BUILD SUCCESSFUL; pytest/hygiene OK.
+
+- CoreConfigManager (2026-12-11): zapret-desync outbound has fragment finalmask and noises; Reserve/RU-IP name heuristics adjust dialerProxy/routing (best-effort).

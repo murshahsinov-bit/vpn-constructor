@@ -31,7 +31,7 @@ object CoreConfigManager {
     private var initConfigCache: String? = null
     private var initConfigCacheWithTun: String? = null
 
-    private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig) {
+    private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig, remarks: String?) {
         try {
             runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
             val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "zapret-desync").apply {
@@ -45,12 +45,89 @@ object CoreConfigManager {
                         }
                     )
                 }
-                streamSettings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean()
+                streamSettings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().apply {
+                    try {
+                        val fm = com.google.gson.JsonObject()
+                        val tcpArr = com.google.gson.JsonArray()
+                        val frag = com.google.gson.JsonObject()
+                        frag.addProperty("type", "fragment")
+                        val fragSettings = com.google.gson.JsonObject()
+                        fragSettings.addProperty("packets", "tlshello")
+                        fragSettings.addProperty("length", "2-5")
+                        fragSettings.addProperty("interval", "1-2")
+                        frag.add("settings", fragSettings)
+                        tcpArr.add(frag)
+                        fm.add("tcp", tcpArr)
+                        finalmask = fm
+                    } catch (_: Throwable) {}
+                }
             }
             if (config.outbounds.none { it.tag == "zapret-desync" }) {
                 config.outbounds.add(0, zapret)
             }
-            // Set dialerProxy on all proxy outbounds (base zapret-desync for all connections)
+            val remarkLower = (remarks ?: "").lowercase()
+            val isReserve = remarkLower.contains("резерв") || remarkLower.contains("emergency") || remarkLower.contains("reserve")
+            val isRuNoVpn = remarkLower.contains("прямой доступ") || remarkLower.contains("анти-dpi") || remarkLower.contains("ru ip") || remarkLower.contains("anti-dpi")
+
+            if (isRuNoVpn) {
+                // Route all through zapret-desync (keep VpnService up, but use direct freedom path)
+                config.routing?.rules?.forEach { rule ->
+                    rule.outboundTag = "zapret-desync"
+                }
+                // Also set main outbound chain to zapret-desync
+                config.outbounds.forEach { out ->
+                    if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                    if (out.protocol != "freedom") {
+                        val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                        val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                        so.dialerProxy = "zapret-desync"
+                    }
+                }
+                return
+            }
+
+            if (isReserve) {
+                // Try to build cascade if warp-clean-exit/cdn-bridge exist
+                val hasWarp = config.outbounds.any { it.tag == "warp-clean-exit" || it.tag?.contains("warp") == true }
+                val hasCdn = config.outbounds.any { it.tag == "cdn-bridge" || it.tag?.contains("cdn") == true }
+                if (hasWarp && hasCdn) {
+                    // set chain: main proxy -> cdn-bridge -> zapret-desync (best effort)
+                    config.outbounds.forEach { out ->
+                        if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                        if (out.tag == "cdn-bridge") {
+                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                            so.dialerProxy = "zapret-desync"
+                        } else if (out.tag == "warp-clean-exit") {
+                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                            // ensure mtu 1280 if possible
+                            out.settings?.mtu = 1280
+                        } else if (out.protocol != "freedom") {
+                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                            so.dialerProxy = if (hasCdn) "cdn-bridge" else "zapret-desync"
+                        }
+                    }
+                    return
+                } else if (hasCdn) {
+                    config.outbounds.forEach { out ->
+                        if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                        if (out.tag == "cdn-bridge") {
+                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                            so.dialerProxy = "zapret-desync"
+                        } else if (out.protocol != "freedom") {
+                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                            so.dialerProxy = "cdn-bridge"
+                        }
+                    }
+                    return
+                }
+            }
+
+            // Default: set dialerProxy on all proxy outbounds to zapret-desync
             config.outbounds.forEach { out ->
                 if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
                 if (out.protocol == "freedom" && out.tag != "proxy") return@forEach
@@ -82,7 +159,8 @@ object CoreConfigManager {
                 return buildV2rayCustomConfig(configContext)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
-            injectZapretDialer(v2rayConfig)
+            val remarks = com.v2ray.ang.handler.MmkvManager.decodeServerConfig(guid)?.remarks
+            injectZapretDialer(v2rayConfig, remarks)
             return toConfigResult(configContext, v2rayConfig)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to get V2ray config", e)
@@ -111,7 +189,8 @@ object CoreConfigManager {
                 return buildV2rayCustomConfig(configContext)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
-            injectZapretDialer(v2rayConfig)
+            val remarks = com.v2ray.ang.handler.MmkvManager.decodeServerConfig(guid)?.remarks
+            injectZapretDialer(v2rayConfig, remarks)
             postProcessForSpeedtest(v2rayConfig)
 
             return toConfigResult(configContext, v2rayConfig)

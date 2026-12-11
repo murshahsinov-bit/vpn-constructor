@@ -3,3 +3,5 @@
 [2026-12-11] REDACTED: Fixed Kotlin compile errors (CoreConfigManager OutboundBean protocol, ShieldWatchdog smart cast, ShieldVpnController stop/connect methods); added noises to zapret-dialer outbound; Android shield unit tests BUILD SUCCESSFUL; backend pytest 81 passed/hygiene OK.
 
 [2026-12-11] REDACTED: Renamed zapret-dialer to zapret-desync in CoreConfigManager; added noises in zapret-desync outbound; updated ShieldMasking ZAPRET_PRESETS to objective list (1-3/1-2,2-5/1-2,1-1/2-5,http+tlshello variants); Android shield tests BUILD SUCCESSFUL; pytest/hygiene OK.
+
+[2026-12-11] REDACTED: CoreConfigManager: zapret-desync outbound now includes fragment finalmask (tlshello 2-5/1-2) + noises; added Reserve/RU-IP name-based routing tweaks (dialerProxy chain hints, route-all-to-zapret-desync); Android shield tests BUILD SUCCESSFUL; pytest/hygiene OK.
