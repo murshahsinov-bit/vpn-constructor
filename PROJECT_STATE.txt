@@ -48,3 +48,8 @@ Updated: 2026-12-11
 - Stage 2 (bot/MiniApp/import in RF): cloudflare/worker.ts — added fetch ctx usage where applicable, background publishPersonalSub on issue/trial/payment (waitUntil/best-effort), bot/admin/mining links now prefer jsDelivr CDN (cdn.jsdelivr.net/.../sub/<subId>) with pages.dev reserve shown; handleWebappProfile returns active_license (cdn_url/reserve_url) computed from bot_licenses; tasks: external provider failures always yield internal manual tasks (channel_sub +2 days) with proper checks/grants; ai.ts + worker.ts builtin greeting added. site/webapp/app.js — jsDelivr primary + reserve mirror UI, quick-key button fetches and copies VLESS key to clipboard.
 - Tests: python -m pytest tests -q => 80 passed, 2 warnings (after fixing build_free_snapshot.py NameError). python scripts/check_text_hygiene.py currently FAILS due to mojibake introduced in edited files (worker.ts/app.js/RU strings) — needs cleanup.
 - Not done in this run: deploy (wrangler), final commit+push (pending). VIP licenses (m12 3650d) and sub/ files were not touched.
+
+## 2026-12-12 (hygiene fix / deploy)
+- Fixed mojibake and banned-term phrases in cloudflare/worker.ts (replaced user-facing "без блокировок РФ" with "доступна в РФ"); python scripts/check_text_hygiene.py now OK.
+- python -m pytest tests -q: 81 passed, 1 warning.
+- npx wrangler pages deploy site --project-name taskovpn-sub --branch main previously succeeded; worker deploy (npx wrangler deploy --config cloudflare/wrangler.toml) attempted again, failed due to hono module resolution/bundling in current environment.

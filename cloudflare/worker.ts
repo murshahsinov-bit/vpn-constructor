@@ -2312,7 +2312,7 @@ async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionConte
             let reserve = primary;
             try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
             reserve = universalSubLink(token, env);
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`;
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, доступна в РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -3807,7 +3807,7 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     return tgSend(env, chatId, [
       `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
       `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
-      `Ссылка (основная, без блокировок РФ): ${primary}`,
+      `Ссылка (основная, доступна в РФ): ${primary}`,
       `Резервное зеркало: ${reserve}`,
     ].join("\n"));
   }
@@ -4304,7 +4304,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
               let reserve = primary;
               try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
               reserve = universalSubLink(token, env);
-              await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`);
+              await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, доступна в РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`);
             } catch {}
           }
         }
@@ -4384,7 +4384,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
           reserve = universalSubLink(token, env);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } });
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\nСсылка подписки (основная, доступна в РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } });
         } else {
           const expired = !!(lic?.license_key) && !isActive;
           const msg = expired
@@ -4586,7 +4586,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             reserve = universalSubLink(token, env);
             await publishPersonalSub(env, token, "").catch(()=>null);
           }
-          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, доступна в РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           await maybeGramAds(env, uidMine);
         } else {
           await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });
