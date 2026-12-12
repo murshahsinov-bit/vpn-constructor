@@ -3656,9 +3656,9 @@ function tgMainKeyboard() {
     [{ text: "Открыть мини-приложение (TASKO VPN)", web_app: { url: TG_WEBAPP_URL } }],
     [{ text: "Пробный период", callback_data: "trial" }, { text: "Купить подписку", callback_data: "buy" }],
     [{ text: "Моя подписка", callback_data: "mine" }, { text: "Как подключиться", callback_data: "help" }],
-    [{ text: "Рефералы", callback_data: "ref" }, { text: "Промокод", callback_data: "promo" }],
-    [{ text: "Документы", callback_data: "docs" }, { text: "Скачать клиенты", callback_data: "downloads" }],
-    [{ text: "Поддержка", url: TG_SUPPORT_URL }],
+    [{ text: "Рефералы / Бесплатные дни", callback_data: "ref" }, { text: "Промокод", callback_data: "promo" }],
+    [{ text: "🤖 Помощь / AI", callback_data: "ai" }, { text: "Документы", callback_data: "docs" }],
+    [{ text: "Скачать клиент", callback_data: "downloads" }, { text: "Поддержка", url: TG_SUPPORT_URL }],
   ]};
 }
 
@@ -4365,10 +4365,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (!raw.startsWith("/") && await takePromoWaiting(env, String(from.id))) { const result = await applyPromo(env, String(from.id), raw); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
       const isMenu = cmd === "/menu" || clean === "\u043c\u0435\u043d\u044e" || clean === "\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043c\u0435\u043d\u044e" || lower === "\u043c\u0435\u043d\u044e";
       const isBuy = cmd === "/buy" || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(clean) || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(lower);
-      const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(clean) || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430"].includes(lower);
-      const isHelp = cmd === "/help" || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(clean) || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c"].includes(lower) || clean.includes("\u043f\u043e\u043c\u043e\u0449\u044c") || lower.includes("\u043f\u043e\u043c\u043e\u0449\u044c");
+      const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430","моя подписка","мои подписки"].includes(clean) || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430","моя подписка","мои подписки"].includes(lower) || lower.includes("моя подпис");
+      const isHelp = cmd === "/help" || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c","подключить","как подключиться","подключение"].includes(clean) || ["\u043a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f","\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435","\u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044f","\u043f\u043e\u043c\u043e\u0449\u044c","подключить","как подключиться","подключение"].includes(lower) || clean.includes("\u043f\u043e\u043c\u043e\u0449\u044c") || lower.includes("\u043f\u043e\u043c\u043e\u0449\u044c") || lower.includes("подключ");
       const isTrial = cmd === "/trial" || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(clean) || ["\u043f\u0440\u043e\u0431\u043d\u044b\u0439","\u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434","\u0442\u0440\u0438\u0430\u043b"].includes(lower);
-      const isRef = cmd === "/referrals" || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(clean) || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430"].includes(lower);
+      const isRef = cmd === "/referrals" || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430","\u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0434\u043d\u0438","бесплатные дни"].includes(clean) || ["\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u044b","\u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043a\u0430","\u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0434\u043d\u0438","бесплатные дни"].includes(lower) || lower.includes("бесплатн");
       const isSite = cmd === "/site" || clean === "\u0441\u0430\u0439\u0442" || lower === "\u0441\u0430\u0439\u0442";
       const isDocs = cmd === "/docs" || clean === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b" || lower === "\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b";
       const isDownload = cmd === "/download" || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(clean) || ["\u0441\u043a\u0430\u0447\u0430\u0442\u044c","\u0441\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442","\u0441\u043a\u0430\u0447\u0430\u0442\u044c apk","apk"].includes(lower);
@@ -4441,8 +4441,36 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
-      if (isTrial) { await tgSend(env, chatId, "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u043d\u0438\u0436\u0435, \u0447\u0442\u043e\u0431\u044b \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043d\u0430 3 \u0434\u043d\u044f.", { reply_markup: { inline_keyboard: [[{text:"\u0410\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434", callback_data:"trial"}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
-      if (isRef) { const ref = await getReferralStats(env, String(from.id)); await tgSend(env, chatId, `\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044c\u043d\u0430\u044f \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\n\n\u0421\u0441\u044b\u043b\u043a\u0430: ${ref.link}\n\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: ${ref.invited}\n\u041e\u043f\u043b\u0430\u0442\u0438\u043b\u0438: ${ref.paid}\n\u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0434\u043d\u0438: ${ref.bonus_days}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041d\u0430\u0437\u0430\u0434", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isTrial) {
+        const uidTrial = String(from.id);
+        let hasTrial = false;
+        if (env.DB) {
+          try {
+            await ensureTrialAbuseTables(env.DB);
+            const t1 = await env.DB.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind='trial_tg' LIMIT 1").bind(uidTrial).first<any>();
+            const t2 = t1 ? t1 : await env.DB.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uidTrial).first<any>();
+            hasTrial = !!t2;
+          } catch {}
+        }
+        if (hasTrial) {
+          const lic = await tgGetUserLicense(env, uidTrial);
+          let sub = TG_SITE_URL;
+          if (lic?.license_key) {
+            const token = String(lic.license_key);
+            sub = universalSubLink(token, env);
+            try { const sid = await subFileIdForToken(token); sub = jsdelivrSubUrl(sid); } catch { sub = universalSubLink(token, env); }
+          }
+          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nВаша ссылка (работает в РФ):\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Моя подписка", callback_data:"mine"}],[{text:"Назад", callback_data:"menu"}]] } });
+        } else {
+          await tgSend(env, chatId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
+        }
+        return json(200, { ok: true });
+      }
+      if (isRef) {
+        const ref = await getReferralStats(env, String(from.id));
+        await tgSend(env, chatId, `Рефералы и бесплатные дни\n\nВаша ссылка: ${ref.link}\nПриглашено: ${ref.invited}\nОплатили: ${ref.paid}\nБонусных дней: ${ref.bonus_days}\n\nЗа первую оплату друга вам начисляется +7 дней.\nЕщё бесплатные дни можно получить за задания в мини-приложении.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+        return json(200, { ok: true });
+      }
       if (isSite) { await tgSend(env, chatId, "\u0421\u0430\u0439\u0442 TASKO VPN: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0430\u0439\u0442", url:TG_SITE_URL}],[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}]] } }); return json(200, { ok: true }); }
       if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
       if (isDownload) { await tgSendApk(env, chatId); return json(200, { ok: true }); }
@@ -4571,8 +4599,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           }
           if (existing) {
             const lic = await tgGetUserLicense(env, uid);
-            const sub = lic?.license_key ? universalSubLink(String(lic.license_key), env) : TG_SITE_URL;
-            await tgEdit(env, chatId, msgId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nВаша ссылка:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
+            let sub = TG_SITE_URL;
+            if (lic?.license_key) {
+              const token = String(lic.license_key);
+              sub = universalSubLink(token, env);
+              try { const sid = await subFileIdForToken(token); sub = jsdelivrSubUrl(sid); } catch { sub = universalSubLink(token, env); }
+            }
+            await tgEdit(env, chatId, msgId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nВаша ссылка (работает в РФ):\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
           } else {
             await tgEdit(env, chatId, msgId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
           }
@@ -4599,15 +4632,18 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });
         }
       } else if (data === "help") {
-        await tgEdit(env, chatId, msgId, "Как подключиться:\n1. Откройте мини-приложение.\n2. Активируйте пробный период или оформите подписку.\n3. Нажмите «Подключить в INCY» на iPhone или Android.\n\nСсылка подписки: " + TG_SITE_URL, { reply_markup: tgMainKeyboard() });
+        await tgEdit(env, chatId, msgId, "Как подключиться:\n1. Откройте мини-приложение TASKO VPN.\n2. Активируйте пробный период или оформите подписку.\n3. Нажмите «Подключить в INCY» (iPhone/Android) или откройте ссылку подписки.\n\nОсновная ссылка для РФ выдаётся в разделе «Моя подписка» (jsDelivr CDN) + резервное зеркало.\nСайт: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Моя подписка", callback_data:"mine"}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data === "downloads") {
         await tgSendApk(env, chatId);
       } else if (data === "docs") {
         await tgEdit(env, chatId, msgId, tgDocsText(env), { reply_markup: tgMainKeyboard() });
+      } else if (data === "ai") {
+        await setAiDialogMode(env, String(from.id||''), true);
+        await tgEdit(env, chatId, msgId, "🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Напишите сообщение в чат — я отвечу здесь.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data === "ref") {
         const uid = String(from.id);
         const ref = await getReferralStats(env, uid);
-        await tgEdit(env, chatId, msgId, `Реферальная программа\n\nВаша ссылка: ${ref.link}\nПриглашено: ${ref.invited}\nОплатили: ${ref.paid}\nБонусных дней: ${ref.bonus_days}\n\nЗа первую оплату друга вам начисляется +7 дней.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+        await tgEdit(env, chatId, msgId, `Рефералы и бесплатные дни\n\nВаша ссылка: ${ref.link}\nПриглашено: ${ref.invited}\nОплатили: ${ref.paid}\nБонусных дней: ${ref.bonus_days}\n\nЗа первую оплату друга вам начисляется +7 дней.\nЕщё бесплатные дни можно получить за задания в мини-приложении.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
       } else if (data.startsWith("payout:")) {
         if (!await isAdminUser(env, from.id, String(from?.username||""))) { await tgEdit(env, chatId, msgId, "Недостаточно прав."); }
         else {

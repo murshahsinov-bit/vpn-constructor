@@ -61,3 +61,21 @@ Updated: 2026-12-11
 - cloudflare/worker.ts: handleWebappTasks returns fallback built-in tasks on missing/bad initData and on exceptions; mine callback message includes jsDelivr primary, reserve, and 1-step INCY instruction.
 - site/webapp/index.html + app.js + src/app.ts: tasks error text clarified; quick key shown in selectable textarea with manual copy hint and execCommand fallback.
 - Checks: check_text_hygiene.py OK; pytest 81 passed (3 warnings). Deployed worker (taskovpn-edge) and Pages (taskovpn-sub).
+
+## 2026-12-12 (local QA audit: bot + miniapp, no Telegram Web)
+- Stage 0 (local proxy attempt): downloaded Xray v26.11.9 to vendor/xray-win (gitignored). Configured local SOCKS on 127.0.0.1:10818 with VLESS+Reality+fragment from snapshot/sub nodes; no node was reachable from this machine (curl generate_204 timed out). Stopped vpn-constructor xray.exe after QA. tasko_market xray on 10808 left untouched.
+- Stage 1 (bot code QA): traced /start, menu, mine, help, trial, ref, promo, docs, downloads, AI callbacks/commands in cloudflare/worker.ts.
+  - Fixed: main menu now includes "Рефералы / Бесплатные дни" and "🤖 Помощь / AI" (callback opens AI dialog mode).
+  - Fixed: trial text command no longer 2-step dead-end; it checks existing trial and shows direct mini-app action + jsDelivr link when already active.
+  - Fixed: trial-callback existing-trial link prefers jsDelivr CDN (RF) with reserve fallback.
+  - Fixed: help callback clarifies jsDelivr link is in "Моя подписка" and adds mini-app/mine/download buttons.
+  - Fixed: ref screen/cmd text mentions sponsor-task free days.
+  - Fixed: aliases added for "моя подписка", "подключить", "бесплатные дни".
+- Stage 2 (Mini App QA via Playwright + local mock harness): served site/ locally, opened site/webapp/_qa.html with mocked Telegram.WebApp and mocked API responses; clicked through Главная/Тарифы/Устройства/Рефералы/Аккаунт, quick-key get/copy, AI question, tasks modal, tariff payment buttons.
+  - Fixed (site/webapp/app.js): reserve mirror used wrong path `/sub/<RAW_TOKEN>`; now uses profile active_license.reserve_url or correct `/sub/auto_happ.txt?token=...` (token kept as query param, not path leak). Primary uses profile cdn_url or jsDelivr.
+  - Fixed (site/webapp/app.js + index.html): device status card updates to "Готово к подключению" when active; trial card gets id and is hidden when active.
+  - Fixed (site/webapp/app.js): plans render trial as "Активировать" (no Card/SBP/Stars/CryptoBot buttons), removed duplicate pay-method badge text.
+  - Verified (Playwright mock): home shows active status + jsDelivr primary + reserve mirror; quick key fetched/copied; tasks modal loaded; AI answered; tariff Stars/Crypto/Card flows opened without real payment.
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 3 warnings.
+- Deploy: npx wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge, version 2f8ff67c-19f6-4a39-9391-33861b626c47, https://taskovpn-edge.tabasaranbusinessman.workers.dev). npx wrangler pages deploy site --project-name taskovpn-sub --branch main OK (https://a6f583cc.taskovpn-sub.pages.dev).
+- Notes: no VIP licenses touched; sub/ untouched; vendor/ and temp QA files not committed. Browser Telegram Web E2E not completed because no working VPN node was available from snapshot/subs on this machine; bot/miniapp verified by code trace + local Playwright mock.
