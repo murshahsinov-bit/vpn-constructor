@@ -126,7 +126,6 @@ ScrapeAndCategorize/Japan.txt#176	https://raw.githubusercontent.com/10ium/Scrape
 TGParse/hysteria2#178	https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/python/hysteria2
 ScrapeAndCategorize/Singapore.txt#179	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Singapore.txt
 ScrapeAndCategorize/Sweden.txt#180	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Sweden.txt
-ProxyCollector/proxies.txt#181	https://raw.githubusercontent.com/Mahdi0024/ProxyCollector/master/sub/proxies.txt
 nodesradar-ru/README.md#183	https://raw.githubusercontent.com/nodesradar/nodesradar-ru/main/README.md
 4Diana/FI.txt#185	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/FI.txt
 4Diana/IL.txt#186	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/IL.txt
