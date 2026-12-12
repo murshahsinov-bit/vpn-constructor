@@ -256,15 +256,24 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
             const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
-      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn");
+      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn"); const hint=$("#quickKeyHint");
       qkBtn.disabled=true; qkBtn.textContent="Получаем...";
       try {
         const res=await api("/api/quick-key");
         if(res?.ok && res.key){
           state.quickKey=res.key;
-          if(out){ out.style.display="block"; out.textContent=res.key; }
+          if(out){ out.style.display="block"; out.value=res.key; try{ out.focus(); out.select(); }catch(e){} }
+          if(hint) hint.style.display="block";
           if(copy) copy.disabled=false;
-          try{ await navigator.clipboard.writeText(res.key); toast("Ключ скопирован в буфер обмена"); }catch{ toast("Ключ получен — скопируйте вручную"); }
+          try{ await navigator.clipboard.writeText(res.key); toast("Ключ скопирован в буфер обмена"); }
+          catch{
+            try{
+              if(out){ out.focus(); out.select(); }
+              const ok = document.execCommand && document.execCommand('copy');
+              if(ok){ toast("Ключ скопирован"); }
+              else { toast("Ключ получен — выделите и скопируйте вручную"); }
+            }catch{ toast("Ключ получен — выделите и скопируйте вручную"); }
+          }
         } else {
           toast("Не удалось получить ключ");
         }
@@ -275,9 +284,18 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       }
     });
     const qkCopy=$("#quickKeyCopyBtn"); if(qkCopy) qkCopy.addEventListener("click", async ()=>{
-      const key=state.quickKey || $("#quickKeyValue")?.textContent || "";
+      const out=$("#quickKeyValue");
+      const key=state.quickKey || (out && out.value) || "";
       if(!key){ toast("Сначала получите ключ"); return; }
-      try{ await navigator.clipboard.writeText(key); toast("Ключ скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ключ скопирован"); }
+      try{ await navigator.clipboard.writeText(key); toast("Ключ скопирован"); }
+      catch{
+        try{
+          if(out){ out.style.display="block"; out.value=key; out.focus(); out.select(); }
+          const ok = document.execCommand && document.execCommand('copy');
+          if(ok){ toast("Ключ скопирован"); }
+          else { toast("Выделите ключ и скопируйте вручную"); }
+        }catch{ toast("Выделите ключ и скопируйте вручную"); }
+      }
     });
     const tasksClose=$("#tasksModalClose"); if(tasksClose) tasksClose.addEventListener("click", closeTasksModal);
     const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
@@ -308,7 +326,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
         return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">Проверить</button></div></div><div class="task-reward">+${reward} д.</div></div>`;
       }).join("") + '</div>';
       body.querySelectorAll("[data-task-check]").forEach(btn=>btn.addEventListener("click", ()=>checkTask(btn.dataset.taskProvider, btn.dataset.taskCheck, btn)));
-    }catch(e){ body.innerHTML='<div class="muted">Не удалось загрузить задания.</div>'; }
+    }catch(e){ body.innerHTML='<div class="muted">Не удалось загрузить задания. Попробуйте ещё раз из бота @taskovpnbot.</div>'; }
   }
   function closeTasksModal(){ const m=$("#tasksModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
 

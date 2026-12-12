@@ -56,3 +56,8 @@ Updated: 2026-12-11
 
 ## 2026-12-12 (QA audit session, ADB device)
 - Connected device verified (adb). Opened @taskovpnbot chat in Telegram via monkey; performed exploratory taps on main menu buttons and opened Mini App WebView (uiautomator dumps collected; XML text encoding garbled on device side). Source audit: cloudflare/worker.ts bot menus/texts and site/webapp UI strings reviewed for mojibake — source UTF-8 clean; check_text_hygiene.py OK; pytest 81 passed. No code changes in this session. Manual end-to-end verification still recommended on-device for all flows (buttons, Mini App tabs, tasks loading, key copy) due to UI dump encoding limits.
+
+## 2026-12-12 (bugfix batch: tasks, quickkey, mine UX)
+- cloudflare/worker.ts: handleWebappTasks returns fallback built-in tasks on missing/bad initData and on exceptions; mine callback message includes jsDelivr primary, reserve, and 1-step INCY instruction.
+- site/webapp/index.html + app.js + src/app.ts: tasks error text clarified; quick key shown in selectable textarea with manual copy hint and execCommand fallback.
+- Checks: check_text_hygiene.py OK; pytest 81 passed (3 warnings). Deployed worker (taskovpn-edge) and Pages (taskovpn-sub).

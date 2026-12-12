@@ -3103,12 +3103,19 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const initData = String(body?.initData || body?.init_data || "").trim();
   const botToken = (env.BOT_TOKEN || "").trim();
-  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  if (!botToken) {
+    // Always return built-in tasks so Mini App never shows a hard error
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
+  }
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  if (!v.ok || !v.user?.id) {
+    // Still return built-in tasks; check/claim may be limited without valid user context
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true, auth: false }, origin);
+  }
   try {
     const tasks = await fetchOfferwallTasks(env, v.user);
-    return json(200, { ok: true, tasks: Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env) }, origin);
+    const out = Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env);
+    return json(200, { ok: true, tasks: out }, origin);
   } catch (e: any) {
     console.warn("handleWebappTasks fallback", e?.message || e);
     return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
@@ -4586,7 +4593,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             reserve = universalSubLink(token, env);
             await publishPersonalSub(env, token, "").catch(()=>null);
           }
-          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, доступна в РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nОсновная ссылка (jsDelivr, РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}\n\nПодключение в 1 шаг: откройте основную ссылку в INCY (или вставьте её в приложение) — подписка импортируется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           await maybeGramAds(env, uidMine);
         } else {
           await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });

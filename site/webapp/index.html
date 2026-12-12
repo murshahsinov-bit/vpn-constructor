@@ -305,7 +305,9 @@
             <button class="btn btn-primary" id="quickKeyBtn" type="button">Получить быстрый ключ</button>
             <button class="ghost-btn" id="quickKeyCopyBtn" type="button">Скопировать ключ</button>
           </div>
-          <div class="muted mt-8 mono" id="quickKeyValue" style="word-break:break-all;font-size:12px;opacity:.85;"></div></div>
+          <textarea class="input mono mt-8" id="quickKeyValue" rows="3" readonly style="font-size:12px;word-break:break-all;resize:vertical;display:none;"></textarea>
+          <div class="hint mt-8" id="quickKeyHint" style="display:none;">Нажмите и удерживайте поле, чтобы скопировать ключ вручную, если кнопка не сработала.</div>
+        </div>
       </section>
 
       <section class="card">
