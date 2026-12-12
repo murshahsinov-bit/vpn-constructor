@@ -1,6 +1,6 @@
 #profile-title: base64:4pqhIFRBU0tPIFZQTiDCtyBHaG9zdFN0cmVhbQ==
 #profile-description: base64:0JDQtNCw0L/RgtC40LLQvdCw0Y8g0LzQsNGB0LrQuNGA0L7QstC60LAgwrcg0JDQstGC0L7QstGL0LHQvtGAINC70YPRh9GI0LXQs9C+INGB0LXRgNCy0LXRgNCw
-#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=1797007174
+#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=1804768888
 #profile-update-interval: 1
 #support-url: https://t.me/SKPbITb
 #profile-web-page-url: https://taskovpn-sub.pages.dev
@@ -11,6 +11,7 @@
 #noises-packet: 10-20
 #noises-delay: 5-15
 #autorouting: 1
-vless://279d011b-075e-4658-a814-4efa600c080e@104.16.132.229:443?encryption=none&security=tls&sni=taskovpn-emergency-vless.tabasaranbusinessman.workers.dev&fp=chrome&alpn=http%2F1.1&type=ws&path=%2F%3Fed%3D2560&host=taskovpn-emergency-vless.tabasaranbusinessman.workers.dev&fragment=1-3%2C10-20%2Ctlshello&fragmentPackets=tlshello&fragmentLength=1-3&fragmentInterval=10-20#%E2%9A%A1%20TASKO%20Cloud%20%C2%B7%20Auto%20(%D0%A1%D1%82%D0%B0%D0%B1%D0%B8%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9)
-hysteria2://9acefc01-f649-42f8-a09e-9d62414f140b@146.103.102.187:443?sni=docs.blog-forme.ru#%3F%20Auto%20(fast)
-hysteria2://aeMYG6D9j9a9WwKELztMbmoo@107.174.40.74:443?auth=aeMYG6D9j9a9WwKELztMbmoo&insecure=1&sni=www.microsoft.com#Auto%203
+vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw&spiderX=%2F&fragment=1-3%2C10-20%2Ctlshello&fragmentPackets=tlshello&fragmentLength=1-3&fragmentInterval=10-20&noisesPacket=10-20&noisesDelay=5-15#%E2%9A%A1%20Auto%20(%D0%9B%D1%83%D1%87%D1%88%D0%B8%D0%B9%20%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80)
+vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw&spiderX=%2F&fragment=1-3%2C10-20%2Ctlshello&fragmentPackets=tlshello&fragmentLength=1-3&fragmentInterval=10-20&noisesPacket=10-20&noisesDelay=5-15&tgonly=1#%E2%9C%88%EF%B8%8F%20%D0%A2%D0%BE%D0%BB%D1%8C%D0%BA%D0%BE%20Telegram
+vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw&spiderX=%2F&fragment=tlshello&fragmentPackets=tlshello&fragmentLength=10-20&fragmentInterval=3-10&noisesPacket=10-20&noisesDelay=5-15&spx=%2F#%F0%9F%9B%A1%EF%B8%8F%20%D0%A0%D0%B5%D0%B6%D0%B8%D0%BC%20%D1%81%D1%82%D1%80%D0%BE%D0%B3%D0%BE%D0%B9%20%D1%81%D0%B5%D1%82%D0%B8
+{"log":{"loglevel":"warning"},"inbounds":[],"outbounds":[{"tag":"direct","protocol":"freedom","settings":{"fragment":{"packets":"tlshello","length":"10-20","interval":"3-10","maxSplit":"100"},"noises":[{"type":"rand","packet":"10-20","delay":"5-15"}]}}],"routing":{"domainStrategy":"AsIs","rules":[]}}#🚀 Прямой доступ (RU)
