@@ -31,6 +31,85 @@ object CoreConfigManager {
     private var initConfigCache: String? = null
     private var initConfigCacheWithTun: String? = null
 
+    private fun isRuRelayAlive(link: String, timeoutMs: Int = 3000): Boolean {
+        return try {
+            val uri = java.net.URI(link.trim())
+            val host = uri.host ?: return false
+            val port = if (uri.port > 0) uri.port else 443
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun buildRuRelayOutbound(link: String): V2rayConfig.OutboundBean? {
+        return try {
+            val profile = com.v2ray.ang.fmt.VlessFmt.parse(link) ?: return null
+            val outbound = V2rayConfig.OutboundBean()
+            outbound.protocol = EConfigType.VLESS.name.lowercase()
+            outbound.tag = "ru-transit-relay"
+            val vnext = V2rayConfig.OutboundBean.OutSettingsBean.VnextBean()
+            vnext.address = profile.server.orEmpty()
+            vnext.port = profile.serverPort?.toIntOrNull() ?: 443
+            val user = V2rayConfig.OutboundBean.OutSettingsBean.VnextBean.UsersBean()
+            user.id = profile.password.orEmpty()
+            user.encryption = profile.method?.ifBlank { "none" } ?: "none"
+            user.flow = profile.flow.orEmpty()
+            vnext.users = listOf(user)
+            outbound.settings = V2rayConfig.OutboundBean.OutSettingsBean().apply {
+                vnexts = listOf(vnext)
+            }
+            val stream = V2rayConfig.OutboundBean.StreamSettingsBean().apply {
+                network = profile.network?.ifBlank { "tcp" } ?: "tcp"
+                security = profile.security?.ifBlank { "" } ?: ""
+            }
+            // Minimal reality/tls/ws settings mapping for RU relay
+            when (stream.security?.lowercase()) {
+                "reality" -> {
+                    stream.realitySettings = V2rayConfig.OutboundBean.StreamSettingsBean.RealitySettingsBean().apply {
+                        serverName = profile.sni.orEmpty()
+                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome"
+                        publicKey = profile.publicKey.orEmpty()
+                        shortId = profile.shortId.orEmpty()
+                        spiderX = profile.spiderX?.ifBlank { "/" } ?: "/"
+                    }
+                }
+                "tls" -> {
+                    stream.tlsSettings = V2rayConfig.OutboundBean.StreamSettingsBean.TlsSettingsBean().apply {
+                        serverName = profile.sni.orEmpty()
+                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome"
+                        allowInsecure = false
+                        alpn = profile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                    }
+                }
+            }
+            when (stream.network?.lowercase()) {
+                "ws" -> {
+                    stream.wsSettings = V2rayConfig.OutboundBean.StreamSettingsBean.WsSettingsBean().apply {
+                        path = profile.path?.ifBlank { "/" } ?: "/"
+                        headers = mapOf("Host" to (profile.host?.ifBlank { profile.sni ?: "" } ?: (profile.sni ?: "")))
+                    }
+                }
+                "grpc" -> {
+                    stream.grpcSettings = V2rayConfig.OutboundBean.StreamSettingsBean.GrpcSettingsBean().apply {
+                        serviceName = profile.path.orEmpty()
+                    }
+                }
+            }
+            stream.sockopt = V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().apply {
+                dialerProxy = "zapret-desync"
+            }
+            outbound.streamSettings = stream
+            outbound
+        } catch (t: Throwable) {
+            LogUtil.w(AppConfig.TAG, "buildRuRelayOutbound failed: ${t.message}")
+            null
+        }
+    }
+
     private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig, remarks: String?) {
         try {
             runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
@@ -125,6 +204,28 @@ object CoreConfigManager {
                     }
                     return
                 }
+            }
+
+            val isStrict = !isRuNoVpn && (remarkLower.contains("строг") || remarkLower.contains("strict") || remarkLower.contains("ru bypass"))
+            if (isStrict) {
+                val ruLinks = runCatching { ShieldPrefs.getRuRelayLinks() }.getOrDefault(emptyList())
+                val ruLink = ruLinks.firstOrNull { isRuRelayAlive(it, 3000) }
+                val ruOutbound = ruLink?.let { buildRuRelayOutbound(it) }
+                if (ruOutbound != null) {
+                    if (config.outbounds.none { it.tag == "ru-transit-relay" }) {
+                        config.outbounds.add(1, ruOutbound)
+                    }
+                    // Chain: foreign proxy outbounds -> ru-transit-relay -> zapret-desync
+                    config.outbounds.forEach { out ->
+                        if (out.tag == "zapret-desync" || out.tag == "ru-transit-relay" || out.tag == "direct" || out.tag == "block") return@forEach
+                        if (out.protocol == "freedom" && out.tag != "proxy") return@forEach
+                        val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                        val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                        so.dialerProxy = "ru-transit-relay"
+                    }
+                    return
+                }
+                // If no live RU relay, fall back to direct connection through zapret-desync (default path below).
             }
 
             // Default: set dialerProxy on all proxy outbounds to zapret-desync

@@ -148,6 +148,31 @@ object ShieldPrefs {
         runCatching { MmkvManager.encodeSettings(key, idx) }
     }
 
+    // ---------------------------------------------------------------- RU relay links (snapshot-driven)
+    fun getRuRelayLinks(): List<String> = runCatching {
+        val raw = MmkvManager.decodeSettingsString("shield_ru_relay_links_json").orEmpty()
+        if (raw.isBlank()) return@getOrRunCatching emptyList<String>()
+        val arr = org.json.JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i, "").trim()
+                if (v.startsWith("vless://") || v.startsWith("trojan://") || v.startsWith("ss://")) add(v)
+            }
+        }.distinct().take(10)
+    }.getOrDefault(emptyList())
+
+    fun setRuRelayLinks(links: List<String>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            links.map { it.trim() }
+                .filter { it.startsWith("vless://") || it.startsWith("trojan://") || it.startsWith("ss://") }
+                .distinct()
+                .take(10)
+                .forEach { arr.put(it) }
+            MmkvManager.encodeSettings("shield_ru_relay_links_json", arr.toString())
+        }
+    }
+
     // ---------------------------------------------------------------- masking
 
     fun maskingMode(): ShieldMaskingMode = runCatching {

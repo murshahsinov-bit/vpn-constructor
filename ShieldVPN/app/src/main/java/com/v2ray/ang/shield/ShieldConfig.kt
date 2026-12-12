@@ -230,4 +230,9 @@ object ShieldConfig {
         BOOTSTRAP_BUNDLE_URL,
         BOOTSTRAP_BUNDLE_FALLBACK_URL,
     )
+
+    val SNAPSHOT_MIRRORS: List<String> = listOf(
+        "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/free_snapshot.json",
+        "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json",
+    )
 }

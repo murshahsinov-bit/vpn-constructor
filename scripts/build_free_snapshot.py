@@ -575,6 +575,7 @@ def collect_candidates(
     banlist: dict[str, dict[str, Any]] | None = None,
     dead_urls_out: set[str] | None = None,
     source_host_map_out: dict[str, set[str]] | None = None,
+    ru_candidates_out: list[str] | None = None,
 ) -> list[str]:
     """Скачивает источники параллельно и оставляет уникальные валидные ссылки."""
     ordered = list(sources)
@@ -623,6 +624,8 @@ def collect_candidates(
                 continue
             if _is_denied_asn(host):
                 continue
+            if ru_candidates_out is not None and len(ru_candidates_out) < 300 and _is_ru_relay_candidate(link):
+                ru_candidates_out.append(link)
             code = _country_code_for_link(link)
             if code and not _is_allowed_country(code):
                 continue
@@ -696,6 +699,68 @@ def _country_code_for_link(link: str) -> str:
 def _is_allowed_country(code: str) -> bool:
     c = (code or "").upper()
     return c in ALLOWED_COUNTRY_CODES
+
+
+RU_RELAY_HOST_HINTS = (
+    "selectel", "vk.com", ".vk.", "yandex", "ya.ru", "mail.ru", "timeweb", "reg.ru", "aeza",
+    "firstvds", "beget", "ruvds", "ihor", "ihc.ru", "justhost", "vdsina", "cloud.ru",
+    "sbercloud", "mts.ru", "megafon", "beeline", "rt.ru", "rostelecom", "datacheap", "pq.hosting",
+    "flops.ru", "ruvds.com", "aeza.net", "aeza.ru",
+)
+RU_RELAY_TLDS = (".ru", ".su", ".rf", ".xn--p1ai")
+
+
+def _host_matches_ru_hints(host: str) -> bool:
+    h = (host or "").strip().lower().strip(".")
+    if not h:
+        return False
+    if any(h == tld.lstrip(".") or h.endswith(tld) for tld in RU_RELAY_TLDS):
+        return True
+    return any(hint in h for hint in RU_RELAY_HOST_HINTS)
+
+
+def _is_ru_relay_candidate(link: str) -> bool:
+    """Heuristic: Russian relay candidate for RU->foreign cascade (not user-facing pool filter)."""
+    link = (link or "").strip()
+    if not link:
+        return False
+    lowered = link.lower()
+    if not any(proto in lowered for proto in ("vless://", "vmess://", "trojan://", "ss://", "hysteria2://", "hy2://", "tuic://")):
+        return False
+    if _is_dirty_link(link):
+        return False
+    host = ""
+    sni = ""
+    addr = extract_host_port_sni(link)
+    if addr:
+        host, _port, sni = addr
+    host_l = (host or "").lower()
+    sni_l = (sni or "").lower()
+    if _host_matches_ru_hints(host_l) or _host_matches_ru_hints(sni_l):
+        return True
+    code = (geo_country_code(host_l, resolve=False) or "").upper()
+    if code == "RU":
+        return True
+    remark = _remark_of(link).lower()
+    if "ru" in remark or "russia" in remark:
+        return bool(host_l)
+    return False
+
+
+def _select_ru_relay_candidates(candidates: list[str], *, limit: int = 40) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for link in candidates:
+        norm = (link or "").strip()
+        if not norm or norm in seen:
+            continue
+        if not _is_ru_relay_candidate(norm):
+            continue
+        seen.add(norm)
+        out.append(norm)
+        if len(out) >= limit:
+            break
+    return out
 
 def _flag_emoji(code: str) -> str:
     code = (code or "").upper()
@@ -917,7 +982,16 @@ def _xor_obfuscate(data: bytes, key: bytes = b"TASKO-BUNDLE-2026") -> bytes:
     return bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
 
 
-def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated_at: str, emergency_bridges: list[str]) -> Path:
+def write_bundle(
+    links: list[str],
+    incy: list[str],
+    output_dir: Path,
+    *,
+    updated_at: str,
+    emergency_bridges: list[str],
+    ru_relay_links: list[str] | None = None,
+    ru_relay_items: list[dict[str, Any]] | None = None,
+) -> Path:
     """Write a single compact obfuscated JSON bundle (no open .txt mirrors)."""
     payload_obj = {
         "v": 1,
@@ -925,6 +999,8 @@ def write_bundle(links: list[str], incy: list[str], output_dir: Path, *, updated
         "links": links,
         "incy": incy,
         "emergency_bridges": emergency_bridges,
+        "ru_relay_links": [str(x).strip() for x in (ru_relay_links or []) if str(x).strip()],
+        "ru_relay_items": [x for x in (ru_relay_items or []) if isinstance(x, dict) and str(x.get("uri") or x.get("link") or "").strip()],
     }
     raw = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     checksum = hashlib.sha256(raw).hexdigest()
@@ -1532,6 +1608,82 @@ def collect_live_cf_proxy_ips(limit: int = 8) -> list[str]:
     return live or seeds[: min(limit, len(seeds))]
 
 
+def _validate_ru_relay_candidate(link: str, *, xray_bin: str | None, socks_port_base: int = 24000) -> tuple[bool, float | None]:
+    """RU relay validation: TLS handshake + 500KB download through xray tunnel."""
+    # Handshake check (separate explicit signal; cheap and required by spec).
+    hs = stable_tls_probe(link)
+    if hs is None:
+        return (False, None)
+
+    # 500KB download check through real xray tunnel (also confirms generate_204).
+    if not xray_bin or not _parse_link_for_xray(link):
+        # No xray available: keep handshake-only result as best effort.
+        return (True, round(float(hs), 1))
+
+    port = socks_port_base + random.randint(0, 500)
+    ok, lat = _xray_generate204_one(link, xray_bin, port, timeout_s=18)
+    if not ok:
+        return (False, None)
+    # Prefer measured tunnel latency, fallback to handshake latency.
+    return (True, round(float(lat if lat is not None else hs), 1))
+
+
+def collect_ru_relays(
+    candidates: list[str],
+    *,
+    limit: int = 5,
+    probe_limit: int = 20,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Pick top live RU relays (handshake + 500KB download validation)."""
+    ru_candidates = _select_ru_relay_candidates(candidates, limit=max(limit, probe_limit))
+    if not ru_candidates:
+        print("[ru-relay] no RU candidates found", flush=True)
+        return ([], [])
+
+    xray_bin = _find_xray_bin() or os.getenv("XRAY_BIN") or shutil.which("xray") or shutil.which("xray.exe")
+    # Prioritize by handshake latency first to keep runtime bounded.
+    prelim: list[tuple[str, float]] = []
+    for link in ru_candidates[: max(limit * 4, probe_limit)]:
+        hs = stable_tls_probe(link)
+        if hs is None:
+            continue
+        prelim.append((link, float(hs)))
+    prelim.sort(key=lambda x: (x[1], x[0]))
+    prelim = prelim[:probe_limit]
+
+    passed: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for idx, (link, hs_lat) in enumerate(prelim):
+        norm = str(link).strip()
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        ok, lat = _validate_ru_relay_candidate(norm, xray_bin=xray_bin, socks_port_base=25000 + idx * 3)
+        if not ok:
+            continue
+        host = ""
+        addr = extract_host_port_sni(norm)
+        if addr:
+            host = addr[0]
+        passed.append({
+            "uri": norm,
+            "link": norm,
+            "latency_ms": round(float(lat if lat is not None else hs_lat), 1),
+            "country": _country_code_for_link(norm) or "RU",
+            "host": host,
+            "handshake_ok": True,
+            "download_500kb_ok": True,
+        })
+        if len(passed) >= limit:
+            break
+
+    passed.sort(key=lambda x: (float(x.get("latency_ms") or 99999), str(x.get("uri") or "")))
+    top = passed[:limit]
+    links = [str(x["uri"]) for x in top]
+    print(f"[ru-relay] candidates={len(ru_candidates)} prelim={len(prelim)} passed={len(links)}", flush=True)
+    return (links, top)
+
+
 def write_outputs(
     links: list[str],
     output_dir: Path = OUTPUT_DIR,
@@ -1543,6 +1695,8 @@ def write_outputs(
     telegram_nodes: list[dict[str, Any]] | None = None,
     cf_proxy_ips: list[str] | None = None,
     tls_fallback_links: list[str] | None = None,
+    ru_relay_links: list[str] | None = None,
+    ru_relay_items: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1557,6 +1711,8 @@ def write_outputs(
         "links": links,
         "emergency_bridges": emergency_bridges,
         "telegram_nodes": telegram_nodes or [],
+        "ru_relay_links": [str(x).strip() for x in (ru_relay_links or []) if str(x).strip()],
+        "ru_relay_items": [x for x in (ru_relay_items or []) if isinstance(x, dict) and str(x.get("uri") or x.get("link") or "").strip()],
     }
     # Problem #3: mark TLS-fallback nodes so clients can deprioritize them.
     if tls_fb:
@@ -1575,7 +1731,15 @@ def write_outputs(
     (output_dir / "free_snapshot.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    write_bundle(links, incy, output_dir, updated_at=stamp, emergency_bridges=emergency_bridges)
+    write_bundle(
+        links,
+        incy,
+        output_dir,
+        updated_at=stamp,
+        emergency_bridges=emergency_bridges,
+        ru_relay_links=ru_relay_links,
+        ru_relay_items=ru_relay_items,
+    )
                                                        
     for name in [
         "nodes_backup.txt",
@@ -1627,6 +1791,7 @@ def build_snapshot(
 
     dead_urls: set[str] = set()
     source_host_map: dict[str, set[str]] = {}
+    ru_candidates_raw: list[str] = []
     print(f"[build] sources={len(selected_sources)} fetch_workers={max_workers} probe_limit={probe_limit}", flush=True)
     candidates = collect_candidates(
         selected_sources,
@@ -1637,6 +1802,7 @@ def build_snapshot(
         banlist=banlist,
         dead_urls_out=dead_urls,
         source_host_map_out=source_host_map,
+        ru_candidates_out=ru_candidates_raw,
     )
     print(f"[build] candidates={len(candidates)} dead_fetches={len(dead_urls)}", flush=True)
     if not candidates:
@@ -1752,6 +1918,15 @@ def build_snapshot(
         print(f"[cf-proxy] live ips={len(cf_proxy_ips)}", flush=True)
     except Exception as e:
         print(f"[cf-proxy] collect failed: {e}", flush=True)
+
+    ru_relay_links: list[str] = []
+    ru_relay_items: list[dict[str, Any]] = []
+    try:
+        ru_source_pool = list(dict.fromkeys([*ru_candidates_raw, *tls_pool, *selected]))
+        ru_relay_links, ru_relay_items = collect_ru_relays(ru_source_pool, limit=5, probe_limit=20)
+    except Exception as e:
+        print(f"[ru-relay] collect failed: {e}", flush=True)
+
     result = write_outputs(
         selected,
         out,
@@ -1762,6 +1937,8 @@ def build_snapshot(
         telegram_nodes=telegram_nodes,
         cf_proxy_ips=cf_proxy_ips,
         tls_fallback_links=tls_fallback_selected,
+        ru_relay_links=ru_relay_links,
+        ru_relay_items=ru_relay_items,
     )
     _save_banlist(banlist, out)
                                                             

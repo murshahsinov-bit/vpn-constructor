@@ -42,3 +42,9 @@ Updated: 2026-12-11
 - Android shield unit tests BUILD SUCCESSFUL; pytest/hygiene OK.
 
 - CoreConfigManager (2026-12-11): zapret-desync outbound has fragment finalmask and noises; Reserve/RU-IP name heuristics adjust dialerProxy/routing (best-effort).
+
+## 2026-12-12 (session)
+- Stage 1 (RU relays/cascade): reviewed diffs on disk (Android CoreConfigManager/ShieldPrefs/ShieldConfig/ShieldRepository, cloudflare/worker.ts, scripts/build_free_snapshot.py); kept/extended RU relay link storage (ShieldPrefs) and snapshot refresh (ShieldRepository), RU relay discovery/validation in build_free_snapshot.py (fixed NameError by replacing _LINK_RE with protocol checks), and worker-side RU relay/cascade logic present.
+- Stage 2 (bot/MiniApp/import in RF): cloudflare/worker.ts — added fetch ctx usage where applicable, background publishPersonalSub on issue/trial/payment (waitUntil/best-effort), bot/admin/mining links now prefer jsDelivr CDN (cdn.jsdelivr.net/.../sub/<subId>) with pages.dev reserve shown; handleWebappProfile returns active_license (cdn_url/reserve_url) computed from bot_licenses; tasks: external provider failures always yield internal manual tasks (channel_sub +2 days) with proper checks/grants; ai.ts + worker.ts builtin greeting added. site/webapp/app.js — jsDelivr primary + reserve mirror UI, quick-key button fetches and copies VLESS key to clipboard.
+- Tests: python -m pytest tests -q => 80 passed, 2 warnings (after fixing build_free_snapshot.py NameError). python scripts/check_text_hygiene.py currently FAILS due to mojibake introduced in edited files (worker.ts/app.js/RU strings) — needs cleanup.
+- Not done in this run: deploy (wrangler), final commit+push (pending). VIP licenses (m12 3650d) and sub/ files were not touched.

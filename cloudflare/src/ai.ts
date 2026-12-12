@@ -60,6 +60,10 @@ function normalize(s: string): string {
 function localFaqAnswer(message: string): string | null {
   const q = normalize(message);
   if (!q) return null;
+  // Greeting
+  if (/(привет|здравствуй|здравствуйте|ку\b|хай|hello|hi\b)/i.test(q)) {
+    return "Привет! Я помощник TASKO VPN. Могу подсказать, как подключить телефон (Android/iOS через INCY), получить бесплатный пробный ключ на 3 дня или помочь с тарифами. Что нужно сделать: бесплатный ключ, установка на телефон или выбор тарифа?";
+  }
   let best: { score: number; answer: string } | null = null;
   for (const item of FAQ) {
     let score = 0;

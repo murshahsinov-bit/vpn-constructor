@@ -313,6 +313,15 @@ function universalSubLink(token: string, env?: Env): string {
   return `${base}/sub/${encodeURIComponent(clean)}`;
 }
 
+async function publicSubLinks(env: Env, token: string): Promise<{primary:string; reserve:string; subId:string}> {
+  const clean = String(token || "").trim();
+  const reserve = universalSubLink(clean, env);
+  let subId = "";
+  try { if (clean) subId = await subFileIdForToken(clean); } catch {}
+  const primary = subId ? jsdelivrSubUrl(subId) : reserve;
+  return { primary, reserve, subId };
+}
+
 async function invalidateSubCacheForToken(env: Env, token: string): Promise<void> {
   const cache = getCache();
   const clean = String(token || "").trim();
@@ -359,19 +368,13 @@ async function githubUpsertFile(env: Env, path: string, contentText: string, mes
 }
 
 async function publishPersonalSub(env: Env, token: string, plmn = ""): Promise<{ok:boolean; subId?:string; url?:string; error?:string; skipped?:boolean}> {
-  // #2: do not publish static personal sub files for new users. Dynamic /sub/<token> on Pages/Worker
-  // is the source of truth; jsDelivr fallback in site/functions/[[path]].ts remains for legacy links.
-  // Keep this as an explicit no-op to avoid breaking callers while preventing new sub/* file churn.
-  const enabled = String((env as any).PUBLISH_PERSONAL_SUB_LEGACY || "").trim().toLowerCase();
-  if (enabled !== "1" && enabled !== "true" && enabled !== "yes") {
-    const clean = String(token || "").trim();
-    let subId = "";
-    try { if (clean) subId = await subFileIdForToken(clean); } catch {}
-    return { ok: true, skipped: true, subId: subId || undefined, url: clean ? universalSubLink(clean, env) : undefined, error: "disabled_for_new_users" };
-  }
+  // Light background-safe publish of personal sub file for RF (pages.dev/workers.dev may be blocked by TSPU).
+  // jsDelivr CDN URL is the default for users; dynamic /sub/<token> remains the source of truth/fallback.
   try {
-    const subId = await subFileIdForToken(token);
-    const content = await buildIncySubscriptionContent(env, token, plmn);
+    const clean = String(token || "").trim();
+    if (!clean) return { ok: false, error: "empty_token" };
+    const subId = await subFileIdForToken(clean);
+    const content = await buildIncySubscriptionContent(env, clean, plmn);
     const r = await githubUpsertFile(env, `sub/${subId}`, content, `chore: update personal sub ${subId.slice(0,8)}`);
     if (!r.ok) return { ok:false, subId, url: jsdelivrSubUrl(subId), error:r.error, skipped:r.skipped };
     try { fetch(`https://purge.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${subId}`).catch(() => {}); } catch {}
@@ -1069,6 +1072,82 @@ function buildWarpWireguardOutbound(link: string, tag = "warp"): any | null {
   };
 }
 
+function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialerProxy?: string; fragment?: { packets: string; length: string; interval: string }; flow?: string }): any | null {
+  const p = parseVlessLink(link);
+  if (!p) return null;
+  const q = p.query;
+  const security = String(q.security || "tls").toLowerCase();
+  const network = String(q.type || q.net || (security === "reality" ? "tcp" : "ws")).toLowerCase();
+  const sni = q.sni || q.host || p.host;
+  const fp = q.fp || "chrome";
+  const alpn = String(q.alpn || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const path = q.path || "/";
+  const hostHeader = q.host || sni;
+  const streamSettings: any = { network, security };
+
+  if (network === "ws") {
+    streamSettings.wsSettings = { path, headers: { Host: hostHeader } };
+  } else if (network === "grpc") {
+    streamSettings.grpcSettings = { serviceName: q.serviceName || q.path || "" };
+  } else if (network === "xhttp" || network === "splithttp") {
+    streamSettings.xhttpSettings = { path, host: hostHeader, mode: q.mode || "auto" };
+  } else {
+    streamSettings.tcpSettings = { header: { type: "none" } };
+  }
+
+  if (security === "tls") {
+    streamSettings.tlsSettings = {
+      serverName: sni,
+      allowInsecure: false,
+      fingerprint: fp,
+      ...(alpn.length ? { alpn } : {}),
+    };
+  } else if (security === "reality") {
+    const pbk = q.pbk || q.publicKey || "";
+    if (!pbk) return null;
+    streamSettings.realitySettings = {
+      serverName: sni,
+      fingerprint: fp,
+      publicKey: pbk,
+      shortId: q.sid || q.shortId || "",
+      spiderX: q.spx || q.spiderX || "/",
+    };
+  }
+
+  if (opts?.fragment || opts?.dialerProxy) {
+    streamSettings.sockopt = {
+      ...(streamSettings.sockopt || {}),
+      ...(opts?.dialerProxy ? { dialerProxy: opts.dialerProxy } : {}),
+      tcpNoDelay: true,
+    };
+  }
+
+  const outbound: any = {
+    tag,
+    protocol: "vless",
+    settings: {
+      vnext: [{
+        address: p.host,
+        port: p.port,
+        users: [{
+          id: p.uuid,
+          encryption: q.encryption || "none",
+          flow: opts?.flow ?? (q.flow || ""),
+        }],
+      }],
+    },
+    streamSettings,
+  };
+  if (opts?.fragment) {
+    outbound.streamSettings.fragment = {
+      packets: opts.fragment.packets,
+      length: opts.fragment.length,
+      interval: opts.fragment.interval,
+    };
+  }
+  return outbound;
+}
+
 function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets: string; length: string; interval: string }, dialerProxy?: string): any | null {
   const p = parseVlessLink(link);
   if (!p) return null;
@@ -1259,6 +1338,37 @@ async function fetchSnapshotEntries(env: Env): Promise<SnapshotEntry[]> {
   } catch { return []; }
 }
 
+function parseRuTransitLinksFromEnv(env: Env): string[] {
+  const raw = String((env as any).RU_TRANSIT_LINKS || (env as any).RU_RELAY_LINKS || "").trim();
+  if (!raw) return [];
+  return raw
+    .split(/[\n,;\s]+/g)
+    .map((x) => x.trim())
+    .filter((x) => !!x && (x.startsWith("vless://") || x.startsWith("trojan://") || x.startsWith("ss://")));
+}
+
+async function fetchRuRelayLinks(env: Env): Promise<string[]> {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (v: unknown) => {
+    const s = String(v || "").trim();
+    if (!s || !(s.startsWith("vless://") || s.startsWith("trojan://") || s.startsWith("ss://"))) return;
+    const key = s.split("#")[0];
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(s);
+  };
+  for (const l of parseRuTransitLinksFromEnv(env)) push(l);
+  try {
+    const data = await fetchSnapshotData(env);
+    const links: unknown[] = Array.isArray((data as any)?.ru_relay_links) ? (data as any).ru_relay_links : [];
+    for (const l of links) push(l);
+    const items: unknown[] = Array.isArray((data as any)?.ru_relay_items) ? (data as any).ru_relay_items : [];
+    for (const it of items as any[]) push(it?.uri || it?.link || it?.url || "");
+  } catch {}
+  return out.slice(0, 10);
+}
+
 export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim() || !!(_plmn || "").trim();
@@ -1371,7 +1481,42 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
   bypassPool.sort((a, b) => Number(isRussianRuSniNode(b)) - Number(isRussianRuSniNode(a)));
   const bypassBase = bypassPool.find(l => l.split("#")[0] !== (fastNode || "").split("#")[0]) || bypassPool[0] || fastNode;
-  if (bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
+  const ruRelays = await fetchRuRelayLinks(env).catch(() => [] as string[]);
+  const ruRelay = ruRelays.find((l) => !!l && l.split("#")[0] !== (bypassBase || "").split("#")[0]) || ruRelays[0] || "";
+  const foreignExit = (bypassPool.find((l) => !isRussianRuSniNode(l) && l.split("#")[0] !== (ruRelay || "").split("#")[0]) || bypassBase || fastNode || "");
+  let strictPushed = false;
+  if (ruRelay && foreignExit) {
+    const zapretOut: any = {
+      tag: "zapret-desync",
+      protocol: "freedom",
+      settings: {
+        fragment: { packets: "tlshello", length: "1-3", interval: "2-8", maxSplit: "100" },
+        noises: [
+          { type: "rand", packet: "10-20", delay: "2-8" },
+          { type: "rand", packet: "20-40", delay: "5-15" },
+        ],
+      },
+    };
+    const ruOut = buildVlessOutboundFromLink(ruRelay, "ru-transit-relay", { dialerProxy: "zapret-desync" });
+    const foreignOut = foreignExit ? buildVlessOutboundFromLink(foreignExit, "foreign-exit-node", { dialerProxy: "ru-transit-relay" }) : null;
+    if (ruOut && foreignOut) {
+      const cfg: any = {
+        log: { loglevel: "warning" },
+        inbounds: [],
+        outbounds: [zapretOut, ruOut, foreignOut, { tag: "direct", protocol: "freedom" }],
+        routing: {
+          domainStrategy: "AsIs",
+          rules: [{ type: "field", network: "tcp,udp", outboundTag: "foreign-exit-node" }],
+        },
+      };
+      pushUnique(JSON.stringify(cfg) + "#🛡️ Режим строгой сети");
+      strictPushed = true;
+    }
+  }
+  if (!strictPushed && bypassBase) {
+    // Safe fallback when no live RU relay / build failed: keep current scheme (no RU bridge).
+    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
+  }
 
   // 4) Emergency bridge LAST (triple cascade JSON) for paid users
   const name4 = '🐢 Резервный путь (Медленный)';
@@ -1935,7 +2080,7 @@ function normalizeDeviceId(raw: unknown): string {
   return String(raw || "").trim().slice(0, 128);
 }
 
-async function handleTrial(req: Request, env: Env): Promise<Response> {
+async function handleTrial(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
   const secret = (env.LICENSE_SECRET || "").trim();
@@ -1991,8 +2136,15 @@ async function handleTrial(req: Request, env: Env): Promise<Response> {
     }
   } catch {}
   if (tgId) await maybeGramAds(env, tgId);
-  const subPub = await publishPersonalSub(env, token, "").catch(()=>null as any);
-  const subUrl = (subPub && (subPub as any).url) ? (subPub as any).url : universalSubLink(String(token||""), env);
+  let subUrl = universalSubLink(String(token||""), env);
+  try {
+    const subId = await subFileIdForToken(token);
+    subUrl = jsdelivrSubUrl(subId);
+  } catch {}
+  try {
+    const p = publishPersonalSub(env, token, "");
+    if (ctx?.waitUntil) ctx.waitUntil(p); else p.catch(()=>null);
+  } catch {}
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: subUrl, ios_url: subUrl, android_url: subUrl, happ_url: subUrl, sub_url: subUrl }, origin);
 }
 
@@ -2005,7 +2157,7 @@ function requireToken(req: Request, env: Env, kind: "admin"|"bot"): boolean {
   return (expected && v === expected) || (alt && v === alt);
 }
 
-async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
+async function handleIssue(req: Request, env: Env, kind:"admin"|"bot", ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   if (!requireToken(req, env, kind)) return json(403, { error: "forbidden" }, origin);
   const secret = (env.LICENSE_SECRET||"").trim();
@@ -2023,6 +2175,10 @@ async function handleIssue(req: Request, env: Env, kind:"admin"|"bot"): Promise<
   const token = await issueSvs1(secret, payload);
   const base = publicBase(env, req);
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  try {
+    const p = publishPersonalSub(env, token, "");
+    if (ctx?.waitUntil) ctx.waitUntil(p); else p.catch(() => {});
+  } catch {}
   return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: universalSubLink(String(token||""), env), ios_url: universalSubLink(String(token||""), env) }, origin);
 }
 
@@ -2098,7 +2254,7 @@ async function handleBotKv(req: Request, env: Env): Promise<Response> {
   return json(405, { error: "method_not_allowed" }, origin);
 }
 
-async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
+async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
     const merchant = (req.headers.get("X-MerchantId") || "").trim();
@@ -2140,6 +2296,10 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
           const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
+        try {
+          const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), "");
+          if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {});
+        } catch {}
         // referral reward (only for plans of 90 days or more)
         try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
         try { await consumePendingPromo(env, userId); } catch {}
@@ -2147,8 +2307,12 @@ async function handlePlategaWebhook(req: Request, env: Env): Promise<Response> {
         try {
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
-            const base = (env.SUBSCRIPTION_BASE_URL||"https://taskovpn-sub.pages.dev").replace(/\/+$/,"");
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки: ${universalSubLink(String(lic.token||""), env)}`;
+            const token = String((lic as any)?.token || "");
+            let primary = universalSubLink(token, env);
+            let reserve = primary;
+            try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+            reserve = universalSubLink(token, env);
+            const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
         } catch {}
@@ -2923,10 +3087,9 @@ async function fetchOfferwallTasks(env: Env, user?: any) {
           check: "subgram",
         });
       }
-      // If SubGram says OK/no sponsors, show nothing from SubGram (reward handled on check).
     } else {
-      // fallback task to our channel (+1 day via manual check path logic is separate; keep as manual)
-      tasks.push({ id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить».", reward_days: 1, action_url: "https://t.me/taskovpn_official", check: "manual" });
+      // Always provide internal fallback when external provider fails/unavailable
+      tasks.push({ id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на @taskovpn_official и нажмите «Проверить» для начисления +2 дней.", reward_days: 2, action_url: "https://t.me/taskovpn_official", check: "manual" });
     }
   }
   if (!tasks.length) tasks.push(...offerwallTasksFallback(env));
@@ -2975,7 +3138,7 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   if (provider === "subgram") {
     const sg = await subgramGetSponsors(env, v.user);
     if (!sg.ok) {
-      // SubGram error/timeout: fallback to our channel check (+1 day)
+      // SubGram error/timeout: fallback to our channel check (+2 days, built-in)
       const subscribed = await checkTaskoChannelSubscription(env, uid);
       if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
       const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
@@ -2983,12 +3146,12 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
         const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
         if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
       } catch {}
-      if (!(await canGrantBonusDays(env, uid, 1, 2))) {
+      if (!(await canGrantBonusDays(env, uid, 2, 2))) {
         return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
       }
-      const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
-      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
-      return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+      const ext = await extendUserLicenseDays(env, uid, 2, "subgram_fallback_channel");
+      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
+      return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
     }
 
     if (sg.status === "warning") {
@@ -3020,7 +3183,7 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
       return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null }, origin);
     }
 
-    // status error or unknown => fallback
+    // status error or unknown => fallback to built-in channel task (+2 days)
     const subscribed = await checkTaskoChannelSubscription(env, uid);
     if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
     const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
@@ -3028,12 +3191,12 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
       const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
       if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
     } catch {}
-    if (!(await canGrantBonusDays(env, uid, 1, 2))) {
+    if (!(await canGrantBonusDays(env, uid, 2, 2))) {
       return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
     }
-    const ext = await extendUserLicenseDays(env, uid, 1, "subgram_fallback_channel");
-    try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,1,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
-    return json(200, { ok: true, days_added: 1, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+    const ext = await extendUserLicenseDays(env, uid, 2, "subgram_fallback_channel");
+    try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
+    return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
   }
 
   let completed = provider === "manual";
@@ -3045,7 +3208,7 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   if (provider === "flyer") completed = false; // conservative
   if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено. Подпишитесь и попробуйте снова." }, origin);
 
-  const days = taskId === "channel_sub" ? 1 : 3;
+  const days = taskId === "channel_sub" ? 2 : 3;
   if (!(await canGrantBonusDays(env, uid, days, 2))) {
     return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
   }
@@ -3218,19 +3381,34 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
         .bind(userId, v.user?.username||null, v.user?.first_name||null, v.user?.last_name||null, v.user?.language_code||null, now, JSON.stringify(v.user).slice(0,20000)).run();
     } catch {}
     try {
-      const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 5").bind(userId).all();
+      const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
       licenses = (lic?.results || []).map((r: any) => ({ ...r, license_key: String(r.license_key || "") }));
     } catch {}
     try { botUser = await env.DB.prepare("SELECT user_id, username, first_name, updated_at FROM bot_users WHERE user_id=?1 LIMIT 1").bind(userId).first(); } catch {}
   }
   const base = publicBase(env, req);
+  // Compute active license summary with CDN links (jsDelivr primary, pages.dev reserve)
+  const nowSec = Math.floor(Date.now()/1000);
+  let activeLicense: any = null;
+  for (const l of licenses) {
+    const st = String(l.status || "active").toLowerCase();
+    const exp = Number(l.expires_at || 0);
+    if (st !== "active") continue;
+    if (exp && exp <= nowSec) continue;
+    const token = String(l.license_key || "");
+    if (!token) continue;
+    let cdnUrl = universalSubLink(token, env);
+    try { const sid = await subFileIdForToken(token); cdnUrl = jsdelivrSubUrl(sid); } catch {}
+    const reserveUrl = universalSubLink(token, env);
+    activeLicense = { ...l, cdn_url: cdnUrl, reserve_url: reserveUrl };
+    break;
+  }
   const referral = await getReferralStats(env, userId);
-  // bind referral from start_param if provided
   const startParam = String(body?.start_param || body?.startParam || "").trim();
   const refMatch = startParam.match(/^(?:ref_|ref)(\d+)$/i);
   if (refMatch) { try { await bindReferral(env, refMatch[1], userId); } catch {} }
   const partner = await getPartnerProfile(env, userId);
-  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
+  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, active_license: activeLicense, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
 }
 
 
@@ -3618,11 +3796,19 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     const uid = String(parts[3] || "").trim();
     if (!uid) return tgSend(env, chatId, "Формат: /admin issue m3 90 123456");
     const lic = await issueLicenseToken(env, plan, days, uid, "any");
-    const base = (env.SUBSCRIPTION_BASE_URL || TG_SITE_URL).replace(/\/+$/, "");
+    const token = String((lic as any)?.token || "");
+    let primary = token ? universalSubLink(token, env) : (env.SUBSCRIPTION_BASE_URL || TG_SITE_URL).replace(/\/+$/, "");
+    let reserve = primary;
+    if (token) {
+      try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+      reserve = universalSubLink(token, env);
+      publishPersonalSub(env, token, "").catch(() => null);
+    }
     return tgSend(env, chatId, [
       `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
       `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
-      `Ссылка: ${universalSubLink(String(lic.token||""), env)}`,
+      `Ссылка (основная, без блокировок РФ): ${primary}`,
+      `Резервное зеркало: ${reserve}`,
     ].join("\n"));
   }
 
@@ -3851,7 +4037,7 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
   return json(200, { ok: true }, origin);
 }
 
-async function handleCryptoBotWebhook(req: Request, env: Env): Promise<Response> {
+async function handleCryptoBotWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
@@ -3894,8 +4080,12 @@ function aiProviders(env: Env): Array<{name:string;url:string;key:string;model:s
   return out;
 }
 export function askTaskoAiBuiltin(question: string): string {
-  const q = String(question || "").toLowerCase();
+  const q = String(question || "").toLowerCase().trim();
   const has = (...xs: string[]) => xs.some(x => q.includes(x));
+  // Greeting
+  if (has("привет", "здравствуй", "здравствуйте", "ку", "hi", "hello", "хай", "хелло")) {
+    return "Привет! 👋 Я помощник TASKO VPN. Могу подсказать, как подключить телефон (Android/iOS через INCY), выдать бесплатный пробный ключ на 3 дня или помочь с оплатой. С чего начнём: нужен бесплатный ключ, установка на телефон или вопрос по тарифам?";
+  }
   if (has("ключ", "vless", "incy", "быстрый ключ", "подключ", "импорт")) {
     return "Быстрый ключ: откройте мини-приложение TASKO VPN и нажмите «Быстрый ключ» (или команду /quickkey), затем вставьте VLESS-ключ в INCY. На iPhone и Android подключение работает через INCY по VLESS-ссылке.";
   }
@@ -4108,8 +4298,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           try { await consumePendingPromo(env, userId); } catch {}
           if (chatId) {
             try {
-              const sub = universalSubLink(String(lic.token||""), env); await publishPersonalSub(env, String(lic.token||""), "").catch(()=>null);
-              await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки:\n${sub}`);
+              const token = String((lic as any)?.token || "");
+              publishPersonalSub(env, token, "").catch(()=>null);
+              let primary = universalSubLink(token, env);
+              let reserve = primary;
+              try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+              reserve = universalSubLink(token, env);
+              await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`);
             } catch {}
           }
         }
@@ -4183,10 +4378,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         const isActive = !!(lic?.license_key) && String(lic?.status || "active").toLowerCase() === "active" && (!expUnix || expUnix > Math.floor(Date.now()/1000));
         if (isActive) {
           const token = String(lic.license_key||"");
-          const pub = await publishPersonalSub(env, token, "").catch(()=>null);
-          const sub = (pub && pub.url) ? pub.url : universalSubLink(token, env);
+          await publishPersonalSub(env, token, "").catch(()=>null);
+          let primary = universalSubLink(token, env);
+          let reserve = primary;
+          try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+          reserve = universalSubLink(token, env);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\n\u0421\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438 (\u0435\u0434\u0438\u043d\u0430\u044f \u0434\u043b\u044f TASKO VPN \u0438 INCY):\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } });
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `\u041c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f:\n\u0422\u0430\u0440\u0438\u0444: <b>${escapeHtml(String(lic.plan||"-"))}</b>\n\u0421\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(String(lic.status||"active"))}\n\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: ${exp}\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:TG_WEBAPP_URL}}],[{text:"\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c", callback_data:"buy"}]] } });
         } else {
           const expired = !!(lic?.license_key) && !isActive;
           const msg = expired
@@ -4209,8 +4407,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (exp > Math.floor(Date.now()/1000)) {
             const expStr = new Date(exp*1000).toISOString().slice(0,10);
             subStatus = `Активна до ${expStr}`;
-            const sub = universalSubLink(String(String(lic.license_key||""||""), env));
-            subLine = `\nСсылка подписки:\n${sub}`;
+            const token = String(lic.license_key || "");
+            await publishPersonalSub(env, token, "").catch(()=>null);
+            let primary = universalSubLink(token, env);
+            let reserve = primary;
+            try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+            reserve = universalSubLink(token, env);
+            subLine = `\nСсылка подписки (основная):\n${primary}\n\nРезервное зеркало:\n${reserve}`;
           } else {
             subStatus = "Срок подписки истёк";
           }
@@ -4376,8 +4579,14 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic) {
           const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toLocaleDateString("ru-RU") : "—";
           const token = String(lic.license_key || "");
-          const sub = token ? universalSubLink(String(token||""), env) : baseMine; if (token) await publishPersonalSub(env, token, "").catch(()=>null);
-          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
+          let primary = token ? universalSubLink(String(token||""), env) : baseMine;
+          let reserve = primary;
+          if (token) {
+            try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+            reserve = universalSubLink(token, env);
+            await publishPersonalSub(env, token, "").catch(()=>null);
+          }
+          await tgEdit(env, chatId, msgId, `Ваша подписка:\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, без блокировок РФ):\n${primary}\n\nРезервное зеркало:\n${reserve}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:TG_WEBAPP_URL}}],[{text:"Назад", callback_data:"menu"}]] } });
           await maybeGramAds(env, uidMine);
         } else {
           await tgEdit(env, chatId, msgId, "Активная подписка не найдена. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });
@@ -4532,7 +4741,7 @@ export default {
     ctx.waitUntil(handleScheduledRetention(env));
     ctx.waitUntil(maybeRunBackup(env));
   },
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     const origin = req.headers.get("origin");
@@ -4656,7 +4865,7 @@ export default {
       if (path === "/api/license") return handleLicense(req, env);
       if (path === "/api/activate") return handleActivate(req, env);
       if (path.startsWith("/activate/")) return handleActivatePage(req, env, decodeURIComponent(path.split("/").pop() || ""));
-      if (path === "/api/trial") return handleTrial(req, env);
+      if (path === "/api/trial") return handleTrial(req, env, ctx);
       if (path === "/api/site/session") return handleSiteSession(req, env);
       if (path === "/api/site/promo") return handleSitePromo(req, env);
       if (path.startsWith("/legal/")) return handleLegalPage(req, env, path);
@@ -4684,8 +4893,8 @@ export default {
       if (path === "/api/webapp/cryptobot") return handleWebappCryptobot(req, env);
       if (path === "/api/webapp/cryptobot/check") return handleWebappCryptobotCheck(req, env);
 
-      if (path === "/api/bot/issue") return handleIssue(req, env, "bot");
-      if (path === "/api/admin/issue") return handleIssue(req, env, "admin");
+      if (path === "/api/bot/issue") return handleIssue(req, env, "bot", ctx);
+      if (path === "/api/admin/issue") return handleIssue(req, env, "admin", ctx);
       if (path === "/api/bot/revoke") return handleRevoke(req, env, "bot");
       if (path === "/api/admin/revoke") return handleRevoke(req, env, "admin");
       if (path === "/api/admin/stats") return handleAdminStats(req, env);
@@ -4694,8 +4903,8 @@ export default {
       if (path === "/api/admin/promo") return handleAdminPromo(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
 
-      if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env);
-      if (path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env);
+      if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env, ctx);
+      if (path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 

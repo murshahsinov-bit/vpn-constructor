@@ -202,8 +202,40 @@ object ShieldRepository {
      * or returns an empty list, so the settings screen cannot report a stale
      * server count as a successful update.
      */
-    fun refreshSubscription(): Int =
-        ensureSubscription(forceRefresh = true, failOnRefreshError = true)
+    fun refreshSubscription(): Int {
+        runCatching { refreshRuRelayLinks() }
+        return ensureSubscription(forceRefresh = true, failOnRefreshError = true)
+    }
+
+    internal fun refreshRuRelayLinks() {
+        for (url in ShieldConfig.SNAPSHOT_MIRRORS) {
+            try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 2_500
+                    readTimeout = 3_500
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/json,text/plain,*/*")
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+                conn.disconnect()
+                if (code !in 200..299 || text.isBlank()) continue
+                val links = extractJsonStringArray(text, "ru_relay_links")
+                    .filter { isSupportedBackupLink(it) }
+                    .distinct()
+                    .take(10)
+                if (links.isNotEmpty()) {
+                    ShieldPrefs.setRuRelayLinks(links)
+                    LogUtil.i(TAG, "ru relay links refreshed from snapshot count=${links.size}")
+                    return
+                }
+            } catch (t: Throwable) {
+                LogUtil.w(TAG, "ru relay snapshot fetch failed: ${t.javaClass.simpleName}")
+            }
+        }
+    }
 
     internal fun backupNodeCandidates(): List<String> =
         ShieldConfig.BACKUP_NODES_MIRRORS
@@ -257,9 +289,21 @@ object ShieldRepository {
             }
         }
         val decoded = String(raw, Charsets.UTF_8)
+        runCatching { persistRuRelayLinksFromJson(decoded) }
         val links = extractJsonStringArray(decoded, "links")
             .ifEmpty { extractJsonStringArray(decoded, "incy") }
         return links.filter { isSupportedBackupLink(it) }.distinct()
+    }
+
+    internal fun persistRuRelayLinksFromJson(json: String) {
+        val links = extractJsonStringArray(json, "ru_relay_links")
+            .filter { it.startsWith("vless://") || it.startsWith("trojan://") || it.startsWith("ss://") }
+            .distinct()
+            .take(10)
+        if (links.isNotEmpty()) {
+            ShieldPrefs.setRuRelayLinks(links)
+            LogUtil.i(TAG, "ru relay links updated count=${links.size}")
+        }
     }
 
     private fun extractJsonString(json: String, key: String): String {
@@ -303,8 +347,15 @@ object ShieldRepository {
                     continue
                 }
                 val links = runCatching {
-                    if (ShieldBackupNodes.isBundleUrl(url) || text.trimStart().startsWith("{")) {
+                    val trimmed = text.trimStart()
+                    if (ShieldBackupNodes.isBundleUrl(url) || (trimmed.startsWith("{") && trimmed.contains("\"payload\""))) {
                         decodeBootstrapBundle(text)
+                    } else if (trimmed.startsWith("{")) {
+                        // Snapshot JSON (free_snapshot.json) or similar.
+                        runCatching { persistRuRelayLinksFromJson(text) }
+                        val direct = extractJsonStringArray(text, "links")
+                            .ifEmpty { extractJsonStringArray(text, "incy") }
+                        direct.filter { isSupportedBackupLink(it) }.distinct()
                     } else {
                         parseBackupNodeLinks(text)
                     }
