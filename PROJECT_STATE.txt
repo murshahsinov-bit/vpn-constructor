@@ -53,3 +53,6 @@ Updated: 2026-12-11
 - Fixed mojibake and banned-term phrases in cloudflare/worker.ts (replaced user-facing "без блокировок РФ" with "доступна в РФ"); python scripts/check_text_hygiene.py now OK.
 - python -m pytest tests -q: 81 passed, 1 warning.
 - npx wrangler pages deploy site --project-name taskovpn-sub --branch main previously succeeded; worker deploy (npx wrangler deploy --config cloudflare/wrangler.toml) attempted again, failed due to hono module resolution/bundling in current environment.
+
+## 2026-12-12 (QA audit session, ADB device)
+- Connected device verified (adb). Opened @taskovpnbot chat in Telegram via monkey; performed exploratory taps on main menu buttons and opened Mini App WebView (uiautomator dumps collected; XML text encoding garbled on device side). Source audit: cloudflare/worker.ts bot menus/texts and site/webapp UI strings reviewed for mojibake — source UTF-8 clean; check_text_hygiene.py OK; pytest 81 passed. No code changes in this session. Manual end-to-end verification still recommended on-device for all flows (buttons, Mini App tabs, tasks loading, key copy) due to UI dump encoding limits.
