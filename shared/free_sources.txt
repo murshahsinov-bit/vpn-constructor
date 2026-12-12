@@ -172,7 +172,6 @@ ScrapeAndCategorize/China.txt#244	https://raw.githubusercontent.com/10ium/Scrape
 4Diana/RO.txt#246	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/RO.txt
 ScrapeAndCategorize/Norway.txt#247	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Norway.txt
 ScrapeAndCategorize/Serbia.txt#248	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Serbia.txt
-ScrapeAndCategorize/SouthAfrica.txt#249	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/SouthAfrica.txt
 4Diana/BG.txt#250	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/BG.txt
 4Diana/TH.txt#252	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/TH.txt
 F0rc3Run/vless.txt#253	https://raw.githubusercontent.com/F0rc3Run/F0rc3Run/main/splitted-by-protocol/vless.txt
