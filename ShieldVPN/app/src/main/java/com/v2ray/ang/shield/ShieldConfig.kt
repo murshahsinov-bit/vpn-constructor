@@ -68,8 +68,9 @@ object ShieldConfig {
     }
 
     /**
-     * Problem 4: reserve config-fetch contour when workers.dev/pages.dev are blocked in RF.
-     * Tries alternate panel bases and static mirrors (sub/<subId> published via GitHub/jsDelivr).
+     * Multi-mirror cascade for subscriptions/configs (RF-friendly order):
+     * 1) jsDelivr CDN  2) GitHub Raw  3) Telegram channel web preview (t.me/s/...)  4) Pages/Workers reserve.
+     * The Telegram URL is handled specially by the repository (HTML parsing), not as a plain subscription URL.
      */
     fun licenseSubscriptionFallbackUrls(token: String, plmn: String? = null, current: String = ""): List<String> {
         val clean = token.trim()
@@ -85,7 +86,19 @@ object ShieldConfig {
             ""
         }
         val urls = mutableListOf<String>()
-        // 1) Dynamic endpoints (pages/workers/custom panel)
+        // 1) jsDelivr CDN (static by subId + static incy)
+        if (subId.isNotEmpty()) {
+            urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/$subId")
+        }
+        urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt")
+        // 2) GitHub Raw
+        if (subId.isNotEmpty()) {
+            urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/$subId")
+        }
+        urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt")
+        // 3) Telegram channel web preview (parsed by ShieldRepository; cannot be blocked in RF without blocking Telegram)
+        urls.add(TELEGRAM_RESERVE_CHANNEL_URL)
+        // 4) Reserve domains: Pages / Workers / custom panel dynamic endpoints
         val bases = buildList {
             add("https://$PAGES_HOST")
             add("https://$SUBSCRIPTION_HOST")
@@ -95,14 +108,6 @@ object ShieldConfig {
             val base = b.trim().removeSuffix("/")
             if (base.isNotBlank()) urls.add("$base/sub/${URLEncoder.encode(clean, "UTF-8")}$suffix")
         }
-        // 2) Static mirrors by subId (jsDelivr, raw, gh-pages sub path if published)
-        if (subId.isNotEmpty()) {
-            urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/$subId")
-            urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/$subId")
-        }
-        // 3) Last-resort static INCY subscription (no token needed; updated by CI)
-        urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt")
-        urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt")
         return urls.filter { it.isNotBlank() && it != current }.distinct()
     }
 
@@ -227,12 +232,37 @@ object ShieldConfig {
         "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/bundle.json"
 
     val BACKUP_NODES_MIRRORS: List<String> = listOf(
+        // 1) jsDelivr CDN
         BOOTSTRAP_BUNDLE_URL,
+        // 2) GitHub Raw
         BOOTSTRAP_BUNDLE_FALLBACK_URL,
+        // 3) Telegram channel web preview (parsed as links/base64 from HTML)
+        TELEGRAM_RESERVE_CHANNEL_URL,
+        // 4) Reserve domains (Pages/Workers) - static generated snapshots/bundles if published
+        "https://$PAGES_HOST/generated/bundle.json",
+        "https://$SUBSCRIPTION_HOST/generated/bundle.json",
     )
 
     val SNAPSHOT_MIRRORS: List<String> = listOf(
         "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/free_snapshot.json",
         "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json",
+        TELEGRAM_RESERVE_CHANNEL_URL,
+        "https://$PAGES_HOST/generated/free_snapshot.json",
+        "https://$SUBSCRIPTION_HOST/generated/free_snapshot.json",
+    )
+
+    // -------------------------------------------------------------- remote DPI presets (no APK rebuild)
+
+    const val PREF_DPI_PRESETS_VERSION = "shield_dpi_presets_version"
+    const val PREF_DPI_PRESETS_JSON = "shield_dpi_presets_json"
+    const val TELEGRAM_RESERVE_CHANNEL_URL = "https://t.me/s/taskovpn_reserve"
+
+    /** 4-step cascade: jsDelivr -> GitHub Raw -> Telegram channel web preview -> Pages/Workers reserve. */
+    val DPI_PRESETS_MIRRORS: List<String> = listOf(
+        "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/shared/dpi_presets.json",
+        "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/shared/dpi_presets.json",
+        TELEGRAM_RESERVE_CHANNEL_URL,
+        "https://$PAGES_HOST/shared/dpi_presets.json",
+        "https://$SUBSCRIPTION_HOST/shared/dpi_presets.json",
     )
 }

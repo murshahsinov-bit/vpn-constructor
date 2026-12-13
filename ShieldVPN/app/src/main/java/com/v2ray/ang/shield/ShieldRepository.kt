@@ -90,6 +90,8 @@ object ShieldRepository {
         // Xray cannot start without the geo databases, so unpack them before any
         // core launch. Cheap: they are only copied on the very first run.
         ShieldGeoAssets.ensure(AngApplication.application)
+        // Best-effort: refresh remote anti-DPI presets (no APK rebuild). Offline => cached/defaults.
+        runCatching { refreshDpiPresets() }.onFailure { LogUtil.w(TAG, "dpi presets refresh skipped: ${it.message}") }
 
         // The panel is asked with the signed licence token only. There is no
         // account login in the app: the activation link from the bot is the only
@@ -149,21 +151,31 @@ object ShieldRepository {
             )
             var failed = isSubscriptionRefreshFailure(result, imported.isNotEmpty(), failOnRefreshError)
             if (failed) {
-                // Problem 4: reserve contour when workers.dev/pages.dev are blocked in RF.
-                // Try alternate panel bases (GitHub Pages/jsDelivr-backed endpoints) with the same token.
+                // Multi-mirror cascade (RF): jsDelivr -> GitHub Raw -> Telegram web preview -> Pages/Workers.
                 val altUrls = license?.let { ShieldConfig.licenseSubscriptionFallbackUrls(it.token, operatorPlmn, subscriptionUrl) }.orEmpty()
                 for (altUrl in altUrls) {
-                    runCatching {
-                        val altSub = (MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID) ?: cache.subscription).apply { url = altUrl }
-                        MmkvManager.encodeSubscription(ShieldConfig.SUBSCRIPTION_ID, altSub)
-                        val altCache = MmkvManager.decodeSubscriptions().firstOrNull { it.guid == ShieldConfig.SUBSCRIPTION_ID } ?: continue
-                        val altResult = AngConfigManager.updateConfigViaSub(altCache)
-                        LogUtil.i(TAG, "subscription fallback sync via $altUrl: ok=${altResult.successCount} fail=${altResult.failureCount}")
-                        if (!isSubscriptionRefreshFailure(altResult, imported.isNotEmpty(), failOnRefreshError)) {
-                            failed = false
+                    val ok = runCatching {
+                        if (isTelegramWebPreviewUrl(altUrl)) {
+                            val html = fetchText(altUrl, accept = "text/html,text/plain,*/*") ?: return@runCatching false
+                            val links = extractLinksFromTelegramHtml(html)
+                            if (links.isEmpty()) return@runCatching false
+                            val payload = links.joinToString("\n")
+                            val (count, _) = AngConfigManager.importBatchConfig(payload, ShieldConfig.SUBSCRIPTION_ID, append = false)
+                            LogUtil.i(TAG, "subscription fallback via Telegram preview: imported=$count")
+                            count > 0
+                        } else {
+                            val altSub = (MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID) ?: cache.subscription).apply { url = altUrl }
+                            MmkvManager.encodeSubscription(ShieldConfig.SUBSCRIPTION_ID, altSub)
+                            val altCache = MmkvManager.decodeSubscriptions().firstOrNull { it.guid == ShieldConfig.SUBSCRIPTION_ID } ?: return@runCatching false
+                            val altResult = AngConfigManager.updateConfigViaSub(altCache)
+                            LogUtil.i(TAG, "subscription fallback sync via $altUrl: ok=${altResult.successCount} fail=${altResult.failureCount}")
+                            !isSubscriptionRefreshFailure(altResult, imported.isNotEmpty(), failOnRefreshError)
                         }
-                    }.onFailure { LogUtil.w(TAG, "subscription fallback failed: $altUrl ${it.message}") }
-                    if (!failed) break
+                    }.onFailure { LogUtil.w(TAG, "subscription fallback failed: $altUrl ${it.message}") }.getOrDefault(false)
+                    if (ok) {
+                        failed = false
+                        break
+                    }
                 }
                 // Restore canonical URL for future refreshes.
                 runCatching {
@@ -319,6 +331,136 @@ object ShieldRepository {
         return itemRegex.findAll(inner).map { it.groupValues[1].replace("\\\"", "\"").replace("\\\\", "\\") }.toList()
     }
 
+    // ---------------------------------------------------------------- DPI presets remote refresh (no APK rebuild)
+
+    internal fun refreshDpiPresets() {
+        val localVersion = ShieldPrefs.dpiPresetsVersion()
+        for (url in ShieldConfig.DPI_PRESETS_MIRRORS) {
+            try {
+                val text = fetchText(url, accept = "application/json,text/plain,*/*") ?: continue
+                val candidate = if (isTelegramWebPreviewUrl(url)) extractDpiPresetsJsonFromTelegramHtml(text) else text.trim()
+                if (candidate.isNullOrBlank()) continue
+                val parsed = ShieldMasking.parsePresetsJson(candidate)
+                if (parsed.isEmpty()) continue
+                val remoteVersion = runCatching { JSONObject(candidate).optInt("version", 0) }.getOrDefault(0)
+                if (remoteVersion > localVersion || ShieldPrefs.dpiPresetsJson().isNullOrBlank()) {
+                    ShieldPrefs.setDpiPresetsJson(candidate)
+                    ShieldPrefs.setDpiPresetsVersion(remoteVersion)
+                    LogUtil.i(TAG, "dpi presets updated from mirror version=$remoteVersion count=${parsed.size}")
+                } else {
+                    LogUtil.i(TAG, "dpi presets up-to-date version=$localVersion")
+                }
+                return
+            } catch (t: Throwable) {
+                LogUtil.w(TAG, "dpi presets mirror failed: ${t.javaClass.simpleName}")
+            }
+        }
+    }
+
+    internal fun isTelegramWebPreviewUrl(url: String): Boolean =
+        url.startsWith("https://t.me/s/", ignoreCase = true) || url.startsWith("http://t.me/s/", ignoreCase = true)
+
+    private fun fetchText(url: String, accept: String = "text/plain,*/*", timeoutMs: Int = 3_500): String? {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 2_500
+            readTimeout = timeoutMs
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+            setRequestProperty("Accept", accept)
+            setRequestProperty("User-Agent", "TASKOVPN/1.0")
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+        conn.disconnect()
+        if (code !in 200..299 || text.isBlank()) return null
+        return text
+    }
+
+    /**
+     * Parse t.me/s/<channel> web preview HTML and extract latest post payload.
+     * Supports:
+     *  - raw vless/vmess/trojan/ss links
+     *  - base64-encoded subscription payload (decodes to links)
+     *  - JSON object (e.g. dpi_presets.json posted as text)
+     */
+    internal fun extractLinksFromTelegramHtml(html: String): List<String> {
+        val texts = extractTelegramPostTexts(html)
+        val links = mutableListOf<String>()
+        for (text in texts.asReversed()) { // newest first
+            links += extractLinksFromText(text)
+            if (links.isNotEmpty()) break
+        }
+        return links.distinct()
+    }
+
+    internal fun extractDpiPresetsJsonFromTelegramHtml(html: String): String? {
+        val texts = extractTelegramPostTexts(html)
+        for (text in texts.asReversed()) {
+            val trimmed = text.trim()
+            val candidate = when {
+                trimmed.startsWith("{") && trimmed.contains("\"presets\"") -> trimmed
+                else -> decodeBase64ToString(trimmed)?.takeIf { it.trim().startsWith("{") && it.contains("\"presets\"") }
+            }
+            if (candidate != null && ShieldMasking.parsePresetsJson(candidate).isNotEmpty()) return candidate
+        }
+        return null
+    }
+
+    private fun extractTelegramPostTexts(html: String): List<String> {
+        val blockRegex = Regex(
+            """<div[^>]+class="[^"]*tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        return blockRegex.findAll(html).map { m ->
+            var s = m.groupValues[1]
+            s = s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            s = s.replace(Regex("</p>|</div>", RegexOption.IGNORE_CASE), "\n")
+            s = s.replace(Regex("<[^>]+>"), "")
+            s = decodeHtmlEntities(s)
+            s.trim()
+        }.filter { it.isNotBlank() }.toList()
+    }
+
+    private fun decodeHtmlEntities(text: String): String = text
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+
+    internal fun extractLinksFromText(text: String): List<String> {
+        val out = mutableListOf<String>()
+        val regex = Regex("""(?im)\b(?:vless|vmess|trojan|ss|hysteria2|hy2|wireguard|wg)://[^\s"'<>]+""")
+        regex.findAll(text).forEach { out += it.value.trim() }
+
+        if (out.isEmpty()) {
+            // Try base64 payload (whole text or long token)
+            val compact = text.trim().replace("\\s+".toRegex(), "")
+            val decoded = decodeBase64ToString(compact)
+            if (decoded != null) {
+                regex.findAll(decoded).forEach { out += it.value.trim() }
+                if (out.isEmpty()) {
+                    decoded.lineSequence().map { it.trim() }.filter { isSupportedBackupLink(it) }.forEach { out += it }
+                }
+            }
+        }
+        return out.filter { isSupportedBackupLink(it) }.distinct()
+    }
+
+    private fun decodeBase64ToString(raw: String): String? = runCatching {
+        val s = raw.trim().replace('-', '+').replace('_', '/')
+        val pad = (4 - (s.length % 4)) % 4
+        val padded = s + "=".repeat(pad)
+        val bytes = try {
+            java.util.Base64.getDecoder().decode(padded)
+        } catch (_: Throwable) {
+            android.util.Base64.decode(padded, android.util.Base64.DEFAULT)
+        }
+        String(bytes, Charsets.UTF_8)
+    }.getOrNull()
+
     private fun tryImportBackupNodes(subId: String): Int {
         val links = fetchBackupNodes() ?: return 0
         if (links.isEmpty()) return 0
@@ -331,12 +473,14 @@ object ShieldRepository {
         val deviceId = runCatching { ShieldLicense.deviceId() }.getOrDefault("")
         for (url in backupNodeCandidates(deviceId)) {
             try {
+                val accept = if (isTelegramWebPreviewUrl(url)) "text/html,text/plain,*/*" else "application/json,text/plain,*/*"
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 2_500
                     readTimeout = 3_500
                     instanceFollowRedirects = true
                     requestMethod = "GET"
-                    setRequestProperty("Accept", "application/json,text/plain,*/*")
+                    setRequestProperty("Accept", accept)
+                    setRequestProperty("User-Agent", "TASKOVPN/1.0")
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -348,23 +492,24 @@ object ShieldRepository {
                 }
                 val links = runCatching {
                     val trimmed = text.trimStart()
-                    if (ShieldBackupNodes.isBundleUrl(url) || (trimmed.startsWith("{") && trimmed.contains("\"payload\""))) {
-                        decodeBootstrapBundle(text)
-                    } else if (trimmed.startsWith("{")) {
-                        // Snapshot JSON (free_snapshot.json) or similar.
-                        runCatching { persistRuRelayLinksFromJson(text) }
-                        val direct = extractJsonStringArray(text, "links")
-                            .ifEmpty { extractJsonStringArray(text, "incy") }
-                        direct.filter { isSupportedBackupLink(it) }.distinct()
-                    } else {
-                        parseBackupNodeLinks(text)
+                    when {
+                        isTelegramWebPreviewUrl(url) -> extractLinksFromTelegramHtml(text)
+                        ShieldBackupNodes.isBundleUrl(url) || (trimmed.startsWith("{") && trimmed.contains("\"payload\"")) -> decodeBootstrapBundle(text)
+                        trimmed.startsWith("{") -> {
+                            // Snapshot JSON (free_snapshot.json) or similar.
+                            runCatching { persistRuRelayLinksFromJson(text) }
+                            val direct = extractJsonStringArray(text, "links")
+                                .ifEmpty { extractJsonStringArray(text, "incy") }
+                            direct.filter { isSupportedBackupLink(it) }.distinct()
+                        }
+                        else -> parseBackupNodeLinks(text)
                     }
                 }.getOrElse {
                     LogUtil.w(TAG, "bootstrap bundle decode failed: ${it.javaClass.simpleName}")
                     emptyList()
                 }
                 if (links.isNotEmpty()) {
-                    LogUtil.i(TAG, "bootstrap nodes fetched from mirror")
+                    LogUtil.i(TAG, "bootstrap nodes fetched from mirror: $url")
                     return links
                 }
             } catch (t: Throwable) {

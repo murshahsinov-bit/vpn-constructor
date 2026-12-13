@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "updated": "2026-12-13",
+  "description": "TASKO VPN anti-DPI presets for RF operators (finalmask fragment + noises). Update without APK rebuild.",
+  "presets": [
+    {
+      "id": "tlshello-1-3",
+      "label": "TLS Hello 1-3",
+      "fragment": { "enabled": true, "packets": "tlshello", "length": "1-3", "interval": "1-2" },
+      "noise": { "enabled": true, "delay": "5-15", "packet": "10-20" },
+      "defaultFingerprint": "chrome"
+    },
+    {
+      "id": "tlshello-2-5",
+      "label": "TLS Hello 2-5",
+      "fragment": { "enabled": true, "packets": "tlshello", "length": "2-5", "interval": "1-2" },
+      "noise": { "enabled": true, "delay": "5-15", "packet": "10-20" },
+      "defaultFingerprint": "chrome"
+    },
+    {
+      "id": "tlshello-1-1",
+      "label": "TLS Hello 1-1 slow",
+      "fragment": { "enabled": true, "packets": "tlshello", "length": "1-1", "interval": "2-5" },
+      "noise": { "enabled": true, "delay": "5-15", "packet": "10-20" },
+      "defaultFingerprint": "chrome"
+    },
+    {
+      "id": "http-2-5",
+      "label": "HTTP 2-5",
+      "fragment": { "enabled": true, "packets": "http", "length": "2-5", "interval": "1-2" },
+      "noise": { "enabled": true, "delay": "5-15", "packet": "10-20" },
+      "defaultFingerprint": "chrome"
+    }
+  ]
+}

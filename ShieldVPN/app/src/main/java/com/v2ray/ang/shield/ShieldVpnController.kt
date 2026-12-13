@@ -607,17 +607,20 @@ class ShieldVpnController(private val context: Context) {
     // ------------------------------------------------------------------ internals
 
     private suspend fun tryRotateZapretPresets(): Boolean {
-        val netKey = ShieldPrefs.operatorPlmn().ifBlank { "default" }
-        val currentGuid = _state.value.selectedGuid
-        for (i in 0..3) {
+        val netKey = ShieldPrefs.networkKey() // separate for Wi-Fi / mobile
+        val currentGuid = _state.value.selectedGuid ?: ShieldRepository.selectedGuid()
+        val presetCount = ShieldMasking.presetCount().coerceAtLeast(4)
+        val startIdx = (ShieldPrefs.lastZapretPresetIndex(netKey).takeIf { it >= 0 } ?: -1)
+        for (step in 0 until presetCount) {
+            val i = (startIdx + 1 + step) % presetCount
             try {
                 ShieldPrefs.setLastZapretPresetIndex(netKey, i)
-                LogUtil.w("ShieldVpnController", "tryRotateZapretPresets: preset=$i for net=$netKey")
+                LogUtil.w("ShieldVpnController", "tryRotateZapretPresets: preset=$i/${presetCount - 1} for net=$netKey")
                 stopAndWait()
                 delay(800)
-                val targetGuid = currentGuid ?: ShieldRepository.selectedGuid() ?: "auto"
+                val targetGuid = currentGuid ?: "auto"
                 connect(targetGuid)
-                withTimeoutOrNull(6000L) {
+                withTimeoutOrNull(8000L) {
                     while (isActive && _state.value.status != ShieldStatus.Connected) delay(200)
                 }
                 if (_state.value.status == ShieldStatus.Connected) {

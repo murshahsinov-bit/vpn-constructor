@@ -106,3 +106,15 @@ Updated: 2026-12-11
 - Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 1 warning; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK.
 - Deploy: cloudflare worker deployed (taskovpn-edge, version 95f83377-642c-49a1-9fda-19f52d8868cc). Pages deployed (taskovpn-sub https://3f3cf36f.taskovpn-sub.pages.dev).
 - Safety: payment methods (СБП/Карты/Stars/CryptoBot) untouched; sub/ untouched; 4 VIP family m12 (3650d) licenses untouched; no secrets logged.
+
+## 2026-12-13 (Part 2: Android multi-mirror + remote DPI presets + CI APK)
+- Added shared/dpi_presets.json (version=1) with 4 anti-DPI presets (tlshello 1-3/2-5/1-1, http 2-5) for RF; Android can update presets without APK rebuild.
+- ShieldMasking.kt: loads presets from ShieldPrefs cached JSON (remote), falls back to built-in defaults; resolve() uses per-network (wifi/mobile) saved preset index.
+- ShieldPrefs.kt: added dpiPresetsVersion/Json storage and networkKey() (wifi/mobile); per-network zapret preset index kept.
+- ShieldRepository.kt: best-effort refreshDpiPresets() on subscription startup via cascade jsDelivr -> GitHub Raw -> Telegram web preview (t.me/s/taskovpn_reserve) -> Pages/Workers; parses Telegram HTML for JSON/base64/links. Subscription fallback cascade reordered to jsDelivr -> raw -> Telegram web preview -> Pages/Workers reserve (Telegram HTML parsed/imported).
+- ShieldConfig.kt: added TELEGRAM_RESERVE_CHANNEL_URL, DPI_PRESETS_MIRRORS, expanded BACKUP_NODES_MIRRORS/SNAPSHOT_MIRRORS to 4-step cascade.
+- CoreConfigManager.kt: injectZapretDialer now uses current ShieldMasking preset (fragment+noises), rebuilds zapret-desync each config build; Telegram-only enforces TG subnets/domains -> proxy, rest direct; Direct RU/Anti-DPI (RU IP) enforces TG->proxy, RU/banks/gov/ru/su/rf domains -> direct-clean (no fragment/noises), rest -> zapret-desync; Reserve enforces full 3-step chain zapret-desync -> cdn-bridge(vless) -> warp (MTU 1280) with 2-step fallback when WARP absent. Fixed pre-existing RU-relay builder compile blockers (flat OutSettingsBean/TlsSettingsBean).
+- ShieldVpnController.kt: tryRotateZapretPresets() iterates actual preset list, stores working index per Wi-Fi/mobile, probes https://cp.cloudflare.com/generate_204 after reconnect.
+- .github/workflows/build-android.yml: added workflow (setup-java 17, setup-android, install SDK, fetch-libs, :app:assemblePlaystoreRelease arm64-v8a, upload artifact).
+- Tests: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 2 warnings; ShieldVPN .\gradlew.bat :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" => BUILD SUCCESSFUL. ShieldBackupNodesTest updated for new cascade.
+- Safety: no secrets logged; sub/ untouched; 4 VIP family m12 (3650d) licenses untouched; vendor/ not committed.

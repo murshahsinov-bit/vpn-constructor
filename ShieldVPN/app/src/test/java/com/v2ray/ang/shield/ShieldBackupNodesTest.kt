@@ -23,8 +23,12 @@ class ShieldBackupNodesTest {
     fun `device specific candidates keep bundle mirrors`() {
         val candidates = ShieldRepository.backupNodeCandidates("android-test-device")
 
-        assertEquals(2, candidates.size)
-        assertTrue(candidates.all { ShieldBackupNodes.isBundleUrl(it) })
+        // 4-step cascade: jsDelivr, GitHub Raw, Telegram web preview, Pages/Workers reserve.
+        assertTrue(candidates.size >= 4)
+        assertTrue(candidates.first().contains("cdn.jsdelivr.net"))
+        assertTrue(candidates.any { it.contains("raw.githubusercontent.com") })
+        assertTrue(candidates.any { it.contains("t.me/s/") })
+        assertTrue(candidates.any { it.contains("pages.dev") || it.contains("workers.dev") })
         assertEquals(candidates.toSet().size, candidates.size)
     }
 

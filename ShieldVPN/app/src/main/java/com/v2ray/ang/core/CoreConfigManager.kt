@@ -48,19 +48,14 @@ object CoreConfigManager {
     private fun buildRuRelayOutbound(link: String): V2rayConfig.OutboundBean? {
         return try {
             val profile = com.v2ray.ang.fmt.VlessFmt.parse(link) ?: return null
-            val outbound = V2rayConfig.OutboundBean()
-            outbound.protocol = EConfigType.VLESS.name.lowercase()
+            val outbound = V2rayConfig.OutboundBean(protocol = EConfigType.VLESS.name.lowercase())
             outbound.tag = "ru-transit-relay"
-            val vnext = V2rayConfig.OutboundBean.OutSettingsBean.VnextBean()
-            vnext.address = profile.server.orEmpty()
-            vnext.port = profile.serverPort?.toIntOrNull() ?: 443
-            val user = V2rayConfig.OutboundBean.OutSettingsBean.VnextBean.UsersBean()
-            user.id = profile.password.orEmpty()
-            user.encryption = profile.method?.ifBlank { "none" } ?: "none"
-            user.flow = profile.flow.orEmpty()
-            vnext.users = listOf(user)
             outbound.settings = V2rayConfig.OutboundBean.OutSettingsBean().apply {
-                vnexts = listOf(vnext)
+                address = profile.server.orEmpty()
+                port = profile.serverPort?.toIntOrNull() ?: 443
+                id = profile.password.orEmpty()
+                encryption = profile.method?.ifBlank { "none" } ?: "none"
+                flow = profile.flow.orEmpty()
             }
             val stream = V2rayConfig.OutboundBean.StreamSettingsBean().apply {
                 network = profile.network?.ifBlank { "tcp" } ?: "tcp"
@@ -69,21 +64,21 @@ object CoreConfigManager {
             // Minimal reality/tls/ws settings mapping for RU relay
             when (stream.security?.lowercase()) {
                 "reality" -> {
-                    stream.realitySettings = V2rayConfig.OutboundBean.StreamSettingsBean.RealitySettingsBean().apply {
-                        serverName = profile.sni.orEmpty()
-                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome"
-                        publicKey = profile.publicKey.orEmpty()
-                        shortId = profile.shortId.orEmpty()
-                        spiderX = profile.spiderX?.ifBlank { "/" } ?: "/"
-                    }
+                    stream.realitySettings = V2rayConfig.OutboundBean.StreamSettingsBean.TlsSettingsBean(
+                        serverName = profile.sni.orEmpty(),
+                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome",
+                        publicKey = profile.publicKey.orEmpty(),
+                        shortId = profile.shortId.orEmpty(),
+                        spiderX = profile.spiderX?.ifBlank { "/" } ?: "/",
+                    )
                 }
                 "tls" -> {
-                    stream.tlsSettings = V2rayConfig.OutboundBean.StreamSettingsBean.TlsSettingsBean().apply {
-                        serverName = profile.sni.orEmpty()
-                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome"
-                        allowInsecure = false
-                        alpn = profile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                    }
+                    stream.tlsSettings = V2rayConfig.OutboundBean.StreamSettingsBean.TlsSettingsBean(
+                        allowInsecure = false,
+                        serverName = profile.sni.orEmpty(),
+                        fingerprint = profile.fingerPrint?.ifBlank { "chrome" } ?: "chrome",
+                        alpn = profile.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() },
+                    )
                 }
             }
             when (stream.network?.lowercase()) {
@@ -112,15 +107,21 @@ object CoreConfigManager {
 
     private fun injectZapretDialer(config: com.v2ray.ang.dto.V2rayConfig, remarks: String?) {
         try {
-            runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }
+            val policy = runCatching { com.v2ray.ang.shield.ShieldMasking.resolve() }.getOrNull()
+            val fragPackets = policy?.fragmentPackets ?: "tlshello"
+            val fragLength = policy?.fragmentLength ?: "2-5"
+            val fragInterval = policy?.fragmentInterval ?: "1-2"
+            val noiseDelay = policy?.noiseDelay ?: "5-15"
+            val noisePacket = policy?.noisePacket ?: "10-20"
+
             val zapret = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "zapret-desync").apply {
                 settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply {
                     domainStrategy = "UseIP"
                     noises = listOf(
                         com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean.NoiseBean().apply {
                             type = "rand"
-                            packet = "10-20"
-                            delay = "5-15"
+                            packet = noisePacket
+                            delay = noiseDelay
                         }
                     )
                 }
@@ -131,9 +132,9 @@ object CoreConfigManager {
                         val frag = com.google.gson.JsonObject()
                         frag.addProperty("type", "fragment")
                         val fragSettings = com.google.gson.JsonObject()
-                        fragSettings.addProperty("packets", "tlshello")
-                        fragSettings.addProperty("length", "2-5")
-                        fragSettings.addProperty("interval", "1-2")
+                        fragSettings.addProperty("packets", fragPackets)
+                        fragSettings.addProperty("length", fragLength)
+                        fragSettings.addProperty("interval", fragInterval)
                         frag.add("settings", fragSettings)
                         tcpArr.add(frag)
                         fm.add("tcp", tcpArr)
@@ -141,69 +142,124 @@ object CoreConfigManager {
                     } catch (_: Throwable) {}
                 }
             }
-            if (config.outbounds.none { it.tag == "zapret-desync" }) {
-                config.outbounds.add(0, zapret)
-            }
+            // Replace existing zapret-desync with preset-driven one (so preset rotation takes effect).
+            config.outbounds.removeAll { it.tag == "zapret-desync" }
+            config.outbounds.add(0, zapret)
             val remarkLower = (remarks ?: "").lowercase()
             val isReserve = remarkLower.contains("резерв") || remarkLower.contains("emergency") || remarkLower.contains("reserve")
-            val isRuNoVpn = remarkLower.contains("прямой доступ") || remarkLower.contains("анти-dpi") || remarkLower.contains("ru ip") || remarkLower.contains("anti-dpi")
+            val isRuNoVpn = remarkLower.contains("прямой доступ") || remarkLower.contains("anti-dpi") || remarkLower.contains("ru ip") || remarkLower.contains("анти-dpi")
+            val isTelegramOnly = remarkLower.contains("только telegram") || remarkLower.contains("telegram only") || (remarkLower.contains("telegram") && remarkLower.contains("only"))
+
+            fun ensureDirectClean(): com.v2ray.ang.dto.V2rayConfig.OutboundBean {
+                val existing = config.outbounds.firstOrNull { it.tag == "direct-clean" }
+                if (existing != null) return existing
+                val clean = com.v2ray.ang.dto.V2rayConfig.OutboundBean(protocol = "freedom", tag = "direct-clean").apply {
+                    settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean().apply { domainStrategy = "UseIP" }
+                }
+                config.outbounds.add(clean)
+                return clean
+            }
+
+            fun applyRuDirectRules(proxyTag: String) {
+                ensureDirectClean()
+                val rules = mutableListOf<V2rayConfig.RoutingBean.RulesBean>()
+                // Telegram via proxy
+                val tg = V2rayConfig.RoutingBean.RulesBean(outboundTag = proxyTag, type = "field")
+                tg.domain = arrayListOf("domain:telegram.org", "domain:t.me", "domain:telegram.me", "domain:tdesktop.com", "domain:telegra.ph", "domain:tg.dev")
+                tg.ip = arrayListOf("91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24")
+                rules.add(tg)
+                // RU/banks/gov direct-clean (no fragment/noises)
+                val ru = V2rayConfig.RoutingBean.RulesBean(outboundTag = "direct-clean", type = "field")
+                ru.domain = arrayListOf(
+                    "regexp:.*\\.ru$", "regexp:.*\\.xn--p1ai$", "regexp:.*\\.su$", "regexp:.*\\.рф$",
+                    "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tinkoff.ru", "domain:tbank.ru",
+                    "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:vk.com", "domain:ok.ru", "domain:mail.ru"
+                )
+                rules.add(ru)
+                // Everything else goes through zapret-desync (direct with fragment/noises)
+                val rest = V2rayConfig.RoutingBean.RulesBean(outboundTag = "zapret-desync", type = "field", network = "tcp,udp")
+                rules.add(rest)
+                config.routing.domainStrategy = "AsIs"
+                config.routing.rules = ArrayList(rules)
+            }
+
+            if (isTelegramOnly) {
+                // Telegram-only: TG subnets/domains via proxy; rest direct.
+                val proxyTag = config.outbounds.firstOrNull { it.protocol != "freedom" && it.tag != "block" }?.tag ?: "proxy"
+                val rules = mutableListOf<V2rayConfig.RoutingBean.RulesBean>()
+                val tg = V2rayConfig.RoutingBean.RulesBean(outboundTag = proxyTag, type = "field")
+                tg.domain = arrayListOf("domain:telegram.org", "domain:t.me", "domain:telegram.me", "domain:tdesktop.com", "domain:telegra.ph", "domain:tg.dev")
+                tg.ip = arrayListOf("91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24")
+                rules.add(tg)
+                val rest = V2rayConfig.RoutingBean.RulesBean(outboundTag = "direct", type = "field", network = "tcp,udp")
+                rules.add(rest)
+                config.routing.domainStrategy = "AsIs"
+                config.routing.rules = ArrayList(rules)
+                // Ensure proxy outbounds dial via zapret-desync
+                config.outbounds.forEach { out ->
+                    if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "direct-clean" || out.tag == "block") return@forEach
+                    if (out.protocol == "freedom") return@forEach
+                    val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                    val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                    if (so.dialerProxy.isNullOrEmpty()) so.dialerProxy = "zapret-desync"
+                }
+                return
+            }
 
             if (isRuNoVpn) {
-                // Route all through zapret-desync (keep VpnService up, but use direct freedom path)
-                config.routing?.rules?.forEach { rule ->
-                    rule.outboundTag = "zapret-desync"
-                }
-                // Also set main outbound chain to zapret-desync
+                // Direct access / Anti-DPI without VPN (RU IP): keep VpnService up, but route RU/banks clean direct,
+                // Telegram via proxy (if any), rest via zapret-desync (fragment/noises) as direct freedom.
+                val proxyTag = config.outbounds.firstOrNull { it.protocol != "freedom" && it.tag != "block" }?.tag ?: "zapret-desync"
+                applyRuDirectRules(proxyTag)
+                // Any non-freedom proxy outbound should still be reachable through zapret-desync
                 config.outbounds.forEach { out ->
-                    if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                    if (out.tag == "zapret-desync" || out.tag == "direct-clean" || out.tag == "direct" || out.tag == "block") return@forEach
                     if (out.protocol != "freedom") {
                         val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
                         val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                        so.dialerProxy = "zapret-desync"
+                        if (so.dialerProxy.isNullOrEmpty()) so.dialerProxy = "zapret-desync"
                     }
                 }
                 return
             }
 
             if (isReserve) {
-                // Try to build cascade if warp-clean-exit/cdn-bridge exist
-                val hasWarp = config.outbounds.any { it.tag == "warp-clean-exit" || it.tag?.contains("warp") == true }
-                val hasCdn = config.outbounds.any { it.tag == "cdn-bridge" || it.tag?.contains("cdn") == true }
-                if (hasWarp && hasCdn) {
-                    // set chain: main proxy -> cdn-bridge -> zapret-desync (best effort)
-                    config.outbounds.forEach { out ->
-                        if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
-                        if (out.tag == "cdn-bridge") {
-                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
-                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                            so.dialerProxy = "zapret-desync"
-                        } else if (out.tag == "warp-clean-exit") {
-                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
-                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                            // ensure mtu 1280 if possible
-                            out.settings?.mtu = 1280
-                        } else if (out.protocol != "freedom") {
-                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
-                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                            so.dialerProxy = if (hasCdn) "cdn-bridge" else "zapret-desync"
-                        }
+                // Full 3-step cascade: zapret-desync (freedom+fragment+noises) -> vless(cdn-bridge) -> warp
+                // Fallback to 2-step when WARP is unavailable: zapret-desync -> vless(cdn-bridge)
+                val warpOut = config.outbounds.firstOrNull { it.tag == "warp-clean-exit" || (it.protocol == "wireguard" && it.tag?.contains("warp") == true) }
+                val cdnOut = config.outbounds.firstOrNull { it.tag == "cdn-bridge" || it.tag?.contains("cdn") == true }
+                if (cdnOut != null) {
+                    // cdn-bridge dials through zapret-desync
+                    val cdnSs = cdnOut.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { cdnOut.streamSettings = it }
+                    val cdnSo = cdnSs.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { cdnSs.sockopt = it }
+                    cdnSo.dialerProxy = "zapret-desync"
+
+                    if (warpOut != null) {
+                        // warp dials through cdn-bridge; ensure MTU 1280
+                        warpOut.settings?.mtu = 1280
+                        val wSs = warpOut.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { warpOut.streamSettings = it }
+                        val wSo = wSs.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { wSs.sockopt = it }
+                        wSo.dialerProxy = cdnOut.tag
+                        config.routing.domainStrategy = "AsIs"
+                        config.routing.rules = arrayListOf(V2rayConfig.RoutingBean.RulesBean(outboundTag = warpOut.tag ?: "warp-clean-exit", type = "field", network = "tcp,udp"))
+                    } else {
+                        // Fallback to 2-step: route through cdn-bridge only
+                        config.routing.domainStrategy = "AsIs"
+                        config.routing.rules = arrayListOf(V2rayConfig.RoutingBean.RulesBean(outboundTag = cdnOut.tag ?: "cdn-bridge", type = "field", network = "tcp,udp"))
                     }
-                    return
-                } else if (hasCdn) {
+                    // Any other proxy outbounds should not bypass the chain
                     config.outbounds.forEach { out ->
-                        if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
-                        if (out.tag == "cdn-bridge") {
-                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
-                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                            so.dialerProxy = "zapret-desync"
-                        } else if (out.protocol != "freedom") {
-                            val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
-                            val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
-                            so.dialerProxy = "cdn-bridge"
-                        }
+                        val tag = out.tag.orEmpty()
+                        if (tag == "zapret-desync" || tag == "direct" || tag == "direct-clean" || tag == "block") return@forEach
+                        if (tag == cdnOut.tag || tag == warpOut?.tag) return@forEach
+                        if (out.protocol == "freedom") return@forEach
+                        val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
+                        val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
+                        so.dialerProxy = "zapret-desync"
                     }
                     return
                 }
+                // No cdn-bridge: fall back to direct proxy through zapret-desync
             }
 
             val isStrict = !isRuNoVpn && (remarkLower.contains("строг") || remarkLower.contains("strict") || remarkLower.contains("ru bypass"))
@@ -217,7 +273,7 @@ object CoreConfigManager {
                     }
                     // Chain: foreign proxy outbounds -> ru-transit-relay -> zapret-desync
                     config.outbounds.forEach { out ->
-                        if (out.tag == "zapret-desync" || out.tag == "ru-transit-relay" || out.tag == "direct" || out.tag == "block") return@forEach
+                        if (out.tag == "zapret-desync" || out.tag == "ru-transit-relay" || out.tag == "direct" || out.tag == "direct-clean" || out.tag == "block") return@forEach
                         if (out.protocol == "freedom" && out.tag != "proxy") return@forEach
                         val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
                         val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }
@@ -230,7 +286,7 @@ object CoreConfigManager {
 
             // Default: set dialerProxy on all proxy outbounds to zapret-desync
             config.outbounds.forEach { out ->
-                if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "block") return@forEach
+                if (out.tag == "zapret-desync" || out.tag == "direct" || out.tag == "direct-clean" || out.tag == "block") return@forEach
                 if (out.protocol == "freedom" && out.tag != "proxy") return@forEach
                 val ss = out.streamSettings ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean().also { out.streamSettings = it }
                 val so = ss.sockopt ?: com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.SockoptBean().also { ss.sockopt = it }

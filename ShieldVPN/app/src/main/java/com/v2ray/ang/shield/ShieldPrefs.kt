@@ -148,10 +148,32 @@ object ShieldPrefs {
         runCatching { MmkvManager.encodeSettings(key, idx) }
     }
 
+    fun networkKey(): String = runCatching {
+        if (ShieldMasking.isMobileNetwork()) "mobile" else "wifi"
+    }.getOrDefault("default")
+
+    // ---------------------------------------------------------------- remote DPI presets (JSON, no APK rebuild)
+
+    fun dpiPresetsVersion(): Int = runCatching {
+        MmkvManager.decodeSettingsInt(ShieldConfig.PREF_DPI_PRESETS_VERSION, 0)
+    }.getOrDefault(0)
+
+    fun setDpiPresetsVersion(value: Int) {
+        runCatching { MmkvManager.encodeSettings(ShieldConfig.PREF_DPI_PRESETS_VERSION, value) }
+    }
+
+    fun dpiPresetsJson(): String? = runCatching {
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_DPI_PRESETS_JSON)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    fun setDpiPresetsJson(value: String?) {
+        runCatching { MmkvManager.encodeSettings(ShieldConfig.PREF_DPI_PRESETS_JSON, value.orEmpty()) }
+    }
+
     // ---------------------------------------------------------------- RU relay links (snapshot-driven)
     fun getRuRelayLinks(): List<String> = runCatching {
         val raw = MmkvManager.decodeSettingsString("shield_ru_relay_links_json").orEmpty()
-        if (raw.isBlank()) return@getOrRunCatching emptyList<String>()
+        if (raw.isBlank()) return@runCatching emptyList<String>()
         val arr = org.json.JSONArray(raw)
         buildList {
             for (i in 0 until arr.length()) {
