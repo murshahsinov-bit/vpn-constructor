@@ -88,18 +88,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       state.subUrl = profileCdn || await buildSubUrl(token);
       $("#subLink").textContent=state.subUrl;
       const sld=$("#subLinkDevices"); if(sld) sld.textContent=state.subUrl;
-      const mirror = profileReserve || buildReserveSubUrl(token);
-      const mHint=$("#mirrorLinkHint");
-      const mLink=$("#mirrorLink");
-      const mBtn=$("#copyMirrorBtn");
-      if(mHint){ mHint.style.display="block"; mHint.textContent="Резервное зеркало (если CDN недоступен):"; }
-      if(mLink){ mLink.style.display="block"; mLink.textContent=mirror; }
-      if(mBtn){
-        mBtn.style.display="inline-flex";
-        mBtn.onclick = async ()=>{
-          try{ await navigator.clipboard.writeText(mirror); toast("Резервное зеркало скопировано"); }
-          catch{ const ta=document.createElement('textarea'); ta.value=mirror; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервное зеркало скопировано"); }
-        };
+            // Single-link UX: reserve mirror hidden from UI (point 1).;
       }
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=false;
@@ -109,12 +98,9 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       const msg="Ссылки появятся после активации доступа.";
       $("#subLink").textContent=msg;
       const sld=$("#subLinkDevices"); if(sld) sld.textContent=msg;
-      const mHint=$("#mirrorLinkHint");
-      const mLink=$("#mirrorLink");
-      const mBtn=$("#copyMirrorBtn");
-      if(mHint){ mHint.style.display="none"; }
-      if(mLink){ mLink.style.display="none"; mLink.textContent=""; }
-      if(mBtn){ mBtn.style.display="none"; }
+      const mHint=$("#mirrorLinkHint"); if(mHint){ mHint.style.display="none"; }
+      const mLink=$("#mirrorLink"); if(mLink){ mLink.style.display="none"; mLink.textContent=""; }
+      const mBtn=$("#copyMirrorBtn"); if(mBtn){ mBtn.style.display="none"; }
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=true;
       $("#qrToggleBtn").disabled=true;
@@ -123,7 +109,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   }
   async function updateConnectUI(){ await _updateConnectUICore(); try{gateAccessUI();}catch(_){} }
   function renderStatus(){ _renderStatusCore(); try{gateAccessUI();}catch(_){} }
-  function _renderStatusCore(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Срок истёк"; $("#statusText").textContent=active?"Можно подключаться и пользоваться подпиской.":"Оформите новый тариф, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) parts.push(`до ${fmtDate(exp)}`); meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня или выберите тариф."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
+  function _renderStatusCore(){ const lic=getActiveLicense(); const pill=$("#statusPill"); const meta=$("#statusMeta"); if(lic){ const exp=Number(lic.expires_at||0); const now=Math.floor(Date.now()/1000); const active=!exp||exp>now; $("#statusTitle").textContent=active?"Доступ активен":"Пробный период окончен"; $("#statusText").textContent=active?"Подписка активна. Скопируйте ссылку и подключитесь в INCY.":"Пробный период окончен · Оформите подписку, чтобы продолжить."; pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; const parts=[]; if(lic.plan) parts.push(String(lic.plan).toUpperCase()); if(exp) { const daysLeft=Math.max(0, Math.ceil((exp-now)/86400)); parts.push(`до ${fmtDate(exp)}`); if(active) parts.push(`осталось ${daysLeft} дн.`); } meta.textContent=parts.join(" · "); } else { $("#statusTitle").textContent="Доступа пока нет"; $("#statusText").textContent="Активируйте пробный период на 3 дня — ссылка появится здесь."; pill.textContent="Нет подписки"; pill.className="status-pill"; meta.textContent=""; } }
   function renderPlans(){
     const plans=state.plans.length?state.plans:[{id:"m1",days:30,price_rub:59,price_stars:34,title:"1 месяц"},{id:"m3",days:90,price_rub:149,price_stars:86,title:"3 месяца"},{id:"m6",days:180,price_rub:249,price_stars:143,title:"6 месяцев"},{id:"m12",days:365,price_rub:399,price_stars:228,title:"12 месяцев"}];
     const root=$("#plansList"); if(!root) return; root.innerHTML="";
@@ -307,9 +293,10 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     $("#copyBtn").addEventListener("click", async ()=>{ if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ссылка скопирована"); } });
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     $("#qrToggleBtn").addEventListener("click", ()=>{ const wrap=$("#qrWrap"); if(wrap.hidden){ if(!state.subUrl) return; renderQr(state.subUrl); wrap.hidden=false; $("#qrToggleBtn").textContent="Скрыть QR"; } else { wrap.hidden=true; $("#qrToggleBtn").textContent="Показать QR"; } });
-    $("#trialBtn").addEventListener("click", activateTrial);
+    const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);
     const trialInline=$("#trialBtnInline"); if(trialInline) trialInline.addEventListener("click", activateTrial);
     const choosePlanBtn=$("#choosePlanBtn"); if(choosePlanBtn) choosePlanBtn.addEventListener("click", ()=>setScreen("plans"));
+    const buyBtnInline=$("#buyBtnInline"); if(buyBtnInline) buyBtnInline.addEventListener("click", ()=>setScreen("plans"));
     $("#plansList").addEventListener("click", (e)=>{
       const trialBtn=e.target.closest("[data-trial-plan]");
       if(trialBtn){ activateTrial(); return; }
@@ -598,25 +585,49 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       return !exp || exp>now;
     }catch(_){ return false; }
   }
-  function gateAccessUI(){
+    function gateAccessUI(){
     const ok=hasActiveAccess();
+    const lic=getActiveLicense();
+    const now=Math.floor(Date.now()/1000);
+    const hadLicense = !!(lic && lic.license_key);
+    const expired = hadLicense && !ok;
+    const neverHad = !hadLicense;
+
     const no=document.getElementById('noAccessBlock');
     const yes=document.getElementById('accessBlock');
     if(no) no.hidden=!!ok;
     if(yes) yes.hidden=!ok;
 
+    const trialBtnInline=document.getElementById('trialBtnInline');
+    const buyBtnInline=document.getElementById('buyBtnInline');
+    const noAccessLabel=document.getElementById('noAccessLabel');
+    const noAccessText=document.getElementById('noAccessText');
+
+    if (neverHad) {
+      if (trialBtnInline) trialBtnInline.hidden = false;
+      if (buyBtnInline) buyBtnInline.hidden = true;
+      if (noAccessLabel) noAccessLabel.textContent = 'Доступ не активирован';
+      if (noAccessText) noAccessText.textContent = 'Активируйте пробный период на 3 дня или выберите тариф — после этого здесь появится ссылка подписки для INCY.';
+    } else if (expired) {
+      if (trialBtnInline) trialBtnInline.hidden = true;
+      if (buyBtnInline) buyBtnInline.hidden = false;
+      if (noAccessLabel) noAccessLabel.textContent = 'Срок доступа истёк';
+      if (noAccessText) noAccessText.textContent = 'Пробный период окончен · Оформите подписку, чтобы снова получить ссылку.';
+    } else {
+      if (trialBtnInline) trialBtnInline.hidden = true;
+      if (buyBtnInline) buyBtnInline.hidden = true;
+    }
+
     const devTitle=document.getElementById('deviceStatusTitle');
     const devSub=document.getElementById('deviceStatusSub');
-    if(devTitle) devTitle.textContent = ok ? 'Устройство готово к подключению' : 'Устройство не подключено';
-    if(devSub) devSub.textContent = ok ? 'Импортируйте ссылку подписки в INCY или TASKO VPN.' : 'Активируйте доступ и импортируйте ссылку подписки.';
+    if(devTitle) devTitle.textContent = ok ? 'Доступ активен' : (expired ? 'Срок истёк' : 'Доступ не активирован');
+    if(devSub) devSub.textContent = ok ? 'Скопируйте ссылку подписки и импортируйте её в INCY.' : (expired ? 'Оформите подписку, чтобы получить новую ссылку.' : 'Активируйте пробный период или оформите тариф.');
 
     const trialCard=document.getElementById('trialCard');
     if(trialCard) trialCard.hidden = !!ok;
-    const trialBtnInline=document.getElementById('trialBtnInline');
-    if(trialBtnInline) trialBtnInline.hidden = !!ok;
-
     const sl2=document.getElementById('subLinkDevices');
-    if(sl2){ sl2.textContent = ok ? (state.subUrl || sl2.textContent) : 'Сначала активируйте пробный период или оформите подписку.'; }
+    if(sl2){ sl2.textContent = ok ? (state.subUrl || sl2.textContent) : (expired ? 'Срок истёк — оформите подписку, чтобы получить ссылку.' : 'Сначала активируйте пробный период или оформите тариф.'); }
+
     if(!ok){
       state.subUrl="";
       const sl=document.getElementById('subLink'); if(sl) sl.textContent='Ссылка появится после активации.';

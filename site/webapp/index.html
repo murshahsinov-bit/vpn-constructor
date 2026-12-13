@@ -56,12 +56,12 @@
           <div class="status-pill" id="statusPill">Проверка</div>
         </div>
         <div class="status-meta" id="statusMeta"></div>
-        <div id="noAccessBlock" class="no-access-block">
-          <div class="sub-link-label">Доступ не активирован</div>
-          <p class="muted" id="noAccessText">Возьмите бесплатный пробный период на 3 дня или выберите тариф — после этого здесь появится ваша единая ссылка для TASKO VPN и INCY.</p>
+                <div id="noAccessBlock" class="no-access-block">
+          <div class="sub-link-label" id="noAccessLabel">Доступ не активирован</div>
+          <p class="muted" id="noAccessText">Активируйте пробный период на 3 дня или выберите тариф — после этого здесь появится ссылка подписки для INCY.</p>
           <div class="hero-actions" style="margin-top:12px;">
             <button class="primary-btn" id="trialBtnInline" type="button">Активировать 3 дня бесплатно</button>
-            <button class="secondary-btn" id="choosePlanBtn" type="button">Выбрать тариф</button>
+            <button class="secondary-btn" id="choosePlanBtn" type="button">Купить подписку</button>
           </div>
         </div>
         <div id="accessBlock" hidden>
@@ -75,9 +75,6 @@
           <div class="sub-link-box">
             <div class="sub-link-label">Единая ссылка подписки (TASKO VPN / INCY)</div>
             <div class="sub-link mono" id="subLink">Ссылка появится после активации.</div>
-            <div class="hint" id="mirrorLinkHint" style="margin-top:8px; display:none;"></div>
-            <div class="sub-link mono" id="mirrorLink" style="display:none; font-size:12px; opacity:.8; margin-top:6px;"></div>
-            <button class="secondary-btn" id="copyMirrorBtn" type="button" style="display:none; margin-top:8px;">Скопировать зеркало</button>
           </div>
           <div class="inline-actions">
             <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>

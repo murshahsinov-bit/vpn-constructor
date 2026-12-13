@@ -79,3 +79,19 @@ Updated: 2026-12-11
 - Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 3 warnings.
 - Deploy: npx wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge, version 2f8ff67c-19f6-4a39-9391-33861b626c47, https://taskovpn-edge.tabasaranbusinessman.workers.dev). npx wrangler pages deploy site --project-name taskovpn-sub --branch main OK (https://a6f583cc.taskovpn-sub.pages.dev).
 - Notes: no VIP licenses touched; sub/ untouched; vendor/ and temp QA files not committed. Browser Telegram Web E2E not completed because no working VPN node was available from snapshot/subs on this machine; bot/miniapp verified by code trace + local Playwright mock.
+
+## 2026-12-13 (UX redesign bot+miniapp + keyless AI)
+- Bot (cloudflare/worker.ts):
+  - Main menu simplified: Open Mini App, Trial, Buy, My subscription, Referrals, Promo, and single bottom button "Вопросы и ответы". FAQ submenu contains How-to, Download client, AI helper, Docs, Support, Back.
+  - One subscription link only everywhere (mine/start/admin issue/payment/trial-active): primary jsDelivr CDN shown as <code>...</code> (no reserve mirror shown to user).
+  - AI: askTaskoAi/askTaskoAiBuiltin rewritten; keyless chain Pollinations POST (model openai) -> POST (model mistral) -> GET fallback -> local FAQ. System prompt includes TASKO VPN tariffs/modes/support.
+- Mini App (site/webapp/index.html, site/webapp/app.js):
+  - Removed bottom "ПРОБНЫЙ ПЕРИОД" card from Home.
+  - Hero is the single status block: shows trial CTA when never activated; shows active status + remaining days + subscription link + copy when active; shows "Пробный период окончен · Оформите подписку" + Buy CTA when expired.
+  - Removed "Устройства" tab/screen from bottom nav (4 tabs remain: Главная, Тарифы, Рефералы, Аккаунт); compact client download card added on Home.
+  - Removed "Быстрый ключ / Быстрое подключение в INCY" block from Account (only profile/id/status/promo remain; link lives on Home).
+  - Mirror/reserve link hidden from UI (one-link UX).
+- cloudflare/src/ai.ts rewritten to same keyless Pollinations chain + local FAQ + TASKO system prompt.
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 3 warnings.
+- Deploy: npx wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge, version 88456c2e-0023-4a7d-be8c-e0c48cb1aaae). npx wrangler pages deploy site --project-name taskovpn-sub --branch main OK (https://f9ee629e.taskovpn-sub.pages.dev).
+- Notes: no VIP licenses touched; sub/ untouched; vendor/.secrets/node_modules not committed; temp helper scripts removed.

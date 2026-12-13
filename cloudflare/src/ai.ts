@@ -6,46 +6,17 @@ export const aiApp = new Hono<{ Bindings: Env }>();
 type FaqItem = { keywords: string[]; answer: string };
 
 const FAQ: FaqItem[] = [
-  {
-    keywords: ["оплат", "купить", "цена", "тариф", "сколько стоит", "подписк", "руб", "stars", "крипт", "sbp", "сбп"],
-    answer: "Тарифы TASKO VPN: 1 мес — 59 ₽ / 34 ⭐, 3 мес — 149 ₽ / 86 ⭐, 6 мес — 249 ₽ / 143 ⭐, 12 мес — 399 ₽ / 228 ⭐. Оплата: СБП/карта, Telegram Stars, крипта (CryptoBot). Купить: @taskovpnbot → Купить.",
-  },
-  {
-    keywords: ["пробн", "trial", "бесплатн", "3 дня", "три дня"],
-    answer: "Пробный период — 3 дня, один раз на устройство. В приложении нажмите «Попробовать бесплатно» или в боте @taskovpnbot выберите пробный период.",
-  },
-  {
-    keywords: ["incy", "ios", "iphone", "айфон", "инси"],
-    answer: "Для iPhone/iPad: установите INCY из App Store, затем откройте ссылку подписки из бота (@taskovpnbot → Моя подписка) — она импортируется в 1 клик. Если не открылось автоматически, скопируйте ссылку и вставьте в INCY (Добавить → Из буфера).",
-  },
-  {
-    keywords: ["android", "андроид", "apk", "приложен", "установ"],
-    answer: "Для Android: в боте @taskovpnbot нажмите «Моя подписка» → «ShieldVPN (APK)» — бот пришлёт файл APK. Установите его, откройте ссылку активации из бота и нажмите «Подключить».",
-  },
-  {
-    keywords: ["подключ", "не работа", "не подключ", "ошибк", "не груз", "нет интернета", "сломал"],
-    answer: "Что проверить: 1) Обновите подписку/серверы в приложении. 2) Переключите режим «Авто» и выберите другой сервер. 3) Проверьте, что срок подписки активен в @taskovpnbot. 4) Для Android отключите экономию батареи для VPN. 5) Для INCY попробуйте обновить подписку. Если не помогло — напишите @SKPbITb.",
-  },
-  {
-    keywords: ["белый спис", "white list", "ограничен", "только телеграм", "youtube", "ютуб"],
-    answer: "Если работает только часть сервисов (белые списки/ограничения оператора), попробуйте режим «Авто», обновите подписку и переподключитесь. Наши профили используют VLESS+Reality/XHTTP с фрагментацией для устойчивости. При проблемах напишите @SKPbITb.",
-  },
-  {
-    keywords: ["реферал", "приглас", "бонус", "друг"],
-    answer: "Реферальная программа: поделитесь своей ссылкой из @taskovpnbot (раздел «Рефералы»). За оплаченного друга начисляется бонус по правилам бота.",
-  },
-  {
-    keywords: ["промокод", "promo", "скидк"],
-    answer: "Промокод можно применить в боте @taskovpnbot в разделе покупки/промокода. Введите код — скидка или бонусные дни применятся автоматически, если промокод активен.",
-  },
-  {
-    keywords: ["возврат", "refund", "вернуть деньги"],
-    answer: "По вопросам оплаты и возврата напишите в поддержку @SKPbITb с ID платежа и описанием ситуации.",
-  },
-  {
-    keywords: ["активац", "лиценз", "ключ", "token", "svs1"],
-    answer: "Лицензия выдаётся ботом @taskovpnbot после оплаты/пробного периода. Откройте ссылку активации из бота на устройстве — приложение активируется автоматически. Если ссылка не открылась, скопируйте её и вставьте в приложении.",
-  },
+  { keywords: ["тариф", "цена", "стоим", "сколько стоит", "прайс", "руб", "rub", "stars", "крипто", "sbp", "сбп", "оплат", "купить"], answer: "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата: карта/СБП (Platega), Telegram Stars, CryptoBot. Купить: @taskovpnbot → «Купить подписку»." },
+  { keywords: ["пробн", "trial", "бесплат", "3 дня", "три дня"], answer: "Пробный период — 3 дня, один раз на пользователя/устройство. В мини-приложении нажмите «Активировать 3 дня бесплатно» на главной, или в боте @taskovpnbot выберите «Пробный период»." },
+  { keywords: ["incy", "ios", "iphone", "айфон", "ipad"], answer: "Для iPhone/iPad: установите INCY из App Store, затем откройте ссылку подписки из бота (@taskovpnbot → «Моя подписка») — она импортируется в 1 шаг. Если не открылось автоматически, скопируйте ссылку и вставьте в INCY (Импорт → Из буфера)." },
+  { keywords: ["android", "андроид", "apk", "приложение", "установ"], answer: "Для Android: в боте @taskovpnbot откройте «Вопросы и ответы» → «Скачать клиент» (или скачайте APK из мини-приложения). Установите, откройте ссылку подписки из «Моя подписка» и подключитесь." },
+  { keywords: ["не работает", "не подключ", "ошибк", "сломал", "нет сети", "не коннект", "медленн"], answer: "Что проверить: 1) Подписка активна. 2) В INCY обновите профиль и попробуйте режим 1 (Авто) или 5. 3) Проверьте интернет без VPN. 4) На Android отключите оптимизацию батареи для VPN. Если не помогло — @SKPbITb." },
+  { keywords: ["youtube", "ютуб", "ютюб"], answer: "YouTube идёт через основной VPN-туннель. Если не работает — обновите подписку, переключите режим (Авто / режим 5) и переподключитесь. При проблеме напишите @SKPbITb." },
+  { keywords: ["реферал", "приглас", "бонус", "друг"], answer: "Реферальная программа: поделитесь своей ссылкой из раздела «Рефералы». Когда приглашённый оплатит подписку, вам начисляются бонусные дни." },
+  { keywords: ["промокод", "promo", "скидк"], answer: "Промокод можно применить в боте @taskovpnbot (кнопка «Промокод») или в мини-приложении на вкладке «Аккаунт». Скидка применится к следующей покупке, а бонусные дни — сразу." },
+  { keywords: ["возврат", "refund", "вернуть деньги"], answer: "По вопросам возврата напишите в поддержку @SKPbITb с ID платежа и описанием ситуации." },
+  { keywords: ["подписк", "ссылка", "ключ", "token", "svs1", "актив", "подключ"], answer: "Ссылка подписки выдаётся ботом @taskovpnbot после оплаты/пробного периода. Откройте «Моя подписка» — там будет одна ссылка (jsDelivr, работает в РФ). Скопируйте её и вставьте в INCY. Одна ссылка подходит для нескольких устройств." },
+  { keywords: ["режим", "маршрут", "telegram only", "только телеграм"], answer: "В подписке 5 режимов: 1) Авто, 2) Только Telegram, 3) Строгий RU bypass, 4) Резервный путь, 5) Усиленный (RU). Если что-то не открывается — попробуйте переключить режим в INCY." },
 ];
 
 function normalize(s: string): string {
@@ -60,9 +31,8 @@ function normalize(s: string): string {
 function localFaqAnswer(message: string): string | null {
   const q = normalize(message);
   if (!q) return null;
-  // Greeting
-  if (/(привет|здравствуй|здравствуйте|ку\b|хай|hello|hi\b)/i.test(q)) {
-    return "Привет! Я помощник TASKO VPN. Могу подсказать, как подключить телефон (Android/iOS через INCY), получить бесплатный пробный ключ на 3 дня или помочь с тарифами. Что нужно сделать: бесплатный ключ, установка на телефон или выбор тарифа?";
+  if (/(привет|здравств|здарова|ку\b|хай|hello|hi\b)/i.test(q)) {
+    return "Привет! Я помощник TASKO VPN. Помогу подключить телефон (Android/iOS через INCY), активировать пробный период на 3 дня, выбрать тариф или решить проблему с подключением. Что нужно сделать?";
   }
   let best: { score: number; answer: string } | null = null;
   for (const item of FAQ) {
@@ -74,7 +44,6 @@ function localFaqAnswer(message: string): string | null {
     }
     if (score > 0 && (!best || score > best.score)) best = { score, answer: item.answer };
   }
-  // Require a minimal confidence so random questions go to LLM/fallback.
   if (best && best.score >= 2) return best.answer;
   return null;
 }
@@ -88,11 +57,9 @@ const CORS: Record<string, string> = {
 };
 
 const AI_DAILY_LIMIT = 15;
-
 function dayKey(): string { return new Date().toISOString().slice(0, 10); }
 
 async function allowByCache(userKey: string): Promise<boolean> {
-  // Problem 2: count AI rate-limit via Cache API (0 D1 writes).
   try {
     const cache = (caches as any).default;
     const key = new Request(`https://internal.tasko.local/ai-rate/${encodeURIComponent(dayKey())}/${encodeURIComponent(userKey)}`);
@@ -105,47 +72,72 @@ async function allowByCache(userKey: string): Promise<boolean> {
     }));
     return true;
   } catch {
-    return true; // fail open (but local FAQ already handled common cases)
+    return true;
   }
 }
 
-async function askExternalLlm(env: Env, message: string): Promise<string | null> {
-  const system = "Ты — TASKO AI Support, помощник TASKO VPN. Отвечай кратко, по делу, по-русски. Помогай с установкой, тарифами (59/149/249/399 ₽), оплатой (СБП/карта, Stars, CryptoBot), пробным периодом (3 дня), настройкой Android/iOS/INCY, ошибками подключения. Не выдумывай. Если вопрос не по TASKO VPN или нужна ручная помощь — направь в @SKPbITb.";
+const SYSTEM_PROMPT = [
+  "Ты — TASKO AI Support, живой и вежливый помощник сервиса TASKO VPN.",
+  "Отвечай по-русски, кратко и по делу (2-6 предложений), без воды и выдумок.",
+  "Что ты знаешь о TASKO VPN:",
+  "- Тарифы: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽.",
+  "- Оплата: карта/СБП (Platega), Telegram Stars, CryptoBot.",
+  "- Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство.",
+  "- Клиенты: Android (APK) и iOS/Android через INCY (импорт по ссылке подписки).",
+  "- В подписке 5 режимов INCY: 1) Авто, 2) Только Telegram, 3) Строгий RU bypass, 4) Резервный путь, 5) Усиленный (RU).",
+  "- Ссылка подписки одна (jsDelivr, работает в РФ). Выдаётся в боте после активации/оплаты: @taskovpnbot → «Моя подписка».",
+  "- Поддержка: @SKPbITb. Бот: @taskovpnbot.",
+  "Правила: не давай незаконных инструкций. Если вопрос не про TASKO VPN — мягко верни к теме. Для возвратов и сложных случаев направляй к @SKPbITb.",
+].join("\n");
+
+async function askPollinations(message: string): Promise<string | null> {
   const user = message.slice(0, 2000);
-  const providers: Array<{ url: string; key?: string; model: string; extraHeaders?: Record<string,string> }> = [];
-  const orKey = (env as any).OPENROUTER_API_KEY?.trim?.() || "";
-  if (orKey) providers.push({ url: "https://openrouter.ai/api/v1/chat/completions", key: orKey, model: "openai/gpt-4o-mini", extraHeaders: { "HTTP-Referer": "https://taskovpn.pages.dev", "X-Title": "TASKO VPN" } });
-  const groq = (env as any).GROQ_API_KEY?.trim?.() || "";
-  if (groq) providers.push({ url: "https://api.groq.com/openai/v1/chat/completions", key: groq, model: "llama-3.1-8b-instant" });
+  const body = {
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: user },
+    ],
+    model: "openai",
+    temperature: 0.3,
+  };
 
-  for (const p of providers) {
-    try {
-      const headers: Record<string, string> = { "content-type": "application/json", ...(p.extraHeaders || {}) };
-      if (p.key) headers.authorization = `Bearer ${p.key}`;
-      const r = await fetch(p.url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ model: p.model, messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0.3, max_tokens: 350 }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!r.ok) continue;
-      const j: any = await r.json().catch(() => null);
-      const answer = String(j?.choices?.[0]?.message?.content || "").trim();
-      if (answer) return answer.slice(0, 3500);
-    } catch { /* try next */ }
-  }
-
-  // Pollinations fallback (best-effort)
+  // 1) Pollinations POST (openai)
   try {
     const r = await fetch("https://text.pollinations.ai/", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: user }], model: "openai", temperature: 0.3 }),
-      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(9000),
     });
     if (r.ok) {
       const t = (await r.text()).trim();
-      if (t) return t.slice(0, 3500);
+      if (t && t.length > 5 && !/^error/i.test(t)) return t.slice(0, 3500);
+    }
+  } catch { /* try next */ }
+
+  // 2) Pollinations POST (mistral fallback)
+  try {
+    const r = await fetch("https://text.pollinations.ai/", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...body, model: "mistral" }),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (r.ok) {
+      const t = (await r.text()).trim();
+      if (t && t.length > 5 && !/^error/i.test(t)) return t.slice(0, 3500);
+    }
+  } catch { /* try next */ }
+
+  // 3) GET fallback (simple prompt)
+  try {
+    const prompt = `${SYSTEM_PROMPT}\n\nВопрос пользователя: ${user}\n\nОтветь кратко и по делу:`;
+    const r = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt.slice(0, 1800))}`, {
+      signal: AbortSignal.timeout(9000),
+    });
+    if (r.ok) {
+      const t = (await r.text()).trim();
+      if (t && t.length > 5 && !/^error/i.test(t)) return t.slice(0, 3500);
     }
   } catch { /* ignore */ }
 
@@ -153,7 +145,7 @@ async function askExternalLlm(env: Env, message: string): Promise<string | null>
 }
 
 function fallbackAnswer(_msg: string): string {
-  return "Я могу помочь с TASKO VPN: установка Android/iOS (INCY), тарифы 59/149/249/399 ₽, оплата (СБП/карта, Stars, CryptoBot), пробный период 3 дня, проблемы с подключением. Напишите вопрос подробнее или обратитесь в поддержку: @SKPbITb.";
+  return "Я помогу с TASKO VPN: тарифы 59/149/249/399 ₽, оплата (карта/СБП, Stars, CryptoBot), пробный период 3 дня, установка Android/iOS (INCY), режимы подключения и ссылка подписки. Напишите вопрос подробнее или обратитесь в поддержку: @SKPbITb.";
 }
 
 aiApp.options("*", () => new Response(null, { status: 204, headers: CORS }));
@@ -162,35 +154,30 @@ aiApp.post("/ask", async (c) => {
   try {
     const body: any = await c.req.json().catch(() => ({}));
     const message = String(body?.question || body?.message || body?.q || "").trim().slice(0, 2000);
-    if (!message) return c.json({ ok: true, answer: "Напишите вопрос, и я помогу с TASKO VPN." });
+    if (!message) return c.json({ ok: true, answer: "Напишите вопрос, и я помогу с TASKO VPN.", source: "empty" });
 
-    // Problem 10: local FAQ/RAG first (0 ms, 100% when matched).
     const faq = localFaqAnswer(message);
     if (faq) return c.json({ ok: true, answer: faq, source: "faq" });
 
-    // Rate limit (Cache API, no D1 writes).
     const ip = (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || "anon").split(",")[0].trim() || "anon";
     const tgId = String(body?.tg_id || body?.user_id || body?.initDataUnsafe?.user?.id || "").trim();
     const userKey = tgId ? `tg:${tgId}` : `ip:${ip}`;
     const allowed = await allowByCache(userKey);
     if (!allowed) return c.json({ ok: true, answer: "Лимит AI-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb — поможем лично.", source: "limit" });
 
-    const answer = await askExternalLlm(c.env, message);
-    return c.json({ ok: true, answer: answer || fallbackAnswer(message), source: answer ? "llm" : "fallback" });
+    const answer = await askPollinations(message);
+    return c.json({ ok: true, answer: answer || fallbackAnswer(message), source: answer ? "pollinations" : "fallback" });
   } catch (e) {
     console.error("[ai]", String(e));
-    return c.json({ ok: true, answer: fallbackAnswer("") , source: "error-fallback" });
+    return c.json({ ok: true, answer: fallbackAnswer(""), source: "error-fallback" });
   }
 });
 
-// Also support legacy path /api/ai/ask routed here.
 aiApp.post("/*", async (c) => {
-  try {
-    const url = new URL(c.req.url);
-    if (url.pathname.endsWith("/ask")) {
-      // handled above
-    }
-  } catch {}
+  const url = new URL(c.req.url);
+  if (url.pathname.endsWith("/ask")) {
+    // handled above
+  }
   return c.json({ ok: true, answer: fallbackAnswer("") });
 });
 
