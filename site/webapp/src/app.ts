@@ -122,7 +122,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       if (isTrial) {
         el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · бесплатно</div></div><div class="plan-actions"><button class="small-btn primary" data-trial-plan="1" data-plan="${p.id}">Активировать</button></div>`;
       } else {
-        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="platega_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="platega_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`;
+        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="oneplat_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="oneplat_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`;
       }
       root.appendChild(el);
     });
@@ -237,10 +237,10 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
         toast(res?.message||"Не удалось создать счёт Stars");
         return;
       }
-      if(method==="platega_card"||method==="platega_sbp"){
-        const m=method==="platega_sbp"?"sbp":"card";
+      if(method==="oneplat_card"||method==="oneplat_sbp"){
+        const m=method==="oneplat_sbp"?"sbp":"card";
         const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
-        const res=await api("/api/webapp/platega",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m,tg_id:tgId,initDataUnsafe:tg?.initDataUnsafe||null}});
+        const res=await api("/api/webapp/oneplat",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m,tg_id:tgId,initDataUnsafe:tg?.initDataUnsafe||null}});
         if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
         openBotFallback(res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
         return;
@@ -266,14 +266,14 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
 <h4>1. Общие положения</h4><p>Настоящая политика описывает, какие данные обрабатывает сервис TASKO VPN и для каких целей. Используя сервис, вы подтверждаете согласие с политикой.</p>
 <h4>2. Какие данные обрабатываются</h4><p>Идентификатор Telegram, данные о подписке и лицензии, технические данные подключения (устройство, время активации, статус подписки), данные о платежах в объёме, необходимом для подтверждения оплаты.</p>
 <h4>3. Цели обработки</h4><p>Выдача и поддержка подписки, обработка платежей, поддержка пользователей, предотвращение злоупотреблений и обеспечение работы сервиса.</p>
-<h4>4. Передача данных</h4><p>Данные могут передаваться платёжным провайдерам (Platega, Telegram Stars, CryptoBot) только в объёме, необходимом для проведения оплаты.</p>
+<h4>4. Передача данных</h4><p>Данные могут передаваться платёжным провайдерам (1plat, Telegram Stars, CryptoBot) только в объёме, необходимом для проведения оплаты.</p>
 <h4>5. Хранение и защита</h4><p>Данные хранятся в защищённой инфраструктуре. Доступ контролируется. Секреты и платёжные реквизиты не публикуются в открытом виде.</p>
 <h4>6. Права пользователя</h4><p>Вы можете запросить уточнение или удаление данных, связанных с вашим аккаунтом, через поддержку @SKPbITb.</p>
 <h4>7. Контакты</h4><p>Поддержка: <a href="https://t.me/SKPbITb" target="_blank" rel="noopener">@SKPbITb</a>. Сервис: TASKO VPN.</p>` },
     terms: { title:"Пользовательское соглашение", html:`<p><b>PlaVER · редакция 02.12.2026</b></p>
 <h4>1. Предмет соглашения</h4><p>Сервис TASKO VPN предоставляет доступ к VPN-подписке на выбранный срок.</p>
 <h4>2. Тарифы</h4><p>Доступны тарифы: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Лимит одного платежа — 10 000 ₽.</p>
-<h4>3. Оплата</h4><p>Оплата возможна через Platega (СБП/карта), Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>
+<h4>3. Оплата</h4><p>Оплата возможна через 1plat (СБП/карта), Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>
 <h4>4. Пробный период</h4><p>Пробный период предоставляется на условиях, указанных в сервисе, и может быть ограничен одним устройством/IP.</p>
 <h4>5. Использование</h4><p>Пользователь обязуется не использовать сервис для незаконной деятельности, рассылки спама, атак и иных нарушений закона.</p>
 <h4>6. Ограничение ответственности</h4><p>Сервис предоставляется «как есть». Возможны перебои, связанные с работой сетей, провайдеров и внешних платформ.</p>
@@ -294,7 +294,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
 <h4>Тарифы</h4><p>1 месяц — 59 ₽ / 34 Stars<br>3 месяца — 149 ₽ / 86 Stars<br>6 месяцев — 249 ₽ / 143 Stars<br>12 месяцев — 399 ₽ / 228 Stars</p>
 <h4>Пробный период</h4><p>3 дня бесплатно (один раз на устройство/аккаунт, при наличии лимита).</p>
 <h4>Лимит</h4><p>Лимит одной транзакции — 10 000 ₽.</p>
-<h4>Оплата</h4><p>Карта и СБП через Platega, Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>` }
+<h4>Оплата</h4><p>Карта и СБП через 1plat, Telegram Stars, CryptoBot. Доступ выдаётся автоматически после подтверждения оплаты.</p>` }
   };
   function openDoc(key){
     const doc=DOCS[key];

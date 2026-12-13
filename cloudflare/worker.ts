@@ -24,8 +24,8 @@ interface Env {
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
   CRYPTOBOT_API_TOKEN?: string;
-  PLATEGA_MERCHANT_ID?: string;
-  PLATEGA_SECRET?: string;
+  ONEPLAT_SHOP_ID?: string;
+  ONEPLAT_SECRET_KEY?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;
@@ -2432,37 +2432,106 @@ async function handleBotKv(req: Request, env: Env): Promise<Response> {
   return json(405, { error: "method_not_allowed" }, origin);
 }
 
-async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+function md5Hex(input: string): string {
+  function cmn(q:number,a:number,b:number,x:number,s:number,t:number){a=(((a+q)|0)+((x+t)|0))|0; return (((a<<s)|(a>>>(32-s)))+b)|0;}
+  function ff(a:number,b:number,c:number,d:number,x:number,s:number,t:number){return cmn((b&c)|((~b)&d),a,b,x,s,t);}
+  function gg(a:number,b:number,c:number,d:number,x:number,s:number,t:number){return cmn((b&d)|(c&(~d)),a,b,x,s,t);}
+  function hh(a:number,b:number,c:number,d:number,x:number,s:number,t:number){return cmn(b^c^d,a,b,x,s,t);}
+  function ii(a:number,b:number,c:number,d:number,x:number,s:number,t:number){return cmn(c^(b|(~d)),a,b,x,s,t);}
+  const bytes = new TextEncoder().encode(input);
+  const total = bytes.length;
+  const n = ((total+8)>>6)+1;
+  const words = new Array(n*16).fill(0);
+  for(let j=0;j<total;j++) words[j>>2] |= bytes[j] << ((j%4)*8);
+  words[total>>2] |= 0x80 << ((total%4)*8);
+  words[n*16-2] = (total*8) & 0xffffffff;
+  const hi = Math.floor((total*8)/0x100000000);
+  words[n*16-1] = hi;
+  let a0=1732584193,b0=-271733879,c0=-1732584194,d0=271733878;
+  for(let k=0;k<words.length;k+=16){
+    const x=words.slice(k,k+16);
+    let A=a0,B=b0,C=c0,D=d0;
+    A=ff(A,B,C,D,x[0],7,-680876936);D=ff(D,A,B,C,x[1],12,-389564586);C=ff(C,D,A,B,x[2],17,606105819);B=ff(B,C,D,A,x[3],22,-1044525330);
+    A=ff(A,B,C,D,x[4],7,-176418897);D=ff(D,A,B,C,x[5],12,1200080426);C=ff(C,D,A,B,x[6],17,-1473231341);B=ff(B,C,D,A,x[7],22,-45705983);
+    A=ff(A,B,C,D,x[8],7,1770035416);D=ff(D,A,B,C,x[9],12,-1958414417);C=ff(C,D,A,B,x[10],17,-42063);B=ff(B,C,D,A,x[11],22,-1990404162);
+    A=ff(A,B,C,D,x[12],7,1804603682);D=ff(D,A,B,C,x[13],12,-40341101);C=ff(C,D,A,B,x[14],17,-1502002290);B=ff(B,C,D,A,x[15],22,1236535329);
+    A=gg(A,B,C,D,x[1],5,-165796510);D=gg(D,A,B,C,x[6],9,-1069501632);C=gg(C,D,A,B,x[11],14,643717713);B=gg(B,C,D,A,x[0],20,-373897302);
+    A=gg(A,B,C,D,x[5],5,-701558691);D=gg(D,A,B,C,x[10],9,38016083);C=gg(C,D,A,B,x[15],14,-660478335);B=gg(B,C,D,A,x[4],20,-405537848);
+    A=gg(A,B,C,D,x[9],5,568446438);D=gg(D,A,B,C,x[14],9,-1019803690);C=gg(C,D,A,B,x[3],14,-187363961);B=gg(B,C,D,A,x[8],20,1163531501);
+    A=gg(A,B,C,D,x[13],5,-1444681467);D=gg(D,A,B,C,x[2],9,-51403784);C=gg(C,D,A,B,x[7],14,1735328473);B=gg(B,C,D,A,x[12],20,-1926607734);
+    A=hh(A,B,C,D,x[5],4,-378558);D=hh(D,A,B,C,x[8],11,-2022574463);C=hh(C,D,A,B,x[11],16,1839030562);B=hh(B,C,D,A,x[14],23,-35309556);
+    A=hh(A,B,C,D,x[1],4,-1530992060);D=hh(D,A,B,C,x[4],11,1272893353);C=hh(C,D,A,B,x[7],16,-155497632);B=hh(B,C,D,A,x[10],23,-1094730640);
+    A=hh(A,B,C,D,x[13],4,681279174);D=hh(D,A,B,C,x[0],11,-358537222);C=hh(C,D,A,B,x[3],16,-722521979);B=hh(B,C,D,A,x[6],23,76029189);
+    A=hh(A,B,C,D,x[9],4,-640364487);D=hh(D,A,B,C,x[12],11,-421815835);C=hh(C,D,A,B,x[15],16,530742520);B=hh(B,C,D,A,x[2],23,-995338651);
+    A=ii(A,B,C,D,x[0],6,-198630844);D=ii(D,A,B,C,x[7],10,1126891415);C=ii(C,D,A,B,x[14],15,-1416354905);B=ii(B,C,D,A,x[5],21,-57434055);
+    A=ii(A,B,C,D,x[12],6,1700485571);D=ii(D,A,B,C,x[3],10,-1894986606);C=ii(C,D,A,B,x[10],15,-1051523);B=ii(B,C,D,A,x[1],21,-2054922799);
+    A=ii(A,B,C,D,x[8],6,1873313359);D=ii(D,A,B,C,x[15],10,-30611744);C=ii(C,D,A,B,x[6],15,-1560198380);B=ii(B,C,D,A,x[13],21,1309151649);
+    A=ii(A,B,C,D,x[4],6,-145523070);D=ii(D,A,B,C,x[11],10,-1120210379);C=ii(C,D,A,B,x[2],15,718787259);B=ii(B,C,D,A,x[9],21,-343485551);
+    a0=(a0+A)|0; b0=(b0+B)|0; c0=(c0+C)|0; d0=(d0+D)|0;
+  }
+  const toHex=(n:number)=>[0,8,16,24].map(s=>((n>>>s)&0xff).toString(16).padStart(2,'0')).join('');
+  return toHex(a0)+toHex(b0)+toHex(c0)+toHex(d0);
+}
+async function hmacSha256Hex(secret: string, data: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function handleOneplatWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
-    const merchant = (req.headers.get("X-MerchantId") || "").trim();
-    const secret = (req.headers.get("X-Secret") || "").trim();
-    const expectedM = (env.PLATEGA_MERCHANT_ID||"").trim();
-    const expectedS = (env.PLATEGA_SECRET||"").trim();
-    if (!expectedM || !expectedS) return json(503, { error: "platega not configured" }, origin);
-    if (merchant !== expectedM || secret !== expectedS) return json(403, { error: "forbidden" }, origin);
-    let body:any = {};
+    const shopId = (env.ONEPLAT_SHOP_ID || "").trim();
+    const shopSecret = (env.ONEPLAT_SECRET_KEY || "").trim();
+    if (!shopId || !shopSecret) return json(503, { error: "oneplat not configured" }, origin);
+    let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
-    const txId = String(body?.id || body?.transactionId || body?.paymentId || body?.orderId || crypto.randomUUID());
-    const status = String(body?.status || body?.paymentStatus || "unknown").toLowerCase();
-    const amount = Number(body?.amount || body?.paymentAmount || 0) || null;
-    const currency = String(body?.currency || body?.paymentCurrency || "RUB").toUpperCase();
+
+    // Signature verification (1plat): signature_v2 = md5(merchantId + '' + amount + '' + shopId + '' + shopSecret)
+    const merchantId = String(body?.merchant_id ?? body?.merchantId ?? "");
+    const amountRaw = body?.amount;
+    const amountNum = Number(amountRaw ?? 0);
+    const sigV2 = String(body?.signature_v2 || body?.signatureV2 || "").trim().toLowerCase();
+    const sigV1 = String(body?.signature || "").trim().toLowerCase();
+    const expectedV2 = md5Hex(String(merchantId) + String(amountRaw ?? "") + String(shopId) + String(shopSecret)).toLowerCase();
+    let sigOk = !!sigV2 && sigV2 === expectedV2;
+    if (!sigOk && sigV1) {
+      const payload = { ...body };
+      delete (payload as any).signature;
+      delete (payload as any).signature_v2;
+      const expectedV1 = (await hmacSha256Hex(shopSecret, JSON.stringify(payload))).toLowerCase();
+      sigOk = sigV1 === expectedV1;
+    }
+    if (!sigOk) return json(403, { error: "invalid_signature" }, origin);
+
+    const txId = String(body?.guid || body?.payment_id || body?.id || crypto.randomUUID());
+    const statusNum = Number(body?.status);
+    const status = Number.isFinite(statusNum) ? String(statusNum) : String(body?.status || "unknown").toLowerCase();
+    const amount = Number.isFinite(amountNum) && amountNum > 0 ? Math.round(amountNum) : null;
+    const currency = "RUB";
     const meta = body?.metadata || {};
-    let userId = String(meta?.userId || meta?.user_id || body?.userId || "");
+    let userId = String(meta?.userId || meta?.user_id || body?.user_id || body?.userId || "");
     let plan = String(meta?.plan || body?.plan || "");
-    const pld = String(body?.payload || meta?.payload || "");
-    const pm = pld.match(/^(?:webapp|tg)\|([^|]+)\|([^|]+)\|/);
+    const merchantOrderId = String(body?.merchant_order_id || body?.merchantOrderId || "");
+    const pm = merchantOrderId.match(/^(?:webapp|tg)\|([^|]+)\|([^|]+)\|/);
     if (pm) { if (!plan) plan = pm[1]; if (!userId) userId = pm[2]; }
     plan = normalizePlan(plan || "m1");
     const planDef = PLANS.find(p => p.id === plan);
     const expectedRub = planDef ? Number(planDef.price_rub) : 0;
     const now = Math.floor(Date.now()/1000);
-    const provider = (String(body?.paymentMethod || meta?.paymentMethod || "").includes("10") || String(body?.method||"").toLowerCase()==="sbp") ? "platega_sbp" : "platega_card";
+    let provider = "oneplat_card";
+    try {
+      if (env.DB) {
+        const prev = await env.DB.prepare("SELECT provider FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
+        if (prev?.provider === "oneplat_sbp") provider = "oneplat_sbp";
+      }
+    } catch {}
+    if (String(meta?.method || body?.method || "").toLowerCase() === "sbp") provider = "oneplat_sbp";
     if (env.DB) {
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
         .bind(txId, provider, status, amount, currency, userId, plan, JSON.stringify(body).slice(0, 20000), now).run();
     }
-    const paid = ["confirmed","paid","success","succeeded","completed"].includes(status);
+    const paid = status === "1" || status === "2" || ["confirmed","paid","success","succeeded","completed"].includes(status.toLowerCase());
     if (paid && userId && env.DB) {
       // Verify amount/currency
       if (currency !== "RUB" || !amount || Math.round(Number(amount)) !== Math.round(expectedRub)) {
@@ -2505,11 +2574,12 @@ async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionConte
             const token = String((lic as any)?.token || "");
             let primary = universalSubLink(token, env);
             try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
-            const msg = `Оплата получена. Подписка TASKO VPN активирована.
-Тариф: ${plan.toUpperCase()}
-Срок: ${days} дней
+            const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.
 
-Ссылка подписки (работает в РФ):
+Тариф: ${plan.toUpperCase()}
+Срок: ${days} дн.
+
+Ваша ссылка подписки (скопируйте целиком):
 <code>${escapeHtml(primary)}</code>`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
@@ -2923,7 +2993,7 @@ async function handleBotSyncPayment(req: Request, env: Env): Promise<Response> {
     "INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) " +
     "ON CONFLICT(tx_id) DO UPDATE SET provider=excluded.provider, status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=excluded.user_id, plan=excluded.plan, payload_json=excluded.payload_json, updated_at=excluded.updated_at"
   ).bind(
-    txId, String(body?.provider || "platega"), String(body?.status || "unknown"),
+    txId, String(body?.provider || "manual"), String(body?.status || "unknown"),
     body?.amount_rub != null ? Number(body.amount_rub) : (body?.amount != null ? Number(body.amount) : null),
     String(body?.currency || "RUB"), body?.user_id != null ? String(body.user_id) : null,
     body?.plan != null ? String(body.plan) : null, JSON.stringify(body).slice(0, 20000),
@@ -3657,7 +3727,7 @@ async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Respons
   }
 }
 
-async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
+async function handleWebappOneplat(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   const fallback_bot_url_base = "https://t.me/taskovpnbot?start=buy_";
   let body: any = {};
@@ -3676,32 +3746,32 @@ async function handleWebappPlatega(req: Request, env: Env): Promise<Response> {
     if (initData) { const v = await validateTelegramInitData(initData, botToken, 86400 * 7); if (v.ok && v.user?.id) uid = String(v.user.id); }
     if (!uid) uid = String((body as any)?.tg_id || (body as any)?.user_id || (body as any)?.initDataUnsafe?.user?.id || "").trim();
     if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
-    const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
-    const secret = (env.PLATEGA_SECRET || "").trim();
-    if (!merchantId || !secret) return json(200, { ok:false, reason:"not_configured", error: "platega_not_configured", fallback_bot_url }, origin);
-    const paymentMethod = method === "sbp" ? 10 : 11;
-    const orderId = `wa-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
-    const returnUrl = (env.BOT_URL || "https://t.me/taskovpnbot").trim();
+    const shopId = (env.ONEPLAT_SHOP_ID || "").trim();
+    const secret = (env.ONEPLAT_SECRET_KEY || "").trim();
+    if (!shopId || !secret) return json(200, { ok:false, reason:"not_configured", error: "oneplat_not_configured", fallback_bot_url }, origin);
+    const orderId = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
     const payload = {
-      paymentMethod,
-      paymentDetails: { amount: Number(plan.price_rub.toFixed(2)), currency: "RUB" },
-      description: `TASKO VPN ? ${plan.title}`,
-      return: returnUrl,
-      failedUrl: returnUrl,
-      payload: `webapp|${plan.id}|${uid}|${orderId}`,
-      metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId },
+      merchant_order_id: orderId,
+      user_id: Number(uid) || 0,
+      amount: Math.round(Number(plan.price_rub)),
+      email: `${uid}@telegram.org`,
+      method: method === "sbp" ? "sbp" : "card",
     };
-    const pgResp = await fetch("https://app.platega.io/transaction/process", { method: "POST", headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const pgResp = await fetch("https://1plat.cash/api/merchant/order/create/by-api", {
+      method: "POST",
+      headers: { "x-shop": shopId, "x-secret": secret, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     const pgData: any = await pgResp.json().catch(() => ({}));
-    const txId = String(pgData?.transactionId || pgData?.id || "");
-    const redirect = String(pgData?.redirect || pgData?.url || "");
-    if (!pgResp.ok || !txId || !redirect) return json(200, { ok:false, error: "platega_create_failed", detail: String(pgData?.error || pgResp.status), fallback_bot_url }, origin);
-    try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at").bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid}), now, now).run(); } } catch {}
+    const txId = String(pgData?.guid || pgData?.payment?.guid || "");
+    const redirect = String(pgData?.url || pgData?.payment?.url || (txId ? `https://pay.1plat.cash/pay/${txId}` : ""));
+    if (!pgResp.ok || !txId || !redirect) return json(200, { ok:false, error: "oneplat_create_failed", detail: String(pgData?.error || pgData?.message || pgResp.status), fallback_bot_url }, origin);
+    try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at").bind(txId, method === "sbp" ? "oneplat_sbp" : "oneplat_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid,merchant_order_id:orderId}), now, now).run(); } } catch {}
     return json(200, { ok: true, transaction_id: txId, redirect_url: redirect }, origin);
   } catch (e:any) {
     const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
     const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(planId)}`;
-    return json(200, { ok:false, error:"platega_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
+    return json(200, { ok:false, error:"oneplat_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
   }
 }
 
@@ -3887,7 +3957,7 @@ function tgPlansKeyboard() {
 
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
-    [{ text: "Карта (Platega)", callback_data: `pay:card:${planId}` }, { text: "СБП (Platega)", callback_data: `pay:sbp:${planId}` }],
+    [{ text: "Карта (1plat)", callback_data: `pay:card:${planId}` }, { text: "СБП (1plat)", callback_data: `pay:sbp:${planId}` }],
     [{ text: "Stars", callback_data: `pay:stars:${planId}` }, { text: "CryptoBot", callback_data: `pay:crypto:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
   ]};
@@ -4199,39 +4269,37 @@ async function tgCreateStarsInvoice(env: Env, planId: string, userId: number, di
   return null;
 }
 
-async function tgCreatePlatega(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "") {
+async function tgCreateOneplat(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "") {
   const plan = PLANS.find(p => p.id === planId);
   if (!plan) return null;
-  const merchantId = (env.PLATEGA_MERCHANT_ID || "").trim();
-  const secret = (env.PLATEGA_SECRET || "").trim();
-  if (!merchantId || !secret) return null;
-  const uid = String(userId);
-  const paymentMethod = method === "sbp" ? 10 : 11;
-  const orderId = `tg-${uid}-${plan.id}-${Math.floor(Date.now()/1000)}`;
-  const returnUrl = TG_BOT_URL;
-  const amount = discountedRub(plan.price_rub, discountPercent);
+  const shopId = (env.ONEPLAT_SHOP_ID || "").trim();
+  const secret = (env.ONEPLAT_SECRET_KEY || "").trim();
+  if (!shopId || !secret) return null;
+  const amount = Math.max(1, Math.round(plan.price_rub * (100 - Math.max(0, Math.min(100, Math.floor(Number(discountPercent) || 0)))) / 100));
+  const orderId = `tg|${plan.id}|${userId}|${Math.floor(Date.now()/1000)}`;
   const payload = {
-    paymentMethod,
-    paymentDetails: { amount: Number(amount.toFixed(2)), currency: "RUB" },
-    description: `TASKO VPN — ${plan.title}`,
-    return: returnUrl, failedUrl: returnUrl,
-    payload: `tg|${plan.id}|${uid}|${orderId}${promoCode ? `|${promoCode}` : ""}`,
-    metadata: { user_email: `${uid}@telegram.org`, userId: uid, userName: `tg:${uid}`, orderId, promo: promoCode || undefined },
+    merchant_order_id: orderId,
+    user_id: Number(userId) || 0,
+    amount,
+    email: `${userId}@telegram.org`,
+    method: method === "sbp" ? "sbp" : "card",
   };
-  const resp = await fetch("https://app.platega.io/transaction/process", {
-    method: "POST", headers: { "X-MerchantId": merchantId, "X-Secret": secret, "Content-Type": "application/json" }, body: JSON.stringify(payload)
+  const resp = await fetch("https://1plat.cash/api/merchant/order/create/by-api", {
+    method: "POST",
+    headers: { "x-shop": shopId, "x-secret": secret, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
   const data: any = await resp.json().catch(() => ({}));
-  const redirect = String(data?.redirect || data?.url || "");
-  const txId = String(data?.transactionId || data?.id || "");
-  if (!resp.ok || !redirect) return null;
-  try {
-    if (env.DB && txId) {
+  const txId = String(data?.guid || data?.payment?.guid || "");
+  const redirect = String(data?.url || data?.payment?.url || (txId ? `https://pay.1plat.cash/pay/${txId}` : ""));
+  if (!resp.ok || !txId || !redirect) return null;
+  if (env.DB) {
+    try {
       const now = Math.floor(Date.now()/1000);
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at")
-        .bind(txId, method === "sbp" ? "platega_sbp" : "platega_card", "pending", amount, "RUB", uid, plan.id, JSON.stringify({source:"telegram_webhook",orderId,promo:promoCode}), now, now).run();
-    }
-  } catch {}
+        .bind(txId, method === "sbp" ? "oneplat_sbp" : "oneplat_card", "pending", amount, "RUB", String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,merchant_order_id:orderId,promo:promoCode}), now, now).run();
+    } catch {}
+  }
   return redirect;
 }
 
@@ -4369,8 +4437,8 @@ function aiBuiltinAnswer(userMessage: string): string {
   if (q.includes("ios") || q.includes("iphone") || q.includes("айфон")) return "Для iPhone/iPad: откройте ссылку подписки из бота/мини-приложения и импортируйте её в совместимое приложение. Если ссылка не импортировалась, скопируйте её и вставьте вручную.";
   if (q.includes("android") || q.includes("андроид")) return "Для Android: установите TASKO VPN, активируйте ключ из бота и нажмите «Подключить». Если не стартует — проверьте разрешение VPN и интернет.";
   if (q.includes("пробн") || q.includes("trial")) return "Пробный период: 3 дня, 1 раз на пользователя/устройство. Активировать можно в боте или мини-приложении.";
-  if (q.includes("тариф") || q.includes("цен") || q.includes("стоим") || q.includes("подписк")) return "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата в боте через Platega (СБП/карта).";
-  if (q.includes("оплат") || q.includes("platega") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через Platega (СБП/карта). После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @SKPbITb.";
+  if (q.includes("тариф") || q.includes("цен") || q.includes("стоим") || q.includes("подписк")) return "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата в боте через 1plat (СБП/карта), Stars или CryptoBot.";
+  if (q.includes("оплат") || q.includes("1plat") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через 1plat (СБП/карта), Stars или CryptoBot. После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @SKPbITb.";
   if (q.includes("не подключ") || q.includes("ошиб") || q.includes("не работает")) return "Проверьте подписку, интернет и разрешение VPN. В приложении нажмите «Диагностика» и попробуйте переключить сервер. Если не помогло — @SKPbITb.";
   return "Я могу помочь с установкой TASKO VPN, тарифами, оплатой, пробным периодом и подключением. Опишите проблему подробнее. Если нужен оператор — @SKPbITb.";
 }
@@ -4400,7 +4468,7 @@ export function askTaskoAiBuiltin(question: string): string {
     return "Установка: 1) Откройте @taskovpnbot и мини-приложение. 2) Активируйте пробный период (3 дня) или оплатите тариф. 3) Нажмите «Подключить в INCY» / откройте ссылку подписки. Для Android APK — в боте «Вопросы и ответы» → «Скачать клиент».";
   }
   if (has("тариф", "цен", "стоим", "оплат", "stars", "сбп", "карт", "cryptobot", "платеж", "подписк", "руб")) {
-    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (Platega), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
+    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (1plat), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
   }
   if (has("пробн", "trial", "бесплат", "3 дня")) {
     return "Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство. Активируйте в боте кнопкой «Пробный период» или в мини-приложении на главной.";
@@ -4425,7 +4493,7 @@ async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Prom
     "Отвечай по-русски, кратко и по делу (2-6 предложений), без воды и выдумок.",
     "Что ты знаешь о TASKO VPN:",
     "- Тарифы: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽.",
-    "- Оплата: карта/СБП (Platega), Telegram Stars, CryptoBot.",
+    "- Оплата: карта/СБП (1plat), Telegram Stars, CryptoBot.",
     "- Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство.",
     "- Клиенты: Android (APK) и iOS/Android через INCY (импорт по ссылке подписки).",
     "- В подписке 5 режимов INCY: 1) Авто, 2) Только Telegram, 3) Строгий RU bypass, 4) Резервный путь, 5) Усиленный (RU).",
@@ -4737,7 +4805,6 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         else { const result = await applyPromo(env, String(from.id), code); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); }
         return json(200, { ok: true });
       }
-      if (!raw.startsWith("/") && await takePromoWaiting(env, String(from.id))) { const result = await applyPromo(env, String(from.id), raw); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
       const isMenu = cmd === "/menu" || clean === "\u043c\u0435\u043d\u044e" || clean === "\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043c\u0435\u043d\u044e" || lower === "\u043c\u0435\u043d\u044e";
       const isBuy = cmd === "/buy" || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(clean) || ["\u043a\u0443\u043f\u0438\u0442\u044c","\u043a\u0443\u043f\u0438\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f","\u0442\u0430\u0440\u0438\u0444\u044b","\u043e\u043f\u043b\u0430\u0442\u0438\u0442\u044c"].includes(lower);
       const isMine = cmd === "/mine" || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430","моя подписка","мои подписки"].includes(clean) || ["\u043c\u043e\u0439 \u0434\u043e\u0441\u0442\u0443\u043f","\u043c\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442","\u0434\u043e\u0441\u0442\u0443\u043f","\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430","моя подписка","мои подписки"].includes(lower) || lower.includes("моя подпис");
@@ -4752,6 +4819,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
 
       const isQuickKey = cmd === "/quickkey" || clean === "быстрый ключ" || clean === "пробный ключ" || lower.includes("быстрый ключ") || lower.includes("пробный ключ") || lower.includes("quick key") || lower.includes("quickkey");
       const isProfile = clean === "профиль" || lower === "профиль" || clean === "мой профиль" || lower === "мой профиль" || cmd === "/profile";
+      const isKnownMenuText = isMenu || isBuy || isMine || isHelp || isTrial || isRef || isSite || isDocs || isDownload || isFaqCmd || isFaq || isQuickKey || isProfile;
+      if (!raw.startsWith("/") && !isKnownMenuText && await takePromoWaiting(env, String(from.id))) { const result = await applyPromo(env, String(from.id), raw); await tgSend(env, chatId, result.message, { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
+      if (!raw.startsWith("/") && isKnownMenuText) {
+        // If user pressed a menu button while promo-waiting, clear waiting to avoid trapping next input.
+        await takePromoWaiting(env, String(from.id)).catch(() => false);
+      }
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
       if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
       if (isMine) {
@@ -4950,9 +5023,9 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или через бот.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "card" || method === "sbp") {
-          const link = await tgCreatePlatega(env, planId, Number(from.id), method as any, discount, promoCode);
+          const link = await tgCreateOneplat(env, planId, Number(from.id), method as any, discount, promoCode);
           if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать платёж Platega. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
+          else await tgEdit(env, chatId, msgId, "Не удалось создать платёж 1plat. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "crypto") {
           const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
           if (inv?.url) await tgEdit(env, chatId, msgId, `Счёт CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
@@ -5309,7 +5382,7 @@ export default {
       if (path === "/api/webapp/adsgram/reward") return handleWebappAdsgramReward(req, env);
       if (path === "/api/webapp/payout") return handleWebappPayout(req, env);
       if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
-      if (path === "/api/webapp/platega") return handleWebappPlatega(req, env);
+      if (path === "/api/webapp/oneplat") return handleWebappOneplat(req, env);
       if (path === "/api/webapp/cryptobot") return handleWebappCryptobot(req, env);
       if (path === "/api/webapp/cryptobot/check") return handleWebappCryptobotCheck(req, env);
 
@@ -5323,7 +5396,7 @@ export default {
       if (path === "/api/admin/promo") return handleAdminPromo(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
 
-      if (path === "/webhook/platega" || path === "/webhook/platega/card" || path === "/webhook/platega/sbp") return handlePlategaWebhook(req, env, ctx);
+      if (path === "/api/webhook/1plat" || path === "/webhook/1plat") return handleOneplatWebhook(req, env, ctx);
       if (path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
