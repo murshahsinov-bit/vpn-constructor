@@ -56,12 +56,14 @@
           <div class="status-pill" id="statusPill">Проверка</div>
         </div>
         <div class="status-meta" id="statusMeta"></div>
-                <div id="noAccessBlock" class="no-access-block">
+                <p class="hint hero-status-hint" id="heroStatusHint"></p>
+        <div id="noAccessBlock" class="no-access-block">
           <div class="sub-link-label" id="noAccessLabel">Доступ не активирован</div>
           <p class="muted" id="noAccessText">Активируйте пробный период на 3 дня или выберите тариф — после этого здесь появится ссылка подписки для INCY.</p>
           <div class="hero-actions" style="margin-top:12px;">
             <button class="primary-btn" id="trialBtnInline" type="button">Активировать 3 дня бесплатно</button>
-            <button class="secondary-btn" id="choosePlanBtn" type="button">Купить подписку</button>
+            <button class="primary-btn hidden" id="buyBtnInline" type="button">Купить подписку</button>
+            <button class="secondary-btn" id="choosePlanBtn" type="button">Выбрать тариф</button>
           </div>
         </div>
         <div id="accessBlock" hidden>
@@ -73,7 +75,7 @@
             <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
           </div>
           <div class="sub-link-box">
-            <div class="sub-link-label">Единая ссылка подписки (TASKO VPN / INCY)</div>
+            <div class="sub-link-label">Ваша ссылка подписки (работает в РФ)</div>
             <div class="sub-link mono" id="subLink">Ссылка появится после активации.</div>
           </div>
           <div class="inline-actions">
@@ -89,7 +91,32 @@
 
 
 
-            <section class="card card-accent" id="freeDaysCard" style="border:1px solid rgba(47,107,255,.45); box-shadow:0 0 0 1px rgba(47,107,255,.18), 0 14px 40px rgba(47,107,255,.12);">
+            <section class="card compact-install" id="compactInstallCard">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Подключение</div>
+            <h3>Клиенты</h3>
+          </div>
+        </div>
+        <div class="install-list compact">
+          <a class="install-row" id="downloadApkBtn" href="https://t.me/taskovpnbot?start=download_apk" target="_blank" rel="noopener">
+            <div class="install-row-left">
+              <div class="install-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 3v12m0 0l4-4m-4 4l-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
+              <div><div class="install-title">TASKO VPN для Android</div><div class="install-sub">Скачать APK</div></div>
+            </div>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" class="chev"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.7"/></svg>
+          </a>
+          <a class="install-row" href="https://apps.apple.com/ru/app/incy-vpn/id6757875743" target="_blank" rel="noopener">
+            <div class="install-row-left">
+              <div class="install-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 3v12m0 0l4-4m-4 4l-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
+              <div><div class="install-title">INCY для iPhone / iPad</div><div class="install-sub">App Store</div></div>
+            </div>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" class="chev"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.7"/></svg>
+          </a>
+        </div>
+      </section>
+
+      <section class="card card-accent" id="freeDaysCard" style="border:1px solid rgba(47,107,255,.45); box-shadow:0 0 0 1px rgba(47,107,255,.18), 0 14px 40px rgba(47,107,255,.12);">
         <div class="section-head">
           <div>
             <div class="eyebrow">Бесплатный доступ</div>
@@ -105,19 +132,6 @@
         <p class="hint" id="adsHint">Доступно до 2 роликов в сутки. Награда начисляется сразу после просмотра.</p>
       </section>
 
-      <section class="card" id="trialCard">
-        <div class="section-head">
-          <div>
-            <div class="eyebrow">Пробный период</div>
-            <h2>3 дня бесплатно</h2>
-          </div>
-          <div class="badge-soft">Trial</div>
-        </div>
-        <p class="muted">Один пробный период на устройство. После активации ссылка подписки появится сразу.</p>
-        <button class="secondary-btn mt-16" id="trialBtn" type="button">Активировать пробный период</button>
-        <p class="hint" id="trialHint"></p>
-        <div class="success-sticker hidden" id="trialSuccessSticker"></div>
-      </section>
     </main>
 
     <main class="screen hidden" id="screen-plans">
@@ -171,49 +185,7 @@
         </div>
       </section>
     </main>
-    <main class="screen hidden" id="screen-devices">
-      <section class="card">
-        <div class="section-head">
-          <div>
-            <div class="eyebrow">Устройства</div>
-            <h2>Подключение и установка</h2>
-          </div>
-        </div>
-        <div class="device-status" id="deviceStatusCard">
-          <div class="device-status-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M7 7h10v10H7z" stroke="#10B981" stroke-width="1.6" rx="2"/><path d="M9 11h6M9 14h4" stroke="#10B981" stroke-width="1.6" stroke-linecap="round"/></svg>
-          </div>
-          <div>
-            <div class="device-status-title" id="deviceStatusTitle">Устройство не подключено</div>
-            <div class="device-status-sub" id="deviceStatusSub">Активируйте доступ и импортируйте ссылку подписки.</div>
-          </div>
-        </div>
 
-        <div class="install-list">
-          <a class="install-row" id="downloadApkBtn" href="https://t.me/taskovpnbot?start=download_apk" target="_blank" rel="noopener">
-            <div class="install-row-left">
-              <div class="install-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 3v12m0 0l4-4m-4 4l-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
-              <div><div class="install-title">TASKO VPN для Android</div><div class="install-sub">Скачать APK</div></div>
-            </div>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" class="chev"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.7"/></svg>
-          </a>
-          <a class="install-row" href="https://apps.apple.com/ru/app/incy-vpn/id6757875743" target="_blank" rel="noopener">
-            <div class="install-row-left">
-              <div class="install-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 3v12m0 0l4-4m-4 4l-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
-              <div><div class="install-title">INCY для iPhone / iPad</div><div class="install-sub">App Store</div></div>
-            </div>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" class="chev"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.7"/></svg>
-          </a>
-        </div>
-
-        <div class="sub-link-box mt-16">
-          <div class="sub-link-label">Ссылка подписки</div>
-          <div class="sub-link mono" id="subLinkDevices">Сначала активируйте пробный период или оформите подписку.</div>
-
-        </div>
-        <button class="secondary-btn mt-16" id="copyBtnDevices" type="button">Скопировать универсальную ссылку</button>
-      </section>
-    </main>
 
         <main class="screen hidden" id="screen-ref">
       <section class="card">
@@ -272,40 +244,7 @@
     </main>
 
 <main class="screen hidden" id="screen-account">
-      <section class="card">
-        <div class="section-head">
-          <div>
-            <div class="eyebrow">Аккаунт</div>
-            <h2>Профиль</h2>
-          </div>
-        </div>
-        <div class="account-row">
-          <div class="avatar" id="avatar">T</div>
-          <div class="account-meta">
-            <div class="account-name" id="accountName">TASKO VPN</div>
-            <div class="account-user" id="accountUser">@user</div>
-          </div>
-          <div class="status-pill" id="accountPill">Нет подписки</div>
-        </div>
-        <div class="id-row">
-          <div>
-            <div class="sub-link-label">ID</div>
-            <div class="id-value mono" id="accountId">—</div>
-          </div>
-          <button class="ghost-btn small" id="copyIdBtn" type="button">Копировать</button>
-        </div>
-        <div class="card mt-12" id="quickKeyCard">
-          <div class="eyebrow">Быстрый ключ</div>
-          <h3 class="mt-8">Быстрое подключение в INCY</h3>
-          <p class="muted mt-8">Если нужно подключиться без установки, получите готовый VLESS-ключ и импортируйте его в INCY вручную.</p>
-          <div class="row mt-12" style="gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" id="quickKeyBtn" type="button">Получить быстрый ключ</button>
-            <button class="ghost-btn" id="quickKeyCopyBtn" type="button">Скопировать ключ</button>
-          </div>
-          <textarea class="input mono mt-8" id="quickKeyValue" rows="3" readonly style="font-size:12px;word-break:break-all;resize:vertical;display:none;"></textarea>
-          <div class="hint mt-8" id="quickKeyHint" style="display:none;">Нажмите и удерживайте поле, чтобы скопировать ключ вручную, если кнопка не сработала.</div>
-        </div>
-      </section>
+
 
       <section class="card">
         <div class="section-head">
@@ -354,10 +293,7 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path d="M7 7h10v10H7zM9 4v3M15 4v3M7 11h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         <span>Тарифы</span>
       </button>
-      <button class="tab" data-screen="devices" type="button">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><rect x="7" y="3" width="10" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M10 19h4M5 8h.01M5 12h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        <span>Устройства</span>
-      </button>
+
       <button class="tab" data-screen="ref" type="button">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path d="M16 11a3 3 0 100-6 3 3 0 000 6zM8 12a3 3 0 100-6 3 3 0 000 6zM3 20c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5M14 20c0-2.1 1.6-3.8 3.7-3.8 2 0 3.7 1.7 3.7 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         <span>Рефералы</span>
