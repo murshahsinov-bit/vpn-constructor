@@ -2333,26 +2333,31 @@ function requireToken(req: Request, env: Env, kind: "admin"|"bot"): boolean {
 async function handleIssue(req: Request, env: Env, kind:"admin"|"bot", ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   if (!requireToken(req, env, kind)) return json(403, { error: "forbidden" }, origin);
-  const secret = (env.LICENSE_SECRET||"").trim();
-  if (!secret) return json(503, { error: "license secret not configured" }, origin);
   let body:any = {};
   try { body = await req.json(); } catch {}
   const plan = normalizePlan(String(body?.plan || "m1"));
   const days = Math.max(1, parseInt(String(body?.days || planDays(plan)),10) || planDays(plan));
   const device = String(body?.device || "any");
   const deviceId = String(body?.device_id || body?.hwid || "").trim();
+  const userId = String(body?.user_id || body?.tg_id || "").trim();
   const subId = String(body?.sub || crypto.randomUUID().replace(/-/g,"").slice(0,16));
-  const now = Math.floor(Date.now()/1000);
-  const payload: Svs1Payload = { v:1, sub: subId, plan, dev: device, iat: now, exp: now + days*86400 };
-  if (deviceId) payload.hwid = deviceId;
-  const token = await issueSvs1(secret, payload);
-  const base = publicBase(env, req);
-  const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
+  const lic = await issueLicenseToken(env, plan, days, userId, device, subId, "admin");
+  // attach hwid hint in payload if provided (re-sign not needed for db-only hint; best effort)
   try {
-    const p = publishPersonalSub(env, token, "");
+    if (deviceId && env.DB && lic?.token) {
+      const now = Math.floor(Date.now()/1000);
+      const prev = await env.DB.prepare("SELECT payload_json FROM bot_licenses WHERE license_key=?1").bind(lic.token).first<any>();
+      let pj:any = {};
+      try { pj = JSON.parse(prev?.payload_json||"{}"); } catch {}
+      pj.hwid = deviceId;
+      await env.DB.prepare("UPDATE bot_licenses SET payload_json=?1, updated_at=?2 WHERE license_key=?3").bind(JSON.stringify(pj).slice(0,10000), now, lic.token).run();
+    }
+  } catch {}
+  try {
+    const p = publishPersonalSub(env, lic.token, "");
     if (ctx?.waitUntil) ctx.waitUntil(p); else p.catch(() => {});
   } catch {}
-  return json(200, { ok:true, token, plan, expires_at: new Date((payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: payload.exp, subscription_url: universalSubLink(String(token||""), env), ios_url: universalSubLink(String(token||""), env) }, origin);
+  return json(200, { ok:true, token: lic.token, plan, expires_at: new Date((lic.payload.exp||0)*1000).toISOString().slice(0,10), expires_unix: lic.payload.exp, subscription_url: universalSubLink(String(lic.token||""), env), ios_url: universalSubLink(String(lic.token||""), env) }, origin);
 }
 
 async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise<Response> {
@@ -2441,8 +2446,7 @@ async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionConte
     const txId = String(body?.id || body?.transactionId || body?.paymentId || body?.orderId || crypto.randomUUID());
     const status = String(body?.status || body?.paymentStatus || "unknown").toLowerCase();
     const amount = Number(body?.amount || body?.paymentAmount || 0) || null;
-    const currency = String(body?.currency || body?.paymentCurrency || "RUB");
-    // parse user/plan from metadata or payload (webapp|plan|uid|order or tg|plan|uid|order)
+    const currency = String(body?.currency || body?.paymentCurrency || "RUB").toUpperCase();
     const meta = body?.metadata || {};
     let userId = String(meta?.userId || meta?.user_id || body?.userId || "");
     let plan = String(meta?.plan || body?.plan || "");
@@ -2450,41 +2454,57 @@ async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionConte
     const pm = pld.match(/^(?:webapp|tg)\|([^|]+)\|([^|]+)\|/);
     if (pm) { if (!plan) plan = pm[1]; if (!userId) userId = pm[2]; }
     plan = normalizePlan(plan || "m1");
+    const planDef = PLANS.find(p => p.id === plan);
+    const expectedRub = planDef ? Number(planDef.price_rub) : 0;
     const now = Math.floor(Date.now()/1000);
+    const provider = (String(body?.paymentMethod || meta?.paymentMethod || "").includes("10") || String(body?.method||"").toLowerCase()==="sbp") ? "platega_sbp" : "platega_card";
     if (env.DB) {
-      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'platega',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
-        .bind(txId, status, amount, currency, userId, plan, JSON.stringify(body).slice(0, 20000), now).run();
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        .bind(txId, provider, status, amount, currency, userId, plan, JSON.stringify(body).slice(0, 20000), now).run();
     }
     const paid = ["confirmed","paid","success","succeeded","completed"].includes(status);
     if (paid && userId && env.DB) {
-      // idempotent: check if we already issued for this tx
+      // Verify amount/currency
+      if (currency !== "RUB" || !amount || Math.round(Number(amount)) !== Math.round(expectedRub)) {
+        try {
+          await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,NULL,?7,?7)")
+            .bind(parseInt(userId)||0, provider, txId, Math.round(Number(amount||0)), currency, "amount_mismatch", now).run();
+        } catch {}
+        return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+      }
+      // processed_payments idempotency
+      try {
+        const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)")
+          .bind(txId, provider, parseInt(userId)||0, Math.round(Number(amount||0)), now).run();
+        const changed = (ins as any)?.meta?.changes;
+        if (changed === 0) return json(200, { ok: true });
+      } catch {}
       const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
       let alreadyIssued = false;
       try { const pj = JSON.parse(existing?.payload_json||"{}"); alreadyIssued = !!pj.license_issued; } catch {}
       if (!alreadyIssued) {
         const days = planDays(plan);
-        const lic = await issueLicenseToken(env, plan, days, userId, "any");
-        // mark issued
+        const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
         try {
           const pj = Object.assign({}, body, { license_issued: true, license_key: lic.token });
           await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run();
         } catch {}
         try {
+          await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,'paid',?6,?7,?7)")
+            .bind(parseInt(userId)||0, provider, txId, Math.round(Number(amount||0)), currency, lic.token, now).run();
+        } catch {}
+        try {
           const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), "");
           if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {});
         } catch {}
-        // referral reward (only for plans of 90 days or more)
         try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
         try { await consumePendingPromo(env, userId); } catch {}
-        // notify user
         try {
           const botToken = (env.BOT_TOKEN||"").trim();
           if (botToken) {
             const token = String((lic as any)?.token || "");
             let primary = universalSubLink(token, env);
-            let reserve = primary;
             try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
-            reserve = universalSubLink(token, env);
             const msg = `Оплата получена. Подписка TASKO VPN активирована.
 Тариф: ${plan.toUpperCase()}
 Срок: ${days} дней
@@ -2493,6 +2513,11 @@ async function handlePlategaWebhook(req: Request, env: Env, ctx?: ExecutionConte
 <code>${escapeHtml(primary)}</code>`;
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg }) });
           }
+        } catch {}
+      } else {
+        try {
+          await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,'paid',NULL,?6,?6)")
+            .bind(parseInt(userId)||0, provider, txId, Math.round(Number(amount||0)), currency, now).run();
         } catch {}
       }
     }
@@ -2579,7 +2604,7 @@ async function applyPromo(env: Env, tgId: string, rawCode: unknown): Promise<{ o
         const baseExp = Math.max(now, Number(lic.expires_at || now));
         await env.DB!.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(baseExp + bonusDays * 86400, now, String(lic.license_key)).run();
       } else {
-        const issued = await issueLicenseToken(env, "m1", bonusDays, uid, "any");
+        const issued = await issueLicenseToken(env, "m1", bonusDays, uid, "any", undefined, "promo");
         await invalidateSubCacheForToken(env, String((issued as any)?.token || "")).catch(() => null);
       }
       // Invalidate current active license sub cache if we extended existing key.
@@ -2993,7 +3018,7 @@ async function getReferralStats(env: Env, userId: string) {
   return out;
 }
 
-async function issueLicenseToken(env: Env, plan: string, days: number, userId: string, device="any", subId?: string) {
+async function issueLicenseToken(env: Env, plan: string, days: number, userId: string, device="any", subId?: string, source: string = "paid") {
   const secret = (env.LICENSE_SECRET||"").trim();
   if (!secret) throw new Error("license_secret_not_configured");
   const now = Math.floor(Date.now()/1000);
@@ -3002,7 +3027,7 @@ async function issueLicenseToken(env: Env, plan: string, days: number, userId: s
   if (env.DB) {
     try {
       await env.DB.prepare("INSERT INTO bot_licenses(license_key,user_id,plan,status,expires_at,created_at,updated_at,payload_json) VALUES(?1,?2,?3,'active',?4,?5,?6,?7) ON CONFLICT(license_key) DO UPDATE SET user_id=excluded.user_id, plan=excluded.plan, status='active', expires_at=excluded.expires_at, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(token, String(userId||""), normalizePlan(plan), payload.exp, now, now, JSON.stringify({source:"worker",userId,plan,days})).run();
+        .bind(token, String(userId||""), normalizePlan(plan), payload.exp, now, now, JSON.stringify({source: source || "paid", userId, plan, days})).run();
     } catch {}
   }
   await invalidateSubCacheForToken(env, token).catch(() => null);
@@ -3046,7 +3071,7 @@ export async function rewardReferrerOnFirstPaid(env: Env, paidUserId: string, pl
       const newExp = baseExp + bonusDays * 86400;
       try { await env.DB.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2, status='active' WHERE license_key=?3").bind(newExp, now, String(lic.license_key)).run(); } catch {}
     } else {
-      try { await issueLicenseToken(env, "m1", bonusDays, inviterId, "any"); } catch {}
+      try { await issueLicenseToken(env, "m1", bonusDays, inviterId, "any", undefined, "promo"); } catch {}
     }
     try { await env.DB.prepare("UPDATE referrals SET rewarded=1, rewarded_at=?1, reward_days=?2 WHERE invited_id=?3 AND rewarded=0").bind(now, bonusDays, uid).run(); } catch {}
 
@@ -3168,8 +3193,7 @@ async function extendUserLicenseDays(env: Env, userId: string, days: number, rea
     await invalidateSubCacheForToken(env, String(lic.license_key)).catch(() => null);
     return { ok: true, expires_at: newExp, license_key: String(lic.license_key) };
   }
-  const issued = await issueLicenseToken(env, "m1", addDays, uid, "any");
-  try { await env.DB.prepare("UPDATE bot_licenses SET payload_json=?1 WHERE license_key=?2").bind(JSON.stringify({ source: reason, days: addDays }).slice(0, 10000), issued.token).run(); } catch {}
+  const issued = await issueLicenseToken(env, "m1", addDays, uid, "any", undefined, reason || "tasks");
   await invalidateSubCacheForToken(env, String(issued.token || "")).catch(() => null);
   return { ok: true, expires_at: Number(issued.payload.exp || 0), license_key: issued.token };
 }
@@ -3569,8 +3593,12 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
         .bind(userId, v.user?.username||null, v.user?.first_name||null, v.user?.last_name||null, v.user?.language_code||null, now, JSON.stringify(v.user).slice(0,20000)).run();
     } catch {}
     try {
-      const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
-      licenses = (lic?.results || []).map((r: any) => ({ ...r, license_key: String(r.license_key || "") }));
+      const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at, payload_json FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
+      licenses = (lic?.results || []).map((r: any) => {
+        let src = "paid";
+        try { const pj = JSON.parse(r.payload_json||"{}"); src = String(pj.source || "paid"); } catch {}
+        return { ...r, license_key: String(r.license_key || ""), source: src };
+      });
     } catch {}
     try { botUser = await env.DB.prepare("SELECT user_id, username, first_name, updated_at FROM bot_users WHERE user_id=?1 LIMIT 1").bind(userId).first(); } catch {}
   }
@@ -3588,7 +3616,7 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
     let cdnUrl = universalSubLink(token, env);
     try { const sid = await subFileIdForToken(token); cdnUrl = jsdelivrSubUrl(sid); } catch {}
     const reserveUrl = universalSubLink(token, env);
-    activeLicense = { ...l, cdn_url: cdnUrl, reserve_url: reserveUrl };
+    activeLicense = { ...l, cdn_url: cdnUrl, reserve_url: reserveUrl, source: (l as any).source || "paid" };
     break;
   }
   const referral = await getReferralStats(env, userId);
@@ -3954,6 +3982,7 @@ async function tgAdminHelp(env: Env, chatId: number) {
     "/admin ping — проверка Edge и D1",
     "/admin issue m3 90 123456 — выдать лицензию",
     "/admin revoke 123456 — отозвать лицензии пользователя",
+    "/admin refund <provider_payment_id> — возврат Stars и отметка refunded",
     "/admin broadcast Текст — рассылка (до 100 получателей)",
     "/admin promo CODE 10 0 100 — скидка 10%, лимит 100",
     "/admin promos — список промокодов",
@@ -4052,11 +4081,48 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     return tgSend(env, chatId, `Промокод ${escapeHtml(code)} сохранён: скидка ${discount}%, бонус ${bonus} дн., лимит ${maxUses || "без ограничений"}.`);
   }
 
-  if (command === "promos") {
-    await ensurePromoTables(env);
-    const rows = await env.DB!.prepare("SELECT code, discount_percent, bonus_days, max_uses, used_count, active FROM promos ORDER BY code LIMIT 50").all<PromoRow>();
-    const list = (rows.results || []).map(p => `${p.code}: -${p.discount_percent}% / +${p.bonus_days} дн. / ${p.used_count}${p.max_uses ? "/" + p.max_uses : ""}${p.active ? "" : " (выкл)"}`);
-    return tgSend(env, chatId, list.length ? `<b>Промокоды</b>\n${list.join("\n")}` : "Промокодов пока нет.");
+  if (command === "refund") {
+    const parts = args.split(/\s+/);
+    const providerPaymentId = String(parts[1] || "").trim();
+    if (!providerPaymentId) return tgSend(env, chatId, "Формат: /admin refund <provider_payment_id>");
+    if (!env.DB) return tgSend(env, chatId, "D1 недоступна.");
+    // Find in payments_log or payments
+    let row: any = null;
+    try {
+      row = await env.DB.prepare("SELECT * FROM payments_log WHERE provider_payment_id=?1 LIMIT 1").bind(providerPaymentId).first<any>();
+    } catch {}
+    if (!row) {
+      try {
+        row = await env.DB.prepare("SELECT tx_id as provider_payment_id, provider, user_id, amount_rub as amount, currency, status, payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(providerPaymentId).first<any>();
+      } catch {}
+    }
+    if (!row) return tgSend(env, chatId, "Платёж не найден.");
+    const prov = String(row.provider || "").toLowerCase();
+    const uid = String(row.user_id || "");
+    if (prov === "stars" || prov === "telegram_stars") {
+      try {
+        const r = await tgApi(env, "refundStarPayment", { user_id: parseInt(uid) || uid, telegram_payment_charge_id: providerPaymentId });
+        if (!r?.ok) return tgSend(env, chatId, `Не удалось вернуть Stars: ${escapeHtml(String(r?.description || "error"))}`);
+      } catch (e:any) {
+        return tgSend(env, chatId, `Ошибка возврата Stars: ${escapeHtml(String(e?.message||e))}`);
+      }
+    }
+    try {
+      await env.DB.prepare("UPDATE payments_log SET status='refunded', updated_at=?1 WHERE provider_payment_id=?2").bind(Math.floor(Date.now()/1000), providerPaymentId).run();
+    } catch {}
+    try {
+      await env.DB.prepare("UPDATE payments SET status='refunded', updated_at=?1 WHERE tx_id=?2").bind(Math.floor(Date.now()/1000), providerPaymentId).run();
+    } catch {}
+    // Try to revoke license if stored
+    try {
+      const licKey = row.license_id || (() => { try { return JSON.parse(row.payload_json||"{}").license_key || JSON.parse(row.payload_json||"{}").issued_license_key || ""; } catch { return ""; } })();
+      if (licKey && String(licKey).startsWith("SVS1.")) {
+        const fp = await tokenFp(String(licKey));
+        await env.DB.prepare("INSERT OR REPLACE INTO revocations(token_fp,revoked_at,reason) VALUES(?1,?2,?3)").bind(fp, Math.floor(Date.now()/1000), `refund:${providerPaymentId}`).run();
+        await env.DB.prepare("UPDATE bot_licenses SET status='revoked', updated_at=?1 WHERE license_key=?2").bind(Math.floor(Date.now()/1000), String(licKey)).run();
+      }
+    } catch {}
+    return tgSend(env, chatId, `Возврат обработан для ${escapeHtml(providerPaymentId)} (provider=${escapeHtml(prov)}). Статус помечен как refunded.`);
   }
 
   return tgAdminHelp(env, chatId);
@@ -4181,12 +4247,9 @@ async function tgCreateCryptoInvoice(env: Env, planId: string, userId: number, d
 async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, origin: string | null): Promise<Response> {
   const updateType = String(body?.update_type || body?.type || "");
   const inv = body?.payload || body?.invoice || body;
-  const status = String(inv?.status || body?.status || (updateType === "invoice_paid" ? "paid" : "unknown")).toLowerCase();
   const txId = String(inv?.invoice_id || inv?.id || body?.invoice_id || "").trim();
   if (!txId) return json(200, { ok: true, ignored: "no_invoice_id" }, origin);
-  const amount = Number(inv?.amount || inv?.fiat_amount || inv?.paid_amount || 0) || null;
-  const currency = String(inv?.fiat || inv?.asset || inv?.paid_asset || "RUB");
-  const pldRaw = String(inv?.payload || "");
+  const pldRaw = String(inv?.payload || body?.payload || "");
   let userId = "", plan = "", device = "any";
   try {
     const pj = JSON.parse(pldRaw);
@@ -4198,27 +4261,73 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
     if (pm) { plan = pm[1]; userId = pm[2]; }
   }
   plan = normalizePlan(plan || "m1");
+  const planDef = PLANS.find(p => p.id === plan);
   const now = Math.floor(Date.now()/1000);
-  if (env.DB) {
-    await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=CASE WHEN excluded.payload_json!='' THEN excluded.payload_json ELSE payments.payload_json END, updated_at=excluded.updated_at")
-      .bind(txId, status || "pending", amount, currency, userId, plan, JSON.stringify({ raw: body, device }).slice(0, 20000), now).run();
+  // Recheck via CryptoPay API
+  let verifiedStatus = "";
+  let verifiedAmount = 0;
+  let verifiedCurrency = "RUB";
+  try {
+    const res: any = await cryptoPayApi(env, "getInvoices", { invoice_ids: txId });
+    const item = Array.isArray(res?.items) ? res.items[0] : (res?.invoice || null);
+    if (item) {
+      verifiedStatus = String(item?.status || "").toLowerCase();
+      verifiedAmount = Number(item?.amount || item?.fiat_amount || 0) || 0;
+      verifiedCurrency = String(item?.fiat || item?.asset || "RUB").toUpperCase();
+    }
+  } catch {}
+  // Accept only paid
+  if (verifiedStatus !== "paid") {
+    // ignore active/expired/other
+    try {
+      if (env.DB) {
+        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at")
+          .bind(txId, verifiedStatus || "ignored", verifiedAmount || null, verifiedCurrency, userId, plan, JSON.stringify({ raw: body, device, note: "ignored_not_paid" }).slice(0, 20000), now).run();
+      }
+    } catch {}
+    return json(200, { ok: true, ignored: "not_paid" }, origin);
   }
-  const paid = updateType === "invoice_paid" || ["paid", "confirmed", "success", "completed"].includes(status);
-  if (paid && userId && env.DB) {
-    const existing = await env.DB.prepare("SELECT payload_json, status FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
+  // Verify amount/currency match plan
+  const expectedRub = planDef ? Number(planDef.price_rub) : 0;
+  if (!planDef || verifiedCurrency !== "RUB" || Math.round(verifiedAmount) !== Math.round(expectedRub)) {
+    try {
+      if (env.DB) {
+        await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,?5,NULL,?6,?6)")
+          .bind(parseInt(userId)||0, txId, Math.round(verifiedAmount||0), verifiedCurrency, "amount_mismatch", now).run();
+        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot','amount_mismatch',?2,?3,?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status='amount_mismatch', updated_at=excluded.updated_at")
+          .bind(txId, verifiedAmount||null, verifiedCurrency, userId, plan, JSON.stringify({ raw: body, device, expectedRub }).slice(0,20000), now).run();
+      }
+    } catch {}
+    return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+  }
+  if (env.DB) {
+    // processed_payments idempotency
+    try {
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'cryptobot',?2,?3,?4)")
+        .bind(txId, parseInt(userId)||0, Math.round(verifiedAmount), now).run();
+      const changed = (ins as any)?.meta?.changes;
+      if (changed === 0) return json(200, { ok: true }); // already processed
+    } catch {}
+    await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'cryptobot','paid',?2,?3,?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status='paid', amount_rub=excluded.amount_rub, currency=excluded.currency, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+      .bind(txId, Math.round(verifiedAmount), verifiedCurrency, userId, plan, JSON.stringify({ raw: body, device, verified: true }).slice(0, 20000), now).run();
+    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>();
     let alreadyIssued = false;
     try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!(pj.license_issued || pj.issued_license_key); } catch {}
-    if (!alreadyIssued) {
+    if (!alreadyIssued && userId) {
       const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any");
+      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
       const sub = universalSubLink(String(lic.token || ""), env);
       try { await publishPersonalSub(env, String(lic.token || ""), ""); } catch {}
       try {
         const prev = (() => { try { return JSON.parse(existing?.payload_json || "{}"); } catch { return {}; } })();
         const pj = Object.assign({}, prev, { license_issued: true, issued_license_key: String(lic.token || ""), license_key: String(lic.token || ""), sub_url: sub, paid_at: now, device });
-        await env.DB.prepare("UPDATE payments SET status='paid', payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0, 20000), Math.floor(Date.now()/1000), txId).run();
+        await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0, 20000), Math.floor(Date.now()/1000), txId).run();
       } catch {}
-      try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(amount || planPriceRub(plan) || 0)); } catch {}
+      try {
+        await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,'paid',?5,?6,?6)")
+          .bind(parseInt(userId)||0, txId, Math.round(verifiedAmount), verifiedCurrency, lic.token, now).run();
+      } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, Number(verifiedAmount || planPriceRub(plan) || 0)); } catch {}
       try { await consumePendingPromo(env, userId); } catch {}
       try {
         const botToken = (env.BOT_TOKEN || "").trim();
@@ -4226,6 +4335,11 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
           const msg = `Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nВаша ссылка доступа:\n${sub}`;
           await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false }) });
         }
+      } catch {}
+    } else {
+      try {
+        await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'cryptobot',?2,?3,?4,'paid',NULL,?5,?5)")
+          .bind(parseInt(userId)||0, txId, Math.round(verifiedAmount), verifiedCurrency, now).run();
       } catch {}
     }
   }
@@ -4240,10 +4354,9 @@ async function handleCryptoBotWebhook(req: Request, env: Env, ctx?: ExecutionCon
     let body: any = {};
     try { body = JSON.parse(raw); } catch { return json(400, { error: "invalid_json" }, origin); }
     const token = getCryptoBotToken(env);
-    if (token) {
-      const okSig = await verifyCryptoBotWebhookSignature(req, raw, env);
-      if (!okSig) return json(403, { error: "invalid_signature" }, origin);
-    }
+    if (!token) return json(503, { error: "cryptobot_not_configured" }, origin);
+    const okSig = await verifyCryptoBotWebhookSignature(req, raw, env);
+    if (!okSig) return json(403, { error: "invalid_signature" }, origin);
     return await processCryptoBotPaidUpdate(env, body, raw, origin);
   } catch (e:any) {
     return json(200, { ok: true, warning: "processed_with_error" }, origin);
@@ -4511,21 +4624,46 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         promoCode = String(parts[4] || "");
       }
       const txId = String(sp.telegram_payment_charge_id || sp.provider_payment_charge_id || `stars-${userId}-${Date.now()}`);
+      const planDef = PLANS.find(p => p.id === plan);
+      const amountStars = Number(sp.total_amount || planDef?.price_stars || 0);
       const amountRub = planPriceRub(plan);
       const now = Math.floor(Date.now()/1000);
-      const paid = true;
       if (env.DB) {
-        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'stars',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        // Idempotency: processed_payments
+        try {
+          const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'stars',?2,?3,?4)")
+            .bind(txId, parseInt(userId) || 0, amountStars, now).run();
+          const changed = (ins as any)?.meta?.changes;
+          if (changed === 0) {
+            // already processed
+            return json(200, { ok: true });
+          }
+        } catch {}
+        // Verify stars amount matches plan (best effort)
+        if (planDef && amountStars && planDef.price_stars !== amountStars) {
+          // allow but log? still proceed carefully; but better to proceed if close - but spec says "verify ... matches tariff"
+          // For safety, we proceed only if matches; else reject by not issuing (but still return 200 to Telegram)
+          try {
+            await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'stars',?2,?3,'XTR',?4,NULL,?5,?5)")
+              .bind(parseInt(userId)||0, txId, amountStars, 'amount_mismatch', now).run();
+          } catch {}
+          return json(200, { ok: true });
+        }
+        await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'stars',?2,?3,'XTR',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=COALESCE(excluded.amount_rub,payments.amount_rub), user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
           .bind(txId, "paid", amountRub, userId, plan, JSON.stringify({invoice_payload:payload,total_amount:sp.total_amount,currency:sp.currency}).slice(0,20000), now).run().catch(()=>null);
         const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(()=>null);
         let alreadyIssued = false;
         try { const pj = JSON.parse(existing?.payload_json||"{}"); alreadyIssued = !!pj.license_issued; } catch {}
         if (!alreadyIssued && userId) {
           const days = planDays(plan);
-          const lic = await issueLicenseToken(env, plan, days, userId, "any");
+          const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
           try {
             const pj = { license_issued: true, license_key: lic.token, invoice_payload: payload, total_amount: sp.total_amount, currency: sp.currency };
             await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run().catch(()=>null);
+          } catch {}
+          try {
+            await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'stars',?2,?3,'XTR','paid',?4,?5,?5)")
+              .bind(parseInt(userId)||0, txId, amountStars, lic.token, now).run();
           } catch {}
           try { await rewardReferrerOnFirstPaid(env, userId, plan, amountRub); } catch {}
           try { await consumePendingPromo(env, userId); } catch {}
@@ -4545,6 +4683,12 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
 <code>${escapeHtml(primary)}</code>`);
             } catch {}
           }
+        } else {
+          // already issued, still log idempotent record if missing
+          try {
+            await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'stars',?2,?3,'XTR','paid',NULL,?4,?4)")
+              .bind(parseInt(userId)||0, txId, amountStars, now).run();
+          } catch {}
         }
       }
       return json(200, { ok: true });

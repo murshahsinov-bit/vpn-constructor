@@ -1,0 +1,23 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dirname || ".", "..");
+
+// Check migration file exists and has required tables
+const migPath = resolve(root, "cloudflare/migrations/0012_payments_security.sql");
+const mig = readFileSync(migPath, "utf8");
+
+if (!mig.includes("processed_payments")) {
+  throw new Error("0012_payments_security.sql missing processed_payments table");
+}
+if (!mig.includes("payments_log")) {
+  throw new Error("0012_payments_security.sql missing payments_log table");
+}
+if (!mig.includes("provider_payment_id")) {
+  throw new Error("0012_payments_security.sql missing provider_payment_id column");
+}
+if (!mig.includes("idx_payments_log_provider_payment")) {
+  throw new Error("0012_payments_security.sql missing unique index idx_payments_log_provider_payment");
+}
+
+console.log("OK: payments security migration checks passed");
