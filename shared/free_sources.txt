@@ -195,7 +195,6 @@ TuftyTech/ShellShift_sub_all.txt#new	https://raw.githubusercontent.com/TuftyTech
 indelingDanil/vless.txt#new	https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt
 indelingDanil/reality.txt#new	https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/reality.txt
 indelingDanil/all.txt#new	https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/all.txt
-BIN-Network/all.txt#new	https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/catalog/all.txt
 roosterkid/V2RAY_RAW.txt#new	https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt
 sevcator/vl.txt#new	https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/protocols/vl.txt
 yitong2333/v2ray.txt#new	https://raw.githubusercontent.com/yitong2333/proxy-minging/refs/heads/main/v2ray.txt
