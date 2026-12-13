@@ -90,7 +90,7 @@ jobs:
 
       - name: Generate static sub/incy.txt
         run: |
-          python -c "import json, pathlib; p=pathlib.Path('generated/free_snapshot.json'); data=json.loads(p.read_text(encoding='utf-8')); links=data.get('links',[]) or []; open('sub/incy.txt','w',encoding='utf-8').write('\n'.join(links) + ('\n' if links else ''))"
+          python scripts/build_static_incy_feed.py
 
       - name: Commit generated files
         env:

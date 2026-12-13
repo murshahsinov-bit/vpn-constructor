@@ -1241,6 +1241,11 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
     log: { loglevel: "warning" },
     inbounds: [],
     outbounds,
+    observatory: {
+      subjectSelector: ["proxy"],
+      probeURL: "https://cp.cloudflare.com/generate_204",
+      probeInterval: "1m",
+    },
     routing,
   };
   if (opts?.expiredMode) {
@@ -1297,6 +1302,11 @@ function buildAntiDpiRuDirectConfig(): string {
     log: { loglevel: "warning" },
     inbounds: [],
     outbounds: [freedomClean, freedomFragmented],
+    observatory: {
+      subjectSelector: ["direct", "direct-clean"],
+      probeURL: "https://cp.cloudflare.com/generate_204",
+      probeInterval: "1m",
+    },
     routing: {
       domainStrategy: "AsIs",
       rules: [
@@ -1530,6 +1540,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
           { tag: "direct", protocol: "freedom" },
           { tag: "block", protocol: "blackhole" },
         ],
+        observatory: {
+          subjectSelector: ["tg-proxy"],
+          probeURL: "https://cp.cloudflare.com/generate_204",
+          probeInterval: "1m",
+        },
         routing: {
           domainStrategy: "AsIs",
           rules: [
@@ -1648,6 +1663,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
             log: { loglevel: 'warning' },
             inbounds: [],
             outbounds: [zapretOut, bridgeOut, warpOut],
+            observatory: {
+              subjectSelector: ['warp-clean-exit'],
+              probeURL: 'https://cp.cloudflare.com/generate_204',
+              probeInterval: '1m',
+            },
             routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
           };
           pushUnique(JSON.stringify(cfg) + '#' + name4);
@@ -1657,6 +1677,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
             log: { loglevel: 'warning' },
             inbounds: [],
             outbounds: [zapretOut, bridgeOut],
+            observatory: {
+              subjectSelector: ['cdn-bridge'],
+              probeURL: 'https://cp.cloudflare.com/generate_204',
+              probeInterval: '1m',
+            },
             routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
           };
           pushUnique(JSON.stringify(cfg) + '#' + name4);
@@ -1667,6 +1692,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
           log: { loglevel: 'warning' },
           inbounds: [],
           outbounds: [zapretOut, bridgeOut],
+          observatory: {
+            subjectSelector: ['cdn-bridge'],
+            probeURL: 'https://cp.cloudflare.com/generate_204',
+            probeInterval: '1m',
+          },
           routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
         };
         pushUnique(JSON.stringify(cfg) + '#' + name4);
@@ -1695,6 +1725,39 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   for (const name of names) {
     const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
+  }
+  // Guarantee all 5 profiles are present (fallback fill for empty pools/edge cases).
+  if (ordered.length < 5) {
+    const fallbackLink = fastNode || bypassBase || emergencyNorm || pool[0] || "";
+    for (const name of names) {
+      if (ordered.some((l) => {
+        const frag = l.split("#").slice(1).join("#");
+        try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
+      })) continue;
+      if (name.includes("Прямой доступ")) {
+        ordered.push(buildAntiDpiRuDirectConfig() + "#" + name);
+      } else if (name.includes("Только Telegram")) {
+        const tgProxy = fallbackLink ? buildVlessOutboundFromLink(fallbackLink, "tg-proxy") : null;
+        if (tgProxy) {
+          const tgCfg: any = {
+            log: { loglevel: "warning" },
+            inbounds: [],
+            outbounds: [tgProxy, { tag: "direct", protocol: "freedom" }, { tag: "block", protocol: "blackhole" }],
+            observatory: { subjectSelector: ["tg-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+            routing: { domainStrategy: "AsIs", rules: [
+              { type: "field", ip: ["91.108.4.0/22","91.108.8.0/22","91.108.12.0/22","91.108.16.0/22","91.108.20.0/22","91.108.56.0/22","149.154.160.0/20","185.76.151.0/24"], outboundTag: "tg-proxy" },
+              { type: "field", domain: ["domain:telegram.org","domain:t.me","domain:tdesktop.com","domain:telegra.ph","domain:telegram.me","domain:telesco.pe","domain:tg.dev"], outboundTag: "tg-proxy" },
+              { type: "field", network: "tcp,udp", outboundTag: "direct" },
+            ] },
+          };
+          ordered.push(JSON.stringify(tgCfg) + "#" + name);
+        } else if (fallbackLink) {
+          ordered.push(renameLink(fallbackLink, name));
+        }
+      } else if (fallbackLink) {
+        ordered.push(renameLink(fallbackLink, name));
+      }
+    }
   }
   const seen = new Set<string>();
   const finalOut = ordered.filter(l => { const k = l.split("#")[0] || l; if (seen.has(k)) return false; seen.add(k); return true; });

@@ -29,7 +29,7 @@
     window.scrollTo({top:0, behavior:"instant"});
   }
   async function api(path, opts = {}) {
-    const timeoutMs = Number(opts.timeoutMs || 8000);
+    const timeoutMs = Number(opts.timeoutMs || 4000);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
     try {
@@ -127,7 +127,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       root.appendChild(el);
     });
   }
-  async function loadOperator(){ try{ const op=await api("/api/operator", {timeoutMs:2500}); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
+  async function loadOperator(){ try{ const op=await api("/api/operator", {timeoutMs:4000}); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
   function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
   function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id||""); }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
@@ -145,24 +145,46 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const parts=[name, uname, id].filter(Boolean);
     $("#userLabel").textContent = parts.join(" · ") || "Откройте в Telegram";
   }
+  function loadProfileCache(){
+    try{
+      const raw = localStorage.getItem("tasko_profile_cache");
+      if(!raw) return;
+      const cached = JSON.parse(raw);
+      if(cached && typeof cached === "object"){
+        if(cached.profile && !state.profile) state.profile = cached.profile;
+        if(Array.isArray(cached.plans) && !state.plans.length) state.plans = cached.plans;
+        if(cached.user && !state.user) state.user = cached.user;
+        const lic = getActiveLicense();
+        if(lic?.license_key && !state.token){ state.token = lic.license_key; localStorage.setItem("tasko_token", state.token); }
+      }
+    }catch(e){ console.warn("profile cache load failed", e); }
+  }
+  function saveProfileCache(){
+    try{
+      const payload = { ts: Date.now(), profile: state.profile || null, plans: state.plans || [], user: state.user || null };
+      localStorage.setItem("tasko_profile_cache", JSON.stringify(payload));
+    }catch(e){ /* ignore quota/private mode */ }
+  }
   async function loadProfile(){
     const local = localUserFallback();
-    if (local) { state.user = local; setUserLabel(local); }
+    if (local) { state.user = state.user || local; setUserLabel(state.user || local); }
     if(!state.initData){
       if (local) { setUserLabel(local); } else { $("#userLabel").textContent="Откройте в Telegram"; }
-      renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile(); renderProfile(); renderProfile(); return;
+      renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
+      return;
     }
     try {
-      const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData},timeoutMs:2500});
+      const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData},timeoutMs:4000});
       state.user=auth.user || local || state.user;
       setUserLabel(state.user);
-      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam},timeoutMs:2500});
+      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam},timeoutMs:4000});
       state.profile=prof; state.plans=prof.plans||[];
       const lic=getActiveLicense(); if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); }
+      saveProfileCache();
     } catch(e) {
-      if (local) { state.user = local; setUserLabel(local); }
+      if (local) { state.user = state.user || local; setUserLabel(state.user || local); }
       console.warn("profile load failed", e);
-      // keep local fallback visible; server data unavailable
+      // keep local/cache fallback visible; server data unavailable
     }
     renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
   }
@@ -566,16 +588,6 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     finally{ btn.disabled=false; btn.textContent=old; }
   }
 
-  function hideSplash(){
-    const splash = document.getElementById("splash");
-    if(!splash || splash.dataset.hidden === "1") return;
-    splash.dataset.hidden = "1";
-    splash.classList.add("hidden");
-    splash.classList.add("hide");
-    splash.setAttribute("aria-hidden","true");
-  }
-
-
   function hasActiveAccess(){
     try{
       const lic=getActiveLicense();
@@ -636,19 +648,24 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       const qrBtn=document.getElementById('qrToggleBtn'); if(qrBtn){ qrBtn.disabled=true; qrBtn.textContent='Показать QR'; }
     }
   }
-  async function init(){ 
-    const splashFailsafe = setTimeout(hideSplash, 2000);
+  function init(){
     try {
       if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#090D16"); tg.setBackgroundColor?.("#090D16"); }
       bindUI();
+      loadProfileCache();
       $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device));
-      renderPlans(); await updateConnectUI(); renderStatus(); renderReferral(); renderProfile(); renderProfile();
-      try { await loadOperator(); } catch(e) { console.warn("operator load failed", e); }
-      try { await loadProfile(); } catch(e) { console.error(e); $("#userLabel").textContent="TASKO VPN"; }
-      updateConnectUI(); renderStatus(); renderReferral();
-    } finally {
-      clearTimeout(splashFailsafe);
-      hideSplash();
+      // Instant local render (0ms): defaults + localStorage cache, no blocking network.
+      renderPlans();
+      renderStatus();
+      renderProfile();
+      renderReferral();
+      updateConnectUI().catch(()=>{});
+      // Background refresh (silent, hard 4s timeout inside api()).
+      loadOperator().catch((e) => { console.warn("operator load failed", e); });
+      loadProfile().catch((e) => { console.error(e); const u = localUserFallback(); if(!u && !state.user) $("#userLabel").textContent="TASKO VPN"; });
+    } catch(e) {
+      console.error("init failed", e);
+      try { bindUI(); renderPlans(); renderStatus(); renderProfile(); renderReferral(); } catch(_) {}
     }
   }
   init();

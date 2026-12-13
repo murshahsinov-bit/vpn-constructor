@@ -118,3 +118,13 @@ Updated: 2026-12-11
 - .github/workflows/build-android.yml: added workflow (setup-java 17, setup-android, install SDK, fetch-libs, :app:assemblePlaystoreRelease arm64-v8a, upload artifact).
 - Tests: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 81 passed, 2 warnings; ShieldVPN .\gradlew.bat :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" => BUILD SUCCESSFUL. ShieldBackupNodesTest updated for new cascade.
 - Safety: no secrets logged; sub/ untouched; 4 VIP family m12 (3650d) licenses untouched; vendor/ not committed.
+
+## 2026-12-13 (Mini App instant render + INCY 5 profiles/ping + avatars + legacy audit)
+- Mini App (site/webapp/index.html, site/webapp/app.js, site/webapp/src/app.ts synced): removed blocking splash/«Инициализация» overlay completely. UI renders instantly (0ms) from local defaults + localStorage cache (`tasko_profile_cache`, existing `tasko_token`). Profile/plans/operator refresh runs in background with hard 4s AbortController timeout (api default timeout 4000ms); no UI blocking.
+- INCY/Worker (cloudflare/worker.ts): added `observatory` (`subjectSelector`, `probeURL: https://cp.cloudflare.com/generate_204`, `probeInterval: 1m`) to JSON configs for `Только Telegram` (inline + buildTelegramOnlyXrayConfig), `Резервный путь` (all cascade variants), and `Прямой доступ (RU)` (buildAntiDpiRuDirectConfig) to fix iOS URL-test ping N/A. buildIncyFeed hardened to guarantee all 5 profiles are present (`⚡ Auto`, `✈️ Только Telegram`, `🛡️ Режим строгой сети`, `🐢 Резервный путь`, `🚀 Прямой доступ (RU)`) even on edge empty-pool cases.
+- Static sub feed: regenerated `sub/incy.txt` as 5-profile feed (not raw link dump). Added `scripts/build_static_incy_feed.py`; `.github/workflows/update-nodes.yml` now uses it. sub/ files preserved (no deletions).
+- Avatars (Pillow-generated, 1024x1024 PNG, dark-neon TASKO style, circle-crop safe): `assets/avatars/avatar_main_channel.png`, `assets/avatars/avatar_reserve_channel.png` (@taskovpn_reserve), `assets/avatars/avatar_bot.png` (@taskovpnbot). Generator: `scripts/make_avatars.py`.
+- Legacy audit: `netrun_worker/` and `billing_bot/` folders are absent in this workspace; no production references found outside docs/state. Nothing to delete.
+- Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 81 passed, 1 warning.
+- Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` OK (taskovpn-edge, version 6ded14c1-f92f-40a3-9e8f-24a6741cded2). `npx wrangler pages deploy site --project-name taskovpn-sub --branch main` OK (https://8bb29c93.taskovpn-sub.pages.dev).
+- Safety: no secrets committed/logged; no payment methods removed; sub/ files not deleted; 4 VIP family m12 (3650 days) licenses untouched.
