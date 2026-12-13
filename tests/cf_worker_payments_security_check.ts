@@ -28,6 +28,10 @@ const worker = readFileSync(workerPath, "utf8");
 if (!worker.includes("INSERT OR IGNORE INTO processed_payments")) {
   throw new Error("worker.ts missing idempotency INSERT OR IGNORE into processed_payments");
 }
+if (!worker.includes("changes") && !worker.includes("changed")) {
+  throw new Error("worker.ts missing idempotency change check after processed_payments insert");
+}
+
 if (!worker.includes("verifyCryptoBotWebhookSignature")) {
   throw new Error("worker.ts missing verifyCryptoBotWebhookSignature call");
 }
