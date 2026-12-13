@@ -1270,6 +1270,7 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
             dl_bytes = max(128 * 1024, int(os.getenv("FREE_NODES_DL_BYTES", str(512 * 1024))))
             dl_urls = [
                 f"https://speed.cloudflare.com/__down?bytes={dl_bytes}",
+                f"https://cp.cloudflare.com/__down?bytes={dl_bytes}",
                 "https://proof.ovh.net/files/1Mb.dat",
             ]
             dl_ok = False
@@ -1353,15 +1354,21 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                     items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
                     allowed = set(links)
                     passed = set()
-                    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many")
+                    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many", "consent.youtube")
                     for item in items:
                         if not isinstance(item, dict):
                             continue
                         status = str(item.get("status", "")).strip().lower()
                         if status not in {"passed", "semi-passed"}:
                             continue
+                        code = str(item.get("status_code") or item.get("http_code") or item.get("code") or "").strip()
+                        if code in {"403", "429", "301", "302", "303", "307", "308"}:
+                            continue
                         hay = " ".join(str(item.get(k, "") or "") for k in ("body","content","title","url","final_url","location","error","reason","message")).lower()
                         if any(m in hay for m in dirty_markers):
+                            continue
+                        final_url = str(item.get("final_url") or item.get("location") or item.get("url") or "").lower()
+                        if (("google." in final_url or "youtube." in final_url) and ("/sorry/" in final_url or "captcha" in final_url)):
                             continue
                         link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
                         if link in allowed:

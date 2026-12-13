@@ -106,6 +106,20 @@ async function main() {
     assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
     // Profile 2
     assert.match(decodeURIComponent(lines[1].split("#")[1] || ""), /Telegram/);
+    if (lines[1].startsWith("{")) {
+      const tg = JSON.parse(lines[1].split("#")[0]);
+      const rules = tg?.routing?.rules || [];
+      const ips = JSON.stringify(rules.map((r: any) => r.ip || []).flat());
+      const domains = JSON.stringify(rules.map((r: any) => r.domain || []).flat());
+      assert.match(ips, /91\.108\.4\.0\/22/);
+      assert.match(ips, /149\.154\.160\.0\/20/);
+      assert.match(ips, /185\.76\.151\.0\/24/);
+      assert.match(domains, /telegram\.org/);
+      assert.match(domains, /t\.me/);
+      assert.match(domains, /tdesktop\.com/);
+      const last = rules[rules.length - 1];
+      assert.equal(last?.outboundTag, "direct");
+    }
     // Profile 3: strict network
     assert.match(decodeURIComponent(lines[2].split("#")[1] || ""), /Режим строгой сети/);
     assert.match(lines[2], /fragmentPackets=tlshello/);
@@ -117,6 +131,33 @@ async function main() {
     if (lines[4].startsWith("{")) {
       const cfg = JSON.parse(lines[4].split("#")[0]);
       assert.equal(Array.isArray(cfg.outbounds), true);
+      const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
+      assert.equal(outTags.includes("direct-clean"), true, "RU profile must have direct-clean outbound");
+      const rules = cfg?.routing?.rules || [];
+      const cleanRule = rules.find((r: any) => r.outboundTag === "direct-clean");
+      const cleanDomains = JSON.stringify(cleanRule?.domain || []);
+      assert.match(cleanDomains, /domain:ru/);
+      assert.match(cleanDomains, /domain:su/);
+      assert.match(cleanDomains, /gosuslugi\.ru/);
+      assert.match(cleanDomains, /sberbank\.ru/);
+      assert.match(cleanDomains, /tinkoff\.ru/);
+      assert.match(cleanDomains, /vtb\.ru/);
+      assert.match(cleanDomains, /alfabank\.ru/);
+      assert.match(cleanDomains, /yandex\.ru/);
+      assert.match(cleanDomains, /vk\.com/);
+    }
+
+    // Validate JSON structure for all JSON profiles (profiles 2/4/5 may be JSON)
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i].split("#")[0];
+      if (raw.startsWith("{")) {
+        const cfg = JSON.parse(raw);
+        assert.equal(typeof cfg, "object");
+        assert.equal(Array.isArray(cfg.outbounds), true, `profile ${i + 1} outbounds`);
+        assert.equal(Array.isArray(cfg.routing?.rules), true, `profile ${i + 1} routing.rules`);
+      } else {
+        assert.match(raw, /^(vless|vmess|trojan|ss|hy2|hysteria2|wg):\/\//, `profile ${i + 1} must be JSON or supported link`);
+      }
     }
   }
 

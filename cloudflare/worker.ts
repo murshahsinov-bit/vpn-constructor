@@ -137,6 +137,41 @@ function json(status: number, data: unknown, origin: string | null): Response {
   return text(status, JSON.stringify(data), origin, "application/json; charset=utf-8");
 }
 
+function getTrustedClientIp(req: Request): string {
+  // Trust only CF-Connecting-IP. If absent, use rightmost X-Forwarded-For (closest to trusted proxy), not client-controlled leftmost.
+  const cfIp = (req.headers.get("cf-connecting-ip") || "").trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  const xff = (req.headers.get("x-forwarded-for") || "").trim();
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return String(parts[parts.length - 1]).slice(0, 64);
+  }
+  return "";
+}
+
+async function cacheJsonResponse(req: Request, cacheKeyUrl: string, ttlSeconds: number, build: () => Promise<Response> | Response): Promise<Response> {
+  const cache = getCache();
+  const key = new Request(cacheKeyUrl, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(key);
+    if (hit) {
+      const h = new Headers(hit.headers);
+      h.set("x-cache", "HIT");
+      return new Response(hit.body, { status: hit.status, headers: h });
+    }
+  }
+  const resp = await build();
+  if (cache && resp && resp.status === 200) {
+    const h = new Headers(resp.headers);
+    h.set("cache-control", `public, max-age=${Math.max(60, Math.floor(ttlSeconds || 300))}`);
+    h.set("x-cache", "MISS");
+    const toStore = new Response(resp.clone().body, { status: resp.status, headers: h });
+    try { await cache.put(key, toStore); } catch {}
+    return new Response(resp.body, { status: resp.status, headers: h });
+  }
+  return resp;
+}
+
 function b64urlEncode(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let s = "";
@@ -1225,8 +1260,9 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
 }
 
 function buildAntiDpiRuDirectConfig(): string {
-  // 🚀 Direct RU (no foreign server): freedom with fragment + noises
-  const freedom: any = {
+  // Direct RU (no foreign server): fragmented freedom for general traffic,
+  // but clean freedom (no fragment/noises) for RU/bank/gov domains.
+  const freedomFragmented: any = {
     tag: "direct",
     protocol: "freedom",
     settings: {
@@ -1239,11 +1275,35 @@ function buildAntiDpiRuDirectConfig(): string {
       noises: [{ type: "rand", packet: "10-20", delay: "5-15" }],
     },
   };
+  const freedomClean: any = {
+    tag: "direct-clean",
+    protocol: "freedom",
+    settings: {},
+  };
+  const cleanDomains = [
+    "domain:ru",
+    "domain:xn--p1ai",
+    "domain:su",
+    "domain:gosuslugi.ru",
+    "domain:sberbank.ru",
+    "domain:tinkoff.ru",
+    "domain:tbank.ru",
+    "domain:vtb.ru",
+    "domain:alfabank.ru",
+    "domain:yandex.ru",
+    "domain:vk.com",
+  ];
   const config: any = {
     log: { loglevel: "warning" },
     inbounds: [],
-    outbounds: [freedom],
-    routing: { domainStrategy: "AsIs", rules: [] },
+    outbounds: [freedomClean, freedomFragmented],
+    routing: {
+      domainStrategy: "AsIs",
+      rules: [
+        { type: "field", domain: cleanDomains, outboundTag: "direct-clean" },
+        { type: "field", network: "tcp,udp", outboundTag: "direct" },
+      ],
+    },
   };
   return JSON.stringify(config);
 }
@@ -1458,14 +1518,61 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 1) ⚡ Auto (Лучший сервер)
   if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto (Лучший сервер)"));
 
-  // 2) ✈️ Только Telegram (JSON Xray config endpoint profile link; also usable as named node)
+  // 2) ✈️ Только Telegram (routing only official Telegram subnets/domains through proxy; rest direct)
   if (fastNode) {
-    try {
-      const u = new URL(fastNode);
-      u.searchParams.set("tgonly", "1");
-      pushUnique(renameLink(u.toString(), "✈️ Только Telegram"));
-    } catch {
-      pushUnique(renameLink(fastNode, "✈️ Только Telegram"));
+    const tgProxy = buildVlessOutboundFromLink(fastNode, "tg-proxy");
+    if (tgProxy) {
+      const tgCfg: any = {
+        log: { loglevel: "warning" },
+        inbounds: [],
+        outbounds: [
+          tgProxy,
+          { tag: "direct", protocol: "freedom" },
+          { tag: "block", protocol: "blackhole" },
+        ],
+        routing: {
+          domainStrategy: "AsIs",
+          rules: [
+            {
+              type: "field",
+              ip: [
+                "91.108.4.0/22",
+                "91.108.8.0/22",
+                "91.108.12.0/22",
+                "91.108.16.0/22",
+                "91.108.20.0/22",
+                "91.108.56.0/22",
+                "149.154.160.0/20",
+                "185.76.151.0/24",
+              ],
+              outboundTag: "tg-proxy",
+            },
+            {
+              type: "field",
+              domain: [
+                "domain:telegram.org",
+                "domain:t.me",
+                "domain:tdesktop.com",
+                "domain:telegra.ph",
+                "domain:telegram.me",
+                "domain:telesco.pe",
+                "domain:tg.dev",
+              ],
+              outboundTag: "tg-proxy",
+            },
+            { type: "field", network: "tcp,udp", outboundTag: "direct" },
+          ],
+        },
+      };
+      pushUnique(JSON.stringify(tgCfg) + "#✈️ Только Telegram");
+    } else {
+      try {
+        const u = new URL(fastNode);
+        u.searchParams.set("tgonly", "1");
+        pushUnique(renameLink(u.toString(), "✈️ Только Telegram"));
+      } catch {
+        pushUnique(renameLink(fastNode, "✈️ Только Telegram"));
+      }
     }
   }
 
@@ -1707,15 +1814,18 @@ async function handlePlans(req: Request, env: Env): Promise<Response> {
 }
 async function handleVersion(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const base = publicBase(env, req);
-  const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
-  return json(200, {
-    version: "1.1.0",
-    version_name: "1.1.0",
-    version_code: 3,
-    apk_url: apkUrl,
-    notes: "Обновление: улучшена стабильность подключения и работа Mini App."
-  }, origin);
+  const cacheKeyUrl = new URL("/api/version?ref=1", req.url).toString();
+  return await cacheJsonResponse(req, cacheKeyUrl, 600, async () => {
+    const base = publicBase(env, req);
+    const apkUrl = env.GITHUB_APK_RELEASE_URL || "https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk";
+    return json(200, {
+      version: "1.1.0",
+      version_name: "1.1.0",
+      version_code: 3,
+      apk_url: apkUrl,
+      notes: "Обновление: улучшена стабильность подключения и работа Mini App."
+    }, origin);
+  });
 }
 async function setTelegramWebhook(env: Env, origin: string): Promise<any> {
   const token = (env.BOT_TOKEN || "").trim();
@@ -3117,14 +3227,17 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
     // Still return built-in tasks; check/claim may be limited without valid user context
     return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true, auth: false }, origin);
   }
-  try {
-    const tasks = await fetchOfferwallTasks(env, v.user);
-    const out = Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env);
-    return json(200, { ok: true, tasks: out }, origin);
-  } catch (e: any) {
-    console.warn("handleWebappTasks fallback", e?.message || e);
-    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
-  }
+  const cacheKeyUrl = new URL("/api/webapp/tasks?catalog=1", req.url).toString();
+  return await cacheJsonResponse(req, cacheKeyUrl, 300, async () => {
+    try {
+      const tasks = await fetchOfferwallTasks(env, v.user as any);
+      const out = Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env);
+      return json(200, { ok: true, tasks: out }, origin);
+    } catch (e: any) {
+      console.warn("handleWebappTasks fallback", (e as any)?.message || e);
+      return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
+    }
+  });
 }
 
 async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response> {
@@ -4200,7 +4313,7 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
       if (tgId) userKey = `tg:${tgId}`;
     }
     if (!userKey) {
-      const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "anon").split(",")[0].trim();
+      const ip = getTrustedClientIp(req) || "anon";
       userKey = `ip:${ip}`;
     }
     const allowed = await aiRateLimitAllow(env, userKey).catch(() => true);
@@ -4858,7 +4971,7 @@ export default {
       const latency = Number(body?.latency_ms ?? body?.latency ?? 0) || 0;
       const reason = String(body?.reason || body?.error || "").trim().slice(0, 120);
       if (!node) return json(400, { error: "node_required" }, origin);
-      const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 64);
+      const ip = getTrustedClientIp(req);
       const now = Math.floor(Date.now() / 1000);
 
       // #1: in-memory aggregation to protect D1 write quota (100k/day).

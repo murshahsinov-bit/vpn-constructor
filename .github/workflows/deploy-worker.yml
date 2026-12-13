@@ -1,0 +1,89 @@
+name: Deploy Worker and Pages (gated)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "site/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker-pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate (tests + hygiene + INCY JSON)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          pip install pytest
+
+      - name: Install Cloudflare worker deps
+        working-directory: cloudflare
+        run: npm ci
+
+      - name: Text hygiene gate
+        run: python scripts/check_text_hygiene.py
+
+      - name: Pytest gate
+        run: python -m pytest tests -q
+
+      - name: Validate INCY 5 profiles JSON (stage2 TS check)
+        run: node --experimental-strip-types tests/cf_worker_stage2_check.ts
+
+  deploy:
+    name: Deploy Worker + Pages
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Cloudflare worker deps
+        working-directory: cloudflare
+        run: npm ci
+
+      - name: Deploy Worker (only after gates)
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config wrangler.toml
+
+      - name: Deploy Pages (only after gates)
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy ../site --project-name taskovpn-sub --branch main
