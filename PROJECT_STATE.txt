@@ -363,3 +363,13 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts OK.
 - Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 3 warnings; `cd ShieldVPN; .\gradlew.bat :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` BUILD SUCCESSFUL.
 - Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` => taskovpn-edge version `46d0357b-77f6-4bf9-946a-3f918fc0ec19` (https://taskovpn-edge.tabasaranbusinessman.workers.dev). `npx wrangler pages deploy site --project-name taskovpn-sub --branch main` => https://9dcc6162.taskovpn-sub.pages.dev.
 - Safety: no secrets/tokens/UUIDs committed or logged; 4 VIP m12 (3650d) licenses untouched; no files deleted from `sub/`; vendor/node_modules/.secrets not committed.
+
+## 2026-12-14 (INCY iOS 5-profile vless-only + Strict/Reserve Alwaysdata fallback)
+- cloudflare/worker.ts: uildIncyFeed got lessOnly option. For iOS/INCY UA (and static personal subs) feed returns exactly 5 less:// URI profiles with clean names and unique params (p=chrome/ios/randomized, lpn, path mode uto/tg/strict/reserve/direct) so INCY shows all 5 and pings. TASKO Android (isTaskoClient/client=tasko) keeps dynamic JSON profiles (Smart-DNS/fragment/cascade). Prebuilt static template used only for non-TASKO clients.
+- Strict/Reserve: when no confirmed-live nodes with positive rating (non-tlsFallback snapshot not demoted / own nodes), base is working Alwaysdata/priority gateway (PRIORITY_VLESS_* pool, env-secret) instead of dead public Reality nodes. Emergency CF bridge remains paid-only for trial safety.
+- scripts/build_static_incy_feed.py: emits 5 vless:// URIs only (static jsDelivr-safe). Base/Strict/Reserve prefer Alwaysdata priority gateway.
+- Regenerated sub/incy.txt and updated personal static subs sub/3d678b005e4635d7, sub/e8a0703b6fbb3e69 (meta preserved, payload = 5 vless, 0 JSON). Other opaque sub files left untouched.
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 86 passed, 1 warning; 
+px --yes tsx@4.19.2 tests/cf_worker_stage2_check.ts OK.
+- Deploy: worker 	askovpn-edge version 3e247e4e-f3ec-418c-bbf2-3e0dd83266eb; Pages https://c63626c6.taskovpn-sub.pages.dev.
+- Safety: no secrets/tokens/UUIDs logged or committed; 4 VIP m12 (3650d) untouched; sub files not deleted; vendor/node_modules not committed.

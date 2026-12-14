@@ -293,7 +293,8 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
 }
 
 async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""): Promise<string> {
-  const feed = await buildIncyFeed(env, token, plmn, { paid: false, mobileBadNetwork: true });
+  // Static personal sub files (served via jsDelivr) must be vless:// only so INCY iOS shows all 5 profiles.
+  const feed = await buildIncyFeed(env, token, plmn, { paid: false, mobileBadNetwork: true, vlessOnly: true });
   const meta = await buildSubMetaLines(env, token);
   // Plain text with # metadata lines (jsDelivr serves static file without custom headers; INCY reads # comments).
   return [...meta, feed.endsWith("\n") ? feed.trimEnd() : feed].join("\n") + "\n";
@@ -1671,11 +1672,12 @@ async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
   return INCY_TEMPLATE_MEM.text || "";
 }
 
-export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean; userIdSeed?: string }): Promise<string> {
+export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean; userIdSeed?: string; vlessOnly?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim() || !!(_plmn || "").trim();
   const rotateFp = mobileBadNetwork;
   const operatorFragment = mobileBadNetwork;
+  const vlessOnly = opts?.vlessOnly === true;
   const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as Array<{link:string;latency_ms:number}>);
   const custom = collectCustomFreeNodes(env);
   const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
@@ -1809,6 +1811,60 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const fastNode = fastestVerified || pool[0] || "";
 
+  // Confirmed-live nodes: generate_204-passed (not tlsFallback) and not demoted by crowdsourced score.
+  const confirmedLivePool = snapshotTcp.filter((x) => !x.tlsFallback && !isDemotedNode(x.link)).map((x) => x.link);
+  const hasConfirmedLive = confirmedLivePool.length > 0 || ownFree.some((l) => !isDemotedNode(l)) || !!priorityNode;
+  // Working gateway base (Alwaysdata/priority). Emergency CF bridge is paid-only.
+  const workingGatewayAll = priorityNode || fastNode || regular[0] || pool[0] || "";
+  const workingGateway = priorityNode || (isPaid ? emergencyNorm : "") || workingGatewayAll || "";
+
+  const makeVlessVariant = (base: string, name: string, extra: Record<string, string>): string => {
+    try {
+      const u = new URL(base.trim());
+      if (u.protocol.toLowerCase() !== "vless:") return renameLink(base, name);
+      const q = parseQuery(u.search);
+      const security = (q.get("security") || "").toLowerCase();
+      if (!q.get("encryption")) q.set("encryption", "none");
+      if (!security) { q.set("security", "tls"); }
+      if (!(q.get("type") || q.get("net"))) q.set("type", "ws");
+      if (!q.get("host")) q.set("host", u.hostname);
+      if (!q.get("sni")) q.set("sni", u.hostname);
+      for (const [k, v] of Object.entries(extra)) q.set(k, v);
+      u.search = buildQuery(q);
+      u.hash = "#" + encodeURIComponent(name);
+      return u.toString();
+    } catch {
+      return renameLink(base, name);
+    }
+  };
+  const qPath = (base: string, fallback: string): string => {
+    try {
+      const u = new URL(base.trim());
+      const q = parseQuery(u.search);
+      const p = (q.get("path") || "").trim();
+      if (p && p.startsWith("/")) {
+        const mode = fallback.replace(/.*mode=/, "");
+        if (p.includes("mode=")) return p;
+        return p + (p.includes("?") ? "&" : "?") + "mode=" + encodeURIComponent(mode);
+      }
+      return fallback;
+    } catch { return fallback; }
+  };
+
+  if (vlessOnly) {
+    const base = workingGateway || fastNode || "";
+    const names = ["⚡ Auto · Приоритет", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь", "🚀 Прямой доступ (RU + ИИ)"];
+    if (base) {
+      const v1 = makeVlessVariant(base, names[0], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
+      const v2 = makeVlessVariant(base, names[1], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=tg") });
+      const v3 = makeVlessVariant(base, names[2], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=strict") });
+      const v4 = makeVlessVariant(base, names[3], { fp: "ios", alpn: "h2,http/1.1", path: qPath(base, "/ws?mode=reserve") });
+      const v5 = makeVlessVariant(base, names[4], { fp: "randomized", alpn: "http/1.1", path: qPath(base, "/ws?mode=direct") });
+      return [v1, v2, v3, v4, v5].join("\n") + "\n";
+    }
+    return "";
+  }
+
   // 1) ⚡ Auto (Быстрый доступ)
   if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto · Приоритет"));
 
@@ -1894,7 +1950,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const ruRelay = ruRelays.find((l) => !!l && l.split("#")[0] !== (bypassBase || "").split("#")[0]) || ruRelays[0] || "";
   const foreignExit = (bypassPool.find((l) => !isRussianRuSniNode(l) && l.split("#")[0] !== (ruRelay || "").split("#")[0]) || bypassBase || fastNode || "");
   let strictPushed = false;
-  if (ruRelay && foreignExit) {
+  if (hasConfirmedLive && ruRelay && foreignExit) {
     const zapretOut: any = {
       tag: "zapret-desync",
       protocol: "freedom",
@@ -1931,7 +1987,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
   if (!strictPushed) {
     // Fallback: prefer public Reality node when available; else paid emergency bridge (tasko gateway) with tlshello fragmentation.
-    const strictProxyLink = bypassBase || (isPaid ? emergencyNorm : "") || fastNode || "";
+    // If no confirmed live nodes with positive rating, base Strict on our working Alwaysdata/bridge gateway.
+    const strictProxyLink = (!hasConfirmedLive ? (workingGateway || bypassBase) : (bypassBase || workingGateway)) || (isPaid ? emergencyNorm : "") || fastNode || "";
     const strictProxy = strictProxyLink ? buildVlessOutboundFromLink(strictProxyLink, "tasko-strict-proxy") : null;
     if (strictProxy) {
       (strictProxy as any).streamSettings = (strictProxy as any).streamSettings || {};
@@ -1965,7 +2022,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 4) Emergency bridge LAST (triple cascade JSON) for paid users
   const name4 = '🐢 Резервный путь';
-  if (isPaid && emergencyNorm) {
+  const reserveBridge = (!hasConfirmedLive ? (workingGateway || emergencyNorm) : (emergencyNorm || workingGateway));
+  if (isPaid && reserveBridge) {
     const zapretOut: any = {
       tag: 'zapret-desync',
       protocol: 'freedom',
@@ -1974,7 +2032,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }],
       },
     };
-    const bridgeOut = buildVlessWsOutbound(emergencyNorm, 'cdn-bridge', undefined, 'zapret-desync');
+    const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
     if (bridgeOut) {
       if (warp) {
         const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
@@ -2033,12 +2091,39 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     } else if (warp) {
       pushUnique(normalizeWarpLink(warp, name4));
     } else {
-      pushUnique(renameLink(emergencyNorm, name4));
+      pushUnique(renameLink(reserveBridge, name4));
     }
   } else if (isPaid && warp) {
     pushUnique(normalizeWarpLink(warp, name4));
-  } else if (bypassBase) {
-    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
+  } else {
+    // No paid cascade bridge configured: use working Alwaysdata/bridge gateway (or best available) as reserve base.
+    const reserveBase = (!hasConfirmedLive ? (workingGateway || bypassBase) : (workingGateway || bypassBase || emergencyNorm || fastNode));
+    if (reserveBase) {
+      const reserveOut = buildVlessOutboundFromLink(reserveBase, "tasko-reserve-proxy");
+      if (reserveOut) {
+        (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
+        (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        const zapretOut2: any = {
+          tag: "zapret-desync",
+          protocol: "freedom",
+          settings: { fragment: { packets: "tlshello", length: "1-3", interval: "5-15" }, noises: [{ type: "rand", packet: "10-20", delay: "5-15" }] },
+        };
+        const cfg: any = {
+          remarks: name4,
+          ps: name4,
+          log: { loglevel: "warning" },
+          inbounds: [],
+          outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }],
+          observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+          routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] },
+        };
+        pushUnique(JSON.stringify(cfg) + "#" + name4);
+      } else {
+        pushUnique(renameLink(reserveBase, name4));
+      }
+    } else if (bypassBase) {
+      pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
+    }
   }
 
   // 5) Direct mode (RU + AI): Telegram via working proxy; rest RU direct + Smart-DNS
@@ -5961,11 +6046,13 @@ export default {
       if (path === "/sub/incy.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
-        const tasko = wantsTaskoFormat(req);
+        const tasko = wantsTaskoFormat(req) || isTaskoClient(req);
+        const ua = (req.headers.get("user-agent") || "").toLowerCase();
+        const isIosIncy = !tasko && (ua.includes("incy") || ua.includes("v2raytun") || ua.includes("cfnetwork") || ua.includes("darwin"));
         const detected = detectOperatorFromRequest(req);
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detected.plmn;
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__ios=${isIosIncy ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
@@ -5977,9 +6064,10 @@ export default {
           return new Response(expiredBody, { status: 200, headers });
         }
         const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
-        const prebuilt = hasPriorityPool ? "" : await fetchPrebuiltIncyFeedText(env);
+        // Prebuilt static template is vless-only (for INCY/iOS). TASKO Android gets dynamic JSON profiles.
+        const prebuilt = (!tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
         const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
-        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed }));
+        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed, vlessOnly: !tasko }));
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
@@ -6071,11 +6159,13 @@ export default {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = isTaskoClient(req) || wantsTaskoFormat(req);
+        const ua = (req.headers.get("user-agent") || "").toLowerCase();
+        const isIosIncy = !tasko && (ua.includes("incy") || ua.includes("v2raytun") || ua.includes("cfnetwork") || ua.includes("darwin"));
         const detected = detectOperatorFromRequest(req);
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detected.plmn;
         const mobileBadNetwork = !!plmn || /android|iphone|ipad|ios|mobile/i.test(req.headers.get("user-agent") || "");
-        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
+        const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__ios=${isIosIncy ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
 
         if (auth.expired) {
@@ -6101,9 +6191,10 @@ export default {
         // Fast path: prebuilt static template from sub/ (Cache API, <1ms CPU on hit) + cheap token substitution.
         // When a priority pool is configured, skip prebuilt so per-user deterministic balancing applies.
         const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
-        const prebuilt = hasPriorityPool ? "" : await fetchPrebuiltIncyFeedText(env);
+        // Prebuilt template is vless-only. Use it for iOS/INCY; TASKO Android gets dynamic JSON profiles.
+        const prebuilt = (!tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
         const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
-        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork, userIdSeed });
+        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork, userIdSeed, vlessOnly: !tasko });
         const selfCanonical = `${url.origin}/sub/${encodeURIComponent(auth.token)}`;
         const profileLines = [
           "#profile-title: ⚡ TASKO VPN · GhostStream",

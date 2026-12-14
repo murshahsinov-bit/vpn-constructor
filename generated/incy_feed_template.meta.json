@@ -2,5 +2,6 @@
   "profiles": 5,
   "source": "scripts/build_static_incy_feed.py",
   "out": "sub/incy.txt",
-  "notes": "Prebuilt 5-profile INCY feed template for Worker Cache API fast-path (<1ms CPU)."
+  "format": "vless-only",
+  "notes": "5 vless:// URI profiles for INCY iOS + static jsDelivr. Unique fp/path mode per profile; base prefers Alwaysdata priority gateway."
 }
