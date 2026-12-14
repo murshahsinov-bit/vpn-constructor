@@ -5,8 +5,8 @@ def test_oneplat_handler_has_fallback_and_not_configured():
     t = Path('cloudflare/worker.ts').read_text(encoding='utf-8')
     assert 'async function handleWebappOneplat' in t
     assert "fallback_bot_url_base" in t
-    assert 'return json(200, { ok:false, error:"oneplat_create_failed"' in t
-    assert 'reason:"not_configured", error: "oneplat_not_configured", fallback_bot_url' in t
+    assert 'return json(200, { ok:false, error:"tasko_pay_create_failed"' in t
+    assert 'reason:"not_configured", error: "tasko_pay_not_configured", fallback_bot_url' in t
 
 
 def test_oneplat_webhook_exists_and_verifies_signature():

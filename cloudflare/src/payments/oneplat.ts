@@ -3,7 +3,7 @@ import type { ProviderCreateInput, ProviderCreateResult } from "./types.ts";
 export async function createOneplatPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const shopId = String(input.env?.ONEPLAT_SHOP_ID || "").trim();
   const secret = String(input.env?.ONEPLAT_SECRET_KEY || "").trim();
-  if (!shopId || !secret) return { ok: false, provider: "oneplat", error: "oneplat_not_configured" };
+  if (!shopId || !secret) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
 
   const method = input.method === "sbp" ? "sbp" : "card";
   const payload = {
@@ -26,16 +26,17 @@ export async function createOneplatPayment(input: ProviderCreateInput): Promise<
     const txId = String(pgData?.guid || pgData?.payment?.guid || "");
     const redirect = String(pgData?.url || pgData?.payment?.url || (txId ? `https://pay.1plat.cash/pay/${txId}` : ""));
     if (!pgResp.ok || !txId || !redirect) {
-      return { ok: false, provider: method === "sbp" ? "oneplat_sbp" : "oneplat_card", error: "oneplat_create_failed", detail: String(pgData?.error || pgData?.message || pgResp.status) };
+      return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(pgData?.error || pgData?.message || pgResp.status) };
     }
     return {
       ok: true,
-      provider: method === "sbp" ? "oneplat_sbp" : "oneplat_card",
+      provider: "tasko_pay",
       paymentUrl: redirect,
+      qrData: redirect,
       transactionId: txId,
       raw: pgData,
     };
   } catch (e: any) {
-    return { ok: false, provider: "oneplat", error: "oneplat_create_failed", detail: String(e?.message || e) };
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(e?.message || e) };
   }
 }

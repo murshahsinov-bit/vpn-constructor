@@ -4157,7 +4157,7 @@ async function handleWebappOneplat(req: Request, env: Env): Promise<Response> {
     if (!uid) return json(200, { ok:false, error: "unauthorized", fallback_bot_url }, origin);
     const shopId = (env.ONEPLAT_SHOP_ID || "").trim();
     const secret = (env.ONEPLAT_SECRET_KEY || "").trim();
-    if (!shopId || !secret) return json(200, { ok:false, reason:"not_configured", error: "oneplat_not_configured", fallback_bot_url }, origin);
+    if (!shopId || !secret) return json(200, { ok:false, reason:"not_configured", error: "tasko_pay_not_configured", fallback_bot_url }, origin);
     const orderId = `webapp|${plan.id}|${uid}|${Math.floor(Date.now()/1000)}`;
     const payload = {
       merchant_order_id: orderId,
@@ -4174,13 +4174,13 @@ async function handleWebappOneplat(req: Request, env: Env): Promise<Response> {
     const pgData: any = await pgResp.json().catch(() => ({}));
     const txId = String(pgData?.guid || pgData?.payment?.guid || "");
     const redirect = String(pgData?.url || pgData?.payment?.url || (txId ? `https://pay.1plat.cash/pay/${txId}` : ""));
-    if (!pgResp.ok || !txId || !redirect) return json(200, { ok:false, error: "oneplat_create_failed", detail: String(pgData?.error || pgData?.message || pgResp.status), fallback_bot_url }, origin);
+    if (!pgResp.ok || !txId || !redirect) return json(200, { ok:false, error: "tasko_pay_create_failed", detail: String(pgData?.error || pgData?.message || pgResp.status), fallback_bot_url }, origin);
     try { if (env.DB) { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at").bind(txId, method === "sbp" ? "oneplat_sbp" : "oneplat_card", "pending", plan.price_rub, "RUB", uid, plan.id, JSON.stringify({source:"webapp",orderId,uid,merchant_order_id:orderId}), now, now).run(); } } catch {}
     return json(200, { ok: true, transaction_id: txId, redirect_url: redirect }, origin);
   } catch (e:any) {
     const planId = String((body as any)?.plan_id || (body as any)?.planId || "m1");
     const fallback_bot_url = `${fallback_bot_url_base}${encodeURIComponent(planId)}`;
-    return json(200, { ok:false, error:"oneplat_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
+    return json(200, { ok:false, error:"tasko_pay_create_failed", detail:String(e?.message||e), fallback_bot_url }, origin);
   }
 }
 
@@ -4366,7 +4366,7 @@ function tgPlansKeyboard() {
 
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
-    [{ text: "Карта (1plat)", callback_data: `pay:card:${planId}` }, { text: "СБП (1plat)", callback_data: `pay:sbp:${planId}` }],
+    [{ text: "Карта (TASKO PAY)", callback_data: `pay:card:${planId}` }, { text: "СБП (TASKO PAY)", callback_data: `pay:sbp:${planId}` }],
     [{ text: "Stars", callback_data: `pay:stars:${planId}` }, { text: "CryptoBot", callback_data: `pay:crypto:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
   ]};
@@ -4840,8 +4840,8 @@ function aiBuiltinAnswer(userMessage: string): string {
   if (q.includes("ios") || q.includes("iphone") || q.includes("айфон")) return "Для iPhone/iPad: откройте ссылку подписки из бота/мини-приложения и импортируйте её в совместимое приложение. Если ссылка не импортировалась, скопируйте её и вставьте вручную.";
   if (q.includes("android") || q.includes("андроид")) return "Для Android: установите TASKO VPN, активируйте ключ из бота и нажмите «Подключить». Если не стартует — проверьте разрешение VPN и интернет.";
   if (q.includes("пробн") || q.includes("trial")) return "Пробный период: 3 дня, 1 раз на пользователя/устройство. Активировать можно в боте или мини-приложении.";
-  if (q.includes("тариф") || q.includes("цен") || q.includes("стоим") || q.includes("подписк")) return "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата в боте через 1plat (СБП/карта), Stars или CryptoBot.";
-  if (q.includes("оплат") || q.includes("1plat") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через 1plat (СБП/карта), Stars или CryptoBot. После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @SKPbITb.";
+  if (q.includes("тариф") || q.includes("цен") || q.includes("стоим") || q.includes("подписк")) return "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата в боте через TASKO PAY (СБП/карта), Stars или CryptoBot.";
+  if (q.includes("оплат") || q.includes("1plat") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через TASKO PAY (СБП/карта), Stars или CryptoBot. После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @SKPbITb.";
   if (q.includes("не подключ") || q.includes("ошиб") || q.includes("не работает")) return "Проверьте подписку, интернет и разрешение VPN. В приложении нажмите «Диагностика» и попробуйте переключить сервер. Если не помогло — @SKPbITb.";
   return "Я могу помочь с установкой TASKO VPN, тарифами, оплатой, пробным периодом и подключением. Опишите проблему подробнее. Если нужен оператор — @SKPbITb.";
 }
@@ -4871,7 +4871,7 @@ export function askTaskoAiBuiltin(question: string): string {
     return "Установка: 1) Откройте @taskovpnbot и мини-приложение. 2) Активируйте пробный период (3 дня) или оплатите тариф. 3) Нажмите «Подключить в INCY» / откройте ссылку подписки. Для Android APK — в боте «Вопросы и ответы» → «Скачать клиент».";
   }
   if (has("тариф", "цен", "стоим", "оплат", "stars", "сбп", "карт", "cryptobot", "платеж", "подписк", "руб")) {
-    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (1plat), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
+    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (TASKO PAY), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
   }
   if (has("пробн", "trial", "бесплат", "3 дня")) {
     return "Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство. Активируйте в боте кнопкой «Пробный период» или в мини-приложении на главной.";
@@ -5416,7 +5416,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         } else if (method === "card" || method === "sbp") {
           const link = await tgCreateOneplat(env, planId, Number(from.id), method as any, discount, promoCode);
           if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать платёж 1plat. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
+          else await tgEdit(env, chatId, msgId, "Не удалось создать платёж TASKO PAY. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "crypto") {
           const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
           if (inv?.url) await tgEdit(env, chatId, msgId, `Счёт CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });

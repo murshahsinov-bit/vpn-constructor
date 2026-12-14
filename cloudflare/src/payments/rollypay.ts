@@ -8,7 +8,7 @@ function getApiKey(env: any): string {
 
 export async function createRollyPayPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const apiKey = getApiKey(input.env);
-  if (!apiKey) return { ok: false, provider: "rollypay", error: "rollypay_not_configured" };
+  if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
 
   const method = input.method === "sbp" ? "sbp" : "card";
   const payload: Record<string, unknown> = {
@@ -39,11 +39,11 @@ export async function createRollyPayPayment(input: ProviderCreateInput): Promise
     const txId = String(data?.id || data?.payment_id || data?.transaction_id || data?.data?.id || input.orderId);
     const status = String(data?.status || data?.data?.status || "").toLowerCase();
     if (!resp.ok || (!paymentUrl && !qrData)) {
-      return { ok: false, provider: "rollypay", error: "rollypay_create_failed", detail: String(data?.message || data?.error || resp.status) };
+      return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(data?.message || data?.error || resp.status) };
     }
-    return { ok: true, provider: "rollypay", paymentUrl: paymentUrl || undefined, qrData: qrData || undefined, transactionId: txId, raw: { ...data, status } };
+    return { ok: true, provider: "tasko_pay", paymentUrl: paymentUrl || undefined, qrData: qrData || undefined, transactionId: txId, raw: { ...data, status } };
   } catch (e: any) {
-    return { ok: false, provider: "rollypay", error: "rollypay_create_failed", detail: String(e?.message || e) };
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(e?.message || e) };
   }
 }
 
@@ -63,7 +63,7 @@ export async function verifyRollyPayWebhook(req: Request, env: any): Promise<{ o
   }
 
   // Fallback: if no dedicated webhook secret, allow only if API key is configured (endpoint is obscure) and payload has an id.
-  if (!secret) return { ok: false, error: "rollypay_not_configured", body };
+  if (!secret) return { ok: false, error: "webhook_not_configured", body };
   if (!body || typeof body !== "object") return { ok: false, error: "invalid_payload", body };
   return { ok: true, body };
 }

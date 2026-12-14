@@ -8,7 +8,7 @@ function getApiKey(env: any): string {
 
 export async function createSnapexPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const apiKey = getApiKey(input.env);
-  if (!apiKey) return { ok: false, provider: "snapex", error: "snapex_not_configured" };
+  if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
 
   const payload: Record<string, unknown> = {
     amount: input.amountRub,
@@ -36,11 +36,11 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
     const qrData = String(data?.qr_data || data?.qr || data?.data?.qr_data || data?.data?.qr || "");
     const txId = String(data?.id || data?.payment_id || data?.transaction_id || data?.data?.id || input.orderId);
     if (!resp.ok || (!paymentUrl && !qrData)) {
-      return { ok: false, provider: "snapex", error: "snapex_create_failed", detail: String(data?.message || data?.error || resp.status) };
+      return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(data?.message || data?.error || resp.status) };
     }
-    return { ok: true, provider: "snapex", paymentUrl: paymentUrl || undefined, qrData: qrData || undefined, transactionId: txId, raw: data };
+    return { ok: true, provider: "tasko_pay", paymentUrl: paymentUrl || undefined, qrData: qrData || undefined, transactionId: txId, raw: data };
   } catch (e: any) {
-    return { ok: false, provider: "snapex", error: "snapex_create_failed", detail: String(e?.message || e) };
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(e?.message || e) };
   }
 }
 
@@ -51,7 +51,7 @@ export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok:
   try { body = raw ? JSON.parse(raw) : {}; } catch { return { ok: false, error: "invalid_json", raw }; }
   if (!secret) {
     // If secret not configured, reject to be safe.
-    return { ok: false, error: "snapex_webhook_secret_not_configured", body, raw };
+    return { ok: false, error: "webhook_not_configured", body, raw };
   }
   const sig = String(req.headers.get("webhook-signature") || req.headers.get("x-webhook-signature") || "").trim();
   if (!sig) return { ok: false, error: "missing_signature", body, raw };
