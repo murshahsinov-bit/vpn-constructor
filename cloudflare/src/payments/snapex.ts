@@ -25,41 +25,92 @@ async function fetchRubToUsdtRate(): Promise<number | null> {
 }
 
 function pickSnapexUrl(data: any): { paymentUrl: string; qrData: string; txId: string } {
-  const paymentUrl = String(data?.payment_url || data?.url || data?.data?.payment_url || data?.data?.url || data?.result?.payment_url || data?.result?.url || "");
-  const qrData = String(data?.qr_data || data?.qr || data?.data?.qr_data || data?.data?.qr || data?.result?.qr_data || "");
-  const txId = String(data?.id || data?.payment_id || data?.transaction_id || data?.data?.id || data?.result?.id || "");
+  const d = data?.data && typeof data.data === "object" ? data.data : {};
+  const r = data?.result && typeof data.result === "object" ? data.result : {};
+  const inv = data?.invoice && typeof data.invoice === "object" ? data.invoice : {};
+  const paymentUrl = String(
+    data?.payment_url || data?.paymentUrl || data?.payment_link || data?.pay_url || data?.checkout_url || data?.invoice_url || data?.url ||
+    d?.payment_url || d?.paymentUrl || d?.payment_link || d?.pay_url || d?.checkout_url || d?.invoice_url || d?.url ||
+    r?.payment_url || r?.paymentUrl || r?.payment_link || r?.pay_url || r?.checkout_url || r?.invoice_url || r?.url ||
+    inv?.payment_url || inv?.paymentUrl || inv?.url || ""
+  );
+  const qrData = String(data?.qr_data || data?.qr || d?.qr_data || d?.qr || r?.qr_data || r?.qr || "");
+  const txId = String(data?.id || data?.payment_id || data?.transaction_id || data?.invoice_id || d?.id || d?.payment_id || d?.invoice_id || r?.id || r?.payment_id || "");
   return { paymentUrl, qrData, txId };
 }
 
+function stringifyErrValue(v: unknown): string {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => stringifyErrValue(x)).filter(Boolean);
+    return parts.join("; ").slice(0, 400);
+  }
+  if (typeof v === "object") {
+    const o = v as any;
+    const msg = stringifyErrValue(o.message || o.error || o.detail || o.description || o.reason || o.code);
+    if (msg) return msg;
+    try { return JSON.stringify(v).slice(0, 400); } catch { return "[object]"; }
+  }
+  return String(v).slice(0, 400);
+}
+
+function extractSnapexError(data: any, status: number): string {
+  const parts = [data?.message, data?.error, data?.detail, data?.details, data?.errors, data?.msg]
+    .map((v) => stringifyErrValue(v))
+    .filter((s) => s && s !== "[object Object]");
+  const uniq: string[] = [];
+  for (const p of parts) { if (!uniq.includes(p)) uniq.push(p); }
+  const joined = uniq.join(" | ").trim();
+  return (joined || (status ? `HTTP ${status}` : "create_failed")).slice(0, 300);
+}
+
 async function snapexCreate(apiKey: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: any; paymentUrl: string; qrData: string; txId: string; message: string }> {
-  const resp = await fetch(`${SNAPEX_BASE}/payment/create`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "authorization": `Bearer ${apiKey}`,
-      "x-api-key": apiKey,
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000),
-  });
-  const data: any = await resp.json().catch(() => ({}));
-  const { paymentUrl, qrData, txId } = pickSnapexUrl(data);
-  const message = String(data?.message || data?.error || data?.detail || data?.msg || (resp.ok ? "" : `HTTP ${resp.status}`) || "").slice(0, 240);
-  return { ok: resp.ok && (!!paymentUrl || !!qrData), status: resp.status, data, paymentUrl, qrData, txId, message };
+  // Primary endpoint confirmed: POST /api/v1/merchant/invoices (404 on /payment/create).
+  const endpoints = [`${SNAPEX_BASE}/invoices`, `${SNAPEX_BASE}/payment/create`];
+  let last: { ok: boolean; status: number; data: any; paymentUrl: string; qrData: string; txId: string; message: string } | null = null;
+  for (const endpoint of endpoints) {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept": "application/json",
+        "authorization": `Bearer ${apiKey}`,
+        "x-api-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    const { paymentUrl, qrData, txId } = pickSnapexUrl(data);
+    const message = extractSnapexError(data, resp.status);
+    last = { ok: resp.ok && (!!paymentUrl || !!qrData), status: resp.status, data, paymentUrl, qrData, txId, message };
+    if (resp.ok && (paymentUrl || qrData)) return last;
+    // If endpoint not found, try next endpoint variant; otherwise return real error.
+    if (resp.status === 404) continue;
+    return last;
+  }
+  return last || { ok: false, status: 0, data: {}, paymentUrl: "", qrData: "", txId: "", message: "create_failed" };
 }
 
 export async function createSnapexPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const apiKey = getApiKey(input.env);
   if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
 
+  const method = input.method === "sbp" ? "sbp" : "card";
   const basePayload: Record<string, unknown> = {
     amount: input.amountRub,
     currency: "RUB",
     order_id: input.orderId,
+    external_id: input.orderId,
     description: input.description,
-    method: input.method === "sbp" ? "sbp" : "card",
+    method,
+    payment_method: method,
     success_url: `${input.origin || ""}/webapp/?paid=1`,
     fail_url: `${input.origin || ""}/webapp/?paid=0`,
+    return_url: `${input.origin || ""}/webapp/?paid=1`,
+    callback_url: `${input.origin || ""}/api/webhook/snapex`,
     metadata: { user_id: input.userId, plan_id: input.plan.id, method: input.method },
   };
 
@@ -71,7 +122,7 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
     }
 
     const firstMsg = first.message || "create_failed";
-    const methodUnavailable = /method|currency|rub|sbp|card|not available|unsupported|disabled|inactive|not\s*enabled|forbidden/i.test(firstMsg);
+    const methodUnavailable = /method|currency|rub|sbp|card|not available|unsupported|disabled|inactive|not\s*enabled|forbidden|payment_method/i.test(firstMsg);
 
     // 2) Fallback: if RUB/card/sbp method unavailable on SnapEX, try crypto-equivalent (USDT) via supported method.
     if (methodUnavailable) {
@@ -82,10 +133,14 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
           amount: amountUsd,
           currency: "USD",
           order_id: input.orderId,
+          external_id: input.orderId,
           description: input.description,
           method: "crypto",
+          payment_method: "crypto",
           success_url: `${input.origin || ""}/webapp/?paid=1`,
           fail_url: `${input.origin || ""}/webapp/?paid=0`,
+          return_url: `${input.origin || ""}/webapp/?paid=1`,
+          callback_url: `${input.origin || ""}/api/webhook/snapex`,
           metadata: { user_id: input.userId, plan_id: input.plan.id, method: input.method, fallback: "usdt_equivalent", rub: input.amountRub, rub_per_usd: rubPerUsd },
         };
         const second = await snapexCreate(apiKey, fallbackPayload);

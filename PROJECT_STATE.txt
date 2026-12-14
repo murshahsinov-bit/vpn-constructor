@@ -285,3 +285,11 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Tests: updated `tests/test_bot_faq_button.py`, `tests/test_ai_support_fallback.py`, `tests/cf_worker_tasko_pay_check.ts` (also made TS path resolution robust). `python scripts/check_text_hygiene.py` => OK. `python -m pytest tests -q` => 86 passed, 3 warnings.
 - Deploy: worker `taskovpn-edge` version `a384f77f-480d-47e7-a97e-c0aa4875f575` (https://taskovpn-edge.tabasaranbusinessman.workers.dev). Pages `https://6e89cc58.taskovpn-sub.pages.dev` (taskovpn-sub/main).
 - Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub/ untouched; vendor/ not committed.
+
+## 2026-12-14 Follow-up: SnapEX [object Object] fix + RF site mirror raw.githack (this session)
+- Bug 1 (TASKO PAY / SnapEX): live error was `Причина: TASKO PAY: SnapEX: [object Object]` because SnapEX returned nested error objects and code used `String(...)`. Fixed in `cloudflare/src/payments/snapex.ts`: added `stringifyErrValue()`/`extractSnapexError()` to safely extract message/error/detail/errors (including nested objects/arrays) without `[object Object]`.
+- SnapEX endpoint/format: confirmed live `POST https://pay.snapex.pro/api/v1/merchant/invoices` exists (returns 401 `{"error":{"code":"unauthorized","message":"..."}}` without key), while `/payment/create` returns 404. Switched create to `/invoices` with 404 fallback to `/payment/create`. Added payload aliases (`external_id`, `payment_method`, `return_url`, `callback_url`) and tolerant payment URL/txId parsing (`payment_link/pay_url/checkout_url/invoice_url`, nested data/result/invoice).
+- Bug 2 (RF site mirror): replaced site HTML mirror links from `cdn.jsdelivr.net` (served HTML as text/plain) to `raw.githack.com` in `site/mirror.html` for `site/index.html` and `site/webapp/index.html`. Kept `cdn.jsdelivr.net` for subscription/generated raw files (`sub/*.txt`, `generated/free_snapshot.json`, generated bundle/dpi/sub mirrors) as required.
+- Checks: `python scripts/check_text_hygiene.py` => OK; `python -m pytest tests -q` => 86 passed, 3 warnings.
+- Deploy: worker `taskovpn-edge` version `277c7b36-b740-47e8-9b9f-9fcf5c69d477`. Pages `https://1c8eb6fe.taskovpn-sub.pages.dev`.
+- Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub/ untouched; vendor/ not committed.
