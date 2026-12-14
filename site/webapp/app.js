@@ -326,7 +326,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const qrWrap = $("#payQrWrap");
     const qrEl = $("#payQr");
     const linkEl = $("#payOpenLink");
-    if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "TASKO PAY";
+    if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "Оплата";
     if (statusEl) statusEl.textContent = status || "Подготовка платежа…";
     if (hintEl) hintEl.textContent = "Платёж обрабатывается через TASKO PAY.";
     if (qrEl) qrEl.innerHTML = "";
@@ -370,7 +370,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       return;
     }
     try{
-      showPayModal({ title: "TASKO PAY", status: "Создаём платёж…", url: "", qrData: "" });
+      showPayModal({ title: "Оплата", status: "Создаём платёж…", url: "", qrData: "" });
       const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
       const res = await api("/api/pay/create", {
         method: "POST",
@@ -405,7 +405,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
 
       // For SBP/card/crypto: show QR + payment button in modal
       showPayModal({
-        title: "TASKO PAY",
+        title: "Оплата",
         status: qrData ? "Отсканируйте QR-код или нажмите кнопку ниже." : "Нажмите кнопку ниже, чтобы перейти к оплате.",
         url,
         qrData,

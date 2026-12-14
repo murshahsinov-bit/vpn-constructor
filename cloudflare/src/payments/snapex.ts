@@ -64,26 +64,33 @@ async function snapexCreate(apiKey: string, orderId: string, payload: Record<str
   const endpoints = [`${SNAPEX_BASE}/invoices`, `${SNAPEX_BASE}/payment/create`];
   let last: { ok: boolean; status: number; data: any; paymentUrl: string; qrData: string; txId: string; message: string } | null = null;
   for (const endpoint of endpoints) {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "accept": "application/json",
-        "authorization": `Bearer ${apiKey}`,
-        "x-api-key": apiKey,
-        "Idempotency-Key": String(orderId),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(10000),
-    });
-    const data: any = await resp.json().catch(() => ({}));
-    const { paymentUrl, qrData, txId } = pickSnapexUrl(data);
-    const message = extractSnapexError(data, resp.status);
-    last = { ok: resp.ok && (!!paymentUrl || !!qrData), status: resp.status, data, paymentUrl, qrData, txId, message };
-    if (resp.ok && (paymentUrl || qrData)) return last;
-    // If endpoint not found, try next endpoint variant; otherwise return real error.
-    if (resp.status === 404) continue;
-    return last;
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "accept": "application/json",
+          "authorization": `Bearer ${apiKey}`,
+          "x-api-key": apiKey,
+          "Idempotency-Key": String(orderId),
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data: any = await resp.json().catch(() => ({}));
+      const { paymentUrl, qrData, txId } = pickSnapexUrl(data);
+      const message = extractSnapexError(data, resp.status);
+      last = { ok: resp.ok && (!!paymentUrl || !!qrData), status: resp.status, data, paymentUrl, qrData, txId, message };
+      if (resp.ok && (paymentUrl || qrData)) return last;
+      // If endpoint not found, try next endpoint variant; otherwise return real error.
+      if (resp.status === 404) continue;
+      return last;
+    } catch (e: any) {
+      const msg = String(e?.name === "AbortError" ? "timeout" : (e?.message || e || "request_failed")).slice(0, 160);
+      last = { ok: false, status: 0, data: {}, paymentUrl: "", qrData: "", txId: "", message: msg };
+      // try next endpoint on timeout/network error
+      continue;
+    }
   }
   return last || { ok: false, status: 0, data: {}, paymentUrl: "", qrData: "", txId: "", message: "create_failed" };
 }
@@ -134,12 +141,12 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
       if (second.ok) {
         return { ok: true, provider: "tasko_pay", paymentUrl: second.paymentUrl || undefined, qrData: second.qrData || undefined, transactionId: second.txId || orderId, raw: { ...(second.data || {}), _fallback: "rub_multicurrency" } };
       }
-      // 3) Last fallback: try amount_usd-style minimal invoice in USD-like mode is not known; return both errors.
       const secondMsg = second.message || "fallback_failed";
-      return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `SnapEX: ${firstMsg}; fallback: ${secondMsg}`.slice(0, 300) };
+      return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `${firstMsg}; ${secondMsg}`.slice(0, 300) };
     }
 
-    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `SnapEX: ${firstMsg}`.slice(0, 300) };
+    const msg = firstMsg === "timeout" ? "Платёжный сервис не ответил вовремя. Попробуйте ещё раз." : firstMsg;
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: msg.slice(0, 300) };
   } catch (e: any) {
     return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `SnapEX: ${String(e?.message || e).slice(0, 200)}` };
   }
