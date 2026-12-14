@@ -303,3 +303,10 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Checks: `python scripts/check_text_hygiene.py` => OK; `python -m pytest tests -q` => 86 passed, 3 warnings.
 - Deploy: worker `taskovpn-edge` version `f1f3daab-28ca-4d22-b722-27ef09d2675c`. Pages `https://302ce99e.taskovpn-sub.pages.dev`.
 - Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub/ untouched; vendor/ not committed.
+
+## 2026-12-14 GitHub Pages relative asset paths (this session)
+- Issue: `https://murshahsinov-bit.github.io/vpn-constructor/site/` rendered unstyled because `site/index.html` used root-absolute asset paths (`/styles.css`, `/app.js`, `/icon.png`, `/vendor/qrcode.min.js`).
+- Fix: changed those 4 refs to relative (`./...`) in `site/index.html`. Verified `site/portal/index.html`, `site/mirror.html`, `site/webapp/index.html` have no root-absolute static asset paths (webapp already uses `./`).
+- Check: `python scripts/check_text_hygiene.py` => OK.
+- Deploy: Pages `https://bfef1d06.taskovpn-sub.pages.dev` (taskovpn-sub/main).
+- Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub/ untouched; vendor/ not committed.
