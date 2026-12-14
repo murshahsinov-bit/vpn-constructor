@@ -7,7 +7,7 @@ SNAP = ROOT / "generated" / "free_snapshot.json"
 OUT = ROOT / "sub" / "incy.txt"
 
 NAMES = [
-    "⚡ Auto (Быстрый доступ)",
+    "⚡ Auto · Приоритет",
     "✈️ Только Telegram",
     "🛡️ Режим строгой сети",
     "🐢 Резервный путь (Стабильный)",

@@ -1616,16 +1616,23 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
 
+  // Optional priority node (Alwaysdata/self-hosted bridge) — placed first when configured.
+  const priorityNodeRaw = String((env as any).PRIORITY_VLESS_LINK || (env as any).ALWAYSDATA_PRIORITY_LINK || "").trim();
+  const priorityNode = priorityNodeRaw.startsWith("vless://")
+    ? hardenVless(applyEmergencyCleanIp(normalizeEmergencyVless(priorityNodeRaw), env), 0, rotateFp, operatorFragment)
+    : "";
+
   // Fastest verified (generate_204-passed) node first; if nothing passed the real HTTP
-  // test, prefer the Cloudflare bridge (live by construction) over a TLS-only node.
+  // test, prefer the configured priority/Cloudflare bridge over a TLS-only node.
   const fastestVerified =
+    priorityNode ||
     (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim() ||
     emergencyNorm ||
     regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const fastNode = fastestVerified || pool[0] || "";
 
   // 1) ⚡ Auto (Быстрый доступ)
-  if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto (Быстрый доступ)"));
+  if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto · Приоритет"));
 
   // 2) ✈️ Только Telegram (routing only official Telegram subnets/domains through proxy; rest direct)
   if (fastNode) {
@@ -1825,7 +1832,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const frag = l.split("#").slice(1).join("#");
     try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
   });
-  const names = ["⚡ Auto (Быстрый доступ)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Стабильный)", "🚀 Прямой доступ (RU + ИИ)"];
+  const names = ["⚡ Auto · Приоритет", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Стабильный)", "🚀 Прямой доступ (RU + ИИ)"];
   for (const name of names) {
     const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
