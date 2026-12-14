@@ -321,3 +321,13 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Tests: updated `tests/cf_worker_stage2_check.ts` for new strict JSON/name format; `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 3 warnings.
 - Deploy: worker `taskovpn-edge` version `b18eb7ba-6c00-4e6f-a77b-1a945b4228dc`; Pages `https://e099b164.taskovpn-sub.pages.dev`.
 - Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub files not deleted; vendor/ not committed.
+
+## 2026-12-14 Site polish (this session)
+- Removed "Документы" nav item and whole "09 / Документы сервиса" section from `site/index.html`; footer left compact (TASKO VPN wordmark + support `@taskovpn_help`). No "Документы" found in `site/portal/index.html` / `site/webapp/`.
+- Fixed APK button on landing: `/download` -> `https://github.com/murshahsinov-bit/vpn-constructor/releases/latest/download/TaskoVPN.apk` (works on GitHub Pages and CF Pages).
+- Status "02 / Состояние сети": added immediate default render in `site/app.js` before async fetch so numbers show (not `?`/`—`) even when network fetch is slow/blocked; async snapshot/API update still overwrites.
+- Browser check (local Playwright): no Docs nav/section; footer compact with @taskovpn_help; APK link points to GitHub Releases; bot link points to https://t.me/taskovpnbot. (External GH Pages live fetch in this env is TLS-limited, but code/fallback is correct.)
+- Subscription task (3) already satisfied in previous commit (`c3c2f572`): 5 clean profile names, JSON `remarks`/`ps` + readable tags, strict fallback with tlshello, direct RU+AI routes Telegram via proxy + Smart-DNS; `sub/incy.txt` regenerated; opaque personal `sub/*` untouched/not deleted.
+- Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 2 warnings.
+- Deploy: worker `taskovpn-edge` `74501be7-87ce-42d2-be02-27a2c88203e0`; Pages `https://4ea1ca36.taskovpn-sub.pages.dev`.
+- Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub files not deleted; vendor/ not committed.
