@@ -3237,7 +3237,7 @@ async function collectAdminStats(env: Env) {
   const now = Math.floor(Date.now() / 1000);
   const paidStatuses = "('confirmed','paid','success','succeeded','completed')";
   const [users, newUsers, licenses, activeLicenses, payments, paidPayments, revenue, revenue30, referrals, trials] = await Promise.all([
-    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_users"),
+    adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM (SELECT user_id FROM bot_users UNION SELECT user_id FROM bot_licenses WHERE user_id IS NOT NULL AND user_id!='' UNION SELECT invited_id as user_id FROM referrals WHERE invited_id IS NOT NULL AND invited_id!='')"),
     adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_users WHERE created_at>=?1", now - 86400),
     adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_licenses"),
     adminFirst<{c:number}>(env, "SELECT COUNT(*) as c FROM bot_licenses WHERE expires_at>?1 AND (status IS NULL OR lower(status)='active')", now),
@@ -3615,6 +3615,16 @@ async function ensureReferralsTable(env: Env) {
   if (!env.DB) return;
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS referrals (inviter_id TEXT NOT NULL, invited_id TEXT NOT NULL PRIMARY KEY, created_at INTEGER NOT NULL, rewarded INTEGER NOT NULL DEFAULT 0, rewarded_at INTEGER, reward_days INTEGER DEFAULT 7)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_referrals_inviter ON referrals(inviter_id)`).run(); } catch {}
+}
+
+async function ensureBotUser(env: Env, from: any): Promise<void> {
+  if (!env.DB || !from?.id) return;
+  const now = Math.floor(Date.now() / 1000);
+  const userId = String(from.id);
+  try {
+    await env.DB.prepare("INSERT INTO bot_users(user_id,username,first_name,last_name,language_code,is_blocked,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,0,?6,?6,?7) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_name=excluded.last_name, language_code=excluded.language_code, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
+      .bind(userId, from?.username || null, from?.first_name || null, from?.last_name || null, from?.language_code || null, now, JSON.stringify(from).slice(0, 20000)).run();
+  } catch {}
 }
 
 async function bindReferral(env: Env, inviterId: string, invitedId: string) {
@@ -5481,6 +5491,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const from = msg.from || {};
       if (!chatId) return json(200, { ok: true });
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
+      ensureBotUser(env, from).catch(() => {});
       if (text.startsWith("/admin")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
           await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
@@ -5682,6 +5693,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       await tgAnswer(env, cb.id);
       if (!chatId || !msgId) return json(200, { ok: true });
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
+      ensureBotUser(env, from).catch(() => {});
       if (data.startsWith("admin:")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
           const sub = data.slice("admin:".length);
