@@ -88,10 +88,9 @@ async function snapexCreate(apiKey: string, orderId: string, payload: Record<str
   return last || { ok: false, status: 0, data: {}, paymentUrl: "", qrData: "", txId: "", message: "create_failed" };
 }
 
-function isRubAssetUnsupported(status: number, message: string): boolean {
-  if (status !== 422) return false;
-  const m = String(message || "").toLowerCase();
-  return m.includes("rub") || m.includes("asset") || m.includes("method") || m.includes("not enabled") || m.includes("unsupported");
+function isRubAssetUnsupported(status: number, _message: string): boolean {
+  // SnapEX can return 400/422 with generic "request is invalid" when RUB QR is not enabled or payload is rejected.
+  return status === 400 || status === 422;
 }
 
 export async function createSnapexPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
@@ -103,23 +102,17 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
   const orderId = String(input.orderId || "").trim() || `taskopay-${Date.now()}`;
 
   // SnapEX Merchant API (invoices): for RUB SBP/card pass price_amount/price_currency/asset_id rub/lock_method + Idempotency-Key.
+  // Keep payload minimal (docs example shows only these core fields).
   const basePayload: Record<string, unknown> = {
     price_amount: String(input.amountRub),
     price_currency: "RUB",
     asset_id: "rub",
     lock_method: true,
     external_id: orderId,
-    description: input.description,
-    success_url: origin ? `${origin}/webapp/?paid=1` : undefined,
-    cancel_url: origin ? `${origin}/webapp/?paid=0` : undefined,
-    callback_url: origin ? `${origin}/api/webhook/snapex` : undefined,
-    metadata: { user_id: input.userId, plan_id: input.plan.id, method, order_id: orderId },
   };
-  // Remove undefined fields
-  for (const k of Object.keys(basePayload)) { if (basePayload[k] === undefined) delete basePayload[k]; }
 
   try {
-    // 1) Primary attempt: RUB invoice locked to RUB (QR/SBP/card flow per method)
+    // 1) Primary attempt: RUB invoice locked to RUB (QR/SBP flow)
     const first = await snapexCreate(apiKey, orderId, basePayload);
     if (first.ok) {
       return { ok: true, provider: "tasko_pay", paymentUrl: first.paymentUrl || undefined, qrData: first.qrData || undefined, transactionId: first.txId || orderId, raw: first.data };
@@ -127,23 +120,21 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
 
     const firstMsg = first.message || "create_failed";
 
-    // 2) If RUB asset/method is not enabled (422), fallback to normal multi-currency RUB invoice without asset_id/lock_method.
+    // 2) Fallback on 400/422 (e.g. RUB not enabled / request invalid): normal multi-currency RUB invoice without asset_id/lock_method.
     if (isRubAssetUnsupported(first.status, firstMsg)) {
       const fallbackPayload: Record<string, unknown> = {
         price_amount: String(input.amountRub),
         price_currency: "RUB",
         external_id: orderId,
-        description: input.description,
         success_url: origin ? `${origin}/webapp/?paid=1` : undefined,
         cancel_url: origin ? `${origin}/webapp/?paid=0` : undefined,
-        callback_url: origin ? `${origin}/api/webhook/snapex` : undefined,
-        metadata: { user_id: input.userId, plan_id: input.plan.id, method, order_id: orderId, fallback: "rub_multicurrency" },
       };
       for (const k of Object.keys(fallbackPayload)) { if (fallbackPayload[k] === undefined) delete fallbackPayload[k]; }
-      const second = await snapexCreate(apiKey, orderId, fallbackPayload);
+      const second = await snapexCreate(apiKey, `${orderId}-fb`, fallbackPayload);
       if (second.ok) {
         return { ok: true, provider: "tasko_pay", paymentUrl: second.paymentUrl || undefined, qrData: second.qrData || undefined, transactionId: second.txId || orderId, raw: { ...(second.data || {}), _fallback: "rub_multicurrency" } };
       }
+      // 3) Last fallback: try amount_usd-style minimal invoice in USD-like mode is not known; return both errors.
       const secondMsg = second.message || "fallback_failed";
       return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `SnapEX: ${firstMsg}; fallback: ${secondMsg}`.slice(0, 300) };
     }
