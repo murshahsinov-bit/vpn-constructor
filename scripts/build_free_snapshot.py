@@ -1248,19 +1248,34 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
             time.sleep(2.5)
             if proc.poll() is not None:
                 return (False, None)
-            t0 = time.time()
-            cmd = [curl, "-sS", "-m", str(timeout_s), "--socks5-hostname", f"127.0.0.1:{socks_port}", "-o", "-", "-w", "\n__CODE__:%{http_code}", "https://www.gstatic.com/generate_204"]
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s + 5)
-            latency = (time.time() - t0) * 1000
-            code = None
-            body = p.stdout or ""
-            if "__CODE__:" in body:
-                body, _, tail = body.rpartition("__CODE__:")
-                try:
-                    code = int(tail.strip())
-                except Exception:
-                    code = None
-            ok = (p.returncode == 0 and code in (200, 204))
+            def _probe_url(url: str, timeout_s_local: int) -> tuple[bool, float | None, int | None]:
+                t0 = time.time()
+                cmd = [curl, "-sS", "-m", str(timeout_s_local), "--socks5-hostname", f"127.0.0.1:{socks_port}", "-o", "-", "-w", "\n__CODE__:%{http_code}", url]
+                p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s_local + 5)
+                latency_ms = (time.time() - t0) * 1000
+                code_local = None
+                body = p.stdout or ""
+                if "__CODE__:" in body:
+                    _, _, tail = body.rpartition("__CODE__:")
+                    try:
+                        code_local = int(tail.strip())
+                    except Exception:
+                        code_local = None
+                return (p.returncode == 0 and code_local in (200, 204), latency_ms, code_local)
+
+            ok = False
+            latency = None
+            # HTTPS first; on Windows schannel-through-SOCKS failures (rc 35) fall back to plain HTTP
+            # so the gate still measures real tunnel liveness instead of returning false negatives.
+            for probe_url in (
+                "https://www.gstatic.com/generate_204",
+                "https://cp.cloudflare.com/generate_204",
+                "http://cp.cloudflare.com/generate_204",
+                "http://www.gstatic.com/generate_204",
+            ):
+                ok, latency, _code = _probe_url(probe_url, timeout_s)
+                if ok:
+                    break
             if not ok:
                 return (False, None)
 
@@ -1271,7 +1286,10 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
             dl_urls = [
                 f"https://speed.cloudflare.com/__down?bytes={dl_bytes}",
                 f"https://cp.cloudflare.com/__down?bytes={dl_bytes}",
+                f"http://speed.cloudflare.com/__down?bytes={dl_bytes}",
+                f"http://cp.cloudflare.com/__down?bytes={dl_bytes}",
                 "https://proof.ovh.net/files/1Mb.dat",
+                "http://proof.ovh.net/files/1Mb.dat",
             ]
             dl_ok = False
             for dl_url in dl_urls:
