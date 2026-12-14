@@ -1,6 +1,7 @@
 ﻿import json
+import os
 import pathlib
-from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl
+from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SNAP = ROOT / "generated" / "free_snapshot.json"
@@ -45,10 +46,26 @@ RU_DNS_DOMAINS = [
 
 def smart_dns():
     servers = [
-        {"address": "https://77.88.8.8/dns-query", "domains": RU_DNS_DOMAINS, "skipFallback": True, "queryStrategy": "UseIPv4"},
+        {
+            "address": "https://77.88.8.8/dns-query",
+            "domains": RU_DNS_DOMAINS,
+            "skipFallback": True,
+            "queryStrategy": "UseIPv4",
+        },
     ]
-    for address in ("https://dns.dns-ai.ru/dns-query", "https://xbox-dns.ru/dns-query", "https://dns.comms.one/dns-query"):
-        servers.append({"address": address, "domains": AI_DNS_DOMAINS, "skipFallback": True, "queryStrategy": "UseIPv4"})
+    for address in (
+        "https://dns.dns-ai.ru/dns-query",
+        "https://xbox-dns.ru/dns-query",
+        "https://dns.comms.one/dns-query",
+    ):
+        servers.append(
+            {
+                "address": address,
+                "domains": AI_DNS_DOMAINS,
+                "skipFallback": True,
+                "queryStrategy": "UseIPv4",
+            }
+        )
     servers.append({"address": "https://1.1.1.1/dns-query", "queryStrategy": "UseIPv4"})
     servers.append({"address": "localhost"})
     return {"servers": servers}
@@ -68,9 +85,7 @@ PLACEHOLDER_HOSTS = {"0.0.0.0", "127.0.0.1", "localhost", "::", "::1"}
 
 
 def is_placeholder(link: str) -> bool:
-    """Reject template/placeholder nodes ("Обновите ссылку", 0.0.0.0:2) that upstream
-    snapshots sometimes carry as the first entries: they import fine but never connect,
-    which is exactly what produced dead profiles and N/A ping."""
+    """Reject template/placeholder nodes that import fine but never connect."""
     try:
         p = urlsplit(link)
         host = (p.hostname or "").lower()
@@ -84,6 +99,15 @@ def is_placeholder(link: str) -> bool:
         return bool(uuid) and set(uuid) <= {"0", "-"}
     except Exception:
         return True
+
+
+def pick_priority_link() -> str:
+    """Priority node from env/secret (Alwaysdata). Never hardcode or log the value."""
+    for key in ("PRIORITY_VLESS_LINK", "ALWAYSDATA_PRIORITY_LINK"):
+        raw = str(os.environ.get(key) or "").strip()
+        if raw.startswith("vless://") and not is_placeholder(raw):
+            return raw
+    return ""
 
 
 def pick_links(data):
@@ -132,11 +156,26 @@ def build_vless_outbound(link: str, tag: str):
         out = {
             "tag": tag,
             "protocol": "vless",
-            "settings": {"vnext": [{"address": host, "port": int(port), "users": [{"id": uuid, "encryption": "none", **({"flow": flow} if flow else {})}]}]},
+            "settings": {
+                "vnext": [
+                    {
+                        "address": host,
+                        "port": int(port),
+                        "users": [{"id": uuid, "encryption": "none", **({"flow": flow} if flow else {})}],
+                    }
+                ]
+            },
             "streamSettings": {"network": net, "security": sec},
         }
         if sec == "reality":
-            out["streamSettings"]["realitySettings"] = {"show": False, "fingerprint": fp, "serverName": sni, "publicKey": pbk, "shortId": sid, "spiderX": q.get("spx") or "/"}
+            out["streamSettings"]["realitySettings"] = {
+                "show": False,
+                "fingerprint": fp,
+                "serverName": sni,
+                "publicKey": pbk,
+                "shortId": sid,
+                "spiderX": q.get("spx") or "/",
+            }
         elif sec == "tls":
             out["streamSettings"]["tlsSettings"] = {"serverName": sni, "allowInsecure": False, "fingerprint": fp}
         if net == "ws":
@@ -155,11 +194,39 @@ def tg_config(proxy_link: str):
         "inbounds": [],
         "outbounds": [proxy, {"tag": "direct", "protocol": "freedom"}, {"tag": "block", "protocol": "blackhole"}],
         "observatory": {"subjectSelector": ["tg-proxy"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
-        "routing": {"domainStrategy": "AsIs", "rules": [
-            {"type": "field", "ip": ["91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24"], "outboundTag": "tg-proxy"},
-            {"type": "field", "domain": ["domain:telegram.org", "domain:t.me", "domain:tdesktop.com", "domain:telegra.ph", "domain:telegram.me", "domain:telesco.pe", "domain:tg.dev"], "outboundTag": "tg-proxy"},
-            {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
-        ]},
+        "routing": {
+            "domainStrategy": "AsIs",
+            "rules": [
+                {
+                    "type": "field",
+                    "ip": [
+                        "91.108.4.0/22",
+                        "91.108.8.0/22",
+                        "91.108.12.0/22",
+                        "91.108.16.0/22",
+                        "91.108.20.0/22",
+                        "91.108.56.0/22",
+                        "149.154.160.0/20",
+                        "185.76.151.0/24",
+                    ],
+                    "outboundTag": "tg-proxy",
+                },
+                {
+                    "type": "field",
+                    "domain": [
+                        "domain:telegram.org",
+                        "domain:t.me",
+                        "domain:tdesktop.com",
+                        "domain:telegra.ph",
+                        "domain:telegram.me",
+                        "domain:telesco.pe",
+                        "domain:tg.dev",
+                    ],
+                    "outboundTag": "tg-proxy",
+                },
+                {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
+            ],
+        },
     }
 
 
@@ -170,13 +237,23 @@ def direct_ru_config():
         "dns": smart_dns(),
         "outbounds": [
             {"tag": "direct-clean", "protocol": "freedom", "settings": {}},
-            {"tag": "direct", "protocol": "freedom", "settings": {"fragment": {"packets": "tlshello", "length": "10-20", "interval": "3-10", "maxSplit": "100"}, "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}]}},
+            {
+                "tag": "direct",
+                "protocol": "freedom",
+                "settings": {
+                    "fragment": {"packets": "tlshello", "length": "10-20", "interval": "3-10", "maxSplit": "100"},
+                    "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}],
+                },
+            },
         ],
         "observatory": {"subjectSelector": ["direct", "direct-clean"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
-        "routing": {"domainStrategy": "AsIs", "rules": [
-            {"type": "field", "domain": RU_DNS_DOMAINS, "outboundTag": "direct-clean"},
-            {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
-        ]},
+        "routing": {
+            "domainStrategy": "AsIs",
+            "rules": [
+                {"type": "field", "domain": RU_DNS_DOMAINS, "outboundTag": "direct-clean"},
+                {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
+            ],
+        },
     }
 
 
@@ -187,7 +264,11 @@ def reserve_config(proxy_link: str):
         return None
     proxy["streamSettings"] = proxy.get("streamSettings") or {}
     proxy["streamSettings"]["sockopt"] = {"dialerProxy": "zapret-desync"}
-    zapret = {"tag": "zapret-desync", "protocol": "freedom", "settings": {"fragment": {"packets": "tlshello", "length": "1-3", "interval": "5-15"}, "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}]}}
+    zapret = {
+        "tag": "zapret-desync",
+        "protocol": "freedom",
+        "settings": {"fragment": {"packets": "tlshello", "length": "1-3", "interval": "5-15"}, "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}]},
+    }
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [],
@@ -201,11 +282,12 @@ def main():
     data = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     links = pick_links(data)
     emergency = pick_emergency(data)
+    priority = pick_priority_link()
     # Only real, non-placeholder nodes may own the "Auto"/"Telegram" slots. When the
     # free pool is empty the Cloudflare Worker bridge (live by construction) takes over.
     pool = links + [l for l in emergency if l.split("#", 1)[0] not in {x.split("#", 1)[0] for x in links}]
-    best = pool[0] if pool else ""
-    second = pool[1] if len(pool) > 1 else best
+    best = priority or (pool[0] if pool else "")
+    second = pool[1] if len(pool) > 1 else (pool[0] if pool else best)
     out = []
     if best:
         out.append(rename(best, NAMES[0]))

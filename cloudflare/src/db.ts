@@ -20,8 +20,13 @@ export interface Env {
   PLAVER_MARKER?: string;
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
+  CRYPTOBOT_API_TOKEN?: string;
   ONEPLAT_SHOP_ID?: string;
   ONEPLAT_SECRET_KEY?: string;
+  SNAPEX_API_KEY?: string;
+  SNAPEX_WEBHOOK_SECRET?: string;
+  ROLLYPAY_API_KEY?: string;
+  ROLLYPAY_WEBHOOK_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;

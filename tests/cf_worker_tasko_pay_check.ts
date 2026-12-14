@@ -1,0 +1,176 @@
+﻿import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+async function hmacHex(secret: string, raw: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(raw));
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function sha256Bytes(text: string): Promise<ArrayBuffer> {
+  return await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+}
+async function hmacHexWithKeyBytes(keyBytes: ArrayBuffer, raw: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function makeFakeD1() {
+  const processed = new Set<string>();
+  const payments: any[] = [];
+  const state: any = { processed, payments, paymentLogInserts: 0 };
+  return {
+    state,
+    prepare(sql: string) {
+      const stmt: any = { _sql: sql, _binds: [] as any[] };
+      stmt.bind = (...args: any[]) => { stmt._binds = args; return stmt; };
+      stmt.first = async () => {
+        if (sql.includes("FROM payments") && sql.includes("payload_json")) {
+          const [tx] = stmt._binds;
+          return payments.find((p) => p.tx_id === tx) || null;
+        }
+        if (sql.includes("SELECT status FROM payments WHERE order_id=?")) {
+          const [order] = stmt._binds;
+          const p = payments.find((x) => x.order_id === order);
+          return p ? { status: p.status } : null;
+        }
+        return null;
+      };
+      stmt.all = async () => ({ results: [] });
+      stmt.run = async () => {
+        if (sql.includes("INSERT OR IGNORE INTO processed_payments")) {
+          const [eventId, provider] = stmt._binds;
+          const key = `${provider}|${eventId}`;
+          if (processed.has(key)) return { meta: { changes: 0 } };
+          processed.add(key);
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT INTO payments") && sql.includes("ON CONFLICT(tx_id)")) {
+          const [tx_id, status, amount_rub, user_id, plan, payload_json] = stmt._binds;
+          const ex = payments.find((p) => p.tx_id === tx_id);
+          if (ex) Object.assign(ex, { status, amount_rub, user_id: user_id || ex.user_id, plan: plan || ex.plan, payload_json });
+          else payments.push({ tx_id, provider: "snapex", status, amount_rub, user_id, plan, payload_json });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("UPDATE payments SET payload_json")) {
+          const [payload_json, _now, tx] = stmt._binds;
+          const p = payments.find((x) => x.tx_id === tx);
+          if (p) p.payload_json = payload_json;
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT OR IGNORE INTO payments_log")) {
+          state.paymentLogInserts += 1;
+          return { meta: { changes: 1 } };
+        }
+        return { meta: { changes: 1 } };
+      };
+      return stmt;
+    },
+  };
+}
+
+async function main() {
+  const root = resolve(import.meta.dirname || ".", "..");
+  const workerSrc = readFileSync(resolve(root, "cloudflare/worker.ts"), "utf8");
+  for (const needle of [
+    "/api/pay/create",
+    "/api/webhook/snapex",
+    "/api/webhook/rollypay",
+    "/api/webhook/cryptopay",
+    "/api/webhook/stars",
+    "handlePayCreate",
+    "handleSnapexWebhook",
+    "handleRollyPayWebhook",
+    'provider_brand: "TASKO PAY"',
+  ]) {
+    assert(workerSrc.includes(needle), `worker.ts missing ${needle}`);
+  }
+
+  const router: any = await import("../cloudflare/src/payments/router.ts");
+  const cryptoMod: any = await import("../cloudflare/src/payments/crypto.ts");
+  const snapexMod: any = await import("../cloudflare/src/payments/snapex.ts");
+  const rollyMod: any = await import("../cloudflare/src/payments/rollypay.ts");
+
+  assert.equal(router.parseMethod("sbp"), "sbp");
+  assert.equal(router.parseMethod("card"), "card");
+  assert.equal(router.parseMethod("crypto"), "crypto");
+  assert.equal(router.parseMethod("stars"), "stars");
+  assert.equal(router.parseMethod("rub_card"), "card");
+  assert.equal(router.parseMethod("yookassa"), "card");
+  assert.equal(router.parseMethod("weird"), null);
+  assert.match(router.buildOrderId("m1", "12345"), /^taskopay\|m1\|12345\|\d+\|/);
+
+  const basePlan = { id: "m1", title: "1 месяц", days: 30, price_rub: 199, price_stars: 199, yoomoney_target: "t" };
+  const noCfg = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "sbp", userId: "1", orderId: "taskopay|m1|1|1|x", origin: "https://example.test" });
+  assert.equal(noCfg.ok, false);
+  assert.equal(noCfg.provider_brand, "TASKO PAY");
+  const noCrypto = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "crypto", userId: "1", orderId: "taskopay|m1|1|1|x" });
+  assert.equal(noCrypto.ok, false);
+  assert.equal(noCrypto.provider_brand, "TASKO PAY");
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.includes("api.telegram.org/botTEST/createInvoiceLink")) {
+      return new Response(JSON.stringify({ ok: true, result: "https://t.me/$invoice_stars_test" }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return origFetch(url, init);
+  };
+  try {
+    const stars = await router.createTaskoPayPayment({ env: { BOT_TOKEN: "TEST" }, plan: basePlan, method: "stars", userId: "42", orderId: "taskopay|m1|42|1|x" });
+    assert.equal(stars.ok, true);
+    assert.equal(stars.provider_brand, "TASKO PAY");
+    assert.match(String(stars.payment_url || ""), /t\.me\/\$invoice/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  const raw = JSON.stringify({ update_type: "invoice_paid", payload: { invoice_id: 99 } });
+  const token = "CRYPTOTOKEN";
+  const goodSig = await hmacHexWithKeyBytes(await sha256Bytes(token), raw);
+  const good = await cryptoMod.verifyCryptoPayWebhook(new Request("https://edge.test/api/webhook/cryptopay", { method: "POST", body: raw, headers: { "crypto-pay-api-signature": goodSig } }), { CRYPTOBOT_API_TOKEN: token });
+  assert.equal(good.ok, true);
+  const bad = await cryptoMod.verifyCryptoPayWebhook(new Request("https://edge.test/api/webhook/cryptopay", { method: "POST", body: raw, headers: { "crypto-pay-api-signature": "deadbeef" } }), { CRYPTOBOT_API_TOKEN: token });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, "invalid_signature");
+
+  const snapRaw = JSON.stringify({ id: "tx1", status: "paid", amount: 199 });
+  const snapSecret = "snapsecret";
+  const snapSig = await hmacHex(snapSecret, snapRaw);
+  const snapOk = await snapexMod.verifySnapexWebhook(new Request("https://edge.test/api/webhook/snapex", { method: "POST", body: snapRaw, headers: { "webhook-signature": snapSig } }), { SNAPEX_WEBHOOK_SECRET: snapSecret });
+  assert.equal(snapOk.ok, true);
+  const snapBad = await snapexMod.verifySnapexWebhook(new Request("https://edge.test/api/webhook/snapex", { method: "POST", body: snapRaw, headers: { "webhook-signature": "bad" } }), { SNAPEX_WEBHOOK_SECRET: snapSecret });
+  assert.equal(snapBad.ok, false);
+
+  const rpOk = await rollyMod.verifyRollyPayWebhook(new Request("https://edge.test/api/webhook/rollypay", { method: "POST", body: JSON.stringify({ status: "succeeded", id: "1" }), headers: { "x-webhook-secret": "rs" } }), { ROLLYPAY_WEBHOOK_SECRET: "rs" });
+  assert.equal(rpOk.ok, true);
+  const rpBad = await rollyMod.verifyRollyPayWebhook(new Request("https://edge.test/api/webhook/rollypay", { method: "POST", body: "{}", headers: { "x-webhook-secret": "nope" } }), { ROLLYPAY_WEBHOOK_SECRET: "rs" });
+  assert.equal(rpBad.ok, false);
+
+  const mod: any = await import("../cloudflare/worker.ts");
+  const worker = mod.default || mod;
+  const env: any = { LICENSE_SECRET: "test-secret", BOT_TOKEN: "", DB: makeFakeD1(), PAGES_ORIGIN: "https://taskovpn-sub.pages.dev" };
+  const res = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "sbp", user_id: "123" }) }), env);
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.equal(body.provider_brand, "TASKO PAY");
+  assert.equal(body.ok, false);
+
+  const badMethodRes = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "paypal", user_id: "123" }) }), env);
+  assert.equal(badMethodRes.status, 400);
+  const badMethodBody: any = await badMethodRes.json();
+  assert.equal(badMethodBody.provider_brand, "TASKO PAY");
+
+  // Idempotency contract (same SQL used by worker): second insert is ignored.
+  const db = makeFakeD1();
+  const ins1 = await db.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)").bind("evt_1", "snapex", 123, 199, 1).run();
+  const ins2 = await db.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)").bind("evt_1", "snapex", 123, 199, 1).run();
+  assert.equal((ins1 as any).meta.changes, 1);
+  assert.equal((ins2 as any).meta.changes, 0);
+
+  console.log("OK cf_worker_tasko_pay_check");
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

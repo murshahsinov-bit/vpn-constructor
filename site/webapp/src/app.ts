@@ -122,7 +122,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       if (isTrial) {
         el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · бесплатно</div></div><div class="plan-actions"><button class="small-btn primary" data-trial-plan="1" data-plan="${p.id}">Активировать</button></div>`;
       } else {
-        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="oneplat_card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="oneplat_sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoBot</button></div>`;
+        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">Крипто</button></div>`;
       }
       root.appendChild(el);
     });
@@ -220,43 +220,104 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     } catch {}
     window.open(u, "_blank");
   }
-  async function buy(planId, method){
+
+  function showPayModal({ title, status, url, qrData }: any) {
+    const modal = $("#payModal");
+    const statusEl = $("#payModalStatus");
+    const hintEl = $("#payModalHint");
+    const qrWrap = $("#payQrWrap");
+    const qrEl = $("#payQr");
+    const linkEl = $("#payOpenLink") as HTMLAnchorElement | null;
+    if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "TASKO PAY";
+    if (statusEl) statusEl.textContent = status || "Подготовка платежа…";
+    if (hintEl) hintEl.textContent = "Платёж обрабатывается через TASKO PAY.";
+    if (qrEl) qrEl.innerHTML = "";
+    if (qrWrap) qrWrap.classList.add("hidden");
+    if (linkEl) { linkEl.style.display = "none"; linkEl.classList.add("hidden"); linkEl.href = "#"; }
+
+    const qrValue = String(qrData || url || "").trim();
+    if (qrValue && qrEl && qrWrap) {
+      try {
+        const W = window as any;
+        if (W.QRCode) {
+          if (typeof W.QRCode.toCanvas === "function") {
+            const canvas = document.createElement("canvas");
+            qrEl.appendChild(canvas);
+            W.QRCode.toCanvas(canvas, qrValue, { width: 220, margin: 1 });
+          } else {
+            new W.QRCode(qrEl, { text: qrValue, width: 220, height: 220, correctLevel: W.QRCode.CorrectLevel?.M });
+          }
+          qrWrap.classList.remove("hidden");
+        }
+      } catch {}
+    }
+
+    if (url && linkEl) {
+      linkEl.href = url;
+      linkEl.style.display = "block";
+      linkEl.classList.remove("hidden");
+    }
+    if (modal) { modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); }
+  }
+
+  function hidePayModal() {
+    const modal = $("#payModal");
+    if (modal) { modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); }
+  }
+
+  async function buy(planId: any, method: any){
+    const m = String(method || "").trim().toLowerCase();
     if(!state.initData){
       openBotFallback(`https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
       return;
     }
     try{
-      if(method==="stars"){
-        const res=await api("/api/webapp/stars-invoice",{method:"POST",body:{initData:state.initData,plan_id:planId}});
-        if(res?.ok && res.invoice_link){
-          if(tg?.openInvoice){ tg.openInvoice(res.invoice_link,(status)=>{ if(status==="paid"){ toast("Оплата прошла"); loadProfile().catch(()=>{}); } else if(status==="cancelled"){ toast("Оплата отменена"); } }); }
-          else { window.open(res.invoice_link,"_blank"); }
-          return;
+      showPayModal({ title: "TASKO PAY", status: "Создаём платёж…", url: "", qrData: "" });
+      const tgId = String((tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""));
+      const res = await api("/api/pay/create", {
+        method: "POST",
+        body: { initData: state.initData, plan_id: planId, method: m, user_id: tgId }
+      });
+
+      if (!res?.ok) {
+        hidePayModal();
+        const fallback = (res as any)?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`;
+        toast("Не удалось создать платёж. Откроем оплату в боте.");
+        openBotFallback(fallback);
+        return;
+      }
+
+      const url = String((res as any).payment_url || (res as any).invoice_link || "").trim();
+      const qrData = String((res as any).qr_data || "").trim();
+
+      if (m === "stars" && url) {
+        hidePayModal();
+        if (tg?.openInvoice) {
+          tg.openInvoice(url, (status: any) => {
+            if (status === "paid") { toast("Оплата прошла"); loadProfile().catch(() => {}); }
+            else if (status === "cancelled") { toast("Оплата отменена"); }
+          });
+        } else {
+          window.open(url, "_blank");
         }
-        if (res?.fallback_bot_url) { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url); return; }
-        toast(res?.message||"Не удалось создать счёт Stars");
         return;
       }
-      if(method==="oneplat_card"||method==="oneplat_sbp"){
-        const m=method==="oneplat_sbp"?"sbp":"card";
-        const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
-        const res=await api("/api/webapp/oneplat",{method:"POST",body:{initData:state.initData,plan_id:planId,method:m,tg_id:tgId,initDataUnsafe:tg?.initDataUnsafe||null}});
-        if(res?.ok && res.redirect_url){ if(tg?.openLink) tg.openLink(res.redirect_url); else window.open(res.redirect_url,"_blank"); return; }
-        openBotFallback(res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
-        return;
+
+      showPayModal({
+        title: "TASKO PAY",
+        status: qrData ? "Отсканируйте QR-код или нажмите кнопку ниже." : "Нажмите кнопку ниже, чтобы перейти к оплате.",
+        url,
+        qrData,
+      });
+
+      if (url && !qrData && (m === "card" || m === "crypto")) {
+        try { if (tg?.openLink) tg.openLink(url); else window.open(url, "_blank"); } catch {}
       }
-      if(method==="crypto"){
-        const res=await api("/api/webapp/cryptobot",{method:"POST",body:{initData:state.initData,plan_id:planId}});
-        const url=res?.pay_url||res?.bot_invoice_url||res?.mini_app_invoice_url;
-        if(res?.ok && url){ if(tg?.openLink) tg.openLink(url); else window.open(url,"_blank"); return; }
-        if (res?.fallback_bot_url || res?.reason==="not_configured") { toast("Откроем оплату в боте"); openBotFallback(res.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`); return; }
-        toast(res?.message||"Не удалось создать счёт CryptoBot");
-        return;
-      }
-    } catch(e){
+      return;
+    } catch(e: any){
+      hidePayModal();
       const d=e?.data||{};
       const fallback = d.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`;
-      // Never show raw HTTP 500 to user; smoothly continue in bot.
       openBotFallback(fallback);
       return;
     }
@@ -299,6 +360,8 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const aiOpen=$("#aiOpenBtn"); if(aiOpen) aiOpen.addEventListener("click", openAiModal);
     const aiClose=$("#aiModalClose"); if(aiClose) aiClose.addEventListener("click", closeAiModal);
     const aiModal=$("#aiModal"); if(aiModal) aiModal.addEventListener("click", (e)=>{ if(e.target.id==="aiModal") closeAiModal(); });
+    const payClose=$("#payModalClose"); if(payClose) payClose.addEventListener("click", hidePayModal);
+    const payModal=$("#payModal"); if(payModal) payModal.addEventListener("click", (e)=>{ if((e.target as any).id==="payModal") hidePayModal(); });
     const aiSend=$("#aiSendBtn"); if(aiSend) aiSend.addEventListener("click", sendAiQuestion);
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
             const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{

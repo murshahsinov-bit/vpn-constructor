@@ -2,6 +2,11 @@
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
  * Uses D1, Cache API and GitHub snapshot.
  */
+import { createTaskoPayPayment, buildOrderId, parseMethod } from "./src/payments/router.ts";
+import { verifySnapexWebhook } from "./src/payments/snapex.ts";
+import { verifyRollyPayWebhook, rollyPayPaid } from "./src/payments/rollypay.ts";
+import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
+
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
   exec(query: string): Promise<unknown>;
@@ -26,6 +31,10 @@ interface Env {
   CRYPTOBOT_API_TOKEN?: string;
   ONEPLAT_SHOP_ID?: string;
   ONEPLAT_SECRET_KEY?: string;
+  SNAPEX_API_KEY?: string;
+  SNAPEX_WEBHOOK_SECRET?: string;
+  ROLLYPAY_API_KEY?: string;
+  ROLLYPAY_WEBHOOK_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;
@@ -2708,6 +2717,138 @@ async function handleOneplatWebhook(req: Request, env: Env, ctx?: ExecutionConte
   }
 }
 
+async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const origin = req.headers.get("origin");
+  try {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+    const verified = await verifySnapexWebhook(req, env);
+    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
+    const body: any = verified.body || {};
+    const txId = String(body?.id || body?.payment_id || body?.transaction_id || body?.data?.id || body?.data?.payment_id || "");
+    const status = String(body?.status || body?.data?.status || "").toLowerCase();
+    const paid = ["paid", "success", "succeeded", "confirmed", "completed"].includes(status);
+    const meta = body?.metadata || body?.data?.metadata || {};
+    let userId = String(meta?.user_id || meta?.userId || body?.user_id || "");
+    let plan = normalizePlan(String(meta?.plan_id || meta?.plan || body?.plan || "m1"));
+    const orderId = String(body?.order_id || body?.orderId || body?.data?.order_id || "");
+    const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
+    if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
+    const planDef = PLANS.find((p) => p.id === plan);
+    const amount = Math.round(Number(body?.amount ?? body?.data?.amount ?? 0));
+    const expectedRub = Math.round(Number(planDef?.price_rub || 0));
+    const now = Math.floor(Date.now() / 1000);
+    if (env.DB && txId) {
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        .bind(txId, status || "unknown", amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
+    }
+    if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
+    if (!amount || amount !== expectedRub) {
+      await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
+        .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
+      return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+    }
+    try {
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'snapex',?2,?3,?4)")
+        .bind(txId, parseInt(userId) || 0, amount, now).run();
+      if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true });
+    } catch {}
+    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
+    let alreadyIssued = false;
+    try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
+    if (!alreadyIssued) {
+      const days = planDays(plan);
+      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
+        .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
+      await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','paid',?4,?5,?5)")
+        .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
+      try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
+      try { await consumePendingPromo(env, userId); } catch {}
+      try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
+    }
+    return json(200, { ok: true }, origin);
+  } catch (e: any) {
+    return json(200, { ok: true, warning: "processed_with_error" }, origin);
+  }
+}
+
+async function handleRollyPayWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const origin = req.headers.get("origin");
+  try {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+    const verified = await verifyRollyPayWebhook(req, env);
+    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
+    const body: any = verified.body || {};
+    const txId = String(body?.id || body?.payment_id || body?.transaction_id || body?.data?.id || "");
+    const status = String(body?.status || body?.data?.status || "").toLowerCase();
+    const paid = rollyPayPaid(status);
+    const meta = body?.metadata || body?.data?.metadata || {};
+    let userId = String(meta?.user_id || meta?.userId || body?.user_id || "");
+    let plan = normalizePlan(String(meta?.plan_id || meta?.plan || body?.plan || "m1"));
+    const orderId = String(body?.order_id || body?.orderId || body?.data?.order_id || "");
+    const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
+    if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
+    const planDef = PLANS.find((p) => p.id === plan);
+    const amount = Math.round(Number(body?.amount ?? body?.data?.amount ?? 0));
+    const expectedRub = Math.round(Number(planDef?.price_rub || 0));
+    const now = Math.floor(Date.now() / 1000);
+    if (env.DB && txId) {
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'rollypay',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        .bind(txId, status || "unknown", amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
+    }
+    if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
+    if (!amount || amount !== expectedRub) {
+      await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'rollypay',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
+        .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
+      return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+    }
+    try {
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'rollypay',?2,?3,?4)")
+        .bind(txId, parseInt(userId) || 0, amount, now).run();
+      if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true });
+    } catch {}
+    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
+    let alreadyIssued = false;
+    try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
+    if (!alreadyIssued) {
+      const days = planDays(plan);
+      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
+        .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
+      await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'rollypay',?2,?3,'RUB','paid',?4,?5,?5)")
+        .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
+      try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
+      try { await consumePendingPromo(env, userId); } catch {}
+      try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
+    }
+    return json(200, { ok: true }, origin);
+  } catch {
+    return json(200, { ok: true, warning: "processed_with_error" }, origin);
+  }
+}
+
+async function handleStarsWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  // Telegram Stars payments are delivered to /telegram/webhook as successful_payment updates.
+  // This endpoint accepts the same update shape for explicit webhook routing.
+  return handleTelegramWebhook(req, env);
+}
+
+async function notifyPaidUser(env: Env, userId: string, plan: string, days: number, token: string): Promise<void> {
+  const botToken = (env.BOT_TOKEN || "").trim();
+  if (!botToken || !userId || !token) return;
+  let primary = universalSubLink(token, env);
+  try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+  const reserve = universalSubLink(token, env);
+  const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nВаша ссылка подписки (основная, работает в РФ):\n<code>${escapeHtml(primary)}</code>\n\nЗапасная ссылка:\n<code>${escapeHtml(reserve)}</code>`;
+  await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: userId, text: msg, parse_mode: "HTML", disable_web_page_preview: true }),
+  }).catch(() => null);
+}
+
 async function handleSiteSession(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   // Minimal edge implementation: validate license token if provided
@@ -3784,6 +3925,76 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
   return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, active_license: activeLicense, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
 }
 
+
+async function handlePayCreate(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  let body: any = {};
+  try {
+    if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed", provider_brand: "TASKO PAY" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json", provider_brand: "TASKO PAY" }, origin); }
+
+    const planId = String(body?.plan_id || body?.planId || "").trim();
+    const method = parseMethod(body?.method);
+    const initData = String(body?.initData || body?.init_data || "").trim();
+    let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
+
+    if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
+    if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO PAY" }, origin);
+
+    const plan = PLANS.find((p) => p.id === planId);
+    if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
+
+    const botToken = (env.BOT_TOKEN || "").trim();
+    if (initData && botToken) {
+      const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+      if (v.ok && v.user?.id) userId = String(v.user.id);
+    }
+    if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO PAY" }, origin);
+
+    const orderId = buildOrderId(plan.id, userId);
+    const created = await createTaskoPayPayment({
+      env,
+      plan: plan as any,
+      method,
+      userId,
+      orderId,
+      origin: publicBase(env, req),
+    });
+
+    if (created.ok && env.DB && created.transaction_id) {
+      try {
+        const now = Math.floor(Date.now() / 1000);
+        const provider = String(created.provider || "taskopay");
+        await env.DB.prepare(
+          "INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9) " +
+          "ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json"
+        ).bind(
+          String(created.transaction_id),
+          provider,
+          "pending",
+          plan.price_rub,
+          method === "crypto" ? "RUB" : (method === "stars" ? "XTR" : "RUB"),
+          userId,
+          plan.id,
+          JSON.stringify({ source: "taskopay", orderId, method, provider_brand: "TASKO PAY" }).slice(0, 20000),
+          now,
+        ).run();
+      } catch { /* non-blocking */ }
+    }
+
+    return json(created.ok ? 200 : 200, {
+      ok: created.ok,
+      payment_url: created.payment_url || "",
+      qr_data: created.qr_data || "",
+      provider_brand: "TASKO PAY",
+      provider: created.provider || "",
+      transaction_id: created.transaction_id || "",
+      ...(created.ok ? {} : { error: created.error || "payment_create_failed", detail: created.detail || "" }),
+    }, origin);
+  } catch (e: any) {
+    return json(200, { ok: false, error: "payment_create_failed", detail: String(e?.message || e), provider_brand: "TASKO PAY" }, origin);
+  }
+}
 
 async function handleWebappStarsInvoice(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
@@ -5449,6 +5660,7 @@ export default {
       if (path === "/api/webapp/tasks/check") return handleWebappTasksCheck(req, env);
       if (path === "/api/webapp/adsgram/reward") return handleWebappAdsgramReward(req, env);
       if (path === "/api/webapp/payout") return handleWebappPayout(req, env);
+      if (path === "/api/pay/create") return handlePayCreate(req, env);
       if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
       if (path === "/api/webapp/oneplat") return handleWebappOneplat(req, env);
       if (path === "/api/webapp/cryptobot") return handleWebappCryptobot(req, env);
@@ -5465,7 +5677,10 @@ export default {
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
 
       if (path === "/api/webhook/1plat" || path === "/webhook/1plat") return handleOneplatWebhook(req, env, ctx);
-      if (path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
+      if (path === "/api/webhook/snapex" || path === "/webhook/snapex") return handleSnapexWebhook(req, env, ctx);
+      if (path === "/api/webhook/rollypay" || path === "/webhook/rollypay") return handleRollyPayWebhook(req, env, ctx);
+      if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
+      if (path === "/api/webhook/stars" || path === "/webhook/stars") return handleStarsWebhook(req, env, ctx);
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 

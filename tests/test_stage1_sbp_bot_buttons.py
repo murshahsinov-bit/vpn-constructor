@@ -18,11 +18,14 @@ def test_oneplat_webhook_exists_and_verifies_signature():
     assert '/api/webhook/1plat' in t
 
 
-def test_webapp_oneplat_falls_back_to_bot():
+def test_webapp_tasko_pay_falls_back_to_bot():
     t = Path('site/webapp/app.js').read_text(encoding='utf-8')
-    assert "openBotFallback(res?.fallback_bot_url" in t
-    assert "openBotFallback(fallback)" in t
-    assert "/api/webapp/oneplat" in t
+    # Webapp uses unified TASKO PAY endpoint and falls back to bot when payment creation fails/unavailable.
+    assert "/api/pay/create" in t
+    assert "openBotFallback(" in t
+    assert "fallback_bot_url" in t
+    # No direct third-party gateway mentions in webapp flow.
+    assert "/api/webapp/oneplat" not in t
 
 
 def test_bot_keyboard_buttons_normalized():

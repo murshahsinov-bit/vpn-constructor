@@ -160,13 +160,13 @@
         <div class="wizard-pane hidden" id="wizardStep3">
           <div class="selected-summary" id="selectedSummary"></div>
           <p class="muted mb-12">Способ оплаты</p>
-          <div class="pay-methods">
-            <button class="pay-method" data-pay="oneplat_card" type="button"><span class="pay-name">Карта</span><span class="pay-sub">1plat</span></button>
-            <button class="pay-method" data-pay="oneplat_sbp" type="button"><span class="pay-name">СБП</span><span class="pay-sub">1plat</span></button>
-            <button class="pay-method" data-pay="stars" type="button"><span class="pay-name">Telegram Stars</span><span class="pay-sub" id="starsPriceLabel">Stars</span></button>
-            <button class="pay-method" data-pay="crypto" type="button"><span class="pay-name">CryptoBot</span><span class="pay-sub">Криптовалюта</span></button>
+          <div class="pay-methods" id="payMethods">
+            <button class="pay-method" data-pay="card" type="button"><span class="pay-name">Карта РФ</span><span class="pay-sub">TASKO PAY</span></button>
+            <button class="pay-method" data-pay="sbp" type="button"><span class="pay-name">СБП</span><span class="pay-sub">TASKO PAY</span></button>
+            <button class="pay-method" data-pay="stars" type="button"><span class="pay-name">Telegram Stars</span><span class="pay-sub" id="starsPriceLabel">TASKO PAY</span></button>
+            <button class="pay-method" data-pay="crypto" type="button"><span class="pay-name">Криптовалюта</span><span class="pay-sub">TASKO PAY</span></button>
           </div>
-          <p class="hint">Лимит одного платежа — 10 000 ₽. После оплаты доступ активируется автоматически.</p>
+          <p class="hint">Оплата проходит через TASKO PAY. После оплаты доступ активируется автоматически.</p>
           <div class="wizard-nav">
             <button class="secondary-btn" id="backToDevice" type="button">Назад</button>
           </div>
@@ -336,6 +336,26 @@
       </div>
       <div class="modal-body" id="tasksModalBody">
         <div class="muted">Загрузка заданий...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="payModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-head">
+        <div class="modal-title" id="payModalTitle">TASKO PAY</div>
+        <button class="icon-btn" id="payModalClose" type="button" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="payModalBody">
+        <p class="muted" id="payModalStatus">Подготовка платежа…</p>
+        <div id="payQrWrap" class="hidden" style="display:flex;justify-content:center;padding:12px 0;">
+          <div id="payQr" style="padding:12px;background:#fff;border-radius:12px;"></div>
+        </div>
+        <a class="primary-btn hidden" id="payOpenLink" href="#" target="_blank" rel="noopener" style="display:none;margin-top:12px;text-align:center;text-decoration:none;">Перейти к оплате</a>
+        <p class="hint" id="payModalHint" style="margin-top:10px;"></p>
       </div>
     </div>
   </div>
