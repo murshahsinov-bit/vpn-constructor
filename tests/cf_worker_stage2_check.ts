@@ -122,10 +122,19 @@ async function main() {
     }
     // Profile 3: strict network
     assert.match(decodeURIComponent(lines[2].split("#")[1] || ""), /Режим строгой сети/);
-    assert.match(lines[2], /fragmentPackets=tlshello/);
-    assert.match(lines[2], /fp=firefox/);
+    if (lines[2].startsWith("{")) {
+      const strict = JSON.parse(lines[2].split("#")[0]);
+      assert.equal(strict.remarks, "🛡️ Режим строгой сети");
+      assert.equal(strict.ps, "🛡️ Режим строгой сети");
+      const strictJson = JSON.stringify(strict);
+      assert.match(strictJson, /tlshello/);
+      assert.match(strictJson, /tasko-strict-proxy|foreign-exit-node/);
+    } else {
+      assert.match(lines[2], /fragmentPackets=tlshello/);
+      assert.match(lines[2], /fp=firefox/);
+    }
     // Profile 4: reserve cascade (may be JSON)
-    assert.match(decodeURIComponent(lines[3].split("#")[1] || ""), /Резервный путь \(Стабильный\)/);
+    assert.match(decodeURIComponent(lines[3].split("#")[1] || ""), /Резервный путь/);
     assert.ok(lines[3].startsWith("{") || lines[3].includes("worker.example.com"), "reserve should be cascade json or contain emergency");
     // Profile 5: direct RU + AI
     assert.match(decodeURIComponent(lines[4].split("#")[1] || ""), /Прямой доступ \(RU \+ ИИ\)/);

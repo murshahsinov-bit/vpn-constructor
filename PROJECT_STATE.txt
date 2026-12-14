@@ -310,3 +310,14 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Check: `python scripts/check_text_hygiene.py` => OK.
 - Deploy: Pages `https://bfef1d06.taskovpn-sub.pages.dev` (taskovpn-sub/main).
 - Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub/ untouched; vendor/ not committed.
+
+## 2026-12-14 Subscription profiles/names/routing fix (this session)
+- User request: "1. Чистые названия всех 5 профилей..." "2. Починка профилей \"Режим строгой сети\"..." "3. Перегенерируй статические подписки в `sub/`..."
+- Names (exact 5): `⚡ Auto · Приоритет`, `✈️ Только Telegram`, `🛡️ Режим строгой сети`, `🐢 Резервный путь`, `🚀 Прямой доступ (RU + ИИ)` (profile 4 renamed, removed "(Стабильный)").
+- JSON configs now include top-level `remarks` + `ps` and readable first outbound tags (no `:443`): `tasko-tg-proxy`, `tasko-strict-proxy`/`zapret-desync`, `tasko-reserve-proxy`/`zapret-desync`, `tasko-proxy`. VLESS profiles keep name in fragment.
+- Strict mode (`🛡️ Режим строгой сети`): JSON config with `zapret-desync` tlshello fragment + `tasko-strict-proxy` dialerProxy chain. Fallback prefers public Reality node when available; else uses paid emergency/Alwaysdata bridge (gated by `isPaid` so trial does not receive emergency). No more raw fragile fallback as primary path.
+- Direct mode (`🚀 Прямой доступ (RU + ИИ)`): routes Telegram domains (`telegram.org`, `t.me`, `telegram.me`, `tdesktop.com`, `telegra.ph`, `telesco.pe`, `tg.dev`, `cdn-telegram.org`) and Telegram IPs (`91.108.4.0/22`, `91.108.8.0/22`, `91.108.12.0/22`, `91.108.16.0/22`, `91.108.20.0/22`, `91.108.56.0/22`, `149.154.160.0/20`, `185.76.151.0/24`) through working proxy (`tasko-proxy`, paid emergency/fast node), keeps RU domains on `direct-clean`, rest on fragmented `direct`; Smart-DNS preserved.
+- Files: `scripts/build_static_incy_feed.py`, `cloudflare/worker.ts`, `sub/incy.txt` regenerated. Opaque personal `sub/*` files left untouched (not deleted) to avoid corrupting unknown format; dynamic worker feed is fixed.
+- Tests: updated `tests/cf_worker_stage2_check.ts` for new strict JSON/name format; `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 3 warnings.
+- Deploy: worker `taskovpn-edge` version `b18eb7ba-6c00-4e6f-a77b-1a945b4228dc`; Pages `https://e099b164.taskovpn-sub.pages.dev`.
+- Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub files not deleted; vendor/ not committed.

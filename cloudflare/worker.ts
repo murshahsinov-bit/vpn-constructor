@@ -1277,7 +1277,10 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
       { type: "field", outboundTag: opts?.expiredMode ? "block" : "direct", network: "tcp,udp" },
     ],
   };
+  const name = String(opts?.name || "✈️ Только Telegram").trim() || "✈️ Только Telegram";
   const config: any = {
+    remarks: name,
+    ps: name,
     log: { loglevel: "warning" },
     inbounds: [],
     outbounds,
@@ -1353,9 +1356,10 @@ export function buildSmartDnsConfig(): { servers: any[] } {
   };
 }
 
-function buildAntiDpiRuDirectConfig(): string {
-  // Direct RU (no foreign server): fragmented freedom for general traffic,
-  // but clean freedom (no fragment/noises) for RU/bank/gov domains.
+function buildAntiDpiRuDirectConfig(proxyLink?: string | null): string {
+  // Direct RU: Telegram goes through working proxy (Alwaysdata/bridge) when available;
+  // RU/bank/gov domains stay clean-direct; all other traffic uses fragmented freedom.
+  // Smart-DNS is kept for RU + AI domains.
   const freedomFragmented: any = {
     tag: "direct",
     protocol: "freedom",
@@ -1375,22 +1379,53 @@ function buildAntiDpiRuDirectConfig(): string {
     settings: {},
   };
   const cleanDomains = SMART_DNS_RU_DOMAINS;
+  const tgDomains = [
+    "domain:telegram.org",
+    "domain:t.me",
+    "domain:tdesktop.com",
+    "domain:telegra.ph",
+    "domain:telegram.me",
+    "domain:telesco.pe",
+    "domain:tg.dev",
+    "domain:cdn-telegram.org",
+  ];
+  const tgIps = [
+    "91.108.4.0/22",
+    "91.108.8.0/22",
+    "91.108.12.0/22",
+    "91.108.16.0/22",
+    "91.108.20.0/22",
+    "91.108.56.0/22",
+    "149.154.160.0/20",
+    "185.76.151.0/24",
+  ];
+  const outbounds: any[] = [freedomClean, freedomFragmented];
+  const rules: any[] = [];
+  let subject = ["direct", "direct-clean"];
+  const proxy = proxyLink ? buildVlessOutboundFromLink(proxyLink, "tasko-proxy") : null;
+  if (proxy) {
+    outbounds.unshift(proxy);
+    rules.push({ type: "field", ip: tgIps, outboundTag: "tasko-proxy" });
+    rules.push({ type: "field", domain: tgDomains, outboundTag: "tasko-proxy" });
+    subject = ["tasko-proxy", "direct", "direct-clean"];
+  }
+  rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct-clean" });
+  rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   const config: any = {
+    remarks: "🚀 Прямой доступ (RU + ИИ)",
+    ps: "🚀 Прямой доступ (RU + ИИ)",
     log: { loglevel: "warning" },
     inbounds: [],
     dns: buildSmartDnsConfig(),
-    outbounds: [freedomClean, freedomFragmented],
+    outbounds,
     observatory: {
-      subjectSelector: ["direct", "direct-clean"],
+      subjectSelector: subject,
       probeURL: "https://cp.cloudflare.com/generate_204",
       probeInterval: "1m",
     },
     routing: {
       domainStrategy: "AsIs",
-      rules: [
-        { type: "field", domain: cleanDomains, outboundTag: "direct-clean" },
-        { type: "field", network: "tcp,udp", outboundTag: "direct" },
-      ],
+      rules,
     },
   };
   return JSON.stringify(config);
@@ -1646,6 +1681,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const tgProxy = buildVlessOutboundFromLink(fastNode, "tg-proxy");
     if (tgProxy) {
       const tgCfg: any = {
+        remarks: "✈️ Только Telegram",
+        ps: "✈️ Только Telegram",
         log: { loglevel: "warning" },
         inbounds: [],
         outbounds: [
@@ -1685,6 +1722,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
                 "domain:telegram.me",
                 "domain:telesco.pe",
                 "domain:tg.dev",
+                "domain:cdn-telegram.org",
               ],
               outboundTag: "tg-proxy",
             },
@@ -1736,6 +1774,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const foreignOut = foreignExit ? buildVlessOutboundFromLink(foreignExit, "foreign-exit-node", { dialerProxy: "ru-transit-relay" }) : null;
     if (ruOut && foreignOut) {
       const cfg: any = {
+        remarks: "🛡️ Режим строгой сети",
+        ps: "🛡️ Режим строгой сети",
         log: { loglevel: "warning" },
         inbounds: [],
         outbounds: [zapretOut, ruOut, foreignOut, { tag: "direct", protocol: "freedom" }],
@@ -1753,13 +1793,42 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       strictPushed = true;
     }
   }
-  if (!strictPushed && bypassBase) {
-    // Safe fallback when no live RU relay / build failed: keep current scheme (no RU bridge).
-    pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
+  if (!strictPushed) {
+    // Fallback: prefer public Reality node when available; else paid emergency bridge (tasko gateway) with tlshello fragmentation.
+    const strictProxyLink = bypassBase || (isPaid ? emergencyNorm : "") || fastNode || "";
+    const strictProxy = strictProxyLink ? buildVlessOutboundFromLink(strictProxyLink, "tasko-strict-proxy") : null;
+    if (strictProxy) {
+      (strictProxy as any).streamSettings = (strictProxy as any).streamSettings || {};
+      (strictProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+      const zapretOut: any = {
+        tag: "zapret-desync",
+        protocol: "freedom",
+        settings: {
+          fragment: { packets: "tlshello", length: "1-3", interval: "2-8", maxSplit: "100" },
+          noises: [
+            { type: "rand", packet: "10-20", delay: "2-8" },
+            { type: "rand", packet: "20-40", delay: "5-15" },
+          ],
+        },
+      };
+      const cfg: any = {
+        remarks: "🛡️ Режим строгой сети",
+        ps: "🛡️ Режим строгой сети",
+        log: { loglevel: "warning" },
+        inbounds: [],
+        outbounds: [zapretOut, strictProxy, { tag: "direct", protocol: "freedom" }],
+        observatory: { subjectSelector: ["tasko-strict-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+        routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-strict-proxy" }] },
+      };
+      pushUnique(JSON.stringify(cfg) + "#🛡️ Режим строгой сети");
+      strictPushed = true;
+    } else if (bypassBase) {
+      pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
+    }
   }
 
   // 4) Emergency bridge LAST (triple cascade JSON) for paid users
-  const name4 = '🐢 Резервный путь (Стабильный)';
+  const name4 = '🐢 Резервный путь';
   if (isPaid && emergencyNorm) {
     const zapretOut: any = {
       tag: 'zapret-desync',
@@ -1777,7 +1846,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
           // warp goes through cdn-bridge
           (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
           (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
-          const cfg = {
+          const cfg: any = {
+            remarks: name4,
+            ps: name4,
             log: { loglevel: 'warning' },
             inbounds: [],
             outbounds: [zapretOut, bridgeOut, warpOut],
@@ -1791,7 +1862,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
           pushUnique(JSON.stringify(cfg) + '#' + name4);
         } else {
           // no warp -> 2-step: zapret -> bridge
-          const cfg = {
+          const cfg: any = {
+            remarks: name4,
+            ps: name4,
             log: { loglevel: 'warning' },
             inbounds: [],
             outbounds: [zapretOut, bridgeOut],
@@ -1806,7 +1879,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         }
       } else {
         // no warp -> 2-step
-        const cfg = {
+        const cfg: any = {
+          remarks: name4,
+          ps: name4,
           log: { loglevel: 'warning' },
           inbounds: [],
           outbounds: [zapretOut, bridgeOut],
@@ -1830,8 +1905,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
   }
 
-  // 5) Direct mode (RU IP, no foreign proxy)
-  const antiDpiJson = buildAntiDpiRuDirectConfig();
+  // 5) Direct mode (RU + AI): Telegram via working proxy; rest RU direct + Smart-DNS
+  const antiDpiJson = buildAntiDpiRuDirectConfig((isPaid ? emergencyNorm : "") || fastNode || best || "");
   pushUnique(antiDpiJson + "#🚀 Прямой доступ (RU + ИИ)");
 
   const ordered: string[] = [];
@@ -1839,32 +1914,34 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const frag = l.split("#").slice(1).join("#");
     try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
   });
-  const names = ["⚡ Auto · Приоритет", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Стабильный)", "🚀 Прямой доступ (RU + ИИ)"];
+  const names = ["⚡ Auto · Приоритет", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь", "🚀 Прямой доступ (RU + ИИ)"];
   for (const name of names) {
     const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
   }
   // Guarantee all 5 profiles are present (fallback fill for empty pools/edge cases).
   if (ordered.length < 5) {
-    const fallbackLink = fastNode || bypassBase || emergencyNorm || pool[0] || "";
+    const fallbackLink = fastNode || bypassBase || (isPaid ? emergencyNorm : "") || pool[0] || "";
     for (const name of names) {
       if (ordered.some((l) => {
         const frag = l.split("#").slice(1).join("#");
         try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
       })) continue;
       if (name.includes("Прямой доступ")) {
-        ordered.push(buildAntiDpiRuDirectConfig() + "#" + name);
+        ordered.push(buildAntiDpiRuDirectConfig((isPaid ? emergencyNorm : "") || fastNode || bypassBase || fallbackLink || "") + "#" + name);
       } else if (name.includes("Только Telegram")) {
         const tgProxy = fallbackLink ? buildVlessOutboundFromLink(fallbackLink, "tg-proxy") : null;
         if (tgProxy) {
           const tgCfg: any = {
+            remarks: name,
+            ps: name,
             log: { loglevel: "warning" },
             inbounds: [],
             outbounds: [tgProxy, { tag: "direct", protocol: "freedom" }, { tag: "block", protocol: "blackhole" }],
             observatory: { subjectSelector: ["tg-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
             routing: { domainStrategy: "AsIs", rules: [
               { type: "field", ip: ["91.108.4.0/22","91.108.8.0/22","91.108.12.0/22","91.108.16.0/22","91.108.20.0/22","91.108.56.0/22","149.154.160.0/20","185.76.151.0/24"], outboundTag: "tg-proxy" },
-              { type: "field", domain: ["domain:telegram.org","domain:t.me","domain:tdesktop.com","domain:telegra.ph","domain:telegram.me","domain:telesco.pe","domain:tg.dev"], outboundTag: "tg-proxy" },
+              { type: "field", domain: ["domain:telegram.org","domain:t.me","domain:tdesktop.com","domain:telegra.ph","domain:telegram.me","domain:telesco.pe","domain:tg.dev","domain:cdn-telegram.org"], outboundTag: "tg-proxy" },
               { type: "field", network: "tcp,udp", outboundTag: "direct" },
             ] },
           };

@@ -11,7 +11,7 @@ NAMES = [
     "⚡ Auto · Приоритет",
     "✈️ Только Telegram",
     "🛡️ Режим строгой сети",
-    "🐢 Резервный путь (Стабильный)",
+    "🐢 Резервный путь",
     "🚀 Прямой доступ (RU + ИИ)",
 ]
 
@@ -41,6 +41,28 @@ RU_DNS_DOMAINS = [
     "domain:alfabank.ru",
     "domain:yandex.ru",
     "domain:vk.com",
+]
+
+TELEGRAM_DOMAINS = [
+    "domain:telegram.org",
+    "domain:t.me",
+    "domain:tdesktop.com",
+    "domain:telegra.ph",
+    "domain:telegram.me",
+    "domain:telesco.pe",
+    "domain:tg.dev",
+    "domain:cdn-telegram.org",
+]
+
+TELEGRAM_IPS = [
+    "91.108.4.0/22",
+    "91.108.8.0/22",
+    "91.108.12.0/22",
+    "91.108.16.0/22",
+    "91.108.20.0/22",
+    "91.108.56.0/22",
+    "149.154.160.0/20",
+    "185.76.151.0/24",
 ]
 
 
@@ -185,81 +207,95 @@ def build_vless_outbound(link: str, tag: str):
         return None
 
 
+def with_meta(cfg: dict, name: str) -> dict:
+    cfg["remarks"] = name
+    cfg["ps"] = name
+    return cfg
+
+
 def tg_config(proxy_link: str):
-    proxy = build_vless_outbound(proxy_link, "tg-proxy")
+    proxy = build_vless_outbound(proxy_link, "tasko-tg-proxy")
     if not proxy:
         return None
-    return {
+    return with_meta({
         "log": {"loglevel": "warning"},
         "inbounds": [],
         "outbounds": [proxy, {"tag": "direct", "protocol": "freedom"}, {"tag": "block", "protocol": "blackhole"}],
-        "observatory": {"subjectSelector": ["tg-proxy"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
+        "observatory": {"subjectSelector": ["tasko-tg-proxy"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
         "routing": {
             "domainStrategy": "AsIs",
             "rules": [
-                {
-                    "type": "field",
-                    "ip": [
-                        "91.108.4.0/22",
-                        "91.108.8.0/22",
-                        "91.108.12.0/22",
-                        "91.108.16.0/22",
-                        "91.108.20.0/22",
-                        "91.108.56.0/22",
-                        "149.154.160.0/20",
-                        "185.76.151.0/24",
-                    ],
-                    "outboundTag": "tg-proxy",
-                },
-                {
-                    "type": "field",
-                    "domain": [
-                        "domain:telegram.org",
-                        "domain:t.me",
-                        "domain:tdesktop.com",
-                        "domain:telegra.ph",
-                        "domain:telegram.me",
-                        "domain:telesco.pe",
-                        "domain:tg.dev",
-                    ],
-                    "outboundTag": "tg-proxy",
-                },
+                {"type": "field", "ip": TELEGRAM_IPS, "outboundTag": "tasko-tg-proxy"},
+                {"type": "field", "domain": TELEGRAM_DOMAINS, "outboundTag": "tasko-tg-proxy"},
                 {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
             ],
         },
+    }, NAMES[1])
+
+
+def strict_config(proxy_link: str):
+    """Strict network mode: zapret tlshello fragment + stable bridge/proxy.
+    Uses provided node (public Reality when available, else Alwaysdata bridge)."""
+    proxy = build_vless_outbound(proxy_link, "tasko-strict-proxy")
+    if not proxy:
+        return None
+    proxy["streamSettings"] = proxy.get("streamSettings") or {}
+    proxy["streamSettings"]["sockopt"] = {"dialerProxy": "zapret-desync"}
+    zapret = {
+        "tag": "zapret-desync",
+        "protocol": "freedom",
+        "settings": {
+            "fragment": {"packets": "tlshello", "length": "1-3", "interval": "2-8", "maxSplit": "100"},
+            "noises": [
+                {"type": "rand", "packet": "10-20", "delay": "2-8"},
+                {"type": "rand", "packet": "20-40", "delay": "5-15"},
+            ],
+        },
     }
+    return with_meta({
+        "log": {"loglevel": "warning"},
+        "inbounds": [],
+        "outbounds": [zapret, proxy, {"tag": "direct", "protocol": "freedom"}],
+        "observatory": {"subjectSelector": ["tasko-strict-proxy"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "network": "tcp,udp", "outboundTag": "tasko-strict-proxy"}]},
+    }, NAMES[2])
 
 
-def direct_ru_config():
-    return {
+def direct_ru_config(proxy_link: str | None = None):
+    """Direct mode for RU sites/AI, but Telegram goes through working proxy (Alwaysdata) when available."""
+    outbounds = [
+        {"tag": "direct-clean", "protocol": "freedom", "settings": {}},
+        {
+            "tag": "direct",
+            "protocol": "freedom",
+            "settings": {
+                "fragment": {"packets": "tlshello", "length": "10-20", "interval": "3-10", "maxSplit": "100"},
+                "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}],
+            },
+        },
+    ]
+    rules = [{"type": "field", "domain": RU_DNS_DOMAINS, "outboundTag": "direct-clean"}]
+    subject = ["direct", "direct-clean"]
+    proxy = build_vless_outbound(proxy_link, "tasko-proxy") if proxy_link else None
+    if proxy:
+        outbounds.insert(0, proxy)
+        rules.insert(0, {"type": "field", "ip": TELEGRAM_IPS, "outboundTag": "tasko-proxy"})
+        rules.insert(1, {"type": "field", "domain": TELEGRAM_DOMAINS, "outboundTag": "tasko-proxy"})
+        subject = ["tasko-proxy", "direct", "direct-clean"]
+    rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "direct"})
+    return with_meta({
         "log": {"loglevel": "warning"},
         "inbounds": [],
         "dns": smart_dns(),
-        "outbounds": [
-            {"tag": "direct-clean", "protocol": "freedom", "settings": {}},
-            {
-                "tag": "direct",
-                "protocol": "freedom",
-                "settings": {
-                    "fragment": {"packets": "tlshello", "length": "10-20", "interval": "3-10", "maxSplit": "100"},
-                    "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}],
-                },
-            },
-        ],
-        "observatory": {"subjectSelector": ["direct", "direct-clean"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
-        "routing": {
-            "domainStrategy": "AsIs",
-            "rules": [
-                {"type": "field", "domain": RU_DNS_DOMAINS, "outboundTag": "direct-clean"},
-                {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
-            ],
-        },
-    }
+        "outbounds": outbounds,
+        "observatory": {"subjectSelector": subject, "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
+        "routing": {"domainStrategy": "AsIs", "rules": rules},
+    }, NAMES[4])
 
 
 def reserve_config(proxy_link: str):
     # Static fallback reserve: simple 2-hop (zapret-desync -> proxy). Full 3-hop with WARP is built by worker when WARP is configured.
-    proxy = build_vless_outbound(proxy_link, "cdn-bridge")
+    proxy = build_vless_outbound(proxy_link, "tasko-reserve-proxy")
     if not proxy:
         return None
     proxy["streamSettings"] = proxy.get("streamSettings") or {}
@@ -269,13 +305,13 @@ def reserve_config(proxy_link: str):
         "protocol": "freedom",
         "settings": {"fragment": {"packets": "tlshello", "length": "1-3", "interval": "5-15"}, "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}]},
     }
-    return {
+    return with_meta({
         "log": {"loglevel": "warning"},
         "inbounds": [],
         "outbounds": [zapret, proxy, {"tag": "direct", "protocol": "freedom"}],
-        "observatory": {"subjectSelector": ["cdn-bridge"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
-        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "network": "tcp,udp", "outboundTag": "cdn-bridge"}]},
-    }
+        "observatory": {"subjectSelector": ["tasko-reserve-proxy"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "network": "tcp,udp", "outboundTag": "tasko-reserve-proxy"}]},
+    }, NAMES[3])
 
 
 def main():
@@ -288,18 +324,23 @@ def main():
     pool = links + [l for l in emergency if l.split("#", 1)[0] not in {x.split("#", 1)[0] for x in links}]
     best = priority or (pool[0] if pool else "")
     second = pool[1] if len(pool) > 1 else (pool[0] if pool else best)
+    bridge = emergency[0] if emergency else (best if best else "")
     out = []
     if best:
         out.append(rename(best, NAMES[0]))
+
     tg = tg_config(best) if best else None
     out.append((json.dumps(tg, ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[1]) if tg else (rename(best, NAMES[1]) if best else ""))
-    if second:
-        out.append(rename(second, NAMES[2]))
-    elif best:
-        out.append(rename(best, NAMES[2]))
-    res = reserve_config(best) if best else None
+
+    # Strict mode: prefer public Reality node when available; else fallback to Alwaysdata bridge.
+    strict_proxy = second if links else (bridge or best)
+    strict = strict_config(strict_proxy) if strict_proxy else None
+    out.append((json.dumps(strict, ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[2]) if strict else (rename(second or best, NAMES[2]) if (second or best) else ""))
+
+    res = reserve_config(bridge or best) if (bridge or best) else None
     out.append((json.dumps(res, ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[3]) if res else (rename(best, NAMES[3]) if best else ""))
-    out.append(json.dumps(direct_ru_config(), ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[4])
+
+    out.append(json.dumps(direct_ru_config(bridge or best), ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[4])
     out = [x for x in out if x]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(out[:5]) + ("\n" if out else ""), encoding="utf-8")
