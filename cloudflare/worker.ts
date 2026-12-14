@@ -2903,32 +2903,41 @@ async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContex
     const verified = await verifySnapexWebhook(req, env);
     if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
     const body: any = verified.body || {};
-    const txId = String(body?.id || body?.payment_id || body?.transaction_id || body?.data?.id || body?.data?.payment_id || "");
-    const status = String(body?.status || body?.data?.status || "").toLowerCase();
-    const paid = ["paid", "success", "succeeded", "confirmed", "completed"].includes(status);
-    const meta = body?.metadata || body?.data?.metadata || {};
-    let userId = String(meta?.user_id || meta?.userId || body?.user_id || "");
-    let plan = normalizePlan(String(meta?.plan_id || meta?.plan || body?.plan || "m1"));
-    const orderId = String(body?.order_id || body?.orderId || body?.data?.order_id || "");
+    const data = body?.data && typeof body.data === "object" ? body.data : body;
+    const webhookId = String((verified as any)?.webhookId || "").trim();
+    const txId = String(data?.invoice_id || data?.id || data?.payment_id || data?.transaction_id || body?.invoice_id || body?.id || body?.payment_id || body?.transaction_id || webhookId || "");
+    const status = String(data?.status || body?.status || "").toLowerCase();
+    const eventType = String(body?.type || body?.event || data?.type || "").toLowerCase();
+    // Ship only on paid/final paid state (SnapEX: invoice.paid / status paid).
+    const paid = status === "paid" || eventType === "invoice.paid" || ["success", "succeeded", "confirmed", "completed"].includes(status);
+    const environment = String(data?.environment || body?.environment || "").toLowerCase();
+    const meta = data?.metadata || body?.metadata || {};
+    let userId = String(meta?.user_id || meta?.userId || data?.user_id || body?.user_id || "");
+    let plan = normalizePlan(String(meta?.plan_id || meta?.plan || data?.plan || body?.plan || "m1"));
+    const orderId = String(data?.external_id || data?.order_id || body?.external_id || body?.order_id || meta?.order_id || "");
     const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
     if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
     const planDef = PLANS.find((p) => p.id === plan);
-    const amount = Math.round(Number(body?.amount ?? body?.data?.amount ?? 0));
+    // SnapEX invoice amount can be in price_amount (RUB). Fallback to amount/credit fields.
+    const amountRaw = data?.price_amount ?? data?.amount ?? data?.amount_rub ?? body?.amount ?? body?.price_amount ?? 0;
+    const amount = Math.round(Number(amountRaw || 0));
     const expectedRub = Math.round(Number(planDef?.price_rub || 0));
     const now = Math.floor(Date.now() / 1000);
     if (env.DB && txId) {
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
         .bind(txId, status || "unknown", amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
     }
+    if (environment === "test") return json(200, { ok: true, ignored: "test_environment" }, origin);
     if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
     if (!amount || amount !== expectedRub) {
       await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
         .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
       return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
     }
+    const dedupeId = webhookId || txId;
     try {
       const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'snapex',?2,?3,?4)")
-        .bind(txId, parseInt(userId) || 0, amount, now).run();
+        .bind(dedupeId, parseInt(userId) || 0, amount, now).run();
       if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true });
     } catch {}
     const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);

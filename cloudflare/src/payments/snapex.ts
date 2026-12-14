@@ -145,28 +145,63 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
   }
 }
 
-export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok: boolean; body?: any; error?: string; raw?: string }> {
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok: boolean; body?: any; error?: string; raw?: string; webhookId?: string; timestamp?: number }> {
   const secret = String(env?.SNAPEX_WEBHOOK_SECRET || "").trim();
   const raw = await req.text();
   let body: any = {};
   try { body = raw ? JSON.parse(raw) : {}; } catch { return { ok: false, error: "invalid_json", raw }; }
+
+  const webhookId = String(req.headers.get("Webhook-Id") || req.headers.get("webhook-id") || req.headers.get("x-webhook-id") || "").trim();
+  const tsHeader = String(req.headers.get("Webhook-Timestamp") || req.headers.get("webhook-timestamp") || req.headers.get("x-webhook-timestamp") || "").trim();
+  const ts = Number(tsHeader || "0") || 0;
+
   if (!secret) {
     // Secret is optional per deployment config; accept payload when not configured.
-    return { ok: true, body, raw };
+    return { ok: true, body, raw, webhookId, timestamp: ts };
   }
-  const sig = String(req.headers.get("webhook-signature") || req.headers.get("x-webhook-signature") || "").trim();
-  if (!sig) return { ok: false, error: "missing_signature", body, raw };
+
+  const sig = String(
+    req.headers.get("Webhook-Signature") ||
+    req.headers.get("webhook-signature") ||
+    req.headers.get("x-webhook-signature") ||
+    ""
+  ).trim();
+  if (!sig) return { ok: false, error: "missing_signature", body, raw, webhookId, timestamp: ts };
+
+  // Reject stale timestamps (> 5 minutes) when timestamp is present.
+  if (ts > 0) {
+    const now = Math.floor(Date.now() / 1000);
+    if (Math.abs(now - ts) > 300) return { ok: false, error: "stale_timestamp", body, raw, webhookId, timestamp: ts };
+  }
+
   try {
     const enc = new TextEncoder();
     const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const buf = await crypto.subtle.sign("HMAC", key, enc.encode(raw));
-    const expected = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
-    const expectedB64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-    const normalized = sig.replace(/^sha256=/i, "").trim();
-    const ok = normalized === expected || normalized === expectedB64 || sig === expected || sig === expectedB64;
-    if (!ok) return { ok: false, error: "invalid_signature", body, raw };
+    // Spec: expected = "v1=" + hex(HMAC-SHA256(secret, Webhook-Timestamp + "." + rawBody))
+    const signedPayload = tsHeader ? `${tsHeader}.${raw}` : raw;
+    const buf = await crypto.subtle.sign("HMAC", key, enc.encode(signedPayload));
+    const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const expectedV1 = `v1=${hex}`;
+    const expectedHex = hex;
+
+    // Also support legacy schemes: plain hex/base64 of raw body (no timestamp prefix)
+    const legacyBuf = tsHeader ? await crypto.subtle.sign("HMAC", key, enc.encode(raw)) : buf;
+    const legacyHex = Array.from(new Uint8Array(legacyBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const legacyB64 = btoa(String.fromCharCode(...new Uint8Array(legacyBuf)));
+
+    const normalized = sig.trim();
+    const candidates = [expectedV1, expectedHex, legacyHex, legacyB64, `sha256=${legacyHex}`];
+    const ok = candidates.some((c) => timingSafeEqual(normalized, c));
+    if (!ok) return { ok: false, error: "invalid_signature", body, raw, webhookId, timestamp: ts };
   } catch {
-    return { ok: false, error: "signature_check_failed", body, raw };
+    return { ok: false, error: "signature_check_failed", body, raw, webhookId, timestamp: ts };
   }
-  return { ok: true, body, raw };
+  return { ok: true, body, raw, webhookId, timestamp: ts };
 }
