@@ -25,7 +25,7 @@ interface Env {
   BOT_TOKEN?: string;
   BOT_URL?: string;
   SUPPORT_URL?: string;
-  PLAVER_MARKER?: string;
+  TASKO_MARKER?: string;
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
   CRYPTOBOT_API_TOKEN?: string;
@@ -94,8 +94,8 @@ function publicBase(env: Env, req: Request): string {
   return new URL(req.url).origin;
 }
 
-function plaverMarker(env: Env): string {
-  return String(env.PLAVER_MARKER || "").trim();
+function taskoMarker(env: Env): string {
+  return String(env.TASKO_MARKER || "").trim();
 }
 
 const PLANS = [
@@ -274,7 +274,7 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     const payload = await verifySvs1(token, secret).catch(() => null);
     if (payload && typeof payload.exp === "number") exp = payload.exp;
   }
-  const supportUrl = env.SUPPORT_URL || "https://t.me/SKPbITb";
+  const supportUrl = env.SUPPORT_URL || "https://t.me/taskovpn_help";
   const webUrl = env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev/";
   return [
     "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
@@ -1068,7 +1068,7 @@ function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<strin
     h["announce"] = b64urlEncode(new TextEncoder().encode(`Подписка истекает через ${daysLeft} дн.`)).replace(/-/g, "+").replace(/_/g, "/");
     if (env.SUB_EXPIRE_BUTTON_LINK) h["sub-expire-button-link"] = env.SUB_EXPIRE_BUTTON_LINK;
   }
-  h["support-url"] = env.SUPPORT_URL || "https://t.me/SKPbITb";
+  h["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpn_help";
   return h;
 }
 
@@ -1980,9 +1980,9 @@ async function buildMobileFeed(env: Env, token: string): Promise<string> {
 
 async function handlePlans(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
-  const marker = plaverMarker(env);
+  const marker = taskoMarker(env);
   const cache = getCache();
-  const cacheKey = new Request(new URL(`/api/plans?plaver=${encodeURIComponent(marker)}`, req.url).toString(), { method: "GET" });
+  const cacheKey = new Request(new URL(`/api/plans?marker=${encodeURIComponent(marker)}`, req.url).toString(), { method: "GET" });
   const cached = cache ? await cache.match(cacheKey) : null;
   if (cached) {
     const h = new Headers(cached.headers);
@@ -1990,7 +1990,7 @@ async function handlePlans(req: Request, env: Env): Promise<Response> {
     for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
     return new Response(cached.body, { status: cached.status, headers: h });
   }
-  const body = JSON.stringify({ currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS, plaver_marker: marker });
+  const body = JSON.stringify({ currency: "RUB", trial_days: parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3, star_rub_rate: 1.75, plans: PLANS, tasko_marker: marker });
   const resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=600", ...corsHeaders(origin) } });
   if (cache) await cache.put(cacheKey, resp.clone());
   return resp;
@@ -4033,7 +4033,7 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
   const refMatch = startParam.match(/^(?:ref_|ref)(\d+)$/i);
   if (refMatch) { try { await bindReferral(env, refMatch[1], userId); } catch {} }
   const partner = await getPartnerProfile(env, userId);
-  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, active_license: activeLicense, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/SKPbITb"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
+  return json(200, { ok: true, user: v.user, bot_user: botUser, licenses, active_license: activeLicense, plans: PLANS, referral, ...partner, support_url: (env.SUPPORT_URL || "https://t.me/taskovpn_help"), bot_url: (env.BOT_URL || "https://t.me/taskovpnbot"), site_url: base }, origin);
 }
 
 
@@ -4324,7 +4324,7 @@ async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Respo
 
 const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=12";
 const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
-const TG_SUPPORT_URL = "https://t.me/SKPbITb";
+const TG_SUPPORT_URL = "https://t.me/taskovpn_help";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
 
 async function tgApi(env: Env, method: string, body: any): Promise<any> {
@@ -4378,7 +4378,7 @@ function tgDocsText(env: Env) {
     "",
     "Если что-то не работает — пиши в поддержку. Если купил и передумал — напиши в течение 24 часов, вернём крипту (без соплей и юридических формальностей).",
     "",
-    "Поддержка: @SKPbITb"
+    "Поддержка: @taskovpn_help"
   ].join("\n");
 }
 
@@ -4651,7 +4651,7 @@ async function tgHandleStart(env: Env, chatId: number, from: any) {
     "",
     subLine,
     "Тарифы: 59 / 149 / 249 / 399 ₽.",
-    "Поддержка: @SKPbITb"
+    "Поддержка: @taskovpn_help"
   ].join("\n");
   await tgSendPhoto(env, chatId, tgBannerUrl("welcome.png"), text, { reply_markup: tgMainKeyboard() });
 }
@@ -4841,9 +4841,9 @@ function aiBuiltinAnswer(userMessage: string): string {
   if (q.includes("android") || q.includes("андроид")) return "Для Android: установите TASKO VPN, активируйте ключ из бота и нажмите «Подключить». Если не стартует — проверьте разрешение VPN и интернет.";
   if (q.includes("пробн") || q.includes("trial")) return "Пробный период: 3 дня, 1 раз на пользователя/устройство. Активировать можно в боте или мини-приложении.";
   if (q.includes("тариф") || q.includes("цен") || q.includes("стоим") || q.includes("подписк")) return "Тарифы TASKO VPN: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽. Оплата в боте через TASKO PAY (СБП/карта), Stars или CryptoBot.";
-  if (q.includes("оплат") || q.includes("1plat") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через TASKO PAY (СБП/карта), Stars или CryptoBot. После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @SKPbITb.";
-  if (q.includes("не подключ") || q.includes("ошиб") || q.includes("не работает")) return "Проверьте подписку, интернет и разрешение VPN. В приложении нажмите «Диагностика» и попробуйте переключить сервер. Если не помогло — @SKPbITb.";
-  return "Я могу помочь с установкой TASKO VPN, тарифами, оплатой, пробным периодом и подключением. Опишите проблему подробнее. Если нужен оператор — @SKPbITb.";
+  if (q.includes("оплат") || q.includes("1plat") || q.includes("сбп") || q.includes("карт")) return "Оплата проходит в Telegram-боте через TASKO PAY (СБП/карта), Stars или CryptoBot. После успешной оплаты доступ выдаётся автоматически. Если доступа нет — напишите @taskovpn_help.";
+  if (q.includes("не подключ") || q.includes("ошиб") || q.includes("не работает")) return "Проверьте подписку, интернет и разрешение VPN. В приложении нажмите «Диагностика» и попробуйте переключить сервер. Если не помогло — @taskovpn_help.";
+  return "Я могу помочь с установкой TASKO VPN, тарифами, оплатой, пробным периодом и подключением. Опишите проблему подробнее. Если нужен оператор — @taskovpn_help.";
 }
 async function fetchAiText(url: string, init: RequestInit, timeoutMs = 8000): Promise<string> {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeoutMs);
@@ -4871,7 +4871,7 @@ export function askTaskoAiBuiltin(question: string): string {
     return "Установка: 1) Откройте @taskovpnbot и мини-приложение. 2) Активируйте пробный период (3 дня) или оплатите тариф. 3) Нажмите «Подключить в INCY» / откройте ссылку подписки. Для Android APK — в боте «Вопросы и ответы» → «Скачать клиент».";
   }
   if (has("тариф", "цен", "стоим", "оплат", "stars", "сбп", "карт", "cryptobot", "платеж", "подписк", "руб")) {
-    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (TASKO PAY), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @SKPbITb.";
+    return "Тарифы TASKO VPN: 59 ₽ / 30 дней, 149 ₽ / 90 дней, 249 ₽ / 180 дней, 399 ₽ / 365 дней. Оплата: карта/СБП (TASKO PAY), Telegram Stars, CryptoBot. После оплаты доступ выдаётся автоматически. Поддержка: @taskovpn_help.";
   }
   if (has("пробн", "trial", "бесплат", "3 дня")) {
     return "Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство. Активируйте в боте кнопкой «Пробный период» или в мини-приложении на главной.";
@@ -4880,12 +4880,12 @@ export function askTaskoAiBuiltin(question: string): string {
     return "Реферальная программа: поделитесь своей ссылкой из мини-приложения или бота. Когда приглашённый оплатит подписку, начисляются бонусные дни.";
   }
   if (has("не работа", "ошиб", "не подключ", "подключен", "сбой", "диагност", "медленн")) {
-    return "Что проверить: 1) Подписка активна. 2) Обновите профиль в INCY и попробуйте режим 1 (Авто) или 5. 3) Проверьте интернет без VPN. 4) На Android отключите оптимизацию батареи для VPN. Если не помогло — @SKPbITb.";
+    return "Что проверить: 1) Подписка активна. 2) Обновите профиль в INCY и попробуйте режим 1 (Авто) или 5. 3) Проверьте интернет без VPN. 4) На Android отключите оптимизацию батареи для VPN. Если не помогло — @taskovpn_help.";
   }
   if (has("промокод", "promo", "скидк")) {
     return "Промокод можно ввести в боте (@taskovpnbot → «Промокод») или в мини-приложении во вкладке «Аккаунт». Скидка применится к следующей покупке, бонусные дни — сразу.";
   }
-  return "Я помогаю по TASKO VPN: установка (Android/iOS/INCY), тарифы 59/149/249/399 ₽, оплата (карта/СБП, Stars, CryptoBot), пробный период 3 дня, ссылка подписки, режимы подключения. Напишите вопрос подробнее. Поддержка: @SKPbITb.";
+  return "Я помогаю по TASKO VPN: установка (Android/iOS/INCY), тарифы 59/149/249/399 ₽, оплата (карта/СБП, Stars, CryptoBot), пробный период 3 дня, ссылка подписки, режимы подключения. Напишите вопрос подробнее. Поддержка: @taskovpn_help.";
 }
 
 async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
@@ -4952,7 +4952,7 @@ async function handleAiAsk(req: Request, env: Env): Promise<Response> {
       userKey = `ip:${ip}`;
     }
     const allowed = await aiRateLimitAllow(env, userKey).catch(() => true);
-    if (!allowed) return json(200, { ok: true, answer: "Лимит AI-помощника на сегодня исчерпан (15 запросов в сутки). Напишите @SKPbITb, если нужна помощь прямо сейчас." }, origin);
+    if (!allowed) return json(200, { ok: true, answer: "Лимит AI-помощника на сегодня исчерпан (15 запросов в сутки). Напишите @taskovpn_help, если нужна помощь прямо сейчас." }, origin);
     const context = String(body?.context || "").trim().slice(0, 800);
     const answer = await askTaskoAi(env, trimmed, context).catch(() => askTaskoAiBuiltin(trimmed));
     return json(200, { ok: true, answer: String(answer || askTaskoAiBuiltin(trimmed)) }, origin);
@@ -5315,7 +5315,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isDocs) { await tgSend(env, chatId, tgDocsText(env), { reply_markup: tgMainKeyboard() }); return json(200, { ok: true }); }
       if (isDownload) { await tgSendApk(env, chatId); return json(200, { ok: true }); }
       if (isFaqCmd) { await tgSend(env, chatId, "❓ <b>Вопросы и ответы</b>\n\nВыберите раздел — отвечу быстро и по делу.", { reply_markup: tgFaqKeyboard() }); return json(200, { ok: true }); }
-      if (isFaq) { await tgSend(env, chatId, "💬 <b>Поддержка TASKO VPN</b>\n\nНапишите нам: @SKPbITb\nСайт: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"Написать в поддержку", url:TG_SUPPORT_URL}],[{text:"⬅️ В главное меню", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
+      if (isFaq) { await tgSend(env, chatId, "💬 <b>Поддержка TASKO VPN</b>\n\nНапишите нам: @taskovpn_help\nСайт: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"Написать в поддержку", url:TG_SUPPORT_URL}],[{text:"⬅️ В главное меню", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isQuickKey) {
         const q = await fetchQuickVlessKey(env);
         if (q?.key) {
@@ -5333,9 +5333,9 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       const isAiCmd = cmd === "/ai" || clean === "ии-помощник" || clean === "ии помощник" || lower === "🤖 ии-помощник" || clean === "ai-помощник" || clean.includes("ии-помощник") || (clean.includes("помощник") && clean.includes("ии"));
-      if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Я отвечу в этом чате.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
+      if (isAiCmd) { const q = raw.replace(/^\/ai(?:@[\w_]+)?\s*/i, "").trim(); await setAiDialogMode(env, String(from.id||''), true); if (!q) { await tgSend(env, chatId, "🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Я отвечу в этом чате.", { reply_markup: tgAiKeyboard() }); } else { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @taskovpn_help, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); } else { const answer = await askTaskoAi(env, q, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } } return json(200, { ok: true }); }
       if (clean === "⬅️ в меню" || lower === "в меню" || lower === "menu" || lower === "меню" || lower === "⬅️ меню" || clean.includes("в меню")) { await setAiDialogMode(env, String(from.id||''), false); await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
-      if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @SKPbITb, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
+      if (await getAiDialogMode(env, String(from.id||''))) { const allowed = await aiRateLimitAllow(env, `tg:${from?.id || chatId}`); if (!allowed) { await tgSend(env, chatId, "Лимит ИИ-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @taskovpn_help, если нужен живой ответ.", { reply_markup: tgMainKeyboard() }); await setAiDialogMode(env, String(from.id||''), false); } else { const answer = await askTaskoAi(env, raw, `tg:${from?.id || chatId}`); await tgSend(env, chatId, answer, { reply_markup: tgAiKeyboard() }); } return json(200, { ok: true }); }
       // default: show menu (no dead-end)
       await tgSend(env, chatId, "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:", { reply_markup: tgMainKeyboard() });
       return json(200, { ok: true });
@@ -5958,7 +5958,7 @@ export default {
           "#profile-description: Адаптивная маскировка · Автовыбор лучшего сервера",
           "#profile-update-interval: 1",
           `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
-          "#support-url: " + (env.SUPPORT_URL || "https://t.me/SKPbITb"),
+          "#support-url: " + (env.SUPPORT_URL || "https://t.me/taskovpn_help"),
           "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/"),
           "#announce: TASKO GhostStream — адаптивная маскировка и автовыбор лучшего сервера.",
         ].join("\n");
@@ -5970,7 +5970,7 @@ export default {
         headers["profile-title"] = b64u("⚡ TASKO VPN · GhostStream");
         headers["profile-description"] = b64u("Адаптивная маскировка · Автовыбор лучшего сервера");
         headers["profile-update-interval"] = "1";
-        headers["support-url"] = env.SUPPORT_URL || "https://t.me/SKPbITb";
+        headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpn_help";
         headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/";
         headers["announce"] = b64u("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера. Обновляйте подписку при изменении сети.");
         // Masking/autorouting hints for INCY (free HTTP headers; no premium API)

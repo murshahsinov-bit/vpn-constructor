@@ -61,7 +61,7 @@ fun ShieldAiSupportSheet(
     }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var hint by remember { mutableStateOf("Можно задать короткий вопрос. По сложным случаям помогу перейти к @SKPbITb.") }
+    var hint by remember { mutableStateOf("Можно задать короткий вопрос. По сложным случаям помогу перейти к @taskovpn_help.") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -171,7 +171,7 @@ fun ShieldAiSupportSheet(
                         scope.launch {
                             val answer = askTaskoAi(q)
                             messages.add(AiChatMsg("bot", answer))
-                                    hint = "Можно задать короткий вопрос. По сложным случаям помогу перейти к @SKPbITb."
+                                    hint = "Можно задать короткий вопрос. По сложным случаям помогу перейти к @taskovpn_help."
                             busy = false
                         }
                     },
@@ -222,5 +222,5 @@ private suspend fun askTaskoAi(message: String): String = withContext(Dispatcher
             // try next base
         }
     }
-            "Не удалось связаться с помощником. Попробуйте позже или напишите @SKPbITb."
+            "Не удалось связаться с помощником. Попробуйте позже или напишите @taskovpn_help."
 }

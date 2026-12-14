@@ -17,7 +17,7 @@ export interface Env {
   BOT_TOKEN?: string;
   BOT_URL?: string;
   SUPPORT_URL?: string;
-  PLAVER_MARKER?: string;
+  TASKO_MARKER?: string;
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
   CRYPTOBOT_API_TOKEN?: string;
