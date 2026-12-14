@@ -26,6 +26,7 @@ async function tryProviders(
   providers: Array<(input: any) => Promise<ProviderCreateResult>>,
 ): Promise<ProviderCreateResult> {
   let last: ProviderCreateResult | null = null;
+  let firstRealError: ProviderCreateResult | null = null;
   for (const fn of providers) {
     const r = await fn({
       env: input.env,
@@ -39,7 +40,19 @@ async function tryProviders(
     });
     if (r.ok) return r;
     last = r;
+    const isNotConfigured = /not_configured/i.test(String(r.error || "")) || /not_configured/i.test(String(r.detail || ""));
+    if (!isNotConfigured && !firstRealError) firstRealError = r;
     // if not configured, try next; if failed, also try next as reserve
+  }
+  // Prefer a real provider error over a generic "not_configured" from reserve provider.
+  if (firstRealError) return firstRealError;
+  if (last && /not_configured/i.test(String(last.error || ""))) {
+    return {
+      ok: false,
+      provider: last.provider || "tasko_pay",
+      error: "tasko_pay_unavailable",
+      detail: "СБП/карта временно недоступны. Используйте оплату криптой (CryptoPay) или Stars.",
+    };
   }
   return last || { ok: false, provider: "none", error: "no_provider_available" };
 }

@@ -1,5 +1,5 @@
 ﻿import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 async function hmacHex(secret: string, raw: string): Promise<string> {
@@ -76,7 +76,10 @@ function makeFakeD1() {
 }
 
 async function main() {
-  const root = resolve(import.meta.dirname || ".", "..");
+  const here = import.meta.dirname || process.cwd();
+  let root = resolve(here, "..");
+  if (!existsSync(resolve(root, "cloudflare/worker.ts"))) root = resolve(here, "../..");
+  if (!existsSync(resolve(root, "cloudflare/worker.ts"))) root = process.cwd();
   const workerSrc = readFileSync(resolve(root, "cloudflare/worker.ts"), "utf8");
   for (const needle of [
     "/api/pay/create",
@@ -88,12 +91,19 @@ async function main() {
     "handleSnapexWebhook",
     "handleCrystalPayWebhook",
     'provider_brand: "TASKO PAY"',
+    "tasko_pay_unavailable",
+    "CryptoPay",
   ]) {
     assert(workerSrc.includes(needle), `worker.ts missing ${needle}`);
   }
   for (const banned of ["oneplat", "rollypay", "handleOneplatWebhook", "handleRollyPayWebhook"]) {
     assert(!workerSrc.toLowerCase().includes(banned.toLowerCase()), `worker.ts still contains ${banned}`);
   }
+  // User-facing CryptoBot label renamed to CryptoPay (internal cryptobot identifiers/routes remain for compat)
+  assert(!workerSrc.includes("Оплатить CryptoBot"), "worker.ts still contains user-facing CryptoBot label");
+  assert(!workerSrc.includes("callback_data: \"pay_crypto\"") || workerSrc.includes("CryptoPay"), "crypto button should be CryptoPay");
+  // no raw crystalpay_not_configured leak to users
+  assert(!workerSrc.includes("TASKO PAY: ${reason}"), "worker.ts leaks raw provider reason to user");
 
   const router: any = await import("../cloudflare/src/payments/router.ts");
   const cryptoMod: any = await import("../cloudflare/src/payments/crypto.ts");
@@ -113,6 +123,8 @@ async function main() {
   const noCfg = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "sbp", userId: "1", orderId: "taskopay|m1|1|1|x", origin: "https://example.test" });
   assert.equal(noCfg.ok, false);
   assert.equal(noCfg.provider_brand, "TASKO PAY");
+  assert.equal(noCfg.error, "tasko_pay_unavailable");
+  assert.match(String(noCfg.detail || ""), /CryptoPay|Stars/);
 
   const noCrypto = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "crypto", userId: "1", orderId: "taskopay|m1|1|1|x" });
   assert.equal(noCrypto.ok, false);
@@ -169,6 +181,9 @@ async function main() {
   const body: any = await res.json();
   assert.equal(body.provider_brand, "TASKO PAY");
   assert.equal(body.ok, false);
+  assert.match(String(body.detail || ""), /CryptoPay|Stars/);
+  assert.doesNotMatch(String(body.detail || ""), /crystalpay_not_configured/i);
+  assert.doesNotMatch(String(body.error || ""), /crystalpay_not_configured/i);
 
   const badMethodRes = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "paypal", user_id: "123" }) }), env);
   assert.equal(badMethodRes.status, 400);

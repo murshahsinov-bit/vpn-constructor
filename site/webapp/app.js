@@ -1,5 +1,6 @@
 (() => {
   const tg = window.Telegram?.WebApp;
+  try { if (tg) { tg.ready(); tg.expand?.(); } } catch (_) {}
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
@@ -121,7 +122,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       if (isTrial) {
         el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · бесплатно</div></div><div class="plan-actions"><button class="small-btn primary" data-trial-plan="1" data-plan="${p.id}">Активировать</button></div>`;
       } else {
-        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">Крипто</button></div>`;
+        el.innerHTML=`<div class="plan-main"><div class="plan-title">${p.title}</div><div class="plan-meta">${p.days} дн. · ${rub} ₽ · ${stars} Stars</div></div><div class="plan-actions"><button class="small-btn primary" data-buy="card" data-plan="${p.id}">Карта</button><button class="small-btn" data-buy="sbp" data-plan="${p.id}">СБП</button><button class="small-btn" data-buy="stars" data-plan="${p.id}">Stars</button><button class="small-btn" data-buy="crypto" data-plan="${p.id}">CryptoPay</button></div>`;
       }
       root.appendChild(el);
     });
