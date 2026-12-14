@@ -106,6 +106,67 @@ const SYSTEM_PROMPT = "Ты — техподдержка TASKO VPN. Отвеча
 
 const FALLBACK_ANSWER = "Я помогаю по TASKO VPN: подключение (Android/iOS/INCY), тарифы 59/149/249/399 ₽, оплата (TASKO PAY, Stars, CryptoPay), пробный период 3 дня, ссылка подписки. Напишите вопрос по сервису. Поддержка: @taskovpn_help.";
 
+function cleanAiText(text: string): string | null {
+  const t = String(text || "").trim();
+  if (!t || t.length < 5) return null;
+  if (/^error/i.test(t) || /^<!doctype/i.test(t) || /^</i.test(t)) return null;
+  return t.slice(0, 2000);
+}
+
+async function askGroq(env: Env, message: string): Promise<string | null> {
+  const key = String((env as any).GROQ_API_KEY || "").trim();
+  if (!key) return null;
+  try {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "authorization": `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-8b-instant",
+        temperature: 0.2,
+        max_tokens: 350,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: message.slice(0, 2000) },
+        ],
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return null;
+    const data: any = await r.json().catch(() => null);
+    return cleanAiText(data?.choices?.[0]?.message?.content || "");
+  } catch {
+    return null;
+  }
+}
+
+async function askGemini(env: Env, message: string): Promise<string | null> {
+  const key = String((env as any).GEMINI_API_KEY || "").trim();
+  if (!key) return null;
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: message.slice(0, 2000) }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 350 },
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return null;
+    const data: any = await r.json().catch(() => null);
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const text = Array.isArray(parts) ? parts.map((p: any) => String(p?.text || "")).join("").trim() : "";
+    return cleanAiText(text);
+  } catch {
+    return null;
+  }
+}
+
 async function askPollinations(message: string): Promise<string | null> {
   const user = message.slice(0, 2000);
   const body = {
@@ -123,11 +184,12 @@ async function askPollinations(message: string): Promise<string | null> {
       method: "POST",
       headers: { "content-type": "application/json", "user-agent": "TASKO-VPN-Bot/1.0" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
     if (r.ok) {
       const t = (await r.text()).trim();
-      if (t && t.length > 5 && !/^error/i.test(t) && !/^<!doctype/i.test(t)) return t.slice(0, 2000);
+      const clean = cleanAiText(t);
+      if (clean) return clean;
     }
   } catch { /* try next */ }
 
@@ -136,15 +198,30 @@ async function askPollinations(message: string): Promise<string | null> {
     const prompt = `${SYSTEM_PROMPT}\n\nВопрос пользователя: ${user}\n\nОтветь кратко (2-4 предложения) по делу:`;
     const r = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt.slice(0, 1500))}?model=openai`, {
       headers: { "user-agent": "TASKO-VPN-Bot/1.0" },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
     if (r.ok) {
       const t = (await r.text()).trim();
-      if (t && t.length > 5 && !/^error/i.test(t) && !/^<!doctype/i.test(t)) return t.slice(0, 2000);
+      const clean = cleanAiText(t);
+      if (clean) return clean;
     }
   } catch { /* ignore */ }
 
   return null;
+}
+
+async function askWithCascade(env: Env, message: string): Promise<{ answer: string; source: string }> {
+  // Cascade: Groq (free, fast) -> Gemini (free) -> Pollinations (free) -> local FAQ/fallback.
+  const groq = await askGroq(env, message);
+  if (groq) return { answer: groq, source: "groq" };
+
+  const gemini = await askGemini(env, message);
+  if (gemini) return { answer: gemini, source: "gemini" };
+
+  const pollinations = await askPollinations(message);
+  if (pollinations) return { answer: pollinations, source: "pollinations" };
+
+  return { answer: localFaqAnswer(message) || FALLBACK_ANSWER, source: "faq-fallback" };
 }
 
 function fallbackAnswer(_msg: string): string {
@@ -170,10 +247,10 @@ aiApp.post("/ask", async (c) => {
     const allowed = await allowByCache(userKey);
     if (!allowed) return c.json({ ok: true, answer: "Лимит AI-помощника на сегодня исчерпан (15 вопросов в сутки). Напишите @taskovpn_help — поможем лично.", source: "limit" });
 
-    const answer = await askPollinations(message);
-    return c.json({ ok: true, answer: answer || fallbackAnswer(message), source: answer ? "pollinations" : "fallback" });
+    const result = await askWithCascade(c.env as any, message);
+    return c.json({ ok: true, answer: result.answer || fallbackAnswer(message), source: result.source || "fallback" });
   } catch (e) {
-    console.error("[ai]", String(e));
+    console.error("[ai] request failed");
     return c.json({ ok: true, answer: fallbackAnswer(""), source: "error-fallback" });
   }
 });

@@ -34,7 +34,14 @@ def test_ai_offtopic_guard_present():
     assert "isOfftopicAiRequest" in ai
     assert "https://text.pollinations.ai/" in ai
     assert "TASKO-VPN-Bot/1.0" in ai
-    assert "8_000" in ai or "8000" in ai
+    # Short timeouts (5-6s) per free-LLM cascade requirement.
+    assert "timeout(6000)" in ai or "timeout(5000)" in ai
+    # Cascade providers (Groq -> Gemini -> Pollinations -> FAQ fallback).
+    assert "GROQ_API_KEY" in ai
+    assert "GEMINI_API_KEY" in ai
+    assert "api.groq.com" in ai
+    assert "generativelanguage.googleapis.com" in ai
+    assert "askWithCascade" in ai
     # bot AI dialog blocks offtopic before rate limit
     assert "if (isOfftopicAiRequest(" in t
     # CryptoPay user-facing label present (internal cryptobot identifiers may remain for compat)

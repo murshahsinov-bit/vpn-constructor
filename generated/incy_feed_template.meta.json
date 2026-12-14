@@ -1,0 +1,6 @@
+{
+  "profiles": 5,
+  "source": "scripts/build_static_incy_feed.py",
+  "out": "sub/incy.txt",
+  "notes": "Prebuilt 5-profile INCY feed template for Worker Cache API fast-path (<1ms CPU)."
+}

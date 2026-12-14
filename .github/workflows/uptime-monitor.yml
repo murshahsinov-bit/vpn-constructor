@@ -1,0 +1,96 @@
+name: Uptime monitor (24/7)
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Check endpoints and alert
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check health endpoints
+        id: check
+        shell: bash
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_TG_ID: ${{ secrets.ADMIN_TG_ID }}
+        run: |
+          set -euo pipefail
+
+          check_url() {
+            local name="$1"
+            local url="$2"
+            local code
+            code=$(curl -L -s -o /tmp/uptime_body.txt -w "%{http_code}" --max-time 15 "$url" || echo "000")
+            if [ "$code" != "200" ]; then
+              echo "DOWN|${name}|${code}|${url}" >> /tmp/uptime_failures.txt
+              echo "::warning::${name} unhealthy: HTTP ${code} ${url}"
+            else
+              echo "OK|${name}|${code}|${url}"
+            fi
+          }
+
+          : > /tmp/uptime_failures.txt
+          check_url "Alwaysdata gateway /health" "https://tasko.alwaysdata.net/health"
+          check_url "Cloudflare Worker /healthz" "https://taskovpn-edge.tabasaranbusinessman.workers.dev/healthz"
+          check_url "GitHub Pages mirror" "https://murshahsinov-bit.github.io/vpn-constructor/site/"
+
+          if [ -s /tmp/uptime_failures.txt ]; then
+            {
+              echo "has_failures=1"
+              echo "failures<<EOF"
+              cat /tmp/uptime_failures.txt
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_failures=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Send Telegram alert
+        if: steps.check.outputs.has_failures == '1'
+        shell: bash
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_TG_ID: ${{ secrets.ADMIN_TG_ID }}
+          FAILURES: ${{ steps.check.outputs.failures }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BOT_TOKEN:-}" ] || [ -z "${ADMIN_TG_ID:-}" ]; then
+            echo "BOT_TOKEN/ADMIN_TG_ID secret missing; cannot send alert"
+            exit 1
+          fi
+
+          MESSAGE="TASKO VPN uptime alert"
+          MESSAGE+=$'\n'
+          MESSAGE+="Time (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+          MESSAGE+=$'\n'
+          MESSAGE+=$'\n'
+          while IFS='|' read -r status name code url; do
+            [ -n "${name:-}" ] || continue
+            MESSAGE+="- ${name}: HTTP ${code}"
+            MESSAGE+=$'\n'
+            MESSAGE+="  ${url}"
+            MESSAGE+=$'\n'
+          done <<< "${FAILURES}"
+
+          MESSAGE+=$'\n'
+          MESSAGE+="Action: check Worker/D1/Alwaysdata and redeploy if needed."
+
+          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${ADMIN_TG_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "disable_web_page_preview=true" \
+            > /tmp/tg_resp.json
+
+          # Do not print response (may contain metadata); only verify ok flag.
+          python -c "import json; d=json.load(open('/tmp/tg_resp.json','r',encoding='utf-8')); print('telegram_ok=' + str(bool(d.get('ok')))); raise SystemExit(0 if d.get('ok') else 1)"

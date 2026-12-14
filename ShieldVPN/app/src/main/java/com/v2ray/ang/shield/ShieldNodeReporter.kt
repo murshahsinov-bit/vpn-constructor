@@ -3,16 +3,51 @@
 import com.v2ray.ang.util.LogUtil
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Silent crowdsourced node health report (Problem В).
+ * Silent crowdsourced node health report.
  * Never throws into caller flow; failures are ignored.
+ * Includes local anti-spam throttle so generate_204 checks don't flood backend.
  */
 object ShieldNodeReporter {
     private const val TAG = "ShieldNodeReport"
+    private const val MIN_REPORT_INTERVAL_MS = 90_000L
+    private val lastSentAt = ConcurrentHashMap<String, Long>()
+
+    private fun shouldSend(node: String, ok: Boolean): Boolean {
+        val key = "${node.trim()}|${if (ok) "ok" else "bad"}"
+        val now = System.currentTimeMillis()
+        val prev = lastSentAt[key] ?: 0L
+        if (now - prev < MIN_REPORT_INTERVAL_MS) return false
+        lastSentAt[key] = now
+        // keep map bounded
+        if (lastSentAt.size > 256) {
+            val cutoff = now - MIN_REPORT_INTERVAL_MS * 2
+            lastSentAt.entries.removeIf { it.value < cutoff }
+        }
+        return true
+    }
+
+    fun reportAsync(
+        scope: CoroutineScope,
+        node: String?,
+        ok: Boolean,
+        latencyMs: Long? = null,
+        reason: String? = null,
+    ) {
+        val target = node?.trim().orEmpty()
+        if (target.isBlank()) return
+        if (!shouldSend(target, ok)) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { report(target, ok, latencyMs, reason) }
+        }
+    }
 
     suspend fun report(node: String?, ok: Boolean, latencyMs: Long? = null, reason: String? = null) {
         val target = node?.trim().orEmpty()

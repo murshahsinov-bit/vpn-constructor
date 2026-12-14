@@ -343,7 +343,17 @@ def main():
     out.append(json.dumps(direct_ru_config(bridge or best), ensure_ascii=False, separators=(",", ":")) + "#" + NAMES[4])
     out = [x for x in out if x]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(out[:5]) + ("\n" if out else ""), encoding="utf-8")
+    body = "\n".join(out[:5]) + ("\n" if out else "")
+    OUT.write_text(body, encoding="utf-8")
+    meta = {
+        "profiles": len(out[:5]),
+        "source": "scripts/build_static_incy_feed.py",
+        "out": str(OUT.relative_to(ROOT)).replace("\\", "/"),
+        "notes": "Prebuilt 5-profile INCY feed template for Worker Cache API fast-path (<1ms CPU).",
+    }
+    (ROOT / "generated" / "incy_feed_template.meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"profiles={len(out[:5])} out={OUT}")
 
 

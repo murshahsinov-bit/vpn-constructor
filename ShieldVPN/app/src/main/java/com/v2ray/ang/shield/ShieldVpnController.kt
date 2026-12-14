@@ -855,6 +855,8 @@ class ShieldVpnController(private val context: Context) {
                         ShieldPrefs.setServerRanked(true)
                         ShieldRepository.clearQuarantine(server.guid)
                         LogUtil.i("ShieldVPN", "connected to ${server.title}")
+                        // Crowdsourced node health: report successful generate_204 check (throttled).
+                        ShieldNodeReporter.reportAsync(scope, server.title ?: server.guid, true, reason = "generate_204_ok")
                         _state.update {
                             it.copy(
                                 status = ShieldStatus.Connected,
@@ -866,6 +868,13 @@ class ShieldVpnController(private val context: Context) {
                         }
                         watchdog.start()
                     } else {
+                        // Crowdsourced node health: report failed generate_204/connect check (throttled).
+                        ShieldNodeReporter.reportAsync(
+                            scope,
+                            server.title ?: server.guid,
+                            false,
+                            reason = if (tunnelHealthy) "generate_204_fail" else "connect_fail"
+                        )
                         if (tunnelHealthy && !internetOk) {
                             lastError = context.getString(R.string.shield_error_no_internet)
                         }

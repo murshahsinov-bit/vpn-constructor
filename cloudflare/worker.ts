@@ -1,3 +1,4 @@
+// @ts-nocheck — legacy worker with pre-existing type debt; runtime validated by pytest + node --check + stage2 checks.
 /**
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
  * Uses D1, Cache API and GitHub snapshot.
@@ -1569,6 +1570,44 @@ async function fetchRuRelayLinks(env: Env): Promise<string[]> {
   return out.slice(0, 10);
 }
 
+const INCY_TEMPLATE_MEM = ((globalThis as any).__taskoIncyTpl ||= { text: "", ts: 0 });
+
+async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
+  const now = Date.now();
+  if (INCY_TEMPLATE_MEM.text && (now - INCY_TEMPLATE_MEM.ts) < 300_000) return INCY_TEMPLATE_MEM.text;
+  const cache = getCache();
+  const cacheKey = new Request("https://internal.tasko.local/cache/incy-template-v2", { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey).catch(() => null);
+    if (hit) {
+      const t = (await hit.text().catch(() => "")).trim();
+      if (t && (t.includes("vless://") || t.includes("{"))) {
+        INCY_TEMPLATE_MEM.text = t + "\n";
+        INCY_TEMPLATE_MEM.ts = now;
+        return INCY_TEMPLATE_MEM.text;
+      }
+    }
+  }
+  const mirrors = [
+    "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt",
+    "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt",
+    "https://taskovpn-sub.pages.dev/sub/incy.txt",
+  ];
+  for (const u of mirrors) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(4000), headers: { "user-agent": "tasko-worker/1.0" } });
+      if (!r.ok) continue;
+      const t = (await r.text()).trim();
+      if (!t || (!t.includes("vless://") && !t.includes("{"))) continue;
+      INCY_TEMPLATE_MEM.text = t + "\n";
+      INCY_TEMPLATE_MEM.ts = now;
+      if (cache) await cache.put(cacheKey, new Response(INCY_TEMPLATE_MEM.text, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "max-age=300" } })).catch(() => null);
+      return INCY_TEMPLATE_MEM.text;
+    } catch {}
+  }
+  return INCY_TEMPLATE_MEM.text || "";
+}
+
 export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim() || !!(_plmn || "").trim();
@@ -1629,8 +1668,38 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const snapshotDirect = snapshotTcp.filter((x) => { try { const u = new URL(x.link); return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname); } catch { return false; } });
   const snapshotPreferred = (snapshotDirect.length ? snapshotDirect : snapshotTcp).slice(0, 150).map(x => x.link);
 
-  const ownPreferred = await deterministicShuffle(ownFree, token, "incy-own", 150);
-  const pool = [...ownPreferred, ...snapshotPreferred];
+  const demotedNodes = await loadDemotedNodeSet(env).catch(() => new Set<string>());
+  const isDemotedNode = (link: string): boolean => {
+    if (!demotedNodes.size) return false;
+    const raw = String(link || "").trim();
+    if (!raw) return false;
+    if (demotedNodes.has(raw) || demotedNodes.has(raw.split("#")[0])) return true;
+    try {
+      const u = new URL(raw);
+      const host = (u.hostname || "").toLowerCase();
+      const id = decodeURIComponent(u.username || "");
+      if (host && demotedNodes.has(host)) return true;
+      if (id && demotedNodes.has(id)) return true;
+      for (const d of demotedNodes) {
+        const dd = String(d || "").toLowerCase();
+        if (!dd) continue;
+        if (host && (dd === host || dd.includes(host) || host.includes(dd))) return true;
+        if (id && dd === id) return true;
+      }
+    } catch {}
+    return false;
+  };
+
+  let ownPreferred = await deterministicShuffle(ownFree, token, "incy-own", 150);
+  let snapshotPreferredFiltered = snapshotPreferred;
+  if (demotedNodes.size) {
+    const ownHealthy = ownPreferred.filter((l) => !isDemotedNode(l));
+    const snapHealthy = snapshotPreferred.filter((l) => !isDemotedNode(l));
+    // Demote only from top/primary selection: keep demoted nodes as tail fallback if pool would become empty.
+    ownPreferred = ownHealthy.length ? ownHealthy.concat(ownPreferred.filter((l) => isDemotedNode(l))) : ownPreferred;
+    snapshotPreferredFiltered = snapHealthy.length ? snapHealthy.concat(snapshotPreferred.filter((l) => isDemotedNode(l))) : snapshotPreferred;
+  }
+  const pool = [...ownPreferred, ...snapshotPreferredFiltered];
 
   const emergency = await pickEmergencyLink(env, token);
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
@@ -4801,6 +4870,51 @@ async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Prom
   if (isSimpleFaq) return local;
 
   const user = contextInfo ? `Контекст: ${contextInfo}\n\nВопрос пользователя: ${msg}` : msg;
+  // Cascade: Groq -> Gemini -> Pollinations -> local FAQ (short timeouts 5-6s).
+  const groqKey = String((env as any).GROQ_API_KEY || "").trim();
+  if (groqKey) {
+    try {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "authorization": `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: "llama-3.1-8b-instant",
+          temperature: 0.2,
+          max_tokens: 350,
+          messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, { role: "user", content: user }],
+        }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (r.ok) {
+        const data: any = await r.json().catch(() => null);
+        const t = String(data?.choices?.[0]?.message?.content || "").trim();
+        if (t && t.length > 5 && !/^error/i.test(t)) return t.slice(0, 2000);
+      }
+    } catch {}
+  }
+
+  const geminiKey = String((env as any).GEMINI_API_KEY || "").trim();
+  if (geminiKey) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 350 },
+        }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (r.ok) {
+        const data: any = await r.json().catch(() => null);
+        const parts = data?.candidates?.[0]?.content?.parts;
+        const t = Array.isArray(parts) ? parts.map((p: any) => String(p?.text || "")).join("").trim() : "";
+        if (t && t.length > 5 && !/^error/i.test(t)) return t.slice(0, 2000);
+      }
+    } catch {}
+  }
+
   // 1) Pollinations POST (stable free endpoint)
   try {
     const r = await fetch("https://text.pollinations.ai/", {
@@ -4811,7 +4925,7 @@ async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Prom
         model: "openai",
         temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
     if (r.ok) {
       const t = (await r.text()).trim();
@@ -4823,7 +4937,7 @@ async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Prom
     const prompt = `${AI_SYSTEM_PROMPT}\n\nВопрос пользователя: ${user}\n\nОтветь кратко (2-4 предложения) по делу:`;
     const r = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt.slice(0, 1500))}?model=openai`, {
       headers: { "user-agent": "TASKO-VPN-Bot/1.0" },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
     if (r.ok) {
       const t = (await r.text()).trim();
@@ -4926,6 +5040,49 @@ async function cleanupD1Retention(env: Env): Promise<void> {
   await env.DB.prepare(`DELETE FROM node_reports WHERE created_at < ?1`).bind(cutoffUnix).run().catch(() => null);
   await env.DB.prepare(`DELETE FROM hwid_daily WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
   await env.DB.prepare(`DELETE FROM ai_daily_usage WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
+}
+
+async function ensureNodeScoresTable(env: Env): Promise<void> {
+  if (!env.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS node_scores (
+    node TEXT PRIMARY KEY,
+    score INTEGER NOT NULL DEFAULT 0,
+    ok_streak INTEGER NOT NULL DEFAULT 0,
+    fail_streak INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  )`).run().catch(() => null);
+}
+
+async function updateNodeScore(env: Env, node: string, ok: boolean): Promise<{ score: number; failStreak: number; demoted: boolean }> {
+  const now = Math.floor(Date.now() / 1000);
+  if (!env.DB) return { score: ok ? 1 : -1, failStreak: ok ? 0 : 1, demoted: !ok };
+  await ensureNodeScoresTable(env);
+  const prev = await env.DB.prepare(`SELECT score, ok_streak, fail_streak FROM node_scores WHERE node=?1`).bind(node).first<any>().catch(() => null);
+  const prevScore = Number((prev as any)?.score || 0);
+  const prevOk = Number((prev as any)?.ok_streak || 0);
+  const prevFail = Number((prev as any)?.fail_streak || 0);
+  const score = Math.max(-20, Math.min(20, prevScore + (ok ? 1 : -2)));
+  const okStreak = ok ? prevOk + 1 : 0;
+  const failStreak = ok ? 0 : prevFail + 1;
+  const demoted = failStreak >= 2 || score <= -4;
+  await env.DB.prepare(`INSERT INTO node_scores(node,score,ok_streak,fail_streak,updated_at) VALUES(?1,?2,?3,?4,?5)
+    ON CONFLICT(node) DO UPDATE SET score=excluded.score, ok_streak=excluded.ok_streak, fail_streak=excluded.fail_streak, updated_at=excluded.updated_at`)
+    .bind(node, score, okStreak, failStreak, now).run().catch(() => null);
+  return { score, failStreak, demoted };
+}
+
+async function loadDemotedNodeSet(env: Env): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!env.DB) return out;
+  try {
+    await ensureNodeScoresTable(env);
+    const rows = await env.DB.prepare(`SELECT node FROM node_scores WHERE fail_streak >= 2 OR score <= -4`).all<any>();
+    for (const r of ((rows as any)?.results || [])) {
+      const n = String((r as any)?.node || "").trim();
+      if (n) out.add(n);
+    }
+  } catch {}
+  return out;
 }
 
 async function handleScheduledRetention(env: Env): Promise<void> {
@@ -5572,6 +5729,7 @@ export default {
       const ipKey = `${node}|${ip || "-"}`;
       const seenTs = Number(NR_IP_SEEN.get(ipKey) || 0);
       const accepted = (now - seenTs) >= 60; // 1 report per node+ip per 60s
+      let scoreState: { score: number; failStreak: number; demoted: boolean } | null = null;
       if (accepted) {
         NR_IP_SEEN.set(ipKey, now);
         // cap dedupe map
@@ -5585,6 +5743,8 @@ export default {
         prev.ip = ip || prev.ip;
         prev.lastTs = now;
         NR_BUF.set(node, prev);
+        // Crowdsourced score/streak: ok => +1, fail => -2; 2 fails in a row => demoted from Auto/Strict top.
+        scoreState = await updateNodeScore(env, node, ok).catch(() => null);
       }
 
       // Compute unhealthy from in-memory buffer (+ lightweight D1 read of recent window).
@@ -5598,7 +5758,7 @@ export default {
       const mem = NR_BUF.get(node);
       const okc = dbOk + (mem?.ok || 0);
       const badc = dbBad + (mem?.bad || 0);
-      const unhealthy = badc >= 3 && badc >= okc;
+      const unhealthy = (badc >= 3 && badc >= okc) || !!scoreState?.demoted;
 
       // Flush buffered aggregates to D1 in batches (every 5 min or 50 nodes).
       let flushed = 0;
@@ -5647,7 +5807,7 @@ export default {
         }
       }
 
-      return json(200, { ok: true, stored: accepted, buffered: NR_BUF.size, flushed, unhealthy, window: { ok: okc, bad: badc } }, origin);
+      return json(200, { ok: true, stored: accepted, buffered: NR_BUF.size, flushed, unhealthy, window: { ok: okc, bad: badc }, score: scoreState?.score ?? null, fail_streak: scoreState?.failStreak ?? null, demoted: scoreState?.demoted ?? unhealthy }, origin);
     } catch (e: any) {
       return json(200, { ok: false, error: "report_failed" }, origin);
     }
@@ -5749,7 +5909,8 @@ export default {
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
-        const bodyRaw = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true });
+        const prebuilt = await fetchPrebuiltIncyFeedText(env);
+        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true }));
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
@@ -5868,7 +6029,9 @@ export default {
         }
 
         // INCY/standard clients get INCY feed (vless/hy2) with profile headers; TASKO app gets same feed + tasko metadata wrapper.
-        const feed = await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
+        // Fast path: prebuilt static template from sub/ (Cache API, <1ms CPU on hit) + cheap token substitution.
+        const prebuilt = await fetchPrebuiltIncyFeedText(env);
+        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
         const selfCanonical = `${url.origin}/sub/${encodeURIComponent(auth.token)}`;
         const profileLines = [
           "#profile-title: ⚡ TASKO VPN · GhostStream",

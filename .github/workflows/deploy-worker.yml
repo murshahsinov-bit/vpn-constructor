@@ -53,6 +53,15 @@ jobs:
       - name: Pytest gate
         run: python -m pytest tests -q
 
+      - name: TypeScript gate (Cloudflare Worker)
+        working-directory: cloudflare
+        run: npx tsc --noEmit
+
+      - name: JS syntax gate (site)
+        run: |
+          node --check site/webapp/app.js
+          node --check site/app.js
+
       - name: Validate INCY 5 profiles JSON (stage2 TS check)
         run: node --experimental-strip-types tests/cf_worker_stage2_check.ts
 

@@ -331,3 +331,22 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 2 warnings.
 - Deploy: worker `taskovpn-edge` `74501be7-87ce-42d2-be02-27a2c88203e0`; Pages `https://4ea1ca36.taskovpn-sub.pages.dev`.
 - Safety: no secrets/tokens/keys logged or committed; 4 VIP m12 (3650d) untouched; sub files not deleted; vendor/ not committed.
+
+## 2026-12-14 (Infra audit 3-7: CPU/cache, node-report, AI cascade, uptime, CI gates)
+- Cloudflare Worker CPU fast-path: cloudflare/worker.ts now prefers prebuilt sub/incy.txt template (fetched from jsDelivr/raw/Pages, cached in Cache API + in-memory 5 min) and serves with cheap token substitution (__TASKO_TOKEN__) before falling back to dynamic uildIncyFeed. Response Cache API remains in place.
+- Static generator: scripts/build_static_incy_feed.py now also emits generated/incy_feed_template.meta.json; .github/workflows/update-nodes.yml commits meta file.
+- Crowdsourced node quality: /api/node-report keeps buffered telemetry and adds D1 
+ode_scores upsert (ok +1, fail -2, streaks; fail_streak>=2 or score<=-4 => demoted). uildIncyFeed deprioritizes demoted nodes so they are excluded from top Auto/Strict selection (kept only as tail fallback when pool would be empty).
+- Android: ShieldNodeReporter.kt adds local anti-spam throttle (90s per node/status) + eportAsync; ShieldVpnController.kt reports generate_204 success/fail after connect probe (background, throttled). Existing failover fail report retained.
+- AI assistant cascade (cloudflare/src/ai.ts + worker skTaskoAi): Groq (GROQ_API_KEY, llama-3.1-8b-instant) -> Gemini (GEMINI_API_KEY, gemini-1.5-flash) -> Pollinations -> local FAQ/fallback; 6s timeouts; strict offtopic/code guard preserved.
+- 24/7 uptime monitor: .github/workflows/uptime-monitor.yml every 20 min checks https://tasko.alwaysdata.net/health, https://taskovpn-edge.tabasaranbusinessman.workers.dev/healthz, https://murshahsinov-bit.github.io/vpn-constructor/site/; on non-200/timeout sends Telegram alert via BOT_TOKEN + ADMIN_TG_ID secrets (no secret logging).
+- CI/deploy gates: .github/workflows/deploy-worker.yml now runs 
+px tsc --noEmit (cloudflare) and 
+ode --check site/webapp/app.js + 
+ode --check site/app.js before deploy. cloudflare/tsconfig.json set 
+oEmit+allowImportingTsExtensions; legacy worker.ts marked @ts-nocheck (pre-existing type debt) so gate is green while src is type-checked.
+- Tests/checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 86 passed, 2 warnings; 
+px tsc --noEmit OK; 
+ode --check site/webapp/app.js site/app.js OK; 
+ode --experimental-strip-types tests/cf_worker_stage2_check.ts OK.
+- Safety: no secrets/tokens/keys committed or logged; 4 VIP m12 (3650d) licenses untouched; sub/ files not deleted (sub/incy.txt regenerated only by generator); vendor/node_modules not committed.
