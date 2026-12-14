@@ -229,3 +229,16 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 - Tests/checks: added `tests/cf_worker_tasko_pay_check.ts` + `tests/test_cf_worker_tasko_pay.py` (router parse/buildOrderId/brand, CryptoPay/SnapEX/RollyPay signature verification, worker /api/pay/create branded response, idempotency SQL contract). Updated `tests/test_stage1_sbp_bot_buttons.py` webapp fallback assertion to TASKO PAY `/api/pay/create`. `python scripts/check_text_hygiene.py` OK. `python -m pytest tests -q` => 85 passed, 2 warnings.
 - Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` OK (taskovpn-edge, version f87cbf28-6754-4f98-b542-568f2b5570f1). `npx wrangler pages deploy site --project-name taskovpn-sub --branch main` OK (https://6b8ef811.taskovpn-sub.pages.dev).
 - Safety: no secrets/tokens/UUID committed/logged; 4 VIP family m12 (3650 days) untouched; no files deleted from `sub/`; `vendor/`, `.secrets/`, `node_modules/` not committed.
+
+## 2026-12-14 TASKO Frankenstein (vendor refs + D1/Worker adapters, no Docker)
+- Vendor references cloned locally (not committed, .gitignore keeps vendor/): control=Flirexa/Kand/Mistgate; client=Flux/OpenFluxAndroid/flux-v2app; filter-knowledge=zapret2-mcp; portal=Orion/mohajer/my-remnawave; reseller=Shopvpn.
+- Stack adapted to Cloudflare Worker + D1 + Pages (Docker Desktop not installed; no docker compose).
+- D1 migration 0013_tasko_control_reseller.sql: reseller_tenants, reseller_issues, filter_reports, control_integrations (applied remote to taskovpn-edge).
+- Worker (taskovpn-edge) added admin-guarded adapters: GET /api/filter/presets, POST /api/filter/report, GET/POST /api/reseller/tenants, POST /api/reseller/tenants/:id/issue. Existing control/subscription/license flows unchanged.
+- Portal: site/portal/index.html (TASKO-branded subscription cabinet; status/expiry/link/QR; uses /api/license). Pages serves it.
+- Filter-knowledge adapter: scripts/tasko_filter_scan.py normalizes blockcheckw/preset JSON and can POST to /api/filter/report (env TASKO_API_BASE/TASKO_ADMIN_TOKEN, no secrets logged).
+- CI/workflow: .github/workflows/update-nodes.yml now passes PRIORITY_VLESS_LINK and ALWAYSDATA_PRIORITY_LINK secrets to static feed generator (build_static_incy_feed.py already supported them). NOTE: GitHub repo secret PRIORITY_VLESS_LINK must be set manually in repo settings (value not stored here).
+- Docs: docs/TASKO_FRANKENSTEIN.md, docs/tasko-control-integration.md.
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 85 passed, 1 warning; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK; ShieldVPN :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" BUILD SUCCESSFUL.
+- Deploy: worker taskovpn-edge version 9db51706-ba17-480b-a549-801e1186efef; pages https://47ada55b.taskovpn-sub.pages.dev.
+- Safety: no secrets/tokens/UUID committed or logged; 4 VIP family m12 (3650 days) untouched; sub/ files untouched; vendor/node_modules/.secrets/GitHub Bots not committed.

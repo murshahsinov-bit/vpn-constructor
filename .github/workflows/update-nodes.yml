@@ -89,6 +89,9 @@ jobs:
         run: timeout 240s python scripts/xray_http_validate.py generated/free_snapshot.json
 
       - name: Generate static sub/incy.txt
+        env:
+          PRIORITY_VLESS_LINK: ${{ secrets.PRIORITY_VLESS_LINK }}
+          ALWAYSDATA_PRIORITY_LINK: ${{ secrets.ALWAYSDATA_PRIORITY_LINK }}
         run: |
           python scripts/build_static_incy_feed.py
 

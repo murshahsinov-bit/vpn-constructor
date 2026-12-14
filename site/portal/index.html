@@ -1,0 +1,143 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TASKO VPN — Личный кабинет</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <style>
+    :root{--bg:#090D16;--card:#111827;--line:rgba(255,255,255,.08);--text:#EEF2FF;--muted:#9AA7BD;--accent:#7DD3FC;--ok:#34D399;--warn:#FBBF24;--bad:#FB7185}
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(1200px 500px at 20% -10%,rgba(125,211,252,.12),transparent),var(--bg);color:var(--text);min-height:100vh}
+    .wrap{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+    .brand{display:flex;align-items:center;gap:12px;margin:8px 0 24px}
+    .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#1D4ED8,#7DD3FC);display:grid;place-items:center;font-weight:800;color:#06101f}
+    h1{font-size:28px;line-height:1.1;margin:0} .sub{color:var(--muted);margin-top:6px}
+    .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px} @media(max-width:800px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+    .label{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    input{flex:1;min-width:220px;background:#0B1220;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:14px 14px;font-size:14px;outline:none}
+    input:focus{border-color:rgba(125,211,252,.45)}
+    button,.btn{appearance:none;border:1px solid var(--line);background:#172033;color:var(--text);padding:12px 16px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+    button.primary{background:#1E3A5F;border-color:rgba(125,211,252,.25)}
+    button:hover,.btn:hover{filter:brightness(1.08)}
+    .status{margin-top:16px;padding:14px;border-radius:14px;background:#0B1220;border:1px solid var(--line);min-height:52px}
+    .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .muted{color:var(--muted)}
+    .kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;margin-top:14px}
+    .k{color:var(--muted);font-size:13px} .v{font-size:14px;word-break:break-word}
+    .linkbox{margin-top:14px;padding:12px;background:#0B1220;border:1px solid var(--line);border-radius:12px;font-size:12px;word-break:break-all;color:#C7D7EE}
+    .qr{width:180px;height:180px;border-radius:16px;background:#fff;padding:10px;display:grid;place-items:center;margin-top:12px}
+    .qr img{width:100%;height:100%;image-fit:contain}
+    .steps{margin:0;padding-left:18px;color:#D7E3F7} .steps li{margin:10px 0} 
+    .small{font-size:12px;color:var(--muted);line-height:1.5;margin-top:16px}
+    .pill{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(125,211,252,.1);color:var(--accent);font-size:12px;font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo">T</div>
+      <div>
+        <h1>TASKO VPN</h1>
+        <div class="sub">Личный кабинет подписки</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Лицензия</div>
+        <div class="row">
+          <input id="token" placeholder="Вставьте ключ SVS1..." autocomplete="off" spellcheck="false" />
+          <button class="primary" id="checkBtn">Проверить</button>
+        </div>
+        <div id="status" class="status muted">Введите лицензионный ключ, чтобы увидеть статус и ссылку подключения.</div>
+
+        <div id="details" style="display:none">
+          <div class="kv">
+            <div class="k">Статус</div><div class="v" id="vStatus"></div>
+            <div class="k">План</div><div class="v" id="vPlan"></div>
+            <div class="k">Действует до</div><div class="v" id="vExp"></div>
+            <div class="k">Осталось</div><div class="v" id="vDays"></div>
+          </div>
+          <div class="label" style="margin-top:18px">Ссылка подписки</div>
+          <div id="subLink" class="linkbox"></div>
+          <div class="row" style="margin-top:12px">
+            <button id="copyBtn">Скопировать ссылку</button>
+            <a id="openBtn" class="btn" href="#" target="_blank" rel="noopener">Открыть ссылку</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Подключение</div>
+        <span class="pill">Android / iOS</span>
+        <ol class="steps" style="margin-top:14px">
+          <li>Скопируйте ссылку подписки из кабинета.</li>
+          <li>Откройте официальный клиент TASKO VPN (Android) или INCY (iOS).</li>
+          <li>Импортируйте подписку и нажмите «Подключить».</li>
+          <li>Если сеть нестабильна, переключите профиль внутри подписки.</li>
+        </ol>
+        <div class="qr" id="qrWrap" style="display:none"><img id="qrImg" alt="QR подписки" /></div>
+        <div class="small">Ключ и ссылка персональные. Не передавайте их третьим лицам. Поддержка: <span style="color:#D7E3F7">@SKPbITb</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const tokenInput = $("token");
+    const statusEl = $("status");
+    const details = $("details");
+    const qrWrap = $("qrWrap");
+    const qrImg = $("qrImg");
+
+    function q(name){ return new URL(location.href).searchParams.get(name) || ""; }
+    function setStatus(text, cls){ statusEl.className = "status " + (cls||"muted"); statusEl.textContent = text; }
+    function fmtDate(unix){ if(!unix) return "—"; try { return new Date(unix*1000).toLocaleDateString("ru-RU"); } catch { return "—"; } }
+
+    async function check(){
+      const token = (tokenInput.value || "").trim();
+      if(!token){ setStatus("Вставьте лицензионный ключ.", "warn"); details.style.display="none"; qrWrap.style.display="none"; return; }
+      setStatus("Проверяем лицензию...", "muted");
+      details.style.display = "none"; qrWrap.style.display = "none";
+      try {
+        const r = await fetch("/api/license?token=" + encodeURIComponent(token), { headers: { "accept": "application/json" } });
+        const data = await r.json().catch(() => ({}));
+        if(!r.ok || !data || data.valid !== true){
+          const err = (data && (data.error || data.message)) || "invalid_or_expired";
+          setStatus("Лицензия не найдена или истекла (" + err + ").", "bad");
+          return;
+        }
+        const active = Number(data.expires_at || 0) * 1000 > Date.now();
+        setStatus(active ? "Лицензия активна." : "Срок лицензии истёк.", active ? "ok" : "warn");
+        $("vStatus").innerHTML = active ? '<span class="ok">Активна</span>' : '<span class="warn">Истекла</span>';
+        $("vPlan").textContent = data.plan || "—";
+        $("vExp").textContent = fmtDate(Number(data.expires_at || 0));
+        $("vDays").textContent = (data.days_left != null ? data.days_left : "—") + " дн.";
+        const link = data.subscription_url || data.ios_url || "";
+        $("subLink").textContent = link || "—";
+        $("openBtn").href = link || "#";
+        details.style.display = "block";
+        if(link){
+          qrImg.src = "https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=" + encodeURIComponent(link);
+          qrWrap.style.display = "grid";
+        }
+      } catch (e) {
+        setStatus("Не удалось проверить лицензию. Проверьте подключение и попробуйте снова.", "bad");
+      }
+    }
+
+    $("checkBtn").addEventListener("click", check);
+    $("copyBtn").addEventListener("click", async () => {
+      const t = $("subLink").textContent || "";
+      if(!t || t === "—") return;
+      try { await navigator.clipboard.writeText(t); setStatus("Ссылка скопирована.", "ok"); }
+      catch { setStatus("Не удалось скопировать автоматически. Скопируйте ссылку вручную.", "warn"); }
+    });
+    tokenInput.addEventListener("keydown", (e) => { if(e.key === "Enter") check(); });
+
+    const boot = q("token") || q("license") || "";
+    if(boot){ tokenInput.value = boot; check(); }
+  </script>
+</body>
+</html>

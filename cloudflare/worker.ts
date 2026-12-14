@@ -3091,6 +3091,117 @@ async function handleAdminStats(req: Request, env: Env): Promise<Response> {
   return json(200, await collectAdminStats(env), origin);
 }
 
+const TASKO_FILTER_PRESETS = {
+  version: 1,
+  updated: "2026-12-14",
+  source: "tasko-filter-knowledge",
+  description: "TASKO VPN anti-filter presets for RF operators (fragment + noises). Source of truth: shared/dpi_presets.json",
+  presets: [
+    { id: "tlshello-1-3", label: "TLS Hello 1-3", fragment: { enabled: true, packets: "tlshello", length: "1-3", interval: "1-2" }, noise: { enabled: true, delay: "5-15", packet: "10-20" }, defaultFingerprint: "chrome" },
+    { id: "tlshello-2-5", label: "TLS Hello 2-5", fragment: { enabled: true, packets: "tlshello", length: "2-5", interval: "1-2" }, noise: { enabled: true, delay: "5-15", packet: "10-20" }, defaultFingerprint: "chrome" },
+    { id: "tlshello-1-1", label: "TLS Hello 1-1 slow", fragment: { enabled: true, packets: "tlshello", length: "1-1", interval: "2-5" }, noise: { enabled: true, delay: "5-15", packet: "10-20" }, defaultFingerprint: "chrome" },
+    { id: "http-2-5", label: "HTTP 2-5", fragment: { enabled: true, packets: "http", length: "2-5", interval: "1-2" }, noise: { enabled: true, delay: "5-15", packet: "10-20" }, defaultFingerprint: "chrome" }
+  ]
+};
+
+async function handleFilterPresets(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method_not_allowed" }, origin);
+  // D1-backed override (tasko-filter-knowledge reports) if table exists; fallback to canonical presets.
+  try {
+    if (env.DB) {
+      const row = await env.DB.prepare(`SELECT preset_json, updated_at FROM filter_reports WHERE status='active' ORDER BY updated_at DESC LIMIT 1`).first<{preset_json:string;updated_at:number}>();
+      if (row?.preset_json) {
+        const parsed = JSON.parse(row.preset_json);
+        if (parsed && Array.isArray(parsed.presets) && parsed.presets.length) {
+          return json(200, { ok: true, ...parsed, source: "tasko-filter-knowledge-d1", stored_at: row.updated_at }, origin);
+        }
+      }
+    }
+  } catch {}
+  return json(200, { ok: true, ...TASKO_FILTER_PRESETS }, origin);
+}
+
+async function handleFilterReport(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const preset = body?.preset || body;
+  const region = String(body?.region || body?.operator || "RU").slice(0, 64);
+  const now = Math.floor(Date.now() / 1000);
+  const id = `dpi_${now}_${Math.random().toString(36).slice(2, 10)}`;
+  const presetJson = JSON.stringify({ version: 1, updated: new Date().toISOString().slice(0, 10), region, presets: Array.isArray(preset?.presets) ? preset.presets : [preset] });
+  try {
+    await env.DB.prepare(`INSERT INTO filter_reports (id, region, preset_json, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'active', ?4, ?4)`).bind(id, region, presetJson, now).run();
+  } catch (e: any) {
+    return json(500, { ok: false, error: "filter_report_store_failed", hint: "apply migration 0013_tasko_control_reseller.sql" }, origin);
+  }
+  return json(200, { ok: true, id, region, stored_at: now }, origin);
+}
+
+async function handleResellerTenants(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const url = new URL(req.url);
+  if (req.method === "GET") {
+    try {
+      const rows = await env.DB.prepare(`SELECT id, name, status, contact, created_at, updated_at FROM reseller_tenants ORDER BY created_at DESC LIMIT 200`).all<any>();
+      return json(200, { ok: true, tenants: rows.results || [] }, origin);
+    } catch {
+      return json(500, { ok: false, error: "reseller_store_unavailable", hint: "apply migration 0013_tasko_control_reseller.sql" }, origin);
+    }
+  }
+  if (req.method === "POST") {
+    let body: any = {};
+    try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+    const name = String(body?.name || "").trim().slice(0, 120);
+    if (!name) return json(400, { error: "name_required" }, origin);
+    const id = String(body?.id || `rt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    const contact = String(body?.contact || "").trim().slice(0, 200);
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      await env.DB.prepare(`INSERT INTO reseller_tenants (id, name, status, contact, created_at, updated_at) VALUES (?1, ?2, 'active', ?3, ?4, ?4)`).bind(id, name, contact, now).run();
+      return json(200, { ok: true, tenant: { id, name, status: "active", contact, created_at: now } }, origin);
+    } catch (e: any) {
+      return json(500, { ok: false, error: "reseller_create_failed", hint: "apply migration 0013_tasko_control_reseller.sql" }, origin);
+    }
+  }
+  return json(405, { error: "method_not_allowed" }, origin);
+}
+
+async function handleResellerTenantIssue(req: Request, env: Env, path: string): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const tenantId = path.split("/")[4] || "";
+  if (!tenantId) return json(400, { error: "tenant_id_required" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const plan = String(body?.plan || "m1").trim();
+  const days = Math.max(1, Math.min(3650, parseInt(String(body?.days || 30), 10) || 30));
+  const userId = String(body?.user_id || body?.tg_id || `reseller:${tenantId}`).trim();
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const tenant = await env.DB.prepare(`SELECT id, name, status FROM reseller_tenants WHERE id=?1 LIMIT 1`).bind(tenantId).first<any>();
+    if (!tenant) return json(404, { error: "tenant_not_found" }, origin);
+    // Reuse existing license issuance path (same as admin issue).
+    const subId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    const lic = await issueLicenseToken(env, plan, days, userId, "any", subId, `reseller:${tenantId}`);
+    const token = String(lic?.token || "");
+    const expiresAt = Number(lic?.payload?.exp || (now + days * 86400));
+    await env.DB.prepare(`UPDATE bot_licenses SET payload_json=?1, updated_at=?2 WHERE license_key=?3`).bind(JSON.stringify({ source: `reseller:${tenantId}`, reseller_tenant_id: tenantId, reseller_tenant_name: tenant.name, userId, plan, days }).slice(0, 10000), now, token).run().catch(() => null);
+    await env.DB.prepare(`INSERT INTO reseller_issues (id, tenant_id, token, plan, days, user_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`).bind(`ri_${now}_${Math.random().toString(36).slice(2,8)}`, tenantId, token, plan, days, userId, now).run().catch(() => null);
+    return json(200, { ok: true, tenant_id: tenantId, token, plan, days, expires_at: expiresAt, subscription_url: universalSubLink(token, env) }, origin);
+  } catch (e: any) {
+    return json(500, { ok: false, error: "reseller_issue_failed", detail: String(e?.message || e) }, origin);
+  }
+}
+
 async function handleAdminPing(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
@@ -5675,6 +5786,12 @@ export default {
       if (path === "/api/admin/broadcast") return handleAdminBroadcast(req, env);
       if (path === "/api/admin/promo") return handleAdminPromo(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
+
+      // TASKO Frankenstein adapters (control/portal/reseller/filter-knowledge)
+      if (path === "/api/filter/presets") return handleFilterPresets(req, env);
+      if (path === "/api/filter/report") return handleFilterReport(req, env);
+      if (path === "/api/reseller/tenants") return handleResellerTenants(req, env);
+      if (path.startsWith("/api/reseller/tenants/") && path.endsWith("/issue")) return handleResellerTenantIssue(req, env, path);
 
       if (path === "/api/webhook/1plat" || path === "/webhook/1plat") return handleOneplatWebhook(req, env, ctx);
       if (path === "/api/webhook/snapex" || path === "/webhook/snapex") return handleSnapexWebhook(req, env, ctx);
