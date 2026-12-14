@@ -1,5 +1,6 @@
 import type { PayCreateRequest, PayCreateResult, PlanDef, ProviderCreateResult } from "./types.ts";
 import { createSnapexPayment } from "./snapex.ts";
+import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
 
 export type CreatePaymentDeps = {
@@ -34,8 +35,35 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       description: `TASKO VPN — ${input.plan.title}`,
       origin: input.origin,
     });
+  } else if (method === "crypto") {
+    // Crypto: SnapEX first, CryptoPay as fallback.
+    const snap = await createSnapexPayment({
+      env: input.env,
+      plan: input.plan,
+      method,
+      userId: input.userId,
+      orderId: input.orderId,
+      amountRub: input.plan.price_rub,
+      description: `TASKO VPN — ${input.plan.title}`,
+      origin: input.origin,
+    });
+    if (snap.ok) {
+      result = snap;
+    } else {
+      const cp = await createCryptoPayInvoice({
+        env: input.env,
+        plan: input.plan,
+        method,
+        userId: input.userId,
+        orderId: input.orderId,
+        amountRub: input.plan.price_rub,
+        description: `TASKO VPN — ${input.plan.title}`,
+        origin: input.origin,
+      });
+      result = cp.ok ? cp : snap;
+    }
   } else {
-    // card/sbp/crypto: all through SnapEX (single payment gateway)
+    // card/sbp: SnapEX (single flow)
     result = await createSnapexPayment({
       env: input.env,
       plan: input.plan,
