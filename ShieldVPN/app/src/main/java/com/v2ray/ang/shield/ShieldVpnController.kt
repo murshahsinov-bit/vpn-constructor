@@ -362,23 +362,36 @@ class ShieldVpnController(private val context: Context) {
             }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val url = "${ShieldConfig.PANEL_API_BASE_URL}/api/sub/telegram-only?token=${java.net.URLEncoder.encode(token, "UTF-8")}"
-                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                    conn.connectTimeout = 10_000
-                    conn.readTimeout = 15_000
-                    conn.setRequestProperty("User-Agent", "TaskoVPN-Android")
-                    val code = conn.responseCode
-                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
-                    conn.disconnect()
-                    if (code !in 200..299 || body.isBlank() || !body.trimStart().startsWith("{")) {
-                        error("Не удалось получить Telegram-профиль ($code)")
+                    val bases = ShieldConfig.PANEL_API_BASE_URLS.ifEmpty { listOf(ShieldConfig.PANEL_API_BASE_URL) }
+                    var lastErr: Throwable? = null
+                    var guid: String? = null
+                    for (rawBase in bases) {
+                        val base = rawBase.trimEnd('/')
+                        if (base.isBlank() || base.contains("cdn.jsdelivr.net")) continue
+                        try {
+                            val url = "$base/api/sub/telegram-only?token=${java.net.URLEncoder.encode(token, "UTF-8")}"
+                            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 10_000
+                            conn.readTimeout = 15_000
+                            conn.setRequestProperty("User-Agent", "TaskoVPN-Android")
+                            val code = conn.responseCode
+                            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                            conn.disconnect()
+                            if (code !in 200..299 || body.isBlank() || !body.trimStart().startsWith("{")) {
+                                error("Не удалось получить Telegram-профиль ($code)")
+                            }
+                            val profile = com.v2ray.ang.fmt.CustomFmt.parse(body)
+                            profile.remarks = "✈️ Только Telegram (оплата)"
+                            val g = MmkvManager.encodeServerConfig("", profile)
+                            MmkvManager.encodeServerRaw(g, body)
+                            MmkvManager.setSelectServer(g)
+                            guid = g
+                            break
+                        } catch (t: Throwable) {
+                            lastErr = t
+                        }
                     }
-                    val profile = com.v2ray.ang.fmt.CustomFmt.parse(body)
-                    profile.remarks = "✈️ Только Telegram (оплата)"
-                    val guid = MmkvManager.encodeServerConfig("", profile)
-                    MmkvManager.encodeServerRaw(guid, body)
-                    MmkvManager.setSelectServer(guid)
-                    guid
+                    guid ?: throw (lastErr ?: IllegalStateException("Не удалось получить Telegram-профиль"))
                 }.onFailure { LogUtil.w("ShieldVPN", "telegram-only profile failed: ${it.message}") }.getOrNull()
             }
             if (ok != null) {

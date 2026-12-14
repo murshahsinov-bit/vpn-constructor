@@ -15,6 +15,13 @@ object ShieldConfig {
     const val PAGES_HOST = "taskovpn-sub.pages.dev"
     const val JSDELIVR_MIRROR_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated"
     const val GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/generated"
+    const val JSDELIVR_STATIC_FALLBACK_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main"
+
+    /**
+     * Own free domain attached to Cloudflare Custom Domains (for RF where *.workers.dev is blocked).
+     * Set to full URL like "https://api.example.pp.ua" (or leave empty to disable).
+     */
+    const val CUSTOM_API_DOMAIN: String = ""
 
     /** Public Cloudflare endpoints used by the app. */
     val PANEL_FALLBACK_HOSTS = listOf(
@@ -32,10 +39,19 @@ object ShieldConfig {
     /** Panel API root: licences, trial and pricing. */
     val PANEL_API_BASE_URL: String get() = panelBase
 
-    /** Canonical endpoints/mirrors first, workers.dev last. */
+    /**
+     * API base cascade (RF-safe):
+     * 1) CUSTOM_API_DOMAIN (own free domain bound to Cloudflare Custom Domains)
+     * 2) workers.dev (canonical worker)
+     * 3) static fallback via cdn.jsdelivr.net (best-effort; only static assets)
+     * + pages.dev / build override as extra fallbacks.
+     */
     val PANEL_API_BASE_URLS: List<String> = buildList {
-        add("https://$PAGES_HOST")
+        val custom = CUSTOM_API_DOMAIN.trim().removeSuffix("/")
+        if (custom.isNotBlank()) add(custom)
         add("https://$SUBSCRIPTION_HOST")
+        add(JSDELIVR_STATIC_FALLBACK_BASE)
+        add("https://$PAGES_HOST")
         if (panelBase.isNotBlank()) add(panelBase)
     }.distinct()
 

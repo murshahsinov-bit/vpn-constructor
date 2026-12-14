@@ -78,20 +78,27 @@ object ShieldOperatorDetector {
      * subscription. Returns "" on any network error so callers can fall back.
      */
     fun detectByNetwork(context: Context): String = runCatching {
-        val base = ShieldConfig.PANEL_API_BASE_URL.trimEnd('/')
-        if (base.isBlank()) return@runCatching ""
-        val connection = (URL("$base/api/operator").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 1_500
-            readTimeout = 1_500
-            requestMethod = "GET"
+        val bases = ShieldConfig.PANEL_API_BASE_URLS.ifEmpty { listOf(ShieldConfig.PANEL_API_BASE_URL) }
+        for (rawBase in bases) {
+            val base = rawBase.trimEnd('/')
+            if (base.isBlank()) continue
+            val code = runCatching {
+                val connection = (URL("$base/api/operator").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 1_500
+                    readTimeout = 1_500
+                    requestMethod = "GET"
+                }
+                try {
+                    if (connection.responseCode !in 200..299) return@runCatching ""
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    normalizePlmn(JSONObject(body).optString("plmn"))
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrDefault("")
+            if (code.isNotBlank()) return@runCatching code
         }
-        try {
-            if (connection.responseCode !in 200..299) return@runCatching ""
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            normalizePlmn(JSONObject(body).optString("plmn"))
-        } finally {
-            connection.disconnect()
-        }
+        ""
     }.getOrDefault("")
 
     /** PLMN активной SIM. Возвращает "" если разрешения нет или телефона нет. */

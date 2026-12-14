@@ -24,6 +24,11 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ADMIN_TG_ID: ${{ secrets.ADMIN_TG_ID }}
+          # Optional secret: comma/newline-separated /health URLs for priority node pool (HF/Koyeb/Render/Alwaysdata copies).
+          # Do NOT put UUIDs/tokens here; only public health endpoints like https://<host>/health
+          PRIORITY_POOL_HEALTH_URLS: ${{ secrets.PRIORITY_POOL_HEALTH_URLS }}
+          # Optional secret: same pool as worker PRIORITY_VLESS_POOL (vless:// links). Only hostnames are extracted; values are never printed.
+          PRIORITY_VLESS_POOL: ${{ secrets.PRIORITY_VLESS_POOL }}
         run: |
           set -euo pipefail
 
@@ -44,6 +49,35 @@ jobs:
           check_url "Alwaysdata gateway /health" "https://tasko.alwaysdata.net/health"
           check_url "Cloudflare Worker /healthz" "https://taskovpn-edge.tabasaranbusinessman.workers.dev/healthz"
           check_url "GitHub Pages mirror" "https://murshahsinov-bit.github.io/vpn-constructor/site/"
+
+          # Ping all priority-pool nodes (keeps HF Spaces / Render free instances awake; detects dead nodes).
+          # 1) Explicit health URLs secret (safe, no credentials)
+          if [ -n "${PRIORITY_POOL_HEALTH_URLS:-}" ]; then
+            i=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              # split by comma too
+              IFS=',' read -r -a parts <<< "$line"
+              for part in "${parts[@]}"; do
+                url="$(echo "$part" | xargs)"
+                [ -z "$url" ] && continue
+                i=$((i+1))
+                check_url "Priority pool node #${i} /health" "$url"
+              done
+            done <<< "${PRIORITY_POOL_HEALTH_URLS}"
+          fi
+
+          # 2) Derive /health URLs from PRIORITY_VLESS_POOL (vless:// links). Never print raw links/UUIDs.
+          if [ -n "${PRIORITY_VLESS_POOL:-}" ]; then
+            node -e "const raw=process.env.PRIORITY_VLESS_POOL||''; const seen=new Set(); for(const part of raw.split(/[\s,;]+/)){ const s=part.trim(); if(!s.startsWith('vless://')) continue; try{ const h=new URL(s).hostname.toLowerCase(); if(h&&!seen.has(h)){ seen.add(h); console.log('https://'+h+'/health'); } }catch{} }" > /tmp/pool_health_urls.txt
+            j=0
+            while IFS= read -r url || [ -n "$url" ]; do
+              url="$(echo "$url" | xargs)"
+              [ -z "$url" ] && continue
+              j=$((j+1))
+              check_url "Priority pool (vless) #${j} /health" "$url"
+            done < /tmp/pool_health_urls.txt
+            rm -f /tmp/pool_health_urls.txt
+          fi
 
           if [ -s /tmp/uptime_failures.txt ]; then
             {

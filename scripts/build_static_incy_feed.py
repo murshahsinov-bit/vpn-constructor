@@ -124,12 +124,30 @@ def is_placeholder(link: str) -> bool:
 
 
 def pick_priority_link() -> str:
-    """Priority node from env/secret (Alwaysdata). Never hardcode or log the value."""
+    """Priority node from env/secret (Alwaysdata/HF/Koyeb/Render pool). Never hardcode or log the value."""
+    # Support pool: PRIORITY_VLESS_POOL (comma/newline/space separated), plus single-link envs.
+    pool_raw = str(os.environ.get("PRIORITY_VLESS_POOL") or "")
+    seen = set()
+    candidates = []
+    for chunk in pool_raw.replace("\r", "\n").replace(",", "\n").replace(";", "\n").split("\n"):
+        for part in chunk.split():
+            link = part.strip()
+            if not link.startswith("vless://") or is_placeholder(link):
+                continue
+            key = link.split("#", 1)[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append(link)
     for key in ("PRIORITY_VLESS_LINK", "ALWAYSDATA_PRIORITY_LINK"):
         raw = str(os.environ.get(key) or "").strip()
         if raw.startswith("vless://") and not is_placeholder(raw):
-            return raw
-    return ""
+            lk = raw.split("#", 1)[0]
+            if lk not in seen:
+                seen.add(lk)
+                candidates.append(raw)
+    # Static build picks the first available (deterministic for the build). Runtime worker balances by user_id.
+    return candidates[0] if candidates else ""
 
 
 def pick_links(data):

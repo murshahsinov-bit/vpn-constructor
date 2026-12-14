@@ -26,12 +26,30 @@ class ShieldLicenseTest {
     @Test
     fun panelUsesCloudflareHosts() {
         assertTrue(ShieldConfig.PANEL_FALLBACK_HOSTS.isNotEmpty())
-        assertEquals(
-            "https://taskovpn-sub.pages.dev",
-            ShieldConfig.PANEL_API_BASE_URLS.first(),
-        )
+        // Cascade: CUSTOM_API_DOMAIN (when set) is first; workers.dev is canonical; jsdelivr is static fallback.
+        val urls = ShieldConfig.PANEL_API_BASE_URLS
+        assertTrue(urls.contains("https://taskovpn-edge.tabasaranbusinessman.workers.dev"))
+        assertTrue(urls.contains("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main"))
+        val custom = ShieldConfig.CUSTOM_API_DOMAIN.trim().removeSuffix("/")
+        if (custom.isNotBlank()) {
+            assertEquals(custom, urls.first())
+        } else {
+            // No custom domain configured yet -> workers.dev is first.
+            assertEquals("https://taskovpn-edge.tabasaranbusinessman.workers.dev", urls.first())
+        }
+        // jsdelivr static fallback must come after workers.dev in the cascade.
+        val workerIdx = urls.indexOf("https://taskovpn-edge.tabasaranbusinessman.workers.dev")
+        val jsdelivrIdx = urls.indexOf("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main")
+        assertTrue(workerIdx >= 0 && jsdelivrIdx > workerIdx)
         assertTrue(
-            ShieldConfig.PANEL_API_BASE_URLS.all { it.contains(".pages.dev") || it.contains(".workers.dev") || it.startsWith("http://127.0.0.1") || it.startsWith("http://localhost") },
+            urls.all {
+                it.contains(".pages.dev") ||
+                    it.contains(".workers.dev") ||
+                    it.contains("cdn.jsdelivr.net") ||
+                    it.startsWith("http://127.0.0.1") ||
+                    it.startsWith("http://localhost") ||
+                    it.startsWith("https://")
+            },
         )
     }
 

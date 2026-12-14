@@ -5,8 +5,38 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
+  const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
   const BOT_URL = "https://t.me/taskovpnbot";
-  function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev")) return WORKER_BASE; return ""; }
+
+  // API base cascade for RF blocking of *.workers.dev:
+  // 1) CUSTOM_API_DOMAIN (own free domain attached to Cloudflare Custom Domains)
+  // 2) workers.dev (default)
+  // 3) static fallback via cdn.jsdelivr.net (read-only/static mappings where possible)
+  function normalizeBaseUrl(v) {
+    const s = String(v || "").trim().replace(/\/+$/, "");
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    // Allow passing bare domain like "api.example.pp.ua"
+    return "https://" + s.replace(/^\/+/, "");
+  }
+  function buildApiBaseUrls() {
+    const out = [];
+    const push = (v) => {
+      const b = normalizeBaseUrl(v);
+      if (!b) return;
+      if (!out.includes(b)) out.push(b);
+    };
+    const cfg = (window.TASKO_CONFIG && typeof window.TASKO_CONFIG === "object") ? window.TASKO_CONFIG : {};
+    // 1) custom domain (can be set via TASKO_CONFIG.customApiDomain / CUSTOM_API_DOMAIN or window globals)
+    push(window.__TASKO_CUSTOM_API_DOMAIN__ || cfg.customApiDomain || cfg.CUSTOM_API_DOMAIN || window.CUSTOM_API_DOMAIN || "");
+    // 2) workers.dev default
+    push(WORKER_BASE);
+    // 3) static fallback via jsdelivr (only for GET-mappable static resources; POST will fail over to previous)
+    push(JSDELIVR_STATIC_BASE);
+    return out;
+  }
+  const API_BASE_URLS = buildApiBaseUrls();
+  function apiBase(){ return API_BASE_URLS[0] || WORKER_BASE; }
   const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
   const API_BASE = RAW_API_BASE || apiBase();
   const state = {
@@ -31,20 +61,68 @@
   }
   async function api(path, opts = {}) {
     const timeoutMs = Number(opts.timeoutMs || 4000);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
-    try {
-      const host = String(location.hostname || "").toLowerCase();
-      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : (API_BASE || "");
-      const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
-      const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
-      const text = await res.text();
-      let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
-      if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
-      return data;
-    } finally {
-      clearTimeout(timer);
+    const method = String(opts.method || "GET").toUpperCase();
+    const isAbsolute = (typeof path === "string" && /^https?:\/\//i.test(path));
+    const isApiPath = (typeof path === "string" && path.startsWith("/"));
+    const host = String(location.hostname || "").toLowerCase();
+
+    // Build candidate bases. If explicit RAW_API_BASE was provided, honor it first.
+    const bases = [];
+    const pushBase = (v) => { const b = normalizeBaseUrl(v); if (b && !bases.includes(b)) bases.push(b); };
+    if (RAW_API_BASE) pushBase(RAW_API_BASE);
+    for (const b of API_BASE_URLS) pushBase(b);
+    // If running on pages.dev and no explicit base, prefer worker/custom cascade; same-origin not used for /api.
+    if (!bases.length && host.endsWith(".pages.dev")) pushBase(WORKER_BASE);
+    if (!bases.length) pushBase("");
+
+    // For non-API absolute URLs, just fetch once.
+    if (isAbsolute || !isApiPath) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+      try {
+        const res = await fetch(path, { method, headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+        const text = await res.text();
+        let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+        if(!res.ok) throw Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data});
+        return data;
+      } finally { clearTimeout(timer); }
     }
+
+    // Static jsdelivr fallback can only serve GET static files; skip it for mutating/API calls that won't exist there.
+    const filteredBases = bases.filter((b) => {
+      if (b.includes("cdn.jsdelivr.net") && method !== "GET") return false;
+      return true;
+    });
+
+    let lastErr = null;
+    for (let i = 0; i < filteredBases.length; i++) {
+      const base = filteredBases[i];
+      const url = base + path;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+      try {
+        const res = await fetch(url, { method, headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
+        const text = await res.text();
+        let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
+        if(!res.ok) {
+          const err = Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data,base});
+          // For 4xx (except 408/429) don't cascade to other bases — it's a real API response.
+          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw err;
+          lastErr = err;
+          continue;
+        }
+        return data;
+      } catch (e) {
+        lastErr = e;
+        // Network/timeout/5xx -> try next base
+        const status = Number(e && e.status || 0);
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) throw e;
+        // else continue to next base
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastErr || new Error("api_unavailable");
   }
   function fmtDate(exp){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
   function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }

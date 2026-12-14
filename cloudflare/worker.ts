@@ -698,6 +698,69 @@ export function collectEmergencyLinks(env: Env): string[] {
   }
   return out;
 }
+
+export function parseVlessPoolRaw(raw: string | undefined | null): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw || "").split(/[\n,\r,;\s]+/)) {
+    const l = part.trim();
+    if (!l.startsWith("vless://")) continue;
+    // normalize but do not log the value
+    let norm = l;
+    try {
+      const u = new URL(l);
+      if (u.protocol.toLowerCase() !== "vless:") continue;
+      norm = u.toString();
+    } catch { continue; }
+    const key = norm.split("#")[0];
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(norm);
+  }
+  return out;
+}
+
+export function collectPriorityVlessPool(env: Env): string[] {
+  const envAny = env as any;
+  // PRIORITY_VLESS_POOL can be comma/newline/space separated list of vless:// links.
+  const pool = parseVlessPoolRaw(envAny.PRIORITY_VLESS_POOL);
+  // Backward compat: single priority links are included as pool members.
+  const singles = [
+    String(envAny.PRIORITY_VLESS_LINK || "").trim(),
+    String(envAny.ALWAYSDATA_PRIORITY_LINK || "").trim(),
+  ];
+  const seen = new Set(pool.map((l) => l.split("#")[0]));
+  for (const s of singles) {
+    if (!s.startsWith("vless://")) continue;
+    try {
+      const norm = new URL(s).toString();
+      const key = norm.split("#")[0];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pool.push(norm);
+    } catch {}
+  }
+  return pool;
+}
+
+export function stableHash32(input: string): number {
+  // FNV-1a 32-bit (deterministic). Used for per-user balancing.
+  let h = 0x811c9dc5;
+  const s = String(input || "");
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export function pickPriorityVlessForSeed(env: Env, seed: string): string {
+  const pool = collectPriorityVlessPool(env);
+  if (pool.length === 0) return "";
+  if (pool.length === 1) return pool[0];
+  const idx = stableHash32(String(seed || "anonymous")) % pool.length;
+  return pool[idx] || pool[0];
+}
 async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
   try {
     const data = await fetchSnapshotData(env);
@@ -1608,7 +1671,7 @@ async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
   return INCY_TEMPLATE_MEM.text || "";
 }
 
-export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
+export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean; userIdSeed?: string }): Promise<string> {
   const isPaid = opts?.paid === true;
   const mobileBadNetwork = opts?.mobileBadNetwork === true || !!(opts?.operator || "").trim() || !!(_plmn || "").trim();
   const rotateFp = mobileBadNetwork;
@@ -1727,14 +1790,18 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
 
-  // Optional priority node (Alwaysdata/self-hosted bridge) — placed first when configured.
-  const priorityNodeRaw = String((env as any).PRIORITY_VLESS_LINK || (env as any).ALWAYSDATA_PRIORITY_LINK || "").trim();
+  // Optional priority node pool (Alwaysdata / HF / Koyeb / Render) — deterministic per-user balancing.
+  // PRIORITY_VLESS_POOL supports comma/newline separated links; single PRIORITY_VLESS_LINK stays compatible.
+  const prioritySeed = String(opts?.userIdSeed || token || "anon");
+  const priorityPool = collectPriorityVlessPool(env);
+  const priorityNodeRaw = pickPriorityVlessForSeed(env, prioritySeed);
   const priorityNode = priorityNodeRaw.startsWith("vless://")
     ? hardenVless(applyEmergencyCleanIp(normalizeEmergencyVless(priorityNodeRaw), env), 0, rotateFp, operatorFragment)
     : "";
 
   // Fastest verified (generate_204-passed) node first; if nothing passed the real HTTP
   // test, prefer the configured priority/Cloudflare bridge over a TLS-only node.
+  // When a priority pool is configured, the per-user selected node is the primary Auto choice.
   const fastestVerified =
     priorityNode ||
     (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim() ||
@@ -5909,8 +5976,10 @@ export default {
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
-        const prebuilt = await fetchPrebuiltIncyFeedText(env);
-        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true }));
+        const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
+        const prebuilt = hasPriorityPool ? "" : await fetchPrebuiltIncyFeedText(env);
+        const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
+        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed }));
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body);
       }
@@ -6030,8 +6099,11 @@ export default {
 
         // INCY/standard clients get INCY feed (vless/hy2) with profile headers; TASKO app gets same feed + tasko metadata wrapper.
         // Fast path: prebuilt static template from sub/ (Cache API, <1ms CPU on hit) + cheap token substitution.
-        const prebuilt = await fetchPrebuiltIncyFeedText(env);
-        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
+        // When a priority pool is configured, skip prebuilt so per-user deterministic balancing applies.
+        const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
+        const prebuilt = hasPriorityPool ? "" : await fetchPrebuiltIncyFeedText(env);
+        const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
+        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork, userIdSeed });
         const selfCanonical = `${url.origin}/sub/${encodeURIComponent(auth.token)}`;
         const profileLines = [
           "#profile-title: ⚡ TASKO VPN · GhostStream",
