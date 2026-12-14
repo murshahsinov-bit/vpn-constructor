@@ -1,7 +1,6 @@
 import type { PayCreateRequest, PayCreateResult, PlanDef, ProviderCreateResult } from "./types.ts";
 import { createSnapexPayment } from "./snapex.ts";
-import { createRollyPayPayment } from "./rollypay.ts";
-import { createOneplatPayment } from "./oneplat.ts";
+import { createCrystalPayPayment } from "./crystalpay.ts";
 import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
 
@@ -72,8 +71,8 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       origin: input.origin,
     });
   } else {
-    // sbp/card: SnapEX -> RollyPay -> 1plat (reserve/active fallback)
-    result = await tryProviders(input, [createSnapexPayment, createRollyPayPayment, createOneplatPayment]);
+    // sbp/card: SnapEX (primary) -> CrystalPay (reserve fallback) under TASKO PAY brand
+    result = await tryProviders(input, [createSnapexPayment, createCrystalPayPayment]);
   }
 
   return {

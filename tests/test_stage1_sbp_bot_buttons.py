@@ -1,34 +1,30 @@
 from pathlib import Path
 
 
-def test_oneplat_handler_has_fallback_and_not_configured():
-    t = Path('cloudflare/worker.ts').read_text(encoding='utf-8')
-    assert 'async function handleWebappOneplat' in t
-    assert "fallback_bot_url_base" in t
-    assert 'return json(200, { ok:false, error:"tasko_pay_create_failed"' in t
-    assert 'reason:"not_configured", error: "tasko_pay_not_configured", fallback_bot_url' in t
-
-
-def test_oneplat_webhook_exists_and_verifies_signature():
-    t = Path('cloudflare/worker.ts').read_text(encoding='utf-8')
-    assert 'async function handleOneplatWebhook' in t
-    assert 'invalid_signature' in t
-    assert 'ONEPLAT_SHOP_ID' in t
-    assert 'ONEPLAT_SECRET_KEY' in t
-    assert '/api/webhook/1plat' in t
-
-
-def test_webapp_tasko_pay_falls_back_to_bot():
-    t = Path('site/webapp/app.js').read_text(encoding='utf-8')
-    # Webapp uses unified TASKO PAY endpoint and falls back to bot when payment creation fails/unavailable.
+def test_webapp_uses_unified_tasko_pay_endpoint():
+    t = Path("site/webapp/app.js").read_text(encoding="utf-8")
     assert "/api/pay/create" in t
     assert "openBotFallback(" in t
     assert "fallback_bot_url" in t
-    # No direct third-party gateway mentions in webapp flow.
     assert "/api/webapp/oneplat" not in t
+    assert "1plat" not in t.lower()
+
+
+def test_worker_has_tasko_pay_routes_and_no_legacy_providers():
+    t = Path("cloudflare/worker.ts").read_text(encoding="utf-8")
+    assert "/api/pay/create" in t
+    assert "/api/webhook/snapex" in t
+    assert "/api/webhook/crystalpay" in t
+    assert "/api/webhook/cryptopay" in t
+    assert "/api/webhook/stars" in t
+    assert "handleCrystalPayWebhook" in t
+    assert "handleOneplatWebhook" not in t
+    assert "handleRollyPayWebhook" not in t
+    assert "oneplat" not in t.lower()
+    assert "rollypay" not in t.lower()
 
 
 def test_bot_keyboard_buttons_normalized():
-    t = Path('cloudflare/worker.ts').read_text(encoding='utf-8')
+    t = Path("cloudflare/worker.ts").read_text(encoding="utf-8")
     assert "const clean = lower.replace" in t
     assert "clean.includes" in t or "includes(clean)" in t

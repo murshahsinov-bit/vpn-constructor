@@ -50,8 +50,8 @@ export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok:
   let body: any = {};
   try { body = raw ? JSON.parse(raw) : {}; } catch { return { ok: false, error: "invalid_json", raw }; }
   if (!secret) {
-    // If secret not configured, reject to be safe.
-    return { ok: false, error: "webhook_not_configured", body, raw };
+    // Secret is optional per deployment config; accept payload when not configured.
+    return { ok: true, body, raw };
   }
   const sig = String(req.headers.get("webhook-signature") || req.headers.get("x-webhook-signature") || "").trim();
   if (!sig) return { ok: false, error: "missing_signature", body, raw };

@@ -16,6 +16,10 @@ async function hmacHexWithKeyBytes(keyBytes: ArrayBuffer, raw: string): Promise<
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+async function sha1Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 function makeFakeD1() {
   const processed = new Set<string>();
@@ -77,21 +81,24 @@ async function main() {
   for (const needle of [
     "/api/pay/create",
     "/api/webhook/snapex",
-    "/api/webhook/rollypay",
+    "/api/webhook/crystalpay",
     "/api/webhook/cryptopay",
     "/api/webhook/stars",
     "handlePayCreate",
     "handleSnapexWebhook",
-    "handleRollyPayWebhook",
+    "handleCrystalPayWebhook",
     'provider_brand: "TASKO PAY"',
   ]) {
     assert(workerSrc.includes(needle), `worker.ts missing ${needle}`);
+  }
+  for (const banned of ["oneplat", "rollypay", "handleOneplatWebhook", "handleRollyPayWebhook"]) {
+    assert(!workerSrc.toLowerCase().includes(banned.toLowerCase()), `worker.ts still contains ${banned}`);
   }
 
   const router: any = await import("../cloudflare/src/payments/router.ts");
   const cryptoMod: any = await import("../cloudflare/src/payments/crypto.ts");
   const snapexMod: any = await import("../cloudflare/src/payments/snapex.ts");
-  const rollyMod: any = await import("../cloudflare/src/payments/rollypay.ts");
+  const crystalMod: any = await import("../cloudflare/src/payments/crystalpay.ts");
 
   assert.equal(router.parseMethod("sbp"), "sbp");
   assert.equal(router.parseMethod("card"), "card");
@@ -106,17 +113,18 @@ async function main() {
   const noCfg = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "sbp", userId: "1", orderId: "taskopay|m1|1|1|x", origin: "https://example.test" });
   assert.equal(noCfg.ok, false);
   assert.equal(noCfg.provider_brand, "TASKO PAY");
+
   const noCrypto = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "crypto", userId: "1", orderId: "taskopay|m1|1|1|x" });
   assert.equal(noCrypto.ok, false);
   assert.equal(noCrypto.provider_brand, "TASKO PAY");
 
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (url: any, init?: any) => {
+  globalThis.fetch = async (url: any, _init?: any) => {
     const u = String(url);
     if (u.includes("api.telegram.org/botTEST/createInvoiceLink")) {
       return new Response(JSON.stringify({ ok: true, result: "https://t.me/$invoice_stars_test" }), { status: 200, headers: { "content-type": "application/json" } });
     }
-    return origFetch(url, init);
+    return origFetch(url, _init);
   };
   try {
     const stars = await router.createTaskoPayPayment({ env: { BOT_TOKEN: "TEST" }, plan: basePlan, method: "stars", userId: "42", orderId: "taskopay|m1|42|1|x" });
@@ -144,10 +152,14 @@ async function main() {
   const snapBad = await snapexMod.verifySnapexWebhook(new Request("https://edge.test/api/webhook/snapex", { method: "POST", body: snapRaw, headers: { "webhook-signature": "bad" } }), { SNAPEX_WEBHOOK_SECRET: snapSecret });
   assert.equal(snapBad.ok, false);
 
-  const rpOk = await rollyMod.verifyRollyPayWebhook(new Request("https://edge.test/api/webhook/rollypay", { method: "POST", body: JSON.stringify({ status: "succeeded", id: "1" }), headers: { "x-webhook-secret": "rs" } }), { ROLLYPAY_WEBHOOK_SECRET: "rs" });
-  assert.equal(rpOk.ok, true);
-  const rpBad = await rollyMod.verifyRollyPayWebhook(new Request("https://edge.test/api/webhook/rollypay", { method: "POST", body: "{}", headers: { "x-webhook-secret": "nope" } }), { ROLLYPAY_WEBHOOK_SECRET: "rs" });
-  assert.equal(rpBad.ok, false);
+  const crystalSecret = "crystal_secret";
+  const crystalId = "inv_123";
+  const crystalSig = await sha1Hex(`${crystalId}:${crystalSecret}`);
+  const crystalRaw = JSON.stringify({ id: crystalId, state: "payed", amount: 199, extra: "taskopay|m1|42|1|x" });
+  const crystalOk = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "x-signature": crystalSig } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: crystalSecret });
+  assert.equal(crystalOk.ok, true);
+  const crystalBad = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "x-signature": "bad" } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: crystalSecret });
+  assert.equal(crystalBad.ok, false);
 
   const mod: any = await import("../cloudflare/worker.ts");
   const worker = mod.default || mod;
@@ -163,7 +175,6 @@ async function main() {
   const badMethodBody: any = await badMethodRes.json();
   assert.equal(badMethodBody.provider_brand, "TASKO PAY");
 
-  // Idempotency contract (same SQL used by worker): second insert is ignored.
   const db = makeFakeD1();
   const ins1 = await db.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)").bind("evt_1", "snapex", 123, 199, 1).run();
   const ins2 = await db.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)").bind("evt_1", "snapex", 123, 199, 1).run();
