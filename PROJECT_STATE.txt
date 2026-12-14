@@ -180,3 +180,8 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (task
 
 ## Safety
 - No secrets/tokens logged; 4 VIP family m12 (3650 days) licenses untouched; no files deleted from sub/ (incy.txt regenerated only); payment methods kept (Stars, CryptoBot, 1plat SBP/cards).
+
+## Follow-up (same day)
+- Added `ShieldVPN/app/src/test/java/com/v2ray/ang/shield/ShieldSubFeedImportTest.kt` (3 tests) covering `AngConfigManager.parseJsonLineProfile` (now `internal` along with `ParsedProfile`): JSON line keeps URL-decoded remark, becomes an `EConfigType.CUSTOM` profile with raw config preserved, falls back to the subscription title without a remark, and a vless link is not mistaken for JSON. Result: tests=3 failures=0 (timestamp 2026-12-14T10:04:29Z).
+- Release APK built locally: `.\gradlew.bat assemblePlaystoreRelease "-PABI_FILTERS=arm64-v8a"` → BUILD SUCCESSFUL in 1m46s, artifact `ShieldVPN/app/build/outputs/apk/playstore/release/TaskoVPN_1.1.0_arm64-v8a.apk` (32 039 673 bytes, 2026-12-14 13:04).
+- Commit 7a05f695 pushed to origin/main (rebased over CI snapshot commits; `sub/incy.txt` conflict resolved by regenerating with the new 5-name script). Local probe artifacts in `generated/` were restored to HEAD and not committed.

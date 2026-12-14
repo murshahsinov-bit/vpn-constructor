@@ -38,7 +38,7 @@ object AngConfigManager {
     private fun redactedSubscriptionUrl(url: String): String =
         url.replace(Regex("([?&]token=)[^&#\\s]+"), "$1REDACTED")
 
-    private data class ParsedProfile(
+    internal data class ParsedProfile(
         val profile: ProfileItem,
         val rawConfig: String? = null,
     )
@@ -246,7 +246,7 @@ object AngConfigManager {
      * They are kept as CUSTOM profiles so routing, DNS, observatory and dialerProxy
      * chains survive the import untouched.
      */
-    private fun parseJsonLineProfile(
+    internal fun parseJsonLineProfile(
         line: String,
         subid: String,
         subItem: SubscriptionItem?,
