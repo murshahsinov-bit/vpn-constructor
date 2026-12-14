@@ -1,4 +1,4 @@
--- Payments table for Platega webhooks (idempotent).
+-- Payments table for payment webhooks (idempotent).
 CREATE TABLE IF NOT EXISTS payments (
   tx_id TEXT PRIMARY KEY,
   provider TEXT NOT NULL,

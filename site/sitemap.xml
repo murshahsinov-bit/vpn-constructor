@@ -5,8 +5,4 @@
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
-  <url><loc>https://taskovpn-sub.pages.dev/legal/privacy.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://taskovpn-sub.pages.dev/legal/terms.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://taskovpn-sub.pages.dev/legal/support.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://taskovpn-sub.pages.dev/legal/tariffs.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>

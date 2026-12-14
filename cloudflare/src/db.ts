@@ -20,8 +20,8 @@ export interface Env {
   PLAVER_MARKER?: string;
   CRYPTOBOT_TOKEN?: string;
   CRYPTO_PAY_API_TOKEN?: string;
-  PLATEGA_MERCHANT_ID?: string;
-  PLATEGA_SECRET?: string;
+  ONEPLAT_SHOP_ID?: string;
+  ONEPLAT_SECRET_KEY?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;

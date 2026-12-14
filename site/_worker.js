@@ -1,6 +1,6 @@
 const DEFAULT_ORIGIN = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
 const BLOCKED_PATHS = [/^\/api\/admin(?:\/|$)/, /^\/telegram\/webhook(?:\/|$)/];
-const PROXY_PREFIXES = ["/api/", "/sub/", "/healthz", "/activate", "/download", "/telegram/", "/legal/"];
+const PROXY_PREFIXES = ["/api/", "/sub/", "/healthz", "/activate", "/download", "/telegram/"];
 const STRIP_HEADERS = new Set(["host","cf-connecting-ip","cf-ipcountry","cf-ray","x-forwarded-for","x-forwarded-proto"]);
 function blocked(pathname){ return BLOCKED_PATHS.some(re=>re.test(pathname)); }
 function shouldProxy(pathname){ return PROXY_PREFIXES.some(p=>pathname === p || pathname.startsWith(p)); }

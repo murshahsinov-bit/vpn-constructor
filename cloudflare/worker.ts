@@ -2848,30 +2848,6 @@ function discountedStars(stars: number, discountPercent: number): number {
   return Math.max(1, Math.round(stars * (100 - discountPercent) / 100));
 }
 
-async function handleLegalPage(req: Request, env: Env, path: string): Promise<Response> {
-  const origin = req.headers.get("origin");
-  const file = path.split("/").pop() || "";
-  const allowed = new Set(["privacy.html", "support.html", "tariffs.html", "terms.html"]);
-  if (!allowed.has(file)) return json(404, { error: "not_found" }, origin);
-  const base = (env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev").replace(/\/+$/, "");
-  const upstream = `${base}/legal/${file}`;
-  try {
-    const resp = await fetch(upstream, { headers: { "X-Tasko-Internal": "1" } });
-    const contentType = resp.headers.get("content-type") || "text/html; charset=utf-8";
-    let body = await resp.text();
-    const marker = plaverMarker(env);
-    if (marker) {
-      body = body.replace(/PlaVER/g, marker);
-    } else {
-      body = body.replace(/<div class=\"legal-mark\">[^<]*PlaVER[^<]*<\/div>/g, "");
-      body = body.replace(/PlaVER · редакция 02\.12\.2026/g, "редакция 02.12.2026");
-      body = body.replace(/PlaVER/g, "");
-    }
-    return new Response(body, { status: resp.status, headers: { "content-type": contentType, "cache-control": "public, max-age=300", ...corsHeaders(origin) } });
-  } catch {
-    return json(502, { error: "origin_unavailable" }, origin);
-  }
-}
 
 async function handleSitePromo(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
@@ -4068,17 +4044,11 @@ function tgPayKeyboard(planId: string) {
 }
 
 function tgDocsText(env: Env) {
-  const marker = plaverMarker(env);
   return [
-    "<b>Документы TASKO VPN</b>",
-    ...(marker ? [marker] : []),
+    "<b>Поддержка TASKO VPN</b>",
     "",
-    "• Политика конфиденциальности: " + TG_SITE_URL + "legal/privacy.html",
-    "• Пользовательское соглашение: " + TG_SITE_URL + "legal/terms.html",
-    "• Поддержка: " + TG_SITE_URL + "legal/support.html",
-    "• Тарифы и стоимость: " + TG_SITE_URL + "legal/tariffs.html",
+    "Если что-то не работает — пиши в поддержку. Если купил и передумал — напиши в течение 24 часов, вернём крипту (без соплей и юридических формальностей).",
     "",
-    "Тарифы: 59 / 149 / 249 / 399 ₽. Лимит одного платежа — 10 000 ₽.",
     "Поддержка: @SKPbITb"
   ].join("\n");
 }
@@ -4592,19 +4562,7 @@ export function askTaskoAiBuiltin(question: string): string {
 async function askTaskoAi(env: Env, userMessage: string, contextInfo = ""): Promise<string> {
   const msg = String(userMessage || "").trim().slice(0, 2000);
   if (!msg) return "Напишите вопрос, и я помогу.";
-  const system = [
-    "Ты — TASKO AI Support, живой и вежливый помощник сервиса TASKO VPN.",
-    "Отвечай по-русски, кратко и по делу (2-6 предложений), без воды и выдумок.",
-    "Что ты знаешь о TASKO VPN:",
-    "- Тарифы: 1 месяц — 59 ₽, 3 месяца — 149 ₽, 6 месяцев — 249 ₽, 12 месяцев — 399 ₽.",
-    "- Оплата: карта/СБП (1plat), Telegram Stars, CryptoBot.",
-    "- Пробный период: 3 дня бесплатно, 1 раз на пользователя/устройство.",
-    "- Клиенты: Android (APK) и iOS/Android через INCY (импорт по ссылке подписки).",
-    "- В подписке 5 режимов INCY: 1) Авто, 2) Только Telegram, 3) Строгий RU bypass, 4) Резервный путь, 5) Усиленный (RU).",
-    "- Ссылка подписки одна (jsDelivr, работает в РФ). Выдаётся в боте после активации/оплаты: @taskovpnbot → «Моя подписка».",
-    "- Поддержка: @SKPbITb. Бот: @taskovpnbot.",
-    "Правила: не давай незаконных инструкций. Если вопрос не про TASKO VPN — мягко верни к теме. Для возвратов и сложных случаев направляй к @SKPbITb.",
-  ].join("\n");
+  const system = "Ты — техподдержка VPN TASKO. Отвечай коротко, по делу. Помогай с настройкой Xray и подключением. Если спрашивают про возврат — говори, что нужно написать в поддержку.";
   const user = contextInfo ? `Контекст: ${contextInfo}\n\nВопрос пользователя: ${msg}` : msg;
   const body:any = { model:"gpt-4o-mini", messages:[{role:"system",content:system},{role:"user",content:user}], temperature:0.3, max_tokens: Math.max(128, Math.min(700, Number((env as any).AI_MAX_TOKENS || 350) || 350)) };
   for (const p of aiProviders(env)) { try { const headers: Record<string,string> = { "content-type":"application/json", ...(p.extraHeaders||{}) }; if (p.key) headers["authorization"] = `Bearer ${p.key}`; const answer = await fetchAiText(p.url, { method:"POST", headers, body: JSON.stringify({ ...body, model:p.model }) }, 8000); if (answer) return answer.slice(0, 3500); } catch {} }
@@ -5465,7 +5423,6 @@ export default {
       if (path === "/api/trial") return handleTrial(req, env, ctx);
       if (path === "/api/site/session") return handleSiteSession(req, env);
       if (path === "/api/site/promo") return handleSitePromo(req, env);
-      if (path.startsWith("/legal/")) return handleLegalPage(req, env, path);
       if (path === "/api/telegram/proxies") return json(200, { count: 0, proxies: [] }, origin);
       if (path === "/api/bot/kv") return handleBotKv(req, env);
       if (path === "/api/bot/sync-user") return handleBotSyncUser(req, env);
