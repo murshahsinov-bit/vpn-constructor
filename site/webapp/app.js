@@ -280,8 +280,10 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
 
       if (!res?.ok) {
         hidePayModal();
+        const reason = String(res?.detail || res?.error || "").trim();
+        const safeReason = reason ? reason.slice(0, 160) : "неизвестная ошибка";
         const fallback = res?.fallback_bot_url || `https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`;
-        toast("Не удалось создать платёж. Откроем оплату в боте.");
+        toast(`Не удалось создать платёж: ${safeReason}`);
         openBotFallback(fallback);
         return;
       }

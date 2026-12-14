@@ -4672,12 +4672,12 @@ async function tgCreateStarsInvoice(env: Env, planId: string, userId: number, di
   return null;
 }
 
-async function tgCreateOneplat(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "") {
+async function tgCreateOneplat(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = ""): Promise<{ url: string | null; error?: string }> {
   const plan = PLANS.find(p => p.id === planId);
-  if (!plan) return null;
+  if (!plan) return { url: null, error: "Тариф не найден" };
   const shopId = (env.ONEPLAT_SHOP_ID || "").trim();
   const secret = (env.ONEPLAT_SECRET_KEY || "").trim();
-  if (!shopId || !secret) return null;
+  if (!shopId || !secret) return { url: null, error: "TASKO PAY не настроен (нет ключей магазина)" };
   const amount = Math.max(1, Math.round(plan.price_rub * (100 - Math.max(0, Math.min(100, Math.floor(Number(discountPercent) || 0)))) / 100));
   const orderId = `tg|${plan.id}|${userId}|${Math.floor(Date.now()/1000)}`;
   const payload = {
@@ -4687,15 +4687,25 @@ async function tgCreateOneplat(env: Env, planId: string, userId: number, method:
     email: `${userId}@telegram.org`,
     method: method === "sbp" ? "sbp" : "card",
   };
-  const resp = await fetch("https://1plat.cash/api/merchant/order/create/by-api", {
-    method: "POST",
-    headers: { "x-shop": shopId, "x-secret": secret, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data: any = await resp.json().catch(() => ({}));
+  let resp: Response;
+  let data: any = {};
+  try {
+    resp = await fetch("https://1plat.cash/api/merchant/order/create/by-api", {
+      method: "POST",
+      headers: { "x-shop": shopId, "x-secret": secret, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    data = await resp.json().catch(() => ({}));
+  } catch (e: any) {
+    return { url: null, error: `TASKO PAY: ошибка соединения (${String(e?.message || e).slice(0, 120)})` };
+  }
   const txId = String(data?.guid || data?.payment?.guid || "");
   const redirect = String(data?.url || data?.payment?.url || (txId ? `https://pay.1plat.cash/pay/${txId}` : ""));
-  if (!resp.ok || !txId || !redirect) return null;
+  if (!resp.ok || !txId || !redirect) {
+    const providerMsg = String(data?.error || data?.message || data?.detail || "").trim();
+    const reason = providerMsg ? providerMsg.slice(0, 160) : `HTTP ${resp.status}`;
+    return { url: null, error: `TASKO PAY: не удалось создать платёж (${reason})` };
+  }
   if (env.DB) {
     try {
       const now = Math.floor(Date.now()/1000);
@@ -4703,7 +4713,7 @@ async function tgCreateOneplat(env: Env, planId: string, userId: number, method:
         .bind(txId, method === "sbp" ? "oneplat_sbp" : "oneplat_card", "pending", amount, "RUB", String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,merchant_order_id:orderId,promo:promoCode}), now, now).run();
     } catch {}
   }
-  return redirect;
+  return { url: redirect };
 }
 
 async function tgCreateCryptoInvoice(env: Env, planId: string, userId: number, discountPercent = 0, promoCode = "") {
@@ -5414,9 +5424,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или через бот.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "card" || method === "sbp") {
-          const link = await tgCreateOneplat(env, planId, Number(from.id), method as any, discount, promoCode);
-          if (link) await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать платёж TASKO PAY. Попробуйте позже.", { reply_markup: tgPayKeyboard(planId) });
+          const pay = await tgCreateOneplat(env, planId, Number(from.id), method as any, discount, promoCode);
+          if (pay?.url) {
+            await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+          } else {
+            const reason = String(pay?.error || "неизвестная ошибка").slice(0, 180);
+            await tgEdit(env, chatId, msgId, `Не удалось создать платёж TASKO PAY.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ.`, { reply_markup: tgPayKeyboard(planId) });
+          }
         } else if (method === "crypto") {
           const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
           if (inv?.url) await tgEdit(env, chatId, msgId, `Счёт CryptoBot: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoBot", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
@@ -5468,13 +5482,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           await tgEdit(env, chatId, msgId, "Активной подписки нет. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard() });
         }
       } else if (data === "faq") {
-        await tgAnswerCallback(env, cbq.id);
+        await tgAnswerCallback(env, cb.id);
         await tgEdit(env, chatId, msgId, "❓ <b>Вопросы и ответы</b>\n\nВыберите раздел — отвечу быстро и по делу.", { reply_markup: tgFaqKeyboard() });
         return json(200, { ok: true });
             } else if (data === "help") {
         await tgEdit(env, chatId, msgId, "📖 <b>Как подключиться</b>\n\n1) Откройте Mini App и активируйте пробный период или купите тариф.\n2) Нажмите «Моя подписка» и скопируйте ссылку (одна строка, jsDelivr).\n3) В INCY (iPhone/Android) импортируйте ссылку — подключение произойдёт автоматически.\n\nЕсли ссылка не открывается — обновите профиль в INCY или напишите в поддержку.", { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:TG_WEBAPP_URL}}],[{text:"🔗 Моя подписка", callback_data:"mine"}],[{text:"⬅️ К вопросам", callback_data:"faq"}]] } });
       } else if (data === "downloads") {
-        await tgAnswerCallback(env, cbq.id, "Отправляю ссылку на скачивание…");
+        await tgAnswerCallback(env, cb.id, "Отправляю ссылку на скачивание…");
         await tgSendApk(env, chatId);
       } else if (data === "docs") {
         await tgEdit(env, chatId, msgId, tgDocsText(env), { reply_markup: { inline_keyboard: [[{text:"💬 Поддержка", url:TG_SUPPORT_URL}],[{text:"⬅️ К вопросам", callback_data:"faq"}]] } });
