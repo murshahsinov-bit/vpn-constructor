@@ -408,6 +408,7 @@ data class V2rayConfig(
             val clientIp: String? = null,
             val skipFallback: Boolean? = null,
             val finalQuery: Boolean? = null,
+            var queryStrategy: String? = null,
             val tag: String? = null,
         )
     }

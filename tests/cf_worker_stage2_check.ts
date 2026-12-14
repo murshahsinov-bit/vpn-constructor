@@ -125,14 +125,22 @@ async function main() {
     assert.match(lines[2], /fragmentPackets=tlshello/);
     assert.match(lines[2], /fp=firefox/);
     // Profile 4: reserve cascade (may be JSON)
+    assert.match(decodeURIComponent(lines[3].split("#")[1] || ""), /Резервный путь \(Стабильный\)/);
     assert.ok(lines[3].startsWith("{") || lines[3].includes("worker.example.com"), "reserve should be cascade json or contain emergency");
-    // Profile 5: direct RU
-    assert.match(decodeURIComponent(lines[4].split("#")[1] || ""), /Прямой доступ/);
+    // Profile 5: direct RU + AI
+    assert.match(decodeURIComponent(lines[4].split("#")[1] || ""), /Прямой доступ \(RU \+ ИИ\)/);
     if (lines[4].startsWith("{")) {
       const cfg = JSON.parse(lines[4].split("#")[0]);
       assert.equal(Array.isArray(cfg.outbounds), true);
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("direct-clean"), true, "RU profile must have direct-clean outbound");
+      // Every dialerProxy target must be a real outbound, otherwise the core fails to start.
+      for (const ob of cfg.outbounds || []) {
+        const dialer = ob?.streamSettings?.sockopt?.dialerProxy;
+        if (dialer) {
+          assert.equal(outTags.includes(dialer), true, `dialerProxy ${dialer} must exist as outbound tag`);
+        }
+      }
       const rules = cfg?.routing?.rules || [];
       const cleanRule = rules.find((r: any) => r.outboundTag === "direct-clean");
       const cleanDomains = JSON.stringify(cleanRule?.domain || []);
@@ -145,6 +153,27 @@ async function main() {
       assert.match(cleanDomains, /alfabank\.ru/);
       assert.match(cleanDomains, /yandex\.ru/);
       assert.match(cleanDomains, /vk\.com/);
+      assert.match(cleanDomains, /domain:xn--p1ai/, "punycode .рф must be routed direct");
+      // Smart-DNS: AI resolvers bound to AI domains with IPv4-only queries.
+      const dnsServers = cfg?.dns?.servers || [];
+      const dnsJson = JSON.stringify(dnsServers);
+      assert.match(dnsJson, /https:\/\/dns\.dns-ai\.ru\/dns-query/);
+      assert.match(dnsJson, /https:\/\/xbox-dns\.ru\/dns-query/);
+      assert.match(dnsJson, /https:\/\/dns\.comms\.one\/dns-query/);
+      assert.match(dnsJson, /https:\/\/77\.88\.8\.8\/dns-query/);
+      assert.match(dnsJson, /chatgpt\.com/);
+      assert.match(dnsJson, /gemini\.google\.com/);
+      assert.match(dnsJson, /generativelanguage\.googleapis\.com/);
+      assert.match(dnsJson, /claude\.ai/);
+      assert.match(dnsJson, /anthropic\.com/);
+      assert.match(dnsJson, /grok\.com/);
+      assert.match(dnsJson, /x\.ai/);
+      assert.match(dnsJson, /UseIPv4/);
+      // The AI resolver entry itself must point at the AI domains.
+      const aiEntry = dnsServers.find((s: any) => s?.address === "https://dns.dns-ai.ru/dns-query");
+      assert.ok(aiEntry, "AI DoH entry present");
+      assert.equal((aiEntry.domains || []).includes("domain:chatgpt.com"), true);
+      assert.equal(aiEntry.queryStrategy, "UseIPv4");
     }
 
     // Validate JSON structure for all JSON profiles (profiles 2/4/5 may be JSON)
@@ -168,7 +197,9 @@ async function main() {
     });
     const now = Math.floor(Date.now() / 1000);
     const token = await issueSvs1((env as any).LICENSE_SECRET, { sub: "expired1", plan: "m1", dev: "android", iat: now - 7200, exp: now - 3600 });
-    const res = await worker.fetch(new Request(`https://edge.test/sub/incy.txt?token=${encodeURIComponent(token)}`), (env as any));
+    const res = await worker.fetch(new Request(`https://edge.test/sub/incy.txt?token=${encodeURIComponent(token)}`, {
+      headers: { "user-agent": "INCY/2.0 (iPhone; iOS 18)" },
+    }), (env as any));
     assert.equal(res.status, 200);
     const body = await res.text();
     const cfg = JSON.parse(body);
@@ -180,6 +211,39 @@ async function main() {
     assert.equal(last?.outboundTag, "block");
     assert.equal(cfg?.policy?.levels?.["0"]?.bufferSize, 64);
     assert.equal(cfg?.policy?.levels?.["0"]?.downlinkOnly, 1);
+  }
+
+  // Subscription import is restricted to the official clients (INCY iOS / TASKO VPN Android).
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
+    });
+    const now = Math.floor(Date.now() / 1000);
+    const token = await issueSvs1((env as any).LICENSE_SECRET, { sub: "guard1", plan: "m1", dev: "android", iat: now - 60, exp: now + 86400 });
+    const url = `https://edge.test/sub/incy.txt?token=${encodeURIComponent(token)}`;
+
+    const browser = await worker.fetch(new Request(url, {
+      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" },
+    }), (env as any));
+    assert.equal(browser.status, 403, "browser must not import the subscription");
+    const browserBody = await browser.text();
+    assert.match(browserBody, /Только для официальных приложений|поддерживается только в официальных приложениях/);
+
+    for (const ua of ["Happ/1.9.0", "Streisand/1.10", "Shadowrocket/2.2.9", "ClashMetaForAndroid/2.10", "curl/8.4.0"]) {
+      const blocked = await worker.fetch(new Request(url, { headers: { "user-agent": ua } }), (env as any));
+      assert.equal(blocked.status, 403, `${ua} must be blocked`);
+    }
+
+    for (const ua of ["INCY/2.0 (iPhone; iOS 18)", "TaskoVPN-Android/1.0", "ShieldVPN/1.1.0", "v2rayNG/1.9.16"]) {
+      const allowed = await worker.fetch(new Request(url, { headers: { "user-agent": ua } }), (env as any));
+      assert.equal(allowed.status, 200, `${ua} must be allowed`);
+    }
+
+    // The universal /sub/<token> route is protected by the same guard.
+    const universal = await worker.fetch(new Request(`https://edge.test/sub/${encodeURIComponent(token)}`, {
+      headers: { "user-agent": "Happ/1.9.0" },
+    }), (env as any));
+    assert.equal(universal.status, 403, "universal /sub/<token> must be blocked for foreign clients");
   }
 
   console.log("OK cf_worker_stage2_check");

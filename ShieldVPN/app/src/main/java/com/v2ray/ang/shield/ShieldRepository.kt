@@ -1,6 +1,7 @@
 package com.v2ray.ang.shield
 
 import com.v2ray.ang.AngApplication
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -120,12 +121,15 @@ object ShieldRepository {
         val stored = MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID)
         val created = stored == null
         val urlChanged = stored?.url != subscriptionUrl
-        if (created || urlChanged) {
+        val uaChanged = stored?.userAgent != AppConfig.SUBSCRIPTION_USER_AGENT
+        if (created || urlChanged || uaChanged) {
             MmkvManager.encodeSubscription(
                 ShieldConfig.SUBSCRIPTION_ID,
                 (stored ?: SubscriptionItem()).apply {
                     remarks = ShieldConfig.SUBSCRIPTION_TITLE
                     url = subscriptionUrl
+                    // The panel whitelists our client by User-Agent (INCY / TaskoVPN).
+                    userAgent = AppConfig.SUBSCRIPTION_USER_AGENT
                     enabled = true
                     autoUpdate = true
                     updateInterval = ShieldConfig.SUBSCRIPTION_UPDATE_INTERVAL_MINUTES
@@ -367,7 +371,7 @@ object ShieldRepository {
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("Accept", accept)
-            setRequestProperty("User-Agent", "TASKOVPN/1.0")
+            setRequestProperty("User-Agent", AppConfig.SUBSCRIPTION_USER_AGENT)
         }
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -480,7 +484,7 @@ object ShieldRepository {
                     instanceFollowRedirects = true
                     requestMethod = "GET"
                     setRequestProperty("Accept", accept)
-                    setRequestProperty("User-Agent", "TASKOVPN/1.0")
+                    setRequestProperty("User-Agent", AppConfig.SUBSCRIPTION_USER_AGENT)
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -910,8 +914,12 @@ object ShieldRepository {
      */
     private fun measureReachability(profile: ProfileItem, timeoutMs: Int): Long {
         val host = profile.server?.trim().orEmpty()
-        val port = profile.serverPort?.trim()?.toIntOrNull() ?: return Long.MAX_VALUE
-        if (host.isBlank() || port !in 1..65_535) return Long.MAX_VALUE
+        val port = profile.serverPort?.trim()?.toIntOrNull()
+        if (host.isBlank() || port == null || port !in 1..65_535) {
+            // Direct profiles ("Прямой доступ (RU + ИИ)") carry no proxy server at all.
+            // Their latency is the plain reachability of the probe endpoint, not N/A.
+            return measureTcp(ShieldConfig.HEALTH_HOST, ShieldConfig.HEALTH_PORT, timeoutMs)
+        }
 
         val security = profile.security?.trim()?.lowercase().orEmpty()
         if (security != "reality" && security != "tls") {
@@ -1048,8 +1056,79 @@ object ShieldRepository {
         }
     }
 
-    /** A neutral transport tag only: the picker must not leak IP, port or SNI. */
-    private fun describe(profile: ProfileItem): String {
+    /**
+     * Measures the real round-trip time of the running tunnel.
+     *
+     * The core's own delay test gives up (`-1`) on endpoints it cannot speak to, which the UI
+     * renders as `N/A`. This measures a plain HTTP request through the local SOCKS inbound
+     * instead, so a working tunnel always has a number to show.
+     *
+     * @return milliseconds, or -1 when the tunnel does not carry traffic.
+     */
+    fun measureSocksDelay(socksPort: Int, timeoutMs: Int = ShieldConfig.PROBE_TIMEOUT_MS): Long {
+        if (socksPort <= 0) return -1L
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(InetAddress.getByName(LOOPBACK_HOST), socksPort), timeoutMs)
+                socket.soTimeout = timeoutMs
+                socket.tcpNoDelay = true
+                val output = socket.getOutputStream()
+                val input = socket.getInputStream()
+
+                output.write(byteArrayOf(0x05, 0x01, 0x00))
+                output.flush()
+                val greeting = ByteArray(2)
+                if (!readFully(input, greeting)) return -1L
+                if (greeting[0] != 0x05.toByte() || greeting[1] != 0x00.toByte()) return -1L
+
+                val host = ShieldConfig.HEALTH_HOST.toByteArray(Charsets.US_ASCII)
+                val request = byteArrayOf(0x05, 0x01, 0x00, 0x03, host.size.toByte()) + host +
+                    byteArrayOf(
+                        (ShieldConfig.HEALTH_PORT shr 8).toByte(),
+                        (ShieldConfig.HEALTH_PORT and 0xFF).toByte(),
+                    )
+                val startedAt = System.nanoTime()
+                output.write(request)
+                output.flush()
+
+                val head = ByteArray(4)
+                if (!readFully(input, head)) return -1L
+                if (head[0] != 0x05.toByte() || head[1] != 0x00.toByte()) return -1L
+                val consumed = when (head[3].toInt()) {
+                    0x01 -> readFully(input, ByteArray(4)) && readFully(input, ByteArray(2))
+                    0x03 -> {
+                        val length = ByteArray(1)
+                        readFully(input, length) &&
+                            readFully(input, ByteArray(length[0].toInt() and 0xFF)) &&
+                            readFully(input, ByteArray(2))
+                    }
+                    0x04 -> readFully(input, ByteArray(16)) && readFully(input, ByteArray(2))
+                    else -> false
+                }
+                if (!consumed) return -1L
+
+                val httpRequest = (
+                    "GET ${ShieldConfig.HEALTH_PATH} HTTP/1.1\r\n" +
+                        "Host: ${ShieldConfig.HEALTH_HOST}\r\n" +
+                        "User-Agent: ShieldVPN\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(Charsets.US_ASCII)
+                output.write(httpRequest)
+                output.flush()
+
+                val response = ByteArray(5)
+                if (!readFully(input, response)) return -1L
+                if (!response.contentEquals("HTTP/".toByteArray(Charsets.US_ASCII))) return -1L
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                if (elapsedMs <= 0L) 1L else elapsedMs
+            }
+        } catch (e: Exception) {
+            LogUtil.d(TAG, "delay probe failed on port $socksPort: ${e.message}")
+            -1L
+        }
+    }
+
+    /** A neutral transport tag only: the picker must not leak IP, port or SNI. */    private fun describe(profile: ProfileItem): String {
         val transport = profile.network?.takeIf { it.isNotBlank() }?.uppercase()
         return transport ?: profile.configType.name
     }

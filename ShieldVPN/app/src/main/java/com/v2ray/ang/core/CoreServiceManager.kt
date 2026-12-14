@@ -29,6 +29,7 @@ import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
 import com.v2ray.ang.shield.ShieldInternetProbe
+import com.v2ray.ang.shield.ShieldRepository
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -378,6 +379,27 @@ object CoreServiceManager {
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
                     errorStr = e.message?.substringAfter("\":").orEmpty()
+                }
+            }
+            if (time == -1L) {
+                // The core cannot speak to the HTTPS endpoints: try plain HTTP first.
+                ensureActive()
+                try {
+                    time = coreController.measureDelay(AppConfig.DELAY_TEST_URL3)
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
+                    errorStr = e.message?.substringAfter("\":").orEmpty()
+                }
+            }
+            if (time == -1L) {
+                // Last resort: measure a real request through the local SOCKS inbound so a
+                // working tunnel reports a latency instead of showing "N/A".
+                ensureActive()
+                val socksPort = SettingsManager.getSocksPort()
+                val fallbackDelay = ShieldRepository.measureSocksDelay(socksPort)
+                if (fallbackDelay > 0L) {
+                    time = fallbackDelay
+                    errorStr = ""
                 }
             }
 

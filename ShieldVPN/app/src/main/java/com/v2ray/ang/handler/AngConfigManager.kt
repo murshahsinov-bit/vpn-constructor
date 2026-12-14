@@ -242,6 +242,36 @@ object AngConfigManager {
     }
 
     /**
+     * Imported Xray JSON profiles arrive as single-line configs with a `#Remark` suffix.
+     * They are kept as CUSTOM profiles so routing, DNS, observatory and dialerProxy
+     * chains survive the import untouched.
+     */
+    private fun parseJsonLineProfile(
+        line: String,
+        subid: String,
+        subItem: SubscriptionItem?,
+    ): ParsedProfile? {
+        val raw = line.trim()
+        if (!raw.startsWith("{")) return null
+        val marker = raw.lastIndexOf('#')
+        val jsonPart = if (marker > 0) raw.substring(0, marker).trim() else raw
+        val remarkRaw = if (marker > 0) raw.substring(marker + 1).trim() else ""
+        if (!jsonPart.contains("\"outbounds\"")) return null
+        val config = try {
+            CustomFmt.parse(jsonPart)
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Skipping malformed JSON profile: ${e.message}")
+            return null
+        }
+        config.subscriptionId = subid
+        val remark = runCatching { java.net.URLDecoder.decode(remarkRaw, "UTF-8") }
+            .getOrDefault(remarkRaw)
+        config.remarks = remark.ifBlank { subItem?.remarks ?: "TASKO профиль" }
+        config.description = generateDescription(config)
+        return ParsedProfile(config, jsonPart)
+    }
+
+    /**
      * Parses a batch of configurations.
      *
      * @param servers The servers string.
@@ -257,36 +287,39 @@ object AngConfigManager {
             val subItem = MmkvManager.decodeSubscription(subid)
 
             // Parse all configs first (no I/O during parsing)
-            val configs = mutableListOf<ProfileItem>()
+            val configs = mutableListOf<ParsedProfile>()
             val v2raynLines = mutableListOf<String>()
 
+            // Subscription order is preserved (1..5) so the profile list matches the panel feed.
             servers.lines()
                 .distinct()
-                .reversed()
-                .forEach {
-                    if (it.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
-                        v2raynLines.add(it)
+                .forEach { rawLine ->
+                    val line = rawLine.trim()
+                    if (line.isEmpty()) return@forEach
+                    if (line.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
+                        v2raynLines.add(line)
                     } else {
                         // One malformed link must not throw away the whole
                         // subscription: free lists regularly contain broken entries.
-                        val config = try {
-                            parseConfig(it, subid, subItem)
+                        val parsed = try {
+                            parseJsonLineProfile(line, subid, subItem)
+                                ?: parseConfig(line, subid, subItem)?.let { ParsedProfile(it) }
                         } catch (e: Exception) {
                             LogUtil.w(AppConfig.TAG, "Skipping malformed config: ${e.message}")
                             null
                         }
-                        if (config != null) {
-                            configs.add(config)
+                        if (parsed != null) {
+                            configs.add(parsed)
                         }
                     }
                 }
 
             val v2raynConfigs = V2rayNFmt.parse(v2raynLines, subid)
-            val allConfigs = v2raynConfigs + configs
+            val allConfigs = v2raynConfigs.map(::ParsedProfile) + configs
 
             if (allConfigs.isNotEmpty()) {
                 commitProfiles(
-                    configs = allConfigs.map(::ParsedProfile),
+                    configs = allConfigs,
                     subid = subid,
                     append = append,
                 )

@@ -7,12 +7,51 @@ SNAP = ROOT / "generated" / "free_snapshot.json"
 OUT = ROOT / "sub" / "incy.txt"
 
 NAMES = [
-    "⚡ Auto (быстрый старт)",
+    "⚡ Auto (Быстрый доступ)",
     "✈️ Только Telegram",
     "🛡️ Режим строгой сети",
-    "🐢 Резервный путь (каскадный)",
-    "🚀 Прямой доступ (RU)",
+    "🐢 Резервный путь (Стабильный)",
+    "🚀 Прямой доступ (RU + ИИ)",
 ]
+
+AI_DNS_DOMAINS = [
+    "domain:chatgpt.com",
+    "domain:openai.com",
+    "domain:oaistatic.com",
+    "domain:oaiusercontent.com",
+    "domain:gemini.google.com",
+    "domain:generativelanguage.googleapis.com",
+    "domain:claude.ai",
+    "domain:anthropic.com",
+    "domain:copilot.microsoft.com",
+    "domain:grok.com",
+    "domain:x.ai",
+]
+
+RU_DNS_DOMAINS = [
+    "domain:ru",
+    "domain:xn--p1ai",
+    "domain:su",
+    "domain:gosuslugi.ru",
+    "domain:sberbank.ru",
+    "domain:tinkoff.ru",
+    "domain:tbank.ru",
+    "domain:vtb.ru",
+    "domain:alfabank.ru",
+    "domain:yandex.ru",
+    "domain:vk.com",
+]
+
+
+def smart_dns():
+    servers = [
+        {"address": "https://77.88.8.8/dns-query", "domains": RU_DNS_DOMAINS, "skipFallback": True, "queryStrategy": "UseIPv4"},
+    ]
+    for address in ("https://dns.dns-ai.ru/dns-query", "https://xbox-dns.ru/dns-query", "https://dns.comms.one/dns-query"):
+        servers.append({"address": address, "domains": AI_DNS_DOMAINS, "skipFallback": True, "queryStrategy": "UseIPv4"})
+    servers.append({"address": "https://1.1.1.1/dns-query", "queryStrategy": "UseIPv4"})
+    servers.append({"address": "localhost"})
+    return {"servers": servers}
 
 
 def rename(link: str, name: str) -> str:
@@ -25,15 +64,53 @@ def rename(link: str, name: str) -> str:
         return base + "#" + quote(name, safe="")
 
 
+PLACEHOLDER_HOSTS = {"0.0.0.0", "127.0.0.1", "localhost", "::", "::1"}
+
+
+def is_placeholder(link: str) -> bool:
+    """Reject template/placeholder nodes ("Обновите ссылку", 0.0.0.0:2) that upstream
+    snapshots sometimes carry as the first entries: they import fine but never connect,
+    which is exactly what produced dead profiles and N/A ping."""
+    try:
+        p = urlsplit(link)
+        host = (p.hostname or "").lower()
+        uuid = (p.username or "").lower()
+        if host in PLACEHOLDER_HOSTS:
+            return True
+        if (p.port or 0) in (2, 3, 4) and host in PLACEHOLDER_HOSTS:
+            return True
+        if uuid and uuid.strip("0-"):
+            return False
+        return bool(uuid) and set(uuid) <= {"0", "-"}
+    except Exception:
+        return True
+
+
 def pick_links(data):
     links = [str(x).strip() for x in (data.get("links") or []) if str(x).strip().startswith("vless://")]
     out = []
     seen = set()
     for l in links:
+        if is_placeholder(l):
+            continue
         k = l.split("#", 1)[0]
         if k in seen:
             continue
         seen.add(k)
+        out.append(l)
+    return out
+
+
+def pick_emergency(data):
+    """Live Cloudflare Worker bridge found by the snapshot builder."""
+    out = []
+    for raw in data.get("emergency_bridges") or []:
+        l = str(raw).strip()
+        if not l.startswith("vless://") or is_placeholder(l):
+            continue
+        key = l.split("#", 1)[0]
+        if key in {x.split("#", 1)[0] for x in out}:
+            continue
         out.append(l)
     return out
 
@@ -90,13 +167,14 @@ def direct_ru_config():
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [],
+        "dns": smart_dns(),
         "outbounds": [
             {"tag": "direct-clean", "protocol": "freedom", "settings": {}},
             {"tag": "direct", "protocol": "freedom", "settings": {"fragment": {"packets": "tlshello", "length": "10-20", "interval": "3-10", "maxSplit": "100"}, "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}]}},
         ],
         "observatory": {"subjectSelector": ["direct", "direct-clean"], "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
         "routing": {"domainStrategy": "AsIs", "rules": [
-            {"type": "field", "domain": ["domain:ru", "domain:xn--p1ai", "domain:su", "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tinkoff.ru", "domain:tbank.ru", "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:vk.com"], "outboundTag": "direct-clean"},
+            {"type": "field", "domain": RU_DNS_DOMAINS, "outboundTag": "direct-clean"},
             {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
         ]},
     }
@@ -122,8 +200,12 @@ def reserve_config(proxy_link: str):
 def main():
     data = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     links = pick_links(data)
-    best = links[0] if links else ""
-    second = links[1] if len(links) > 1 else best
+    emergency = pick_emergency(data)
+    # Only real, non-placeholder nodes may own the "Auto"/"Telegram" slots. When the
+    # free pool is empty the Cloudflare Worker bridge (live by construction) takes over.
+    pool = links + [l for l in emergency if l.split("#", 1)[0] not in {x.split("#", 1)[0] for x in links}]
+    best = pool[0] if pool else ""
+    second = pool[1] if len(pool) > 1 else best
     out = []
     if best:
         out.append(rename(best, NAMES[0]))

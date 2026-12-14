@@ -136,11 +136,54 @@ object AppConfig {
     const val TG_CHANNEL_URL = "https://t.me/github_2dust"
     const val DELAY_TEST_URL = "https://cp.cloudflare.com/generate_204"
     const val DELAY_TEST_URL2 = "https://captive.apple.com/hotspot-detect.html"
+
+    /**
+     * Plain-HTTP probe used as the last resort: no TLS handshake inside the delay test,
+     * so a healthy tunnel never shows "N/A" just because an endpoint refuses TLS.
+     */
+    const val DELAY_TEST_URL3 = "http://cp.cloudflare.com/generate_204"
     const val OBSERVATORY_LEAST_PING_INTERVAL = "3m"
     const val OBSERVATORY_LEAST_LOAD_INTERVAL = "5m"
     const val OBSERVATORY_LEAST_LOAD_METHOD = "HEAD"
     const val OBSERVATORY_LEAST_LOAD_SAMPLING = "2"
     const val OBSERVATORY_LEAST_LOAD_TIMEOUT = "30s"
+
+    /** Official client identity: the panel serves subscriptions only to our own apps. */
+    const val SUBSCRIPTION_USER_AGENT = "TaskoVPN-Android/1.0"
+
+    /** Smart-DNS: AI services + Russian domains resolved without leaving the RU exit. */
+    const val SMART_DNS_AI_PRIMARY = "https://dns.dns-ai.ru/dns-query"
+    const val SMART_DNS_AI_BACKUP_1 = "https://xbox-dns.ru/dns-query"
+    const val SMART_DNS_AI_BACKUP_2 = "https://dns.comms.one/dns-query"
+    const val SMART_DNS_RU = "https://77.88.8.8/dns-query"
+    const val SMART_DNS_GENERAL = "https://1.1.1.1/dns-query"
+    val SMART_DNS_AI_SERVERS = arrayListOf(SMART_DNS_AI_PRIMARY, SMART_DNS_AI_BACKUP_1, SMART_DNS_AI_BACKUP_2)
+    val SMART_DNS_AI_DOMAINS = arrayListOf(
+        "domain:chatgpt.com",
+        "domain:openai.com",
+        "domain:oaistatic.com",
+        "domain:oaiusercontent.com",
+        "domain:gemini.google.com",
+        "domain:generativelanguage.googleapis.com",
+        "domain:claude.ai",
+        "domain:anthropic.com",
+        "domain:copilot.microsoft.com",
+        "domain:grok.com",
+        "domain:x.ai",
+    )
+    val SMART_DNS_RU_DOMAINS = arrayListOf(
+        "domain:ru",
+        "domain:xn--p1ai",
+        "domain:su",
+        "domain:gosuslugi.ru",
+        "domain:sberbank.ru",
+        "domain:tinkoff.ru",
+        "domain:tbank.ru",
+        "domain:vtb.ru",
+        "domain:alfabank.ru",
+        "domain:yandex.ru",
+        "domain:vk.com",
+    )
 
     //    const val IP_API_URL = "https://speed.cloudflare.com/meta"
     const val IP_API_URL = "https://api.ip.sb/geoip"

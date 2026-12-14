@@ -214,7 +214,10 @@ object ShieldConfig {
 
     const val LATENCY_PROBE_COUNT = 1000
     const val LATENCY_PARALLELISM = 32
-    const val LATENCY_PROBE_TIMEOUT_MS = 3_000
+    // 3s was too tight for a Reality TLS handshake on RF mobile networks: the probe
+    // timed out and the profile showed N/A even though the tunnel worked. 4.5s keeps the
+    // worst case acceptable while removing false negatives.
+    const val LATENCY_PROBE_TIMEOUT_MS = 4_500
     const val CONNECT_ROUNDS = 2
 
     // -------------------------------------------------------------- watchdog

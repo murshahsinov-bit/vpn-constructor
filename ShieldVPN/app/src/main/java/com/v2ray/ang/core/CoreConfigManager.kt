@@ -134,7 +134,10 @@ object CoreConfigManager {
                         val fragSettings = com.google.gson.JsonObject()
                         fragSettings.addProperty("packets", fragPackets)
                         fragSettings.addProperty("length", fragLength)
-                        fragSettings.addProperty("interval", fragInterval)
+                        // Xray finalmask "fragment" takes "delay", not "interval"; a wrong key
+                        // makes the core reject the outbound and the whole config fails to start.
+                        fragSettings.addProperty("delay", fragInterval)
+                        fragSettings.addProperty("maxSplit", "100")
                         frag.add("settings", fragSettings)
                         tcpArr.add(frag)
                         fm.add("tcp", tcpArr)
@@ -364,6 +367,45 @@ object CoreConfigManager {
     /**
      * Build configuration for custom profiles.
      */
+    /**
+     * Smart-DNS for imported JSON profiles.
+     *
+     * Custom configs bypass the generated-config DNS builder, so the AI/RU resolvers are
+     * merged straight into the profile's `dns` section: ChatGPT/Gemini/Claude resolve to
+     * IPv4 through dns-ai/xbox-dns/comms.one, Russian domains through Yandex DoH.
+     */
+    private fun injectSmartDns(json: JsonObject) {
+        val dns = json.get("dns")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: JsonObject().also { json.add("dns", it) }
+        val existingServers = dns.get("servers")?.takeIf { it.isJsonArray }?.asJsonArray
+        val kept = JsonArray()
+        existingServers?.forEach { elem ->
+            val address = elem.takeIf { it.isJsonObject }?.asJsonObject
+                ?.get("address")?.takeIf { it.isJsonPrimitive }?.asString
+            val smart = address != null &&
+                (address == AppConfig.SMART_DNS_RU || AppConfig.SMART_DNS_AI_SERVERS.contains(address))
+            if (!smart) kept.add(elem)
+        }
+
+        fun smartEntry(address: String, domains: List<String>): JsonObject = JsonObject().apply {
+            addProperty("address", address)
+            add("domains", JsonArray().apply { domains.forEach { add(it) } })
+            addProperty("skipFallback", true)
+            addProperty("queryStrategy", "UseIPv4")
+        }
+
+        val merged = JsonArray()
+        merged.add(smartEntry(AppConfig.SMART_DNS_RU, AppConfig.SMART_DNS_RU_DOMAINS))
+        AppConfig.SMART_DNS_AI_SERVERS.forEach { merged.add(smartEntry(it, AppConfig.SMART_DNS_AI_DOMAINS)) }
+        kept.forEach { merged.add(it) }
+        val general = JsonObject().apply {
+            addProperty("address", AppConfig.SMART_DNS_GENERAL)
+            addProperty("queryStrategy", "UseIPv4")
+        }
+        merged.add(general)
+        dns.add("servers", merged)
+    }
+
     private fun buildV2rayCustomConfig(configContext: CoreConfigContext): ConfigResult {
         val context = configContext.context
         val raw = MmkvManager.decodeServerRaw(configContext.guid)
@@ -416,6 +458,31 @@ object CoreConfigManager {
         level0.addProperty("uplinkOnly", 2)
         level0.addProperty("downlinkOnly", 3)
 
+        // The panel's JSON profiles ship without inbounds. The app still needs its local SOCKS
+        // listener: health probes, latency fallback and manual testing all go through it.
+        injectSmartDns(json)
+        val inboundsJson = json.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: JsonArray().also { json.add("inbounds", it) }
+        val socksNotExists = inboundsJson.none { elem ->
+            elem.isJsonObject && elem.asJsonObject.get("protocol")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString == "socks"
+        }
+        if (socksNotExists) {
+            val templateConfig = initV2rayConfig(configContext)
+            templateConfig.inbounds.firstOrNull { it.protocol == "socks" }?.let { inboundSocks ->
+                inboundSocks.listen = AppConfig.LOOPBACK
+                inboundSocks.port = SettingsManager.getSocksPort()
+                inboundSocks.tag = "socks"
+                inboundSocks.settings = (inboundSocks.settings
+                    ?: V2rayConfig.InboundBean.InSettingsBean()).apply {
+                    auth = "noauth"
+                    udp = true
+                }
+                JsonUtil.parseString(JsonUtil.toJson(inboundSocks))?.let { inboundsJson.add(it) }
+            }
+        }
+
         if (!needTun()) {
             return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
         }
@@ -439,8 +506,6 @@ object CoreConfigManager {
         }
 
         // check if tun inbound exists
-        val inboundsJson = json.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray
-            ?: JsonArray().also { json.add("inbounds", it) }
         val tunNotExists = inboundsJson.none { elem ->
             elem.isJsonObject && elem.asJsonObject.get("protocol")
                 ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
@@ -1230,6 +1295,8 @@ object CoreConfigManager {
         )
         domesticDnsTags.addAll(cnDomesticDnsTags)
 
+        addSmartDnsServers(servers)
+
         remoteDns.forEach { servers.add(it) }
 
         v2rayConfig.dns = V2rayConfig.DnsBean(
@@ -1269,8 +1336,32 @@ object CoreConfigManager {
         }
     }
 
-    private fun buildDnsHostsFromRoutingRules(configContext: CoreConfigContext): MutableMap<String, Any> {
-        val hosts = mutableMapOf<String, Any>()
+    /**
+     * Smart-DNS: AI services (ChatGPT / Gemini / Claude) and Russian domains are resolved
+     * through dedicated DoH resolvers so they open from a Russian exit without changing IP.
+     */
+    private fun addSmartDnsServers(servers: ArrayList<Any>) {
+        servers.add(
+            V2rayConfig.DnsBean.ServersBean(
+                address = AppConfig.SMART_DNS_RU,
+                domains = ArrayList(AppConfig.SMART_DNS_RU_DOMAINS),
+                skipFallback = true,
+                queryStrategy = "UseIPv4",
+            )
+        )
+        AppConfig.SMART_DNS_AI_SERVERS.forEach { address ->
+            servers.add(
+                V2rayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = ArrayList(AppConfig.SMART_DNS_AI_DOMAINS),
+                    skipFallback = true,
+                    queryStrategy = "UseIPv4",
+                )
+            )
+        }
+    }
+
+    private fun buildDnsHostsFromRoutingRules(configContext: CoreConfigContext): MutableMap<String, Any> {        val hosts = mutableMapOf<String, Any>()
 
         val blockDomains = configContext.routingDomainRules
             .asSequence()

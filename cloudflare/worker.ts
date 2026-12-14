@@ -697,7 +697,8 @@ async function fetchSnapshotEmergencyBridges(env: Env): Promise<string[]> {
     return links
       .filter((x): x is string => typeof x === "string" && x.trim().includes("://"))
       .map(x => x.trim())
-      .filter((x) => !hasBadSniOrHost(x));
+      .filter((x) => !hasBadSniOrHost(x))
+      .filter((x) => !isPlaceholderSubLink(x));
   } catch {
     return [];
   }
@@ -989,6 +990,38 @@ function isIncyClient(req: Request): boolean {
   return ua.includes("incy") || ua.includes("ha"+"pp") || ua.includes("streisand") || ua.includes("v2raytun") || ua.includes("sing-box") || ua.includes("nekobox") || ua.includes("v2rayng");
 }
 
+// Subscription import is restricted to our own clients: TASKO VPN (Android) and INCY (iOS).
+// Everything else (browsers, third-party clients) receives a short friendly explanation instead of the config.
+export const SUB_IMPORT_RESTRICTED_TEXT =
+  "Импорт этой подписки поддерживается только в официальных приложениях TASKO VPN (Android) и INCY (iOS).\n" +
+  "Скачать приложение: https://taskovpn-sub.pages.dev/#download\n";
+
+const OFFICIAL_SUB_UA_MARKERS = ["incy", "taskovpn", "shieldvpn", "tasko/", "v2rayng"];
+
+export function isOfficialSubClient(req: Request): boolean {
+  try {
+    const url = new URL(req.url);
+    // Preview/instruction page inside the browser stays readable.
+    if (url.searchParams.get("preview") === "1") return true;
+    const client = (url.searchParams.get("client") || url.searchParams.get("format") || "").trim().toLowerCase();
+    if (client === "tasko" || client === "ghoststream") return true;
+    const ua = (req.headers.get("user-agent") || "").trim().toLowerCase();
+    if (!ua) return false;
+    return OFFICIAL_SUB_UA_MARKERS.some((m) => ua.includes(m));
+  } catch { return false; }
+}
+
+function subImportGuard(req: Request): Response | null {
+  if (isOfficialSubClient(req)) return null;
+  const headers = new Headers({
+    "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store",
+    "x-sub-import-restricted": "1",
+  });
+  for (const [k, v] of Object.entries(corsHeaders(req.headers.get("origin")))) headers.set(k, v);
+  return new Response(SUB_IMPORT_RESTRICTED_TEXT, { status: 403, headers });
+}
+
 async function authToken(req: Request, env: Env, opts?: { allowExpired?: boolean }): Promise<{token:string,payload:Svs1Payload; expired:boolean}|Response> {
   const url = new URL(req.url);
   const token = (url.searchParams.get("token") || url.searchParams.get("license") || tokenFromPath(url.pathname) || "").trim();
@@ -1264,6 +1297,55 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
   return JSON.stringify(config);
 }
 
+// Smart-DNS: AI services resolve through Russian-safe DoH resolvers so ChatGPT/Gemini/Claude
+// stay reachable from a Russian IP without changing the exit country.
+export const SMART_DNS_AI_DOMAINS = [
+  "domain:chatgpt.com",
+  "domain:openai.com",
+  "domain:oaistatic.com",
+  "domain:oaiusercontent.com",
+  "domain:gemini.google.com",
+  "domain:generativelanguage.googleapis.com",
+  "domain:claude.ai",
+  "domain:anthropic.com",
+  "domain:copilot.microsoft.com",
+  "domain:grok.com",
+  "domain:x.ai",
+];
+
+export const SMART_DNS_RU_DOMAINS = [
+  "domain:ru",
+  "domain:xn--p1ai",
+  "domain:su",
+  "domain:gosuslugi.ru",
+  "domain:sberbank.ru",
+  "domain:tinkoff.ru",
+  "domain:tbank.ru",
+  "domain:vtb.ru",
+  "domain:alfabank.ru",
+  "domain:yandex.ru",
+  "domain:vk.com",
+];
+
+export const SMART_DNS_AI_SERVERS = [
+  "https://dns.dns-ai.ru/dns-query",
+  "https://xbox-dns.ru/dns-query",
+  "https://dns.comms.one/dns-query",
+];
+
+export const SMART_DNS_RU_SERVER = "https://77.88.8.8/dns-query";
+
+export function buildSmartDnsConfig(): { servers: any[] } {
+  return {
+    servers: [
+      { address: SMART_DNS_RU_SERVER, domains: SMART_DNS_RU_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" },
+      ...SMART_DNS_AI_SERVERS.map((address) => ({ address, domains: SMART_DNS_AI_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" })),
+      { address: "https://1.1.1.1/dns-query", queryStrategy: "UseIPv4" },
+      { address: "localhost" },
+    ],
+  };
+}
+
 function buildAntiDpiRuDirectConfig(): string {
   // Direct RU (no foreign server): fragmented freedom for general traffic,
   // but clean freedom (no fragment/noises) for RU/bank/gov domains.
@@ -1285,22 +1367,11 @@ function buildAntiDpiRuDirectConfig(): string {
     protocol: "freedom",
     settings: {},
   };
-  const cleanDomains = [
-    "domain:ru",
-    "domain:xn--p1ai",
-    "domain:su",
-    "domain:gosuslugi.ru",
-    "domain:sberbank.ru",
-    "domain:tinkoff.ru",
-    "domain:tbank.ru",
-    "domain:vtb.ru",
-    "domain:alfabank.ru",
-    "domain:yandex.ru",
-    "domain:vk.com",
-  ];
+  const cleanDomains = SMART_DNS_RU_DOMAINS;
   const config: any = {
     log: { loglevel: "warning" },
     inbounds: [],
+    dns: buildSmartDnsConfig(),
     outbounds: [freedomClean, freedomFragmented],
     observatory: {
       subjectSelector: ["direct", "direct-clean"],
@@ -1385,6 +1456,21 @@ function hardenVlessRuBypassProfile(link: string, index = 0): string {
 
 type SnapshotEntry = {link:string; latency_ms:number; tlsFallback?: boolean};
 
+/**
+ * Placeholder/template nodes (0.0.0.0:2, all-zero UUID, "Обновите ссылку") come from
+ * upstream feeds and import fine but never connect — they must never win a profile slot.
+ */
+export function isPlaceholderSubLink(link: string): boolean {
+  try {
+    const u = new URL(link.trim());
+    const host = (u.hostname || "").toLowerCase();
+    const user = (u.username || "").toLowerCase();
+    if (host === "0.0.0.0" || host === "127.0.0.1" || host === "localhost" || host === "::" || host === "::1" || host === "") return true;
+    if (/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(user)) return true;
+    return false;
+  } catch { return true; }
+}
+
 async function fetchSnapshotEntries(env: Env): Promise<SnapshotEntry[]> {
   try {
     const data = await fetchSnapshotData(env);
@@ -1400,13 +1486,15 @@ async function fetchSnapshotEntries(env: Env): Promise<SnapshotEntry[]> {
         const latency = Number(it?.latency_ms ?? it?.latency ?? it?.ping ?? NaN);
         const tlsFallback = it?.tls_fallback === true || it?.g204_ok === false || fallbackSet.has(link);
         return { link, latency_ms: Number.isFinite(latency) && latency >= 0 ? latency : Number.POSITIVE_INFINITY, tlsFallback };
-      }).filter(x => x.link.includes("://"));
+      }).filter(x => x.link.includes("://") && !isPlaceholderSubLink(x.link));
     }
     const links: unknown[] = Array.isArray(data) ? data : Array.isArray((data as any)?.links) ? (data as any).links : [];
-    return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://"))
+    return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://") && !isPlaceholderSubLink(x))
       .map(x => ({ link: x.trim(), latency_ms: Number.POSITIVE_INFINITY, tlsFallback: fallbackSet.has(x.trim()) }));
   } catch { return []; }
 }
+
+/** Cloudflare Worker bridges that the snapshot builder proved alive. */
 
 function parseRuTransitLinksFromEnv(env: Env): string[] {
   const raw = String((env as any).RU_TRANSIT_LINKS || (env as any).RU_RELAY_LINKS || "").trim();
@@ -1506,6 +1594,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
   const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
   const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
+  // The Cloudflare bridge is always kept in the pool as a last-resort working path:
+  // free VPS nodes die silently and a subscription must never end up fully dead.
+  if (emergencyNorm && !pool.some(l => l.split('#')[0] === emergencyNorm.split('#')[0])) pool.push(emergencyNorm);
+  for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
+    const norm = hardenVless(bridge, pool.length, rotateFp, operatorFragment);
+    if (norm && !pool.some(l => l.split('#')[0] === norm.split('#')[0])) pool.push(norm);
+  }
   const warp = await pickWarpLink(env, token);
   const reserveCount = (emergencyNorm ? 1 : 0) + (warp ? 1 : 0);
   const regularTarget = reserveCount > 0 ? Math.max(3, 5 - reserveCount) : 5;
@@ -1521,12 +1616,16 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
 
-  // Fastest verified (generate_204-passed) node first; fallback to any available pool node.
-  const fastestVerified = (snapshotTcp.find(x => !x.tlsFallback)?.link) || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
+  // Fastest verified (generate_204-passed) node first; if nothing passed the real HTTP
+  // test, prefer the Cloudflare bridge (live by construction) over a TLS-only node.
+  const fastestVerified =
+    (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim() ||
+    emergencyNorm ||
+    regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const fastNode = fastestVerified || pool[0] || "";
 
-  // 1) ⚡ Auto (Лучший сервер)
-  if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto (Лучший сервер)"));
+  // 1) ⚡ Auto (Быстрый доступ)
+  if (fastNode) pushUnique(renameLink(fastNode, "⚡ Auto (Быстрый доступ)"));
 
   // 2) ✈️ Только Telegram (routing only official Telegram subnets/domains through proxy; rest direct)
   if (fastNode) {
@@ -1626,6 +1725,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         log: { loglevel: "warning" },
         inbounds: [],
         outbounds: [zapretOut, ruOut, foreignOut, { tag: "direct", protocol: "freedom" }],
+        observatory: {
+          subjectSelector: ["foreign-exit-node"],
+          probeURL: "https://cp.cloudflare.com/generate_204",
+          probeInterval: "1m",
+        },
         routing: {
           domainStrategy: "AsIs",
           rules: [{ type: "field", network: "tcp,udp", outboundTag: "foreign-exit-node" }],
@@ -1641,7 +1745,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // 4) Emergency bridge LAST (triple cascade JSON) for paid users
-  const name4 = '🐢 Резервный путь (Медленный)';
+  const name4 = '🐢 Резервный путь (Стабильный)';
   if (isPaid && emergencyNorm) {
     const zapretOut: any = {
       tag: 'zapret-desync',
@@ -1714,14 +1818,14 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 5) Direct mode (RU IP, no foreign proxy)
   const antiDpiJson = buildAntiDpiRuDirectConfig();
-  pushUnique(antiDpiJson + "#🚀 Прямой доступ (RU)");
+  pushUnique(antiDpiJson + "#🚀 Прямой доступ (RU + ИИ)");
 
   const ordered: string[] = [];
   const takeByName = (name: string) => out.find(l => {
     const frag = l.split("#").slice(1).join("#");
     try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
   });
-  const names = ["⚡ Auto (Лучший сервер)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Медленный)", "🚀 Прямой доступ (RU)"];
+  const names = ["⚡ Auto (Быстрый доступ)", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь (Стабильный)", "🚀 Прямой доступ (RU + ИИ)"];
   for (const name of names) {
     const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
@@ -5409,6 +5513,10 @@ export default {
         const resp = text(200, body, origin, "text/plain; charset=utf-8"); const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
         const cr = new Response(resp.body, {status:200, headers:ch}); const c = getCache(); if (c) await c.put(cacheKey, cr.clone()); return cr;
       };
+
+      // Import is allowed only for official clients (TASKO VPN Android / INCY iOS).
+      const subGuard = subImportGuard(req);
+      if (subGuard) return subGuard;
 
       if (path === "/sub/incy.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;

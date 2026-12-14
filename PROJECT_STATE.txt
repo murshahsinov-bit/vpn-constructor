@@ -144,3 +144,39 @@ ode --check site/webapp/app.js passes.
 px wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge, version 7b30c7a1-9a98-47ae-ab26-a0556ddc93eb). 
 px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (taskovpn-sub https://1c7900d8.taskovpn-sub.pages.dev).
 - Safety: no secrets/tokens logged; no VIP m12 (3650d) licenses touched; sub/ untouched; payment methods kept: Stars, CryptoBot, 1plat (SBP/cards).
+
+================================================================================
+2026-12-14 (4 critical client tasks: import lock, 5 profiles, ping, Smart-DNS)
+================================================================================
+## 1. Subscription import is restricted to official clients
+- cloudflare/worker.ts: `SUB_IMPORT_RESTRICTED_TEXT` ("Импорт этой подписки поддерживается только в официальных приложениях TASKO VPN (Android) и INCY (iOS)"), `OFFICIAL_SUB_UA_MARKERS = [incy, taskovpn, shieldvpn, tasko/, v2rayng]`, `isOfficialSubClient(req)` (also honours `?client=tasko|ghoststream` and `?preview=1`) and `subImportGuard(req)` returning HTTP 403 + `x-sub-import-restricted: 1`.
+- Guard is applied once before `/sub/incy.txt` and therefore covers every feed route: `/sub/incy.txt`, `/sub/auto_happ.txt`, `/sub/operator.txt`, `/sub/mobile.txt`, `/api/sub/telegram-only`, `/sub/telegram-only(.json)` and the universal `/sub/<token>`.
+- Android: `AppConfig.SUBSCRIPTION_USER_AGENT = "TaskoVPN-Android/1.0"`; ShieldRepository writes it into `SubscriptionItem.userAgent` (re-encoded when changed) and uses it in `fetchText`, so the panel always sees the official UA. `site/_worker.js` forwards User-Agent unchanged, so Pages mirrors enforce the same rule.
+
+## 2. Exactly 5 identical profiles (extra "xray" gone)
+- Names everywhere: `⚡ Auto (Быстрый доступ)`, `✈️ Только Telegram`, `🛡️ Режим строгой сети`, `🐢 Резервный путь (Стабильный)`, `🚀 Прямой доступ (RU + ИИ)`.
+- worker.ts `buildIncyFeed` (initial pushes + `names` array + dedupe + `slice(0,5)`), `scripts/build_static_incy_feed.py` NAMES; `sub/incy.txt` regenerated and verified: 5 lines, exact names, no placeholder nodes.
+- Android `AngConfigManager.parseBatchConfig` rewritten: JSON subscription lines are now imported (`parseJsonLineProfile` → `CustomFmt.parse` + remark after last `#`, URL-decoded), profile order preserved (removed `.reversed()`), blank lines skipped. Before this, Android silently dropped the four JSON profiles and kept only one link. Refresh replaces the subscription server list (`MmkvManager.saveServerProfiles(append=false)`), so there are no duplicates.
+
+## 3. Ping / liveness
+- Strict-network JSON got `observatory {subjectSelector:["foreign-exit-node"], probeURL:"https://cp.cloudflare.com/generate_204", probeInterval:"1m"}` — all 5 iOS profiles now have a probe.
+- Placeholder links (`0.0.0.0:2`, all-zero UUID, "Обновите ссылку") from upstream feeds are filtered in worker (`isPlaceholderSubLink`, used by `fetchSnapshotEntries`/`fetchSnapshotEmergencyBridges`) and in the static feed builder; they were the reason profile 1/2 could point at 0.0.0.0.
+- Cloudflare Worker bridge now always sits in the feed pool; if no node passed the real generate_204 test, the bridge (alive by construction) takes the `⚡ Auto` slot. `collectEmergencyLinks`/`fetchSnapshotEmergencyBridges` both filtered.
+- Android: `CoreServiceManager.measureV2rayDelay` falls back to `DELAY_TEST_URL3` (http://cp.cloudflare.com/generate_204) and then to `ShieldRepository.measureSocksDelay()` (real HTTP GET through the local SOCKS inbound) before reporting -1/N/A; `measureReachability` measures real latency for direct JSON profiles instead of returning MAX_VALUE; `LATENCY_PROBE_TIMEOUT_MS` 3000 → 4500 ms for Reality handshakes on mobile.
+- Node validation evidence: `scripts/build_free_snapshot.py` run with `FREE_NODES_MAX_RUNTIME_SEC=900`, 616 candidates → 115 generate_204 probes → ok=1; snapshot saved 3 nodes + emergency bridge. This build machine has no working TLS egress (curl schannel "failed to receive handshake", Invoke-WebRequest timeout, webfetch transport error, local SOCKS 10802-10808 dead), so node liveness cannot be measured reliably from here; the feed therefore always keeps the Cloudflare bridge as the guaranteed working profile.
+
+## 4. Smart-DNS (ChatGPT/Gemini/Claude + RU zones)
+- worker.ts: `SMART_DNS_AI_SERVERS = [dns.dns-ai.ru, xbox-dns.ru, dns.comms.one]`, `SMART_DNS_RU_SERVER = https://77.88.8.8/dns-query`, `SMART_DNS_AI_DOMAINS` (chatgpt.com, openai.com, oaistatic.com, oaiusercontent.com, gemini.google.com, generativelanguage.googleapis.com, claude.ai, anthropic.com, copilot.microsoft.com, grok.com, x.ai), `SMART_DNS_RU_DOMAINS` (ru, xn--p1ai, su + banks/gov/yandex/vk), `buildSmartDnsConfig()` with `queryStrategy:"UseIPv4"`; wired into `buildAntiDpiRuDirectConfig()` (profile 5). Same block added to `scripts/build_static_incy_feed.py` (`smart_dns()`), so iOS INCY profile 5 carries it.
+- Android: AppConfig smart-DNS constants; `CoreConfigManager.addSmartDnsServers()` in `configureDns` (unified configs) and `injectSmartDns()` for CUSTOM/JSON profiles (drops stale smart entries, prepends RU then 3 AI resolvers, keeps existing servers); `V2rayConfig.DnsBean.ServersBean.queryStrategy` added so `UseIPv4` survives serialization. Custom JSON profiles also get a local SOCKS inbound (and the TUN inbound when needed) so ping/health checks work for them.
+
+## Verification (2026-12-14)
+- `python scripts/build_static_incy_feed.py` → profiles=5; decoded names exact; JSON checks: profile 2/4/5 observatory present, profile 4 dialer `cdn-bridge → zapret-desync` (target exists), profile 5 dns = 77.88.8.8 + dns-ai + xbox-dns + comms.one + 1.1.1.1 + localhost.
+- `python scripts/check_text_hygiene.py` → Text hygiene OK.
+- `node --experimental-strip-types tests/cf_worker_stage2_check.ts` → OK (5 profile names, dialerProxy targets exist, Smart-DNS URLs/domains/UseIPv4, guard: browser/Happ/Streisand/Shadowrocket/Clash/curl → 403 with message, INCY/TaskoVPN-Android/ShieldVPN/v2rayNG → 200, universal `/sub/<token>` blocked for Happ).
+- `python -m pytest tests -q` → 84 passed, 1 warning.
+- Android: `:app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"` → BUILD SUCCESSFUL, 17 classes / 79 tests / 0 failures / 0 errors (new ShieldSmartDnsTest = 5 tests).
+- Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` OK (taskovpn-edge, version 4fd09389-9ec3-4921-a2c3-26cc9e43fee4); `npx wrangler pages deploy site --project-name taskovpn-sub --branch main` OK (https://b1357efa.taskovpn-sub.pages.dev).
+- Not run (blocked): live HTTP checks of the deployed endpoints and any on-device (Redmi A5) test — build machine has no working outbound TLS and `adb devices` shows no attached device.
+
+## Safety
+- No secrets/tokens logged; 4 VIP family m12 (3650 days) licenses untouched; no files deleted from sub/ (incy.txt regenerated only); payment methods kept (Stars, CryptoBot, 1plat SBP/cards).
