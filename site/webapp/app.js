@@ -39,9 +39,12 @@
   function apiBase(){ return API_BASE_URLS[0] || WORKER_BASE; }
   const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
   const API_BASE = RAW_API_BASE || apiBase();
+  const qs = new URLSearchParams(location.search);
   const state = {
     initData: tg?.initData || "",
-    startParam: tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("tgWebAppStartParam") || "",
+    startParam: tg?.initDataUnsafe?.start_param || qs.get("tgWebAppStartParam") || "",
+    u: String(qs.get("u") || qs.get("uid") || "").trim(),
+    sig: String(qs.get("sig") || "").trim(),
     user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
     operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
     adsgramBlockId: "", onclickaSpotId: "475158", payoutMethod: "card", quickKey: "",
@@ -125,7 +128,15 @@
     throw lastErr || new Error("api_unavailable");
   }
   function fmtDate(exp){ if(!exp) return ""; if(typeof exp==="number"){ const d=new Date(exp*1000); if(!isNaN(d)) return d.toLocaleDateString("ru-RU"); } const s=String(exp); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; return s; }
-  function getActiveLicense(){ const lics=state.profile?.licenses||[]; const now=Math.floor(Date.now()/1000); const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); }); return active||lics[0]||null; }
+  function getActiveLicense(){
+    if (state.profile?.active_license) return state.profile.active_license;
+    const lics=state.profile?.licenses||[];
+    const now=Math.floor(Date.now()/1000);
+    const active=lics.find(l=>{ const st=String(l.status||"").toLowerCase(); const exp=Number(l.expires_at||0); return (!st||st==="active") && (!exp||exp>now); });
+    if (active) return active;
+    if (state.profile?.plan && state.profile?.expires_at) return { plan: state.profile.plan, status: "active", expires_at: Number(state.profile.expires_at||0), source: "paid" };
+    return lics[0]||null;
+  }
   function getDeviceId(){ let id=localStorage.getItem("tasko_device_id"); if(!id){ id=(crypto.randomUUID?crypto.randomUUID():`dev-${Math.random().toString(16).slice(2)}${Date.now()}`); localStorage.setItem("tasko_device_id",id);} return id; }
 
 function _syncSha256Hex(input){
@@ -246,18 +257,27 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   async function loadProfile(){
     const local = localUserFallback();
     if (local) { state.user = state.user || local; setUserLabel(state.user || local); }
-    if(!state.initData){
+    const hasSigned = !!(state.u && state.sig);
+    if(!state.initData && !hasSigned){
       if (local) { setUserLabel(local); } else { $("#userLabel").textContent="Откройте в Telegram"; }
       renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
       return;
     }
     try {
-      const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData},timeoutMs:4000});
-      state.user=auth.user || local || state.user;
-      setUserLabel(state.user);
-      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam},timeoutMs:4000});
-      state.profile=prof; state.plans=prof.plans||[];
-      const lic=getActiveLicense(); if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); }
+      if (state.initData) {
+        const auth=await api("/api/webapp/auth",{method:"POST",body:{initData:state.initData,u:state.u,sig:state.sig},timeoutMs:4000}).catch(()=>null);
+        if (auth?.user) { state.user=auth.user || local || state.user; setUserLabel(state.user); }
+      }
+      const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam,u:state.u,sig:state.sig},timeoutMs:6000});
+      state.profile=prof;
+      if (prof?.user) { state.user = prof.user; setUserLabel(state.user); }
+      state.plans=prof.plans||state.plans||[];
+      const lic=getActiveLicense();
+      if(lic?.license_key){ state.token=lic.license_key; localStorage.setItem("tasko_token",state.token); }
+      const sub = String(prof?.sub_url || prof?.active_license?.cdn_url || prof?.active_license?.reserve_url || "").trim();
+      if (sub) state.subUrl = sub;
+      if (prof?.referral) state.referral = { ...state.referral, ...prof.referral };
+      if (typeof prof?.referrals_count === "number") state.referral.invited = Math.max(Number(state.referral.invited||0), prof.referrals_count);
       saveProfileCache();
     } catch(e) {
       if (local) { state.user = state.user || local; setUserLabel(state.user || local); }
@@ -354,7 +374,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
       const res = await api("/api/pay/create", {
         method: "POST",
-        body: { initData: state.initData, plan_id: planId, method: m, user_id: tgId }
+        body: { initData: state.initData, plan_id: planId, method: m, user_id: tgId, u: state.u, sig: state.sig }
       });
 
       if (!res?.ok) {
