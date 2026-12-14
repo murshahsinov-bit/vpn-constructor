@@ -4581,8 +4581,8 @@ function tgPlansKeyboard() {
 
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
-    [{ text: "💳 Карта", callback_data: `pay:card:${planId}` }, { text: "🏦 СБП / QR", callback_data: `pay:sbp:${planId}` }],
-    [{ text: "⭐ Stars", callback_data: `pay:stars:${planId}` }, { text: "🪙 CryptoPay", callback_data: `pay:crypto:${planId}` }],
+    [{ text: "💳 Карта / СБП", callback_data: `pay:card:${planId}` }],
+    [{ text: "🪙 Криптовалюта", callback_data: `pay:crypto:${planId}` }, { text: "⭐ Stars", callback_data: `pay:stars:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
   ]};
 }

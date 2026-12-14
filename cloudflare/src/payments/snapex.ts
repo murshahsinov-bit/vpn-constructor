@@ -1,6 +1,6 @@
 import type { ProviderCreateInput, ProviderCreateResult } from "./types.ts";
 
-const SNAPEX_BASE = "https://pay.snapex.pro/api/v1/merchant";
+const SNAPEX_BASE = "https://snapex.pro/api/v1/merchant";
 
 function getApiKey(env: any): string {
   return String(env?.SNAPEX_API_KEY || "").trim();
@@ -104,12 +104,27 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
   const apiKey = getApiKey(input.env);
   if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
 
-  const method = input.method === "sbp" ? "sbp" : "card";
+  const method = input.method === "crypto" ? "crypto" : "card";
   const origin = String(input.origin || "").trim().replace(/\/+$/, "");
   const orderId = String(input.orderId || "").trim() || `taskopay-${Date.now()}`;
 
-  // SnapEX Merchant API (invoices): for RUB SBP/card pass price_amount/price_currency/asset_id rub/lock_method + Idempotency-Key.
-  // Keep payload minimal (docs example shows only these core fields).
+  // Crypto: multi-currency invoice (no RUB lock) so buyer can pay by crypto on SnapEX page.
+  if (method === "crypto") {
+    const payload: Record<string, unknown> = {
+      price_amount: String(input.amountRub),
+      price_currency: "RUB",
+      external_id: orderId,
+      success_url: origin ? `${origin}/webapp/?paid=1` : undefined,
+      cancel_url: origin ? `${origin}/webapp/?paid=0` : undefined,
+    };
+    for (const k of Object.keys(payload)) { if (payload[k] === undefined) delete payload[k]; }
+    const r = await snapexCreate(apiKey, orderId, payload);
+    if (r.ok) return { ok: true, provider: "tasko_pay", paymentUrl: r.paymentUrl || undefined, qrData: r.qrData || undefined, transactionId: r.txId || orderId, raw: r.data };
+    const msg = r.message === "timeout" ? "Платёжный сервис не ответил вовремя. Попробуйте ещё раз." : (r.message || "create_failed");
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: msg.slice(0, 300) };
+  }
+
+  // Card/SBP (single button): try RUB QR locked first, then fallback to multi-currency RUB invoice.
   const basePayload: Record<string, unknown> = {
     price_amount: String(input.amountRub),
     price_currency: "RUB",
@@ -119,7 +134,6 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
   };
 
   try {
-    // 1) Primary attempt: RUB invoice locked to RUB (QR/SBP flow)
     const first = await snapexCreate(apiKey, orderId, basePayload);
     if (first.ok) {
       return { ok: true, provider: "tasko_pay", paymentUrl: first.paymentUrl || undefined, qrData: first.qrData || undefined, transactionId: first.txId || orderId, raw: first.data };
@@ -127,7 +141,7 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
 
     const firstMsg = first.message || "create_failed";
 
-    // 2) Fallback on 400/422 (e.g. RUB not enabled / request invalid): normal multi-currency RUB invoice without asset_id/lock_method.
+    // Fallback on 400/422 (e.g. RUB not enabled / request invalid): normal multi-currency RUB invoice.
     if (isRubAssetUnsupported(first.status, firstMsg)) {
       const fallbackPayload: Record<string, unknown> = {
         price_amount: String(input.amountRub),
@@ -148,7 +162,7 @@ export async function createSnapexPayment(input: ProviderCreateInput): Promise<P
     const msg = firstMsg === "timeout" ? "Платёжный сервис не ответил вовремя. Попробуйте ещё раз." : firstMsg;
     return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: msg.slice(0, 300) };
   } catch (e: any) {
-    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: `SnapEX: ${String(e?.message || e).slice(0, 200)}` };
+    return { ok: false, provider: "tasko_pay", error: "tasko_pay_create_failed", detail: String(e?.message || e).slice(0, 200) };
   }
 }
 
