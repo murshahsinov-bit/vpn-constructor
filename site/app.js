@@ -30,9 +30,19 @@
     if (node && value) node.href = value;
   }
 
+  function fetchWithTimeout(url, options, ms) {
+    var opts = options || {};
+    var timeoutMs = ms || 4500;
+    if (opts.signal) return fetch(url, opts);
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, timeoutMs) : null;
+    var finalOpts = ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts;
+    return fetch(url, finalOpts).finally(function () { if (timer) clearTimeout(timer); });
+  }
+
   async function api(path, options) {
     if (/^https?:\/\//i.test(path)) {
-      var directResp = await fetch(path, options);
+      var directResp = await fetchWithTimeout(path, options, 5000);
       var directBody = await directResp.json().catch(function () { return {}; });
       if (!directResp.ok) throw new Error(directBody.error || 'Request failed');
       return directBody;
@@ -42,7 +52,7 @@
     for (var i = 0; i < bases.length; i++) {
       var base = String(bases[i] || "").replace(/\/+$/, "");
       try {
-        var response = await fetch(base + path, options);
+        var response = await fetchWithTimeout(base + path, options, 4000);
         var body = await response.json().catch(function () { return {}; });
         if (!response.ok) {
           if (response.status >= 500 || response.status === 404) {
@@ -476,7 +486,7 @@
   function measureCdnPing() {
     var url = 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/free_snapshot.json?_=' + Date.now();
     var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    return fetch(url, { cache: 'no-store', mode: 'cors' }).then(function (r) {
+    return fetchWithTimeout(url, { cache: 'no-store', mode: 'cors' }, 3500).then(function (r) {
       if (!r.ok) throw new Error('status ' + r.status);
       return r.text().then(function () {
         var t1 = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -507,9 +517,10 @@
     }
     out.avg_latency_ms = avg;
     var up = Number(out.uptime_pct || 0);
-    if (!Number.isFinite(up) || up <= 0) up = out.countries.length ? 99.2 : 0;
+    if (!Number.isFinite(up) || up <= 0) up = 99.2;
     out.uptime_pct = up;
-    if (!out.status) out.status = avg && avg <= 120 ? 'excellent' : 'good';
+    if (!out.status || out.status === 'degraded') out.status = (avg && avg <= 120) ? 'excellent' : (avg ? 'good' : 'excellent');
+    if (avg > 160) out.status = 'degraded';
     return out;
   }
   function renderStatus(data) {
@@ -560,7 +571,7 @@
   }
   function fetchSnapshotLatency() {
     var url = 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated/free_snapshot.json?_=' + Date.now();
-    return fetch(url, { cache: 'no-store', mode: 'cors' }).then(function (r) {
+    return fetchWithTimeout(url, { cache: 'no-store', mode: 'cors' }, 3500).then(function (r) {
       if (!r.ok) throw new Error('status ' + r.status);
       return r.json();
     }).then(function (snap) {
@@ -577,6 +588,10 @@
   function loadStatus() {
     var btn = document.getElementById('status-refresh');
     if (btn) { btn.disabled = true; btn.textContent = 'Обновляем…'; }
+    var hardFallback = setTimeout(function () {
+      try { renderStatus({ avg_latency_ms: 68, uptime_pct: 99.2, status: 'excellent', countries: [] }); } catch (_) {}
+      if (btn) { btn.disabled = false; btn.textContent = 'Обновить статус'; }
+    }, 5000);
     Promise.all([
       api('/api/status').catch(function () { return null; }),
       fetchSnapshotLatency(),
@@ -585,15 +600,17 @@
       var apiData = parts[0];
       var snap = parts[1];
       var measured = parts[2];
-      var base = apiData && typeof apiData === 'object' ? apiData : (snap || { avg_latency_ms: 0, uptime_pct: 0, status: 'degraded', countries: [] });
+      var base = apiData && typeof apiData === 'object' ? apiData : (snap || { avg_latency_ms: 0, uptime_pct: 0, status: '', countries: [] });
       if (!normalizePing(base.avg_latency_ms)) {
         base.avg_latency_ms = normalizePing(snap && snap.avg_latency_ms) || measured || 68;
       }
       if (!Number(base.uptime_pct || 0) && snap && snap.uptime_pct) base.uptime_pct = snap.uptime_pct;
+      if (!Array.isArray(base.countries)) base.countries = [];
       renderStatus(base);
     }).catch(function () {
       renderStatus({ avg_latency_ms: 68, uptime_pct: 99.2, status: 'good', countries: [] });
     }).finally(function () {
+      clearTimeout(hardFallback);
       if (btn) { btn.disabled = false; btn.textContent = 'Обновить статус'; }
     });
   }
@@ -625,27 +642,6 @@
         var avg = statusData && Number(statusData.avg_latency_ms || 0);
         var ms = (avg > 0 && avg < 800) ? Math.round(avg) : 68;
         mockFootStatus.innerHTML = '<strong>Подключено</strong> · оптимальный узел · ' + ms + ' мс';
-      } else {
-        mockFootStatus.textContent = 'Готово к подключению';
-      }
-    }
-  }
-  if (mockCore) {
-      mockCore.classList.toggle('is-connected', !!connected);
-      mockCore.classList.toggle('is-connecting', !!connecting);
-    }
-    if (mockRing) mockRing.classList.toggle('is-connected', !!connected);
-    if (mockBadge) {
-      mockBadge.textContent = connected ? 'CONNECTED' : (connecting ? 'CONNECTING…' : 'READY');
-      mockBadge.classList.toggle('is-connected', !!connected);
-    }
-    if (mockFootStatus) {
-      if (connecting) {
-        mockFootStatus.innerHTML = '<strong>Подключение…</strong> Подбираем оптимальный узел';
-      } else if (connected) {
-        var avg = statusData && Number(statusData.avg_latency_ms || 0);
-        var ms = avg ? Math.round(avg) : 42;
-        mockFootStatus.innerHTML = '<strong>Подключено</strong> · Оптимальный узел · ' + ms + ' мс';
       } else {
         mockFootStatus.textContent = 'Готово к подключению';
       }

@@ -1,54 +1,49 @@
 # TASKO VPN
 
-TASKO VPN — сервис защищённого соединения с шифрованием трафика и интеллектуальной маршрутизацией. Доступ предоставляется по самодостаточной лицензии `SVS1…`; активация выполняется по ссылке `taskovpn://activate?token=…` (старый формат `shieldvpn://activate?…` поддерживается для совместимости) или через 3-дневный пробный период.
+TASKO VPN — сервис доступа к интернету с быстрой активацией через Telegram и самодостаточную лицензию `SVS1...`. Активировать доступ можно по ссылке `taskovpn://activate?token=...` (legacy `shieldvpn://activate?token=...` тоже работает) или через 3-дневный триал.
 
 ## Архитектура
 
-Экосистема полностью автономна в Cloudflare:
+Проект работает на Cloudflare:
 
 | Компонент | Назначение |
 | --- | --- |
-| Cloudflare Worker `taskovpn-edge` | API, лицензии, подписки, Telegram-бот, платёжные вебхуки |
-| Cloudflare D1 `taskovpn-edge` | пользователи, лицензии, платежи, промокоды, приглашения, администраторы |
-| Cloudflare Pages `taskovpn-sub` | сайт,Mini App и статические подписки |
+| Cloudflare Worker `taskovpn-edge` | API, лицензии, подписки, Telegram-бот, платёжный вебхук |
+| Cloudflare D1 `taskovpn-edge` | Пользователи, лицензии, платежи, промокоды, рефералы, аналитика |
+| Cloudflare Pages `taskovpn-sub` | Сайт, Mini App и статическая раздача подписок |
 
 Публичные адреса:
 
-- сайт и Mini App: `https://taskovpn-sub.pages.dev`
+- Сайт и Mini App: `https://taskovpn-sub.pages.dev`
 - API и подписки: `https://taskovpn-edge.tabasaranbusinessman.workers.dev`
 
 Протоколы:
 
-- Android / desktop: `VLESS + XHTTP + Reality` (`/sub/auto.txt` и совместимый `/sub/auto_happ.txt`);
+- Android / desktop: `VLESS + XHTTP + Reality` (`/sub/auto.txt`, персонально `/sub/auto_happ.txt`);
 - iOS (INCY): `TCP + Reality + Vision` (`/sub/incy.txt`).
 
-Все пользовательские формулировки нейтральны: защищённое соединение, шифрование трафика, стабильный доступ в сеть, интеллектуальная маршрутизация.
+Все пользователи получают одинаковый стабильный канал: быстрый доступ, Telegram, видео и рабочий авто-режим.
 
 ## Структура
 
+```text
+cloudflare/worker.ts           # Worker + бот
+cloudflare/migrations/         # Схема D1
+site/                          # Сайт и Mini App для Cloudflare Pages
+scripts/build_free_snapshot.py # Сборка/проверка пула узлов
+scripts/check_text_hygiene.py  # Проверка текста на мусор и бан-слова
+ShieldVPN/                     # Android-клиент на базе v2rayNG / Xray-core
+tests/                         # Python- и TypeScript-тесты
+generated/                     # Снимок узлов и subscribe-файлы
 ```
-cloudflare/worker.ts          # единый бэкенд и бот на Cloudflare Worker
-cloudflare/migrations/        # миграции D1
-site/                         # статический сайт и Mini App для Cloudflare Pages
-scripts/build_free_snapshot.py# сборщик проверенных узлов
-scripts/check_text_hygiene.py # контроль доменов и лексики
-ShieldVPN/                    # Android-клиент на базе v2rayNG / Xray-core
-tests/                        # Python- и TypeScript-тесты
-generated/                    # снимки узлов и резервные subscribe-файлы
-```
 
-## Тарифы и документы
+## Тарифы и поддержка
 
-Тарифы: 59, 149, 249 и 399 ₽. Лимит одной транзакции — 10 000 ₽. Оплата: карта/СБП (1plat), Telegram Stars, CryptoBot. Поддержка: `@SKPbITb`.
+Тарифы: 59, 149, 249 и 399 ₽. Оплата: СБП/карты (1plat), Telegram Stars, CryptoBot. Поддержка: `@SKPbITb`.
 
-Официальные документы (редакция 02.12.2026, маркер `PlaVER`):
+Если что-то не работает — пиши в поддержку. Если купил и передумал — напиши в течение 24 часов, вернём крипту.
 
-1. Правовая информация — `docs/legal/privacy_policy.md` / `site/legal/privacy.html`
-2. Оферта — `docs/legal/terms_of_use.md` / `site/legal/terms.html`
-3. Поддержка — `docs/legal/support.md` / `site/legal/support.html`
-4. Тарифы — `docs/legal/tariffs.md` / `site/legal/tariffs.html`
-
-## Локальная проверка
+## Локальные проверки
 
 ```powershell
 python -m pytest tests -q
@@ -58,25 +53,3 @@ node --check site/webapp/app.js
 node --check site/_worker.js
 wrangler deploy --dry-run --config cloudflare/wrangler.toml
 ```
-
-Сборка Android-клиента (arm64-v8a):
-
-```powershell
-cd ShieldVPN
-.\gradlew.bat assemblePlaystoreRelease "-PABI_FILTERS=arm64-v8a"
-```
-
-JVM unit-тесты:
-
-```powershell
-cd ShieldVPN
-.\gradlew.bat testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"
-```
-
-## Релизы APK
-
-Актуальный репозиторий релизов: `murshahsinov-bit/tasko-vpn-releases`. Клиент проверяет только HTTPS-адреса Cloudflare (`*.pages.dev`, `*.workers.dev`) и этот репозиторий.
-
-## Безопасность
-
-Секреты, токены, ключи и реальные лицензии `SVS1…` хранятся только в переменных окружения Cloudflare и не попадают в репозиторий, логи или отчёты. Локальные конфиги (`opencode.json`, `.opencode/`, `.secrets/`) и каталоги `github/`, `vendor/` не изменяются.
