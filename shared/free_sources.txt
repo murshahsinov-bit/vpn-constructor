@@ -160,7 +160,6 @@ port-based-v2ray-configs/80.txt#220	https://raw.githubusercontent.com/hamedcode/
 telegram-v2ray-configs-collector/httpupgrade.txt#224	https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/refs/heads/main/category/httpupgrade.txt
 ScrapeAndCategorize/Austria.txt#225	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Austria.txt
 ScrapeAndCategorize/Romania.txt#227	https://raw.githubusercontent.com/10ium/ScrapeAndCategorize/refs/heads/main/output_configs/Romania.txt
-4Diana/BY.txt#228	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/BY.txt
 4Diana/EE.txt#231	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/EE.txt
 4Diana/VN.txt#236	https://raw.githubusercontent.com/EEvanescence/4Diana/refs/heads/main/By-country/VN.txt
 FNET00/Normal#237	https://raw.githubusercontent.com/FNET00bot/FNET00/Config/Donate/Normal
