@@ -17,9 +17,10 @@ const UUID = String(process.env.VLESS_UUID || '').trim().toLowerCase();
 const PORT = Number(process.env.PORT || process.env.ALWAYSDATA_HTTPD_PORT || 8100);
 const HOST = process.env.IP || '::';
 const WS_PATH = process.env.WS_PATH || '/ws';
-// Alwaysdata free tier is shared hosting; default is a conservative measured/plan-based
-// total budget. Override via env when a higher/lower limit is needed.
-const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 30));
+// Alwaysdata free tier is shared hosting (public plan: 256 MB RAM, 1/4 CPU, 1 GB SSD;
+// no published Mbps bandwidth cap). Default is a conservative plan-based total budget.
+// Override via env TOTAL_BANDWIDTH_MBPS when a measured limit is available.
+const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 20));
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)) {
   console.error('[vless-ws] VLESS_UUID env is missing or invalid');
