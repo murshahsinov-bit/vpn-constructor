@@ -19,4 +19,3 @@ telegram/s/V2ray_Alpha	https://t.me/s/V2ray_Alpha
 telegram/s/vlessconfig	https://t.me/s/vlessconfig
 telegram/s/DirectVPN	https://t.me/s/DirectVPN
 telegram/s/PrivateVPNs	https://t.me/s/PrivateVPNs
-telegram/s/vpnfail_vless	https://t.me/s/vpnfail_vless
