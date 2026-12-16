@@ -77,30 +77,56 @@ def register_one(proxy_url:str|None):
     return uri
 
 def main():
-    proxy=os.environ.get('WARP_PROXY') or (sys.argv[1] if len(sys.argv)>1 else '')
-    proxy=proxy.strip() or None
-    count=int(os.environ.get('WARP_COUNT','12'))
-    out_path=os.environ.get('WARP_OUT','')
-    uris=[]
+    # Minimal arg parsing (no secrets in args). Env vars take precedence where set.
+    args = sys.argv[1:]
+    proxy = os.environ.get('WARP_PROXY') or ''
+    count = int(os.environ.get('WARP_COUNT', '12'))
+    out_path = os.environ.get('WARP_OUT', '')
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == '--count' and i + 1 < len(args):
+            count = int(args[i + 1]); i += 2; continue
+        if a == '--output' and i + 1 < len(args):
+            out_path = args[i + 1]; i += 2; continue
+        if a == '--proxy' and i + 1 < len(args):
+            proxy = args[i + 1]; i += 2; continue
+        if not a.startswith('-') and not proxy:
+            proxy = a
+        i += 1
+    proxy = (proxy or '').strip() or None
+    if count < 1:
+        count = 1
+
+    uris = []
+    errors = 0
     for i in range(count):
-        uri=register_one(proxy)
-        uris.append(uri)
-        print(f'generated={i+1}/{count}')
-    payload='\n'.join(uris)
+        try:
+            uri = register_one(proxy)
+            uris.append(uri)
+            print(f'generated={i+1}/{count}')
+        except Exception as e:
+            errors += 1
+            name = type(e).__name__
+            print(f'warn=key_failed index={i+1} err={name}')
+    if not uris:
+        print(f'generated=0/{count} errors={errors}')
+        sys.exit(1)
+    payload = '\n'.join(uris)
     if out_path:
-        with open(out_path,'w',encoding='utf-8') as f:
+        with open(out_path, 'w', encoding='utf-8') as f:
             f.write(payload)
         print(f'written_count={len(uris)}')
-    if os.environ.get('WARP_UPLOAD')=='1':
-        cmd=['npx','--yes','wrangler','secret','put','CF_WARP_WIREGUARD_LINKS','--config','cloudflare/wrangler.toml']
-        p=subprocess.run(cmd,input=payload.encode('utf-8'),capture_output=True)
-        print('wrangler_exit='+str(p.returncode))
-        if p.returncode!=0:
-            err=(p.stderr or b'').decode('utf-8','ignore')
-            safe=''.join(ch for ch in err if ord(ch) < 128)
+    if os.environ.get('WARP_UPLOAD') == '1':
+        cmd = ['npx', '--yes', 'wrangler', 'secret', 'put', 'CF_WARP_WIREGUARD_LINKS', '--config', 'cloudflare/wrangler.toml']
+        p = subprocess.run(cmd, input=payload.encode('utf-8'), capture_output=True)
+        print('wrangler_exit=' + str(p.returncode))
+        if p.returncode != 0:
+            err = (p.stderr or b'').decode('utf-8', 'ignore')
+            safe = ''.join(ch for ch in err if ord(ch) < 128)
             import re
-            safe=re.sub(r'wireguard://\S+','REDACTED',safe)
-            print('wrangler_err_tail='+safe[-400:])
+            safe = re.sub(r'wireguard://\S+', 'REDACTED', safe)
+            print('wrangler_err_tail=' + safe[-400:])
             sys.exit(2)
     else:
         print(f'ready_count={len(uris)}')
