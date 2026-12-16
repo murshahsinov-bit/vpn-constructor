@@ -121,11 +121,15 @@ async function main() {
   assert.equal(parsed.invoiceId, "inv_123");
   assert.equal(parsed.amountRub, 59);
 
-  // createXrocketInvoice builds correct request (mock fetch)
+  // createXrocketInvoice builds correct request (mock fetch). Rate fetch may be called first.
   const origFetch = globalThis.fetch;
   const calls: any[] = [];
   globalThis.fetch = async (url: any, init?: any) => {
-    calls.push({ url: String(url), init });
+    const u = String(url);
+    calls.push({ url: u, init });
+    if (u.includes("api.coingecko.com")) {
+      return new Response(JSON.stringify({ tether: { rub: 100 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     return new Response(JSON.stringify({ id: "inv_new", links: { webLink: "https://pay.xrocket.tg/inv_new" } }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -142,16 +146,18 @@ async function main() {
     assert.equal(created.ok, true);
     assert.equal(created.provider, "xrocket");
     assert.equal(created.paymentUrl, "https://pay.xrocket.tg/inv_new");
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://pay.api.xrocket.exchange/api/v1/invoices");
-    const sentHeaders = calls[0].init.headers;
+    const invoiceCall = calls.find((c) => c.url.includes("/api/v1/invoices"));
+    assert.ok(invoiceCall, "invoice create call expected");
+    const sentHeaders = invoiceCall.init.headers;
     assert.equal(sentHeaders.authorization, "Bearer key123");
-    const sentBody = JSON.parse(calls[0].init.body);
-    assert.equal(sentBody.priceAmount, "59");
-    assert.equal(sentBody.priceCurrency, "RUB");
+    const sentBody = JSON.parse(invoiceCall.init.body);
+    // RUB is converted to USDT (rate mocked to 100 RUB/USDT => 0.59, but min 0.5 applies)
+    assert.equal(sentBody.priceCurrency, "USDT");
+    assert.equal(Number(sentBody.priceAmount), 0.59);
     assert.equal(sentBody.clientInvoiceId, "taskopay|m1|42|1|abc");
     assert.equal(sentBody.callback.callbackUrl, "https://example.test/api/webhook/xrocket");
     assert.equal(sentBody.callback.payload.userId, "42");
+    assert.equal(sentBody.callback.payload.amountRub, 59);
   } finally {
     globalThis.fetch = origFetch;
   }

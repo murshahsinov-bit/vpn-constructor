@@ -397,3 +397,11 @@ ode --check site/webapp/app.js OK; py -3.14 scripts/check_text_hygiene.py OK; ta
 px wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge version 97eed911-6400-493d-a020-c12bcd93ac2a). 
 px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (https://154c0aec.taskovpn-sub.pages.dev).
 - Safety: no secrets/tokens/keys committed or logged; 4 VIP m12 (3650d) licenses untouched; sub/ files not deleted; vendor/node_modules not committed.
+
+## 2026-12-16 (crypto checkout fixes: xRocket/SnapEX/CryptoPay)
+- Fixed xRocket createInvoice: xRocket does not accept RUB as asset/currency for this app (Asset not found). Now converts RUB->USDT using CoinGecko 	ether/rub rate (fallback 95 RUB/USDT, min 0.5 USDT, rounded to 2 decimals) and sends real-schema fields priceAmount + priceCurrency:"USDT" to POST /api/v1/invoices (Bearer auth). Callback payload stores original mountRub so webhook amount verification still matches plan RUB.
+- SnapEX crypto: confirmed clean multicurrency RUB invoice payload (price_amount, price_currency:"RUB", external_id) without sset_id/lock_method; headers include Bearer + Idempotency-Key.
+- CryptoPay: createInvoice now uses currency_type:"fiat", iat:"RUB", mount (no sset field) for RUB invoices.
+- Tests/checks: py -3.14 scripts/check_text_hygiene.py OK; py -3.14 -m pytest tests/test_cf_worker_xrocket.py tests/test_cf_worker_tasko_pay.py tests/test_cf_worker_payments_security.py -q => 3 passed.
+- Deploy: worker 	askovpn-edge version 607752f-518e-4f2b-b4fa-9f4eb8a93fa6.
+- Safety: no secrets logged/committed; 4 VIP m12 (3650d) untouched; sub/ untouched.

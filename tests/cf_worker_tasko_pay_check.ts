@@ -201,6 +201,70 @@ async function main() {
   assert.equal((ins1 as any).meta.changes, 1);
   assert.equal((ins2 as any).meta.changes, 0);
 
+  // SnapEX crypto must be clean multicurrency RUB invoice (no asset_id/lock_method)
+  {
+    const calls: any[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = async (url: any, init?: any) => {
+      calls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ id: "inv1", pay_url: "https://snap.example/pay" }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    try {
+      const r = await snapexMod.createSnapexPayment({
+        env: { SNAPEX_API_KEY: "k" },
+        plan: basePlan,
+        method: "crypto",
+        userId: "1",
+        orderId: "taskopay|m1|1|1|x",
+        amountRub: 199,
+        description: "TASKO VPN - 1 месяц",
+        origin: "https://example.test",
+      });
+      assert.equal(r.ok, true);
+      const body = JSON.parse(String(calls[0]?.init?.body || "{}"));
+      assert.equal(body.price_amount, "199");
+      assert.equal(body.price_currency, "RUB");
+      assert.equal(body.external_id, "taskopay|m1|1|1|x");
+      assert.equal("asset_id" in body, false);
+      assert.equal("lock_method" in body, false);
+      const hdrs = calls[0]?.init?.headers || {};
+      assert.equal(hdrs.authorization, "Bearer k");
+      assert.equal(hdrs["Idempotency-Key"], "taskopay|m1|1|1|x");
+    } finally {
+      globalThis.fetch = orig;
+    }
+  }
+
+  // CryptoPay RUB invoice must use fiat RUB and must not include asset
+  {
+    const calls: any[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = async (url: any, init?: any) => {
+      calls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ ok: true, result: { invoice_id: 1, bot_invoice_url: "https://t.me/pay_crypto_bot?start=inv" } }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    try {
+      const r = await cryptoMod.createCryptoPayInvoice({
+        env: { CRYPTOBOT_TOKEN: "t" },
+        plan: basePlan,
+        method: "crypto",
+        userId: "1",
+        orderId: "taskopay|m1|1|1|x",
+        amountRub: 199,
+        description: "TASKO VPN - 1 месяц",
+        origin: "https://example.test",
+      });
+      assert.equal(r.ok, true);
+      const body = JSON.parse(String(calls[0]?.init?.body || "{}"));
+      assert.equal(body.currency_type, "fiat");
+      assert.equal(body.fiat, "RUB");
+      assert.equal(String(body.amount), "199");
+      assert.equal("asset" in body, false);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  }
+
   console.log("OK cf_worker_tasko_pay_check");
 }
 

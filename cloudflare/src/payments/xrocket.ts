@@ -30,6 +30,30 @@ function pickInvoiceUrl(data: any): string {
   ).trim();
 }
 
+async function rubToUsdt(amountRub: number): Promise<{ usdt: number; rateRubPerUsdt: number; source: string }> {
+  const rub = Math.max(0, Number(amountRub) || 0);
+  const fallbackRate = 95;
+  let rate = fallbackRate;
+  let source = "fallback";
+  try {
+    const resp = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=rub", {
+      headers: { "accept": "application/json" },
+      signal: AbortSignal.timeout(6000),
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    const r = Number(data?.tether?.rub || 0);
+    if (resp.ok && Number.isFinite(r) && r >= 50 && r <= 300) {
+      rate = r;
+      source = "coingecko";
+    }
+  } catch {
+    // fallback
+  }
+  // minimum 0.5 USDT, round to 2 decimals (safe for invoice)
+  const usdt = Math.max(0.5, Math.round((rub / rate) * 100) / 100);
+  return { usdt, rateRubPerUsdt: rate, source };
+}
+
 export async function createXrocketInvoice(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const apiKey = getApiKey(input.env);
   if (!apiKey) return { ok: false, provider: "xrocket", error: "xrocket_not_configured" };
@@ -37,14 +61,18 @@ export async function createXrocketInvoice(input: ProviderCreateInput): Promise<
   const origin = String(input.origin || "").trim().replace(/\/+$/, "");
   const orderId = String(input.orderId || "").trim() || `xrocket-${Date.now()}`;
   const callbackUrl = origin ? `${origin}/api/webhook/xrocket` : undefined;
+  const amountRub = Math.max(0, Math.round(Number(input.amountRub || 0)));
+  const { usdt, rateRubPerUsdt, source: rateSource } = await rubToUsdt(amountRub);
 
+  // xRocket Pay API uses priceAmount/priceCurrency (crypto/fiat). RUB may be unavailable as asset,
+  // so we convert RUB->USDT and create a USDT-priced invoice.
   const payload: Record<string, unknown> = {
-    priceAmount: String(input.amountRub),
-    priceCurrency: "RUB",
+    priceAmount: String(usdt.toFixed(2)),
+    priceCurrency: "USDT",
     description: String(input.description || `TASKO VPN - ${input.plan.title}`).slice(0, 1000),
     clientInvoiceId: orderId.slice(0, 128),
     expiresIn: 3600000, // 1 hour in ms (per xRocket docs)
-    callback: callbackUrl ? { callbackUrl, payload: { orderId, planId: input.plan.id, userId: String(input.userId) } } : undefined,
+    callback: callbackUrl ? { callbackUrl, payload: { orderId, planId: input.plan.id, userId: String(input.userId), amountRub, amountUsdt: usdt } } : undefined,
     url: origin ? { successUrl: `${origin}/webapp/?paid=1`, cancelUrl: `${origin}/webapp/?paid=0` } : undefined,
   };
   for (const k of Object.keys(payload)) { if (payload[k] === undefined) delete payload[k]; }
@@ -65,9 +93,9 @@ export async function createXrocketInvoice(input: ProviderCreateInput): Promise<
     const txId = String(data?.id || data?.invoiceId || orderId).trim();
     if (!resp.ok || !paymentUrl) {
       const detail = String(data?.detail || data?.message || data?.title || (resp.status ? `HTTP ${resp.status}` : "create_failed")).slice(0, 300);
-      return { ok: false, provider: "xrocket", error: "xrocket_create_failed", detail, raw: data };
+      return { ok: false, provider: "xrocket", error: "xrocket_create_failed", detail, raw: { ...((data && typeof data === "object") ? data : {}), _rate: { rubPerUsdt: rateRubPerUsdt, source: rateSource, usdt } } };
     }
-    return { ok: true, provider: "xrocket", paymentUrl, transactionId: txId, raw: data };
+    return { ok: true, provider: "xrocket", paymentUrl, transactionId: txId, raw: { ...((data && typeof data === "object") ? data : {}), _rate: { rubPerUsdt: rateRubPerUsdt, source: rateSource, usdt, amountRub } } };
   } catch (e: any) {
     const msg = String(e?.name === "AbortError" ? "timeout" : (e?.message || e || "request_failed")).slice(0, 200);
     return { ok: false, provider: "xrocket", error: "xrocket_create_failed", detail: msg };
@@ -133,8 +161,7 @@ export function extractXrocketPaidOrder(body: any): { paid: boolean; orderId: st
   const invoice = data?.invoice && typeof data.invoice === "object" ? data.invoice : {};
   const payment = data?.payment && typeof data.payment === "object" ? data.payment : {};
   const status = String(invoice?.status || "").trim().toLowerCase();
-  const paid = (event === "invoice_status_changed" && status === "paid") || (event === "payment_status_changed" && String(payment?.status || "").toLowerCase() === "paid" && (status === "paid" || status === "partially_paid" || status === "active"));
-  // When payment_status_changed arrives, treat as paid only if payment is paid (we also issue on invoice_status_changed paid).
+  // For invoice_status_changed paid is definitive. For payment_status_changed accept only payment.status paid.
   const isPaid = event === "invoice_status_changed" ? status === "paid" : (String(payment?.status || "").toLowerCase() === "paid");
 
   const cbPayload = invoice?.callback?.payload && typeof invoice.callback.payload === "object" ? invoice.callback.payload : {};
@@ -142,10 +169,14 @@ export function extractXrocketPaidOrder(body: any): { paid: boolean; orderId: st
   const userId = String(cbPayload?.userId || cbPayload?.tgId || "").trim();
   const planId = String(cbPayload?.planId || "").trim();
 
-  // Amount: prefer receiveAmount in RUB (priceCurrency), fallback to priceAmount.
-  let amountRub = Number(invoice?.priceAmount || 0) || 0;
-  if (String(payment?.receiveCurrency || "").toUpperCase() === "RUB" && Number(payment?.receiveAmount || 0) > 0) {
-    amountRub = Number(payment.receiveAmount);
+  // Amount: prefer explicit RUB amount from our callback payload (invoice itself may be priced in USDT).
+  let amountRub = Number(cbPayload?.amountRub || 0) || 0;
+  if (!amountRub) {
+    if (String(invoice?.priceCurrency || "").toUpperCase() === "RUB") {
+      amountRub = Number(invoice?.priceAmount || 0) || 0;
+    } else if (String(payment?.receiveCurrency || "").toUpperCase() === "RUB" && Number(payment?.receiveAmount || 0) > 0) {
+      amountRub = Number(payment.receiveAmount);
+    }
   }
 
   return {

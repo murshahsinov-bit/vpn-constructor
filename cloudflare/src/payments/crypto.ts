@@ -21,29 +21,16 @@ export async function createCryptoPayInvoice(input: ProviderCreateInput): Promis
   const token = getCryptoBotToken(input.env);
   if (!token) return { ok: false, provider: "cryptobot", error: "cryptobot_not_configured" };
   try {
-    const invoice = await cryptoPayApi(input.env, "createInvoice", {
-      currency_type: "crypto",
-      asset: "USDT",
-      amount: String(Math.max(1, Math.ceil(input.amountRub / 90))), // rough fallback; CryptoBot will accept explicit amount in asset terms
+    // RUB fiat invoice (no `asset` field: asset is only for currency_type=crypto)
+    const inv = await cryptoPayApi(input.env, "createInvoice", {
+      currency_type: "fiat",
+      fiat: "RUB",
+      amount: String(Math.max(1, Math.round(Number(input.amountRub || 0)))),
+      accepted_assets: "USDT,TON,BTC,ETH,LTC,BNB,TRX,USDC",
       description: input.description.slice(0, 1024),
       payload: input.orderId.slice(0, 128),
       expires_in: 3600,
     });
-    // Prefer fiat RUB invoice when possible
-    let inv = invoice;
-    try {
-      inv = await cryptoPayApi(input.env, "createInvoice", {
-        currency_type: "fiat",
-        fiat: "RUB",
-        amount: String(input.amountRub),
-        accepted_assets: "USDT,TON,BTC,ETH",
-        description: input.description.slice(0, 1024),
-        payload: input.orderId.slice(0, 128),
-        expires_in: 3600,
-      });
-    } catch {
-      // keep crypto fallback
-    }
     const url = String(inv?.bot_invoice_url || inv?.mini_app_invoice_url || inv?.web_app_invoice_url || "");
     if (!url) return { ok: false, provider: "cryptobot", error: "cryptobot_create_failed" };
     return { ok: true, provider: "cryptobot", paymentUrl: url, transactionId: String(inv?.invoice_id || "") , raw: inv };
