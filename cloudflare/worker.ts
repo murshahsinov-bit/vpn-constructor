@@ -280,14 +280,25 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     if (payload && typeof payload.exp === "number") exp = payload.exp;
   }
   const supportUrl = env.SUPPORT_URL || "https://t.me/taskovpn_help";
-  const webUrl = env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev/";
-  return [
+  let cdnUrl = "";
+  try {
+    const subId = await subFileIdForToken(token);
+    cdnUrl = getRfSafeSubUrl(subId);
+  } catch {}
+  // Prefer CDN for web page URL to avoid blocked pages.dev in RF contexts
+  const webUrl = cdnUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev/";
+  const lines: string[] = [
     "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
     "#profile-description: " + b64MetaUtf8("Адаптивная маскировка · Автовыбор лучшего сервера"),
     "#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=" + (exp || 0),
     "#profile-update-interval: 1",
     "#support-url: " + supportUrl,
     "#profile-web-page-url: " + webUrl,
+  ];
+  if (cdnUrl) {
+    lines.push("#subscription-url: " + cdnUrl);
+  }
+  lines.push(
     "#announce: " + b64MetaUtf8("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера."),
     "#fragmentation-packets: 1-3",
     "#fragmentation-length: 10-30",
@@ -295,7 +306,8 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     "#noises-packet: 10-20",
     "#noises-delay: 5-15",
     "#autorouting: 1",
-  ];
+  );
+  return lines;
 }
 
 async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""): Promise<string> {
@@ -308,6 +320,9 @@ async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""):
 
 function jsdelivrSubUrl(subId: string): string {
   return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
+}
+function getRfSafeSubUrl(subId: string): string {
+  return jsdelivrSubUrl(subId);
 }
 
 function syncSha256Hex(input: string): string {
@@ -2528,7 +2543,7 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
   const exp = typeof payload.exp === "number" ? payload.exp : 0;
   const expDate = exp ? new Date(exp * 1000).toISOString().slice(0, 10) : null;
-  return json(200, {
+  const out: any = {
     valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
     issued_at: payload.iat || 0,
     expires_at: exp,
@@ -2536,9 +2551,13 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: universalSubLink(String(token||""), env),
-    ios_url: universalSubLink(String(token||""), env),
-  }, origin);
+  };
+  let subscription_url = universalSubLink(String(token||""), env);
+  let ios_url = subscription_url;
+  try { const sid = await subFileIdForToken(String(token||"")); if (sid) { subscription_url = jsdelivrSubUrl(sid); ios_url = subscription_url; } } catch {}
+  out.subscription_url = subscription_url;
+  out.ios_url = ios_url;
+  return json(200, out, origin);
 }
 
 async function handleActivate(req: Request, env: Env): Promise<Response> {
@@ -2568,7 +2587,7 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
   const suffix = deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : "";
   const exp = typeof payload.exp === "number" ? payload.exp : 0;
   const expDate = exp ? new Date(exp * 1000).toISOString().slice(0, 10) : null;
-  return json(200, {
+  const out: any = {
     valid: true, token, plan: payload.plan, device: payload.dev || "any", device_id: deviceId,
     issued_at: payload.iat || 0,
     expires_at: exp,
@@ -2576,9 +2595,13 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
     expires_unix: exp,
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
-    subscription_url: universalSubLink(String(token||""), env),
-    ios_url: universalSubLink(String(token||""), env),
-  }, origin);
+  };
+  let subscription_url = universalSubLink(String(token||""), env);
+  let ios_url = subscription_url;
+  try { const sid = await subFileIdForToken(String(token||"")); if (sid) { subscription_url = jsdelivrSubUrl(sid); ios_url = subscription_url; } } catch {}
+  out.subscription_url = subscription_url;
+  out.ios_url = ios_url;
+  return json(200, out, origin);
 }
 
 async function handleActivatePage(req: Request, env: Env, tokenFromPath: string): Promise<Response> {

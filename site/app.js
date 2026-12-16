@@ -209,11 +209,25 @@
       return arr.slice(0, 16);
     } catch (e) { return ''; }
   }
-  function subscriptionFor(value, platform) {
+  async function subscriptionFor(value, platform) {
     value = normalizeImport(value);
     if (!value) return '';
-    if (/^https?:\/\//i.test(value)) return value;
+    if (/^https?:\/\//i.test(value)) {
+      // If it's a pages.dev/workers.dev sub URL, try to convert to CDN via subId
+      try {
+        var u = new URL(value);
+        var m = u.pathname.match(/^\/sub\/(.+)$/);
+        if (m && /^SVS1\./i.test(decodeURIComponent(m[1]||''))) {
+          var lic = decodeURIComponent(m[1]);
+          var sid = await subIdFromToken(lic);
+          if (sid) return 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/' + sid;
+        }
+      } catch(e) {}
+      return value;
+    }
     if (/^SVS1\./i.test(value)) {
+      var sid = await subIdFromToken(value);
+      if (sid) return 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/' + sid;
       return SUB_BASE + '/sub/' + encodeURIComponent(value);
     }
     var file = platform === 'ios' ? 'incy.txt' : 'auto_happ.txt';
@@ -239,12 +253,11 @@
     return license ? SUB_BASE + '/activate/' + encodeURIComponent(license) : '';
   }
 
-  function importUrlFor(value, mode) {
+  async function importUrlFor(value, mode) {
     // INCY works identically on iPhone and Android: both consume /sub/incy.txt
     // (Auto + country groups). The TASKO APK uses the compatibility subscription route.
-    return mode === 'taskovpn'
-      ? activationUrlFor(value)
-      : subscriptionFor(value, mode.indexOf('incy') === 0 ? 'ios' : 'android');
+    if (mode === 'taskovpn') return activationUrlFor(value);
+    return await subscriptionFor(value, mode.indexOf('incy') === 0 ? 'ios' : 'android');
   }
 
   async function copyText(text) {
@@ -284,7 +297,7 @@
       window.location.href = 'taskovpn://activate?token=' + encodeURIComponent(license);
       return;
     }
-    var prepared = subscriptionFor(value, app === 'incy-ios' ? 'ios' : 'android');
+    var prepared = await subscriptionFor(value, app === 'incy-ios' ? 'ios' : 'android');
     if (!prepared) {
       setResult(result, 'Сначала вставьте лицензию или ссылку подписки.', false);
       return;
@@ -293,7 +306,7 @@
     setResult(result, copied
       ? 'Подписка INCY скопирована — вставьте её в приложение.'
       : 'Подписка готова: скопируйте ссылку ниже или используйте QR.', copied);
-    renderQr(value);
+    await renderQr(value);
   }
 
   function renderGuide(name) {
@@ -304,14 +317,14 @@
     });
   }
 
-  function renderQr(value) {
+  async function renderQr(value) {
     var panel = document.getElementById('qr-panel');
     var canvas = document.getElementById('qr-canvas');
     var note = document.getElementById('qr-note');
     var title = document.getElementById('qr-title');
     var tokenNode = document.getElementById('qr-token');
     var result = document.getElementById('import-result');
-    currentImportUrl = importUrlFor(value, currentImportMode);
+    currentImportUrl = await importUrlFor(value, currentImportMode);
     if (title) title.textContent = qrTitles[currentImportMode] || qrTitles.taskovpn;
     if (!currentImportUrl) return setResult(result, 'Вставьте лицензию или ссылку подписки.', false);
     panel.hidden = false;
