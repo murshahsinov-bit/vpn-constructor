@@ -80,11 +80,11 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     ok: !!result.ok,
     payment_url: result.paymentUrl,
     qr_data: result.qrData,
-    provider_brand: "Оплата",
+    provider_brand: "TASKO PAY",
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,
-    detail: result.ok ? undefined : result.detail,
+    detail: result.ok ? undefined : (result.detail || "Доступны CryptoPay или Stars"),
   };
 }
 

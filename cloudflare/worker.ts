@@ -4305,26 +4305,26 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   let body: any = {};
   try {
-    if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed", provider_brand: "Оплата" }, origin);
-    try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json", provider_brand: "Оплата" }, origin); }
+    if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed", provider_brand: "TASKO PAY" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json", provider_brand: "TASKO PAY" }, origin); }
 
     const planId = String(body?.plan_id || body?.planId || "").trim();
     const method = parseMethod(body?.method);
     const initData = String(body?.initData || body?.init_data || "").trim();
     let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
 
-    if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "Оплата" }, origin);
-    if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "Оплата" }, origin);
+    if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
+    if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO PAY" }, origin);
 
     const plan = PLANS.find((p) => p.id === planId);
-    if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "Оплата" }, origin);
+    if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
 
     const botToken = (env.BOT_TOKEN || "").trim();
     if (initData && botToken) {
       const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
       if (v.ok && v.user?.id) userId = String(v.user.id);
     }
-    if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "Оплата" }, origin);
+    if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO PAY" }, origin);
 
     const orderId = buildOrderId(plan.id, userId);
     const created = await createTaskoPayPayment({
@@ -4351,7 +4351,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
           method === "crypto" ? "RUB" : (method === "stars" ? "XTR" : "RUB"),
           userId,
           plan.id,
-          JSON.stringify({ source: "taskopay", orderId, method, provider_brand: "Оплата" }).slice(0, 20000),
+          JSON.stringify({ source: "taskopay", orderId, method, provider_brand: "TASKO PAY" }).slice(0, 20000),
           now,
         ).run();
       } catch { /* non-blocking */ }
@@ -4362,7 +4362,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       ok: created.ok,
       payment_url: created.payment_url || "",
       qr_data: created.qr_data || "",
-      provider_brand: "Оплата",
+      provider_brand: "TASKO PAY",
       provider: created.provider || "",
       transaction_id: created.transaction_id || "",
       ...(created.ok ? {} : {
@@ -4374,7 +4374,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       }),
     }, origin);
   } catch (e: any) {
-    return json(200, { ok: false, error: "payment_create_failed", detail: String(e?.message || e), provider_brand: "Оплата" }, origin);
+    return json(200, { ok: false, error: "payment_create_failed", detail: String(e?.message || e), provider_brand: "TASKO PAY" }, origin);
   }
 }
 
@@ -4943,7 +4943,7 @@ async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method
     try {
       const now = Math.floor(Date.now()/1000);
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,'RUB',?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"оплата"}).slice(0,20000), now).run();
+        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"TASKO PAY"}).slice(0,20000), now).run();
     } catch {}
   }
   return { url: created.payment_url };
@@ -5563,7 +5563,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         await setAiDialogMode(env, String(from.id || ""), false).catch(() => undefined);
       }
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
-      if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd\n\u041b\u0438\u043c\u0438\u0442 \u043e\u0434\u043d\u043e\u0439 \u043e\u043f\u043b\u0430\u0442\u044b \u2014 10 000 \u20bd.", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
+      if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
       if (isMine) {
         const uid = String(from.id);
         const lic = await tgGetUserLicense(env, uid);
@@ -5713,7 +5713,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           await tgEdit(env, chatId, msgId, "Не удалось получить быстрый ключ сейчас. Попробуйте позже.", { reply_markup: { inline_keyboard: [[{text:"В меню", callback_data:"menu"}]] } });
         }
       } else if (data === "buy") {
-        await tgEdit(env, chatId, msgId, "Выберите тариф:\n\n59 / 149 / 249 / 399 ₽\nЛимит одного платежа — 10 000 ₽.", { reply_markup: tgPlansKeyboard() });
+        await tgEdit(env, chatId, msgId, "Выберите тариф:\n\n59 / 149 / 249 / 399 ₽", { reply_markup: tgPlansKeyboard() });
       } else if (data.startsWith("plan:")) {
         const planId = data.split(":")[1] || "";
         const plan = PLANS.find(p => p.id === planId);

@@ -102,7 +102,7 @@ function isRubAssetUnsupported(status: number, _message: string): boolean {
 
 export async function createSnapexPayment(input: ProviderCreateInput): Promise<ProviderCreateResult> {
   const apiKey = getApiKey(input.env);
-  if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_not_configured" };
+  if (!apiKey) return { ok: false, provider: "tasko_pay", error: "tasko_pay_unavailable" };
 
   const method = input.method === "crypto" ? "crypto" : "card";
   const origin = String(input.origin || "").trim().replace(/\/+$/, "");
