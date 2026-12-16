@@ -13,7 +13,7 @@
     startParam: tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("tgWebAppStartParam") || "",
     user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
     operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
-    adsgramBlockId: "", onclickaSpotId: "475158", payoutMethod: "card", quickKey: "",
+    adsgramBlockId: "", monetagZoneId: "", payoutMethod: "card", quickKey: "",
   };
   function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   toast._t = null;
@@ -543,97 +543,52 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     }));
   }
   async function watchRewardedAd(){
-    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
-    const spotId = String(state.profile?.onclicka_spot_id || state.profile?.adsgram_block_id || state.onclickaSpotId || state.adsgramBlockId || "475158").trim();
-    if(!spotId){ toast("Просмотр роликов временно недоступен"); return; }
-
-    const loadOnClicka = () => new Promise((resolve, reject) => {
-      const exists = Array.from(document.scripts || []).some(sc => String(sc.src||"").includes("onclicka.js"));
-      if (exists && (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function")) return resolve(true);
-      if (exists) {
-        // script tag exists but maybe still loading
-        let tries = 0;
-        const t = setInterval(() => {
-          tries++;
-          if (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function" || window.Adsgram) { clearInterval(t); resolve(true); }
-          else if (tries > 20) { clearInterval(t); resolve(false); }
-        }, 250);
+    if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
+    const blockId = String((state.profile as any)?.adsgram_block_id || (state as any).adsgramBlockId || "").trim();
+    if(!blockId){
+      toast("Видеореклама временно недоступна. Выполните задания спонсоров или пригласите друга.");
+      try { await openTasksModal(); } catch {}
+      return;
+    }
+    const btn = $("#watchAdBtn") as HTMLButtonElement | null;
+    const old = btn ? btn.textContent : "";
+    if(btn){ btn.disabled=true; btn.textContent="Загружаем рекламу..."; }
+    try {
+      const w:any = window as any;
+      if (!w.Adsgram || typeof w.Adsgram.init !== "function") {
+        throw new Error("adsgram_sdk_not_loaded");
+      }
+      if (!(state as any)._adsgramController || (state as any)._adsgramControllerBlockId !== blockId) {
+        (state as any)._adsgramController = w.Adsgram.init({ blockId, debug: false });
+        (state as any)._adsgramControllerBlockId = blockId;
+      }
+      const result = await (state as any)._adsgramController.show();
+      if (result && result.done === false) {
+        toast("Досмотрите рекламу до конца, чтобы получить +1 день.");
         return;
       }
-      const sc = document.createElement('script');
-      sc.src = 'https://js.onclckmn.com/static/onclicka.js';
-      sc.async = true;
-      sc.dataset.admpid = spotId;
-      sc.onload = () => resolve(true);
-      sc.onerror = () => reject(new Error('sdk_load_failed'));
-      document.head.appendChild(sc);
-    });
-
-    const showOnce = async () => {
-      const showFn = window["show_" + spotId];
-      if (typeof showFn === "function") {
-        const r = await showFn();
-        if (r === undefined) return true;
-        return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+      const slot = `adsgram:${Date.now()}`;
+      const res:any = await api("/api/webapp/ad-reward", {method:"POST", body:{initData:state.initData, provider:"adsgram", slot, event_id: slot}});
+      if (res?.ok) {
+        const days = Number(res.days_added || 1);
+        toast(res.already_claimed ? "Награда уже была начислена." : `Спасибо! Начислено +${days} дн.`);
+        try { await loadProfile(); } catch {}
+      } else {
+        toast(res?.message || "Не удалось начислить награду.");
       }
-      if (typeof window.initCdTma === "function") {
-        const ctrl = await window.initCdTma({ id: spotId });
-        if (ctrl && typeof ctrl.show === "function") {
-          const r = await ctrl.show();
-          if (r === undefined) return true;
-          return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
-        }
-        return true; // some builds auto-display
+    } catch (e:any) {
+      const msg = String(e?.message || e || "");
+      if (/adsgram_sdk_not_loaded/i.test(msg)) {
+        toast("Рекламный модуль не загрузился. Попробуйте позже или выполните задания.");
+        try { await openTasksModal(); } catch {}
+      } else {
+        toast("Реклама недоступна сейчас. Попробуйте позже или выполните задания спонсоров.");
       }
-      if (window.Adsgram && typeof window.Adsgram.init === "function") {
-        const ctrl = window.Adsgram.init({ blockId: spotId });
-        const r = await ctrl.show();
-        return !!(r && (r.done === true || r.completed === true || r === true));
-      }
-      return null;
-    };
-
-    try{
-      toast("Загружаем ролик…");
-      let shown = null;
-      const unavailable = async () => {
-        toast("Рекламный модуль недоступен. Откройте задания спонсоров.");
-        try { openTasksModal(); } catch {}
-      };
-      const loadAndShow = (async () => {
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try { await loadOnClicka(); } catch (_) {}
-          // wait briefly for SDK to initialize (max ~3s total inside this loop)
-          for (let i=0;i<10;i++){
-            shown = await showOnce();
-            if (shown !== null) return shown;
-            await new Promise(r=>setTimeout(r, 300));
-          }
-        }
-        return null;
-      })();
-      shown = await Promise.race([
-        loadAndShow,
-        new Promise((resolve) => setTimeout(() => resolve("__timeout__"), 3000)),
-      ]);
-      if (shown === "__timeout__" || shown === null){
-        await unavailable();
-        return;
-      }
-      if(!shown){
-        toast("\u041f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0438\u043b\u0438 \u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0441\u043f\u043e\u043d\u0441\u043e\u0440\u043e\u0432.");
-        return;
-      }
-
-      const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
-      if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
-      else toast(res.message||"Не удалось начислить награду");
-    }catch(e){
-      console.warn("watchRewardedAd failed", e);
-      toast((e && e.data && e.data.message) || "Не удалось показать ролик. Попробуйте позже.");
+    } finally {
+      if(btn){ btn.disabled=false; btn.textContent=old || "Смотреть рекламу"; }
     }
   }
-  const watchAdsgram = watchRewardedAd;
+
   async function requestPayout(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
     const requisites = String($("#payoutRequisites")?.value||"").trim();

@@ -47,7 +47,7 @@
     sig: String(qs.get("sig") || "").trim(),
     user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
     operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
-    adsgramBlockId: "", onclickaSpotId: "475158", payoutMethod: "card", quickKey: "",
+    adsgramBlockId: "", monetagZoneId: "", payoutMethod: "card", quickKey: "",
   };
   function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   toast._t = null;
@@ -218,7 +218,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
   }
   async function loadOperator(){ try{ const op=await api("/api/operator", {timeoutMs:4000}); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
   function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
-  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id||""); }
+  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id || p.ads_block_id || ""); state.monetagZoneId = String(p.monetag_zone_id || ""); }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
   function renderProfile(){ const u = tg?.initDataUnsafe?.user || state.user || state.profile?.user || null; const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь"; const uname=u?.username?`@${u.username}`:"@user"; const id=u?.id?String(u.id):"—"; const an=$("#accountName"); if(an) an.textContent=name; const au=$("#accountUser"); if(au) au.textContent=uname; const ai=$("#accountId"); if(ai) ai.textContent=id; setUserLabel(u); const pill=$("#accountPill"); const lic=getActiveLicense(); if(pill){ if(lic){ const exp=Number(lic.expires_at||0); const active=!exp || exp>Math.floor(Date.now()/1000); pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; } else { pill.textContent="Нет подписки"; pill.className="status-pill"; } } }
@@ -567,6 +567,13 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
     const tasksOpenRef=$("#openTasksBtnRef"); if(tasksOpenRef) tasksOpenRef.addEventListener("click", openTasksModal);
     const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
+    const autoRefreshTasks = async () => {
+      const modal = $("#tasksModal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      try { await loadTasks(); } catch {}
+    };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { autoRefreshTasks(); } });
+    try { tg?.onEvent?.("activated", () => { autoRefreshTasks(); }); } catch {}
     const payoutBtn=$("#payoutBtn"); if(payoutBtn) payoutBtn.addEventListener("click", requestPayout);
     $$("#payoutMethods [data-payout-method]").forEach(b=>b.addEventListener("click", ()=>{
       $$("#payoutMethods [data-payout-method]").forEach(x=>x.classList.remove("selected"));
@@ -578,20 +585,38 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const modal=$("#tasksModal"); const body=$("#tasksModalBody");
     if(!modal||!body) return;
     modal.classList.remove("hidden"); modal.setAttribute("aria-hidden","false");
-    body.innerHTML='<div class="muted">Загрузка заданий...</div>';
+    await loadTasks();
+  }
+
+  async function loadTasks(){
+    const body=$("#tasksModalBody"); if(!body) return;
+    body.innerHTML='<div class="muted">Загружаем задания...</div>';
     try{
       const res = await api("/api/webapp/tasks", {method:"POST", body:{initData: state.initData}});
       const tasks = Array.isArray(res.tasks)?res.tasks:[];
-      if(!tasks.length){ body.innerHTML='<div class="muted">Сейчас нет доступных заданий. Попробуйте позже.</div>'; return; }
+      state.claimedTaskIds = Array.isArray(res.claimed_task_ids) ? res.claimed_task_ids.map(String) : [];
+      if(!tasks.length){
+        body.innerHTML='<div class="muted">Сейчас новых заданий нет. Подписанные каналы скрыты. Попробуйте позже или посмотрите рекламу за +1 день.</div>';
+        return;
+      }
       body.innerHTML = '<div class="task-list">' + tasks.map(t=>{
         const id=escapeHtml(String(t.id||"")); const prov=escapeHtml(String(t.provider||"manual"));
         const title=escapeHtml(String(t.title||"Задание")); const desc=escapeHtml(String(t.description||""));
-        const url=escapeHtml(String(t.action_url||"")); const reward=Number(t.reward_days||3);
-        const openBtn = url ? `<a class="task-btn" href="${url}" target="_blank" rel="noopener">Открыть</a>` : "";
-        return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">Проверить</button></div></div><div class="task-reward">+${reward} д.</div></div>`;
+        const url=String(t.action_url||"");
+        const reward=Number(t.reward_days||2);
+        const openBtn = url ? `<button class="task-btn" data-task-open="${escapeHtml(url)}">Подписаться</button>` : "";
+        return `<div class="task-item" data-task-row="${id}"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">Проверить и забрать дни</button></div></div><div class="task-reward">+${reward} дн.</div></div>`;
       }).join("") + '</div>';
+      body.querySelectorAll("[data-task-open]").forEach(btn=>btn.addEventListener("click", ()=>{
+        const url = String(btn.dataset.taskOpen || "");
+        if (!url) return;
+        try { if (tg?.openTelegramLink && /^https?:\/\/t\.me\//i.test(url)) { tg.openTelegramLink(url); return; } } catch {}
+        window.open(url, "_blank", "noopener");
+      }));
       body.querySelectorAll("[data-task-check]").forEach(btn=>btn.addEventListener("click", ()=>checkTask(btn.dataset.taskProvider, btn.dataset.taskCheck, btn)));
-    }catch(e){ body.innerHTML='<div class="muted">Не удалось загрузить задания. Попробуйте ещё раз из бота @taskovpnbot.</div>'; }
+    }catch(e){
+      body.innerHTML='<div class="muted">Не удалось загрузить задания. Попробуйте ещё раз или откройте бота @taskovpnbot.</div>';
+    }
   }
   function closeTasksModal(){ const m=$("#tasksModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
 
@@ -632,24 +657,30 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     }
   }
   async function checkTask(provider, taskId, btn){
-    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
-    const old=btn.textContent; btn.disabled=true; btn.textContent="Проверка...";
+    if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
+    const old=btn.textContent; btn.disabled=true; btn.textContent="Проверяем...";
     try{
       const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId}});
       if(res.ok){
         const days = Number(res.days_added||0);
-        const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} ${days===1?"день":"дня"}` : "Готово");
-        toast(msg); btn.textContent="Готово"; try{ await loadProfile(); }catch{}
+        const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} дн.` : "Готово");
+        toast(msg);
+        btn.textContent = res.already_claimed ? "Уже получено" : "Получено";
+        try{ await loadProfile(); }catch{}
+        try{ await loadTasks(); }catch{}
       } else {
         if (Array.isArray(res.sponsors) && res.sponsors.length) {
-          renderSubgramSponsors(res.sponsors, res.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
+          renderSubgramSponsors(res.sponsors, res.message || "Подпишитесь на каналы и вернитесь для проверки.");
+        } else {
+          toast(res.message||"Задание ещё не выполнено");
         }
-        toast(res.message||"Задание не подтверждено"); btn.disabled=false; btn.textContent=old;
+        btn.disabled=false; btn.textContent=old;
       }
     }catch(e){
       const d = e?.data;
-      if (d && Array.isArray(d.sponsors) && d.sponsors.length) renderSubgramSponsors(d.sponsors, d.message || "Подпишитесь на спонсоров и нажмите «Проверить».");
-      toast(d?.message||"Ошибка проверки"); btn.disabled=false; btn.textContent=old;
+      if (d && Array.isArray(d.sponsors) && d.sponsors.length) renderSubgramSponsors(d.sponsors, d.message || "Подпишитесь на каналы и вернитесь для проверки.");
+      toast(d?.message||"Ошибка проверки");
+      btn.disabled=false; btn.textContent=old;
     }
   }
 
@@ -657,110 +688,67 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const body=$("#tasksModalBody"); if(!body) return;
     const items = (sponsors||[]).filter(s=>s && s.link).slice(0, 10);
     if(!items.length) return;
-    const safeMsg = escapeHtml(String(message||"Подпишитесь на спонсоров и нажмите «Проверить»."));
+    const safeMsg = escapeHtml(String(message||"Подпишитесь на каналы и вернитесь для проверки."));
     body.innerHTML = `<div class="muted" style="margin-bottom:10px;">${safeMsg}</div><div class="task-list">` + items.map(s=>{
-      const url = escapeHtml(String(s.link||""));
+      const url = String(s.link||"");
       const txt = escapeHtml(String(s.button_text||"Подписаться"));
-      return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">Спонсор</div><div class="task-desc">Подпишитесь и вернитесь для проверки.</div><div class="task-actions"><a class="task-btn" href="${url}" target="_blank" rel="noopener">${txt}</a><button class="task-btn primary" data-subgram-recheck="1">✅ Я выполнил</button></div></div><div class="task-reward">+2 д.</div></div>`;
+      const id = escapeHtml(String(s.id||"subgram:check"));
+      return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">Спонсорский канал</div><div class="task-desc">Подпишитесь и нажмите проверку.</div><div class="task-actions"><button class="task-btn" data-task-open="${escapeHtml(url)}">${txt}</button><button class="task-btn primary" data-task-check="${id}" data-task-provider="subgram">Проверить и забрать дни</button></div></div><div class="task-reward">+2 дн.</div></div>`;
     }).join("") + `</div>`;
-    body.querySelectorAll('[data-subgram-recheck="1"]').forEach(b=>b.addEventListener('click', (e)=>{
-      e.preventDefault();
-      // Re-run subgram check via generic task id
-      checkTask('subgram', 'subgram:check', b);
+    body.querySelectorAll("[data-task-open]").forEach(btn=>btn.addEventListener("click", ()=>{
+      const url = String(btn.dataset.taskOpen || ""); if(!url) return;
+      try { if (tg?.openTelegramLink && /^https?:\/\/t\.me\//i.test(url)) { tg.openTelegramLink(url); return; } } catch {}
+      window.open(url, "_blank", "noopener");
     }));
+    body.querySelectorAll('[data-task-check]').forEach(b=>b.addEventListener('click', ()=>checkTask(String(b.dataset.taskProvider||'subgram'), String(b.dataset.taskCheck||'subgram:check'), b)));
   }
+
   async function watchRewardedAd(){
-    if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
-    const spotId = String(state.profile?.onclicka_spot_id || state.profile?.adsgram_block_id || state.onclickaSpotId || state.adsgramBlockId || "475158").trim();
-    if(!spotId){ toast("Просмотр роликов временно недоступен"); return; }
-
-    const loadOnClicka = () => new Promise((resolve, reject) => {
-      const exists = Array.from(document.scripts || []).some(sc => String(sc.src||"").includes("onclicka.js"));
-      if (exists && (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function")) return resolve(true);
-      if (exists) {
-        // script tag exists but maybe still loading
-        let tries = 0;
-        const t = setInterval(() => {
-          tries++;
-          if (typeof window.initCdTma === "function" || typeof window["show_" + spotId] === "function" || window.Adsgram) { clearInterval(t); resolve(true); }
-          else if (tries > 20) { clearInterval(t); resolve(false); }
-        }, 250);
+    if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
+    const blockId = String(state.profile?.adsgram_block_id || state.adsgramBlockId || "").trim();
+    if(!blockId){
+      toast("Видеореклама временно недоступна. Выполните задания спонсоров или пригласите друга.");
+      try { await openTasksModal(); } catch {}
+      return;
+    }
+    const btn = $("#watchAdBtn");
+    const old = btn ? btn.textContent : "";
+    if(btn){ btn.disabled=true; btn.textContent="Загружаем рекламу..."; }
+    try {
+      if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+        throw new Error("adsgram_sdk_not_loaded");
+      }
+      if (!state._adsgramController || state._adsgramControllerBlockId !== blockId) {
+        state._adsgramController = window.Adsgram.init({ blockId, debug: false });
+        state._adsgramControllerBlockId = blockId;
+      }
+      const result = await state._adsgramController.show();
+      if (result && result.done === false) {
+        toast("Досмотрите рекламу до конца, чтобы получить +1 день.");
         return;
       }
-      const sc = document.createElement('script');
-      sc.src = 'https://js.onclckmn.com/static/onclicka.js';
-      sc.async = true;
-      sc.dataset.admpid = spotId;
-      sc.onload = () => resolve(true);
-      sc.onerror = () => reject(new Error('sdk_load_failed'));
-      document.head.appendChild(sc);
-    });
-
-    const showOnce = async () => {
-      const showFn = window["show_" + spotId];
-      if (typeof showFn === "function") {
-        const r = await showFn();
-        if (r === undefined) return true;
-        return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
+      const slot = `adsgram:${Date.now()}`;
+      const res = await api("/api/webapp/ad-reward", {method:"POST", body:{initData:state.initData, provider:"adsgram", slot, event_id: slot}});
+      if (res?.ok) {
+        const days = Number(res.days_added || 1);
+        toast(res.already_claimed ? "Награда уже была начислена." : `Спасибо! Начислено +${days} дн.`);
+        try { await loadProfile(); } catch {}
+      } else {
+        toast(res?.message || "Не удалось начислить награду.");
       }
-      if (typeof window.initCdTma === "function") {
-        const ctrl = await window.initCdTma({ id: spotId });
-        if (ctrl && typeof ctrl.show === "function") {
-          const r = await ctrl.show();
-          if (r === undefined) return true;
-          return !!(r && (r.done === true || r.completed === true || r.status === "completed" || r === true));
-        }
-        return true; // some builds auto-display
+    } catch (e) {
+      const msg = String(e?.message || e || "");
+      if (/adsgram_sdk_not_loaded/i.test(msg)) {
+        toast("Рекламный модуль не загрузился. Попробуйте позже или выполните задания.");
+        try { await openTasksModal(); } catch {}
+      } else {
+        toast("Реклама недоступна сейчас. Попробуйте позже или выполните задания спонсоров.");
       }
-      if (window.Adsgram && typeof window.Adsgram.init === "function") {
-        const ctrl = window.Adsgram.init({ blockId: spotId });
-        const r = await ctrl.show();
-        return !!(r && (r.done === true || r.completed === true || r === true));
-      }
-      return null;
-    };
-
-    try{
-      toast("Загружаем ролик…");
-      let shown = null;
-      const unavailable = async () => {
-        toast("Рекламный модуль недоступен. Откройте задания спонсоров.");
-        try { openTasksModal(); } catch {}
-      };
-      const loadAndShow = (async () => {
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try { await loadOnClicka(); } catch (_) {}
-          // wait briefly for SDK to initialize (max ~3s total inside this loop)
-          for (let i=0;i<10;i++){
-            shown = await showOnce();
-            if (shown !== null) return shown;
-            await new Promise(r=>setTimeout(r, 300));
-          }
-        }
-        return null;
-      })();
-      shown = await Promise.race([
-        loadAndShow,
-        new Promise((resolve) => setTimeout(() => resolve("__timeout__"), 3000)),
-      ]);
-      if (shown === "__timeout__" || shown === null){
-        await unavailable();
-        return;
-      }
-      if(!shown){
-        toast("\u041f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0438\u043b\u0438 \u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0441\u043f\u043e\u043d\u0441\u043e\u0440\u043e\u0432.");
-        return;
-      }
-
-      const res = await api("/api/webapp/adsgram/reward", {method:"POST", body:{initData:state.initData}});
-      if(res.ok){ toast(res.already_claimed ? "Уже начислено" : "Начислен +1 день"); try{ await loadProfile(); }catch{} }
-      else toast(res.message||"Не удалось начислить награду");
-    }catch(e){
-      console.warn("watchRewardedAd failed", e);
-      toast((e && e.data && e.data.message) || "Не удалось показать ролик. Попробуйте позже.");
+    } finally {
+      if(btn){ btn.disabled=false; btn.textContent=old || "Смотреть рекламу"; }
     }
   }
-  const watchAdsgram = watchRewardedAd;
+
   async function requestPayout(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
     const requisites = String($("#payoutRequisites")?.value||"").trim();

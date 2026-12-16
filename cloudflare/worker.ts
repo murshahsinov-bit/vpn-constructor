@@ -56,8 +56,9 @@ interface Env {
   GRAMADS_TOKEN?: string;
   SUBGRAM_API_KEY?: string;
   FLYER_API_KEY?: string;
-  ADSGRAM_BLOCK_ID?: string; // legacy
-  ONCLICKA_SPOT_ID?: string;
+  ADSGRAM_BLOCK_ID?: string; // Adsgram rewarded block id (sad.adsgram.ai)
+  MONETAG_ZONE_ID?: string; // optional Monetag zone id
+  ONCLICKA_SPOT_ID?: string; // legacy (unused)
   REFERRAL_PERCENT?: string;
   MIN_PAYOUT_RUB?: string;
   DB?: D1Database;
@@ -3806,8 +3807,12 @@ async function ensureMonetizationTables(env: Env) {
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_balances (tg_id TEXT PRIMARY KEY, balance_rub INTEGER NOT NULL DEFAULT 0, total_earned_rub INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, method TEXT NOT NULL, requisites TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS offerwall_claims (tg_id TEXT NOT NULL, provider TEXT NOT NULL, task_id TEXT NOT NULL, days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, provider, task_id))`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS task_claims (tg_id TEXT NOT NULL, task_id TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '', days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, task_id))`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_payout_requests_tg ON payout_requests(tg_id)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_offerwall_claims_tg ON offerwall_claims(tg_id)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_task_claims_tg ON task_claims(tg_id)`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ad_reward_claims (tg_id TEXT NOT NULL, day TEXT NOT NULL, slot TEXT NOT NULL, reward_days INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, UNIQUE(tg_id, day, slot))`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_ad_reward_claims_tg_day ON ad_reward_claims(tg_id, day)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS subgram_webhooks (webhook_id TEXT PRIMARY KEY, user_id TEXT, status TEXT, payload_json TEXT, created_at TEXT NOT NULL)`).run(); } catch {}
 }
 
@@ -3821,6 +3826,61 @@ async function bonusDaysGrantedToday(env: Env, tgId: string): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+async function getClaimedTaskIds(env: Env, tgId: string): Promise<string[]> {
+  if (!env.DB) return [];
+  const uid = String(tgId || "").trim();
+  if (!uid) return [];
+  const ids = new Set<string>();
+  try {
+    const r = await env.DB.prepare("SELECT task_id FROM task_claims WHERE tg_id=?1 LIMIT 500").bind(uid).all<any>();
+    for (const row of (r?.results || [])) {
+      const id = String((row as any)?.task_id || "").trim();
+      if (id) ids.add(id);
+    }
+  } catch {}
+  try {
+    const r2 = await env.DB.prepare("SELECT task_id FROM offerwall_claims WHERE tg_id=?1 LIMIT 500").bind(uid).all<any>();
+    for (const row of (r2?.results || [])) {
+      const id = String((row as any)?.task_id || "").trim();
+      if (id) ids.add(id);
+    }
+  } catch {}
+  return Array.from(ids);
+}
+
+async function hasTaskClaim(env: Env, tgId: string, taskId: string): Promise<boolean> {
+  if (!env.DB) return false;
+  const uid = String(tgId || "").trim();
+  const tid = String(taskId || "").trim();
+  if (!uid || !tid) return false;
+  try {
+    const ex = await env.DB.prepare("SELECT 1 as ok FROM task_claims WHERE tg_id=?1 AND task_id=?2 LIMIT 1").bind(uid, tid).first<any>();
+    if (ex?.ok) return true;
+  } catch {}
+  try {
+    const ex2 = await env.DB.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND task_id=?2 LIMIT 1").bind(uid, tid).first<any>();
+    if (ex2?.ok) return true;
+  } catch {}
+  return false;
+}
+
+async function recordTaskClaim(env: Env, tgId: string, provider: string, taskId: string, daysAdded: number): Promise<void> {
+  if (!env.DB) return;
+  const uid = String(tgId || "").trim();
+  const tid = String(taskId || "").trim();
+  const prov = String(provider || "").trim().toLowerCase() || "manual";
+  const days = Math.max(0, Math.floor(daysAdded || 0));
+  const nowIso = new Date().toISOString();
+  try {
+    await env.DB.prepare("INSERT OR IGNORE INTO task_claims(tg_id,task_id,provider,days_added,created_at) VALUES(?1,?2,?3,?4,?5)")
+      .bind(uid, tid, prov, days, nowIso).run();
+  } catch {}
+  try {
+    await env.DB.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)")
+      .bind(uid, prov, tid, days, nowIso).run();
+  } catch {}
 }
 
 async function canGrantBonusDays(env: Env, tgId: string, daysToAdd: number, dailyLimit = 2): Promise<boolean> {
@@ -3874,8 +3934,8 @@ async function getPartnerProfile(env: Env, userId: string) {
   const uid = String(userId || "").trim();
   const percent = Math.max(0, Math.min(100, parseInt(String(env.REFERRAL_PERCENT || "35"), 10) || 35));
   const minPayout = Math.max(1, parseInt(String(env.MIN_PAYOUT_RUB || "500"), 10) || 500);
-  const rewardedSpotId = String(env.ONCLICKA_SPOT_ID || env.ADSGRAM_BLOCK_ID || "").trim();
-  const out: any = { balance_rub: 0, total_earned_rub: 0, referral_percent: percent, min_payout_rub: minPayout, adsgram_block_id: rewardedSpotId, onclicka_spot_id: rewardedSpotId, payout_requests: [] };
+  const adsgramBlockId = String(env.ADSGRAM_BLOCK_ID || env.MONETAG_ZONE_ID || env.ONCLICKA_SPOT_ID || "").trim();
+  const out: any = { balance_rub: 0, total_earned_rub: 0, referral_percent: percent, min_payout_rub: minPayout, adsgram_block_id: adsgramBlockId, ads_block_id: adsgramBlockId, monetag_zone_id: String(env.MONETAG_ZONE_ID || "").trim(), onclicka_spot_id: adsgramBlockId, payout_requests: [] };
   if (!env.DB || !uid) return out;
   await ensureMonetizationTables(env);
   try {
@@ -4017,25 +4077,27 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   const initData = String(body?.initData || body?.init_data || "").trim();
   const botToken = (env.BOT_TOKEN || "").trim();
   if (!botToken) {
-    // Always return built-in tasks so Mini App never shows a hard error
-    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env), claimed_task_ids: [], fallback: true }, origin);
   }
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) {
-    // Still return built-in tasks; check/claim may be limited without valid user context
-    return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true, auth: false }, origin);
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env), claimed_task_ids: [], fallback: true, auth: false }, origin);
   }
-  const cacheKeyUrl = new URL("/api/webapp/tasks?catalog=1", req.url).toString();
-  return await cacheJsonResponse(req, cacheKeyUrl, 300, async () => {
-    try {
-      const tasks = await fetchOfferwallTasks(env, v.user as any);
-      const out = Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env);
-      return json(200, { ok: true, tasks: out }, origin);
-    } catch (e: any) {
-      console.warn("handleWebappTasks fallback", (e as any)?.message || e);
-      return json(200, { ok: true, tasks: offerwallTasksFallback(env), fallback: true }, origin);
-    }
-  });
+  const uid = String(v.user.id);
+  await ensureMonetizationTables(env);
+  try {
+    const tasks = await fetchOfferwallTasks(env, v.user as any);
+    const claimed = new Set(await getClaimedTaskIds(env, uid));
+    const out = (Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env))
+      .filter((t: any) => !claimed.has(String(t?.id || "").trim()));
+    return json(200, { ok: true, tasks: out, claimed_task_ids: Array.from(claimed) }, origin);
+  } catch (e: any) {
+    console.warn("handleWebappTasks fallback", (e as any)?.message || e);
+    const claimed = await getClaimedTaskIds(env, uid).catch(() => [] as string[]);
+    const claimedSet = new Set(claimed);
+    const fallback = offerwallTasksFallback(env).filter((t: any) => !claimedSet.has(String(t?.id || "").trim()));
+    return json(200, { ok: true, tasks: fallback, claimed_task_ids: claimed, fallback: true }, origin);
+  }
 }
 
 async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response> {
@@ -4053,91 +4115,80 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   const uid = String(v.user.id);
   await ensureMonetizationTables(env);
 
-  try {
-    const exists = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider=?2 AND task_id=?3 LIMIT 1").bind(uid, provider, taskId).first<any>();
-    if (exists?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
-  } catch {}
+  if (await hasTaskClaim(env, uid, taskId)) {
+    return json(200, { ok: true, already_claimed: true, days_added: 0, claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
+  }
 
   if (provider === "subgram") {
-    const sg = await subgramGetSponsors(env, v.user);
+    const sg = await subgramGetSponsors(env, v.user as any);
     if (!sg.ok) {
-      // SubGram error/timeout: fallback to our channel check (+2 days, built-in)
       const subscribed = await checkTaskoChannelSubscription(env, uid);
-      if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
-      const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
-      try {
-        const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
-        if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
-      } catch {}
+      if (!subscribed) {
+        return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на @taskovpn_official и нажмите «Проверить и забрать дни».", claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
+      }
+      const fallbackTaskId = taskId === "subgram:check" ? `subgram_fallback:${new Date().toISOString().slice(0, 10)}` : taskId;
+      if (await hasTaskClaim(env, uid, fallbackTaskId)) {
+        return json(200, { ok: true, already_claimed: true, days_added: 0, claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
+      }
       if (!(await canGrantBonusDays(env, uid, 2, 2))) {
-        return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+        return json(429, { ok: false, error: "daily_bonus_limit", message: "Лимит бонусных дней на сегодня исчерпан (максимум +2 дня в сутки)." }, origin);
       }
       const ext = await extendUserLicenseDays(env, uid, 2, "subgram_fallback_channel");
-      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
-      return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+      await recordTaskClaim(env, uid, "subgram", fallbackTaskId, 2);
+      return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, claimed_task_ids: await getClaimedTaskIds(env, uid), fallback: "taskovpn_official" }, origin);
     }
 
-    if (sg.status === "warning") {
-      const pending = sg.sponsors.filter(x => x.status === "unsubscribed" && x.available_now === true && x.link);
+    const pending = (sg.sponsors || []).filter((x: any) => x.status === "unsubscribed" && x.available_now === true && x.link);
+    const pendingIds = new Set(pending.map((x: any) => `subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`));
+
+    if (taskId === "subgram:check") {
       if (pending.length > 0) {
         return json(200, {
           ok: false,
           error: "not_completed",
-          message: "Подпишитесь на спонсоров и вернитесь для проверки.",
-          sponsors: pending.map(x => ({ id: x.id, link: x.link, button_text: x.button_text || "Подписаться" })),
+          message: "Подпишитесь на каналы и вернитесь для проверки.",
+          sponsors: pending.map((x: any) => ({ id: `subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`, link: x.link, button_text: x.button_text || "Подписаться" })),
+          claimed_task_ids: await getClaimedTaskIds(env, uid),
         }, origin);
       }
-      // warning but nothing available_now unsubscribed -> treat as no actionable sponsors
+      return json(200, { ok: true, already_claimed: true, days_added: 0, message: "Новых заданий сейчас нет.", claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
     }
 
-    if (sg.status === "ok" || sg.status === "warning") {
-      // ok => all done/no sponsors. warning with no actionable sponsors also shouldn't trap user.
-      // Grant +2 days with cooldown 12-24h (use 24h by day key)
-      const rewardKey = `subgram_reward:${new Date().toISOString().slice(0, 10)}`; // once per UTC day
-      try {
-        const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, rewardKey).first<any>();
-        if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0, message: "Бонус уже начислялся за последние 24 часа." }, origin);
-      } catch {}
-      if (!(await canGrantBonusDays(env, uid, 2, 2))) {
-        return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
-      }
-      const ext = await extendUserLicenseDays(env, uid, 2, "subgram");
-      try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, rewardKey, new Date().toISOString()).run(); } catch {}
-      return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null }, origin);
+    const isCompleted = sg.status === "ok" || !pendingIds.has(taskId);
+    if (!isCompleted) {
+      const thisSponsor = pending.find((x: any) => `subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}` === taskId);
+      return json(200, {
+        ok: false,
+        error: "not_completed",
+        message: "Подписка ещё не подтверждена. Подпишитесь и нажмите «Проверить и забрать дни».",
+        sponsors: thisSponsor ? [{ id: taskId, link: thisSponsor.link, button_text: thisSponsor.button_text || "Подписаться" }] : pending.slice(0, 3).map((x: any) => ({ id: `subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`, link: x.link, button_text: x.button_text || "Подписаться" })),
+        claimed_task_ids: await getClaimedTaskIds(env, uid),
+      }, origin);
     }
 
-    // status error or unknown => fallback to built-in channel task (+2 days)
-    const subscribed = await checkTaskoChannelSubscription(env, uid);
-    if (!subscribed) return json(200, { ok: false, error: "not_completed", message: "Подпишитесь на канал @taskovpn_official и нажмите «Проверить»." }, origin);
-    const cooldownKey = `subgram_fallback:${uid}:${new Date().toISOString().slice(0, 10)}`;
-    try {
-      const ex = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='subgram' AND task_id=?2 LIMIT 1").bind(uid, cooldownKey).first<any>();
-      if (ex?.ok) return json(200, { ok: true, already_claimed: true, days_added: 0 }, origin);
-    } catch {}
     if (!(await canGrantBonusDays(env, uid, 2, 2))) {
-      return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+      return json(429, { ok: false, error: "daily_bonus_limit", message: "Лимит бонусных дней на сегодня исчерпан (максимум +2 дня в сутки)." }, origin);
     }
-    const ext = await extendUserLicenseDays(env, uid, 2, "subgram_fallback_channel");
-    try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'subgram',?2,2,?3)").bind(uid, cooldownKey, new Date().toISOString()).run(); } catch {}
-    return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, fallback: "taskovpn_official" }, origin);
+    const ext = await extendUserLicenseDays(env, uid, 2, "subgram");
+    await recordTaskClaim(env, uid, "subgram", taskId, 2);
+    return json(200, { ok: true, days_added: 2, expires_at: ext.expires_at || null, claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
   }
 
   let completed = provider === "manual";
   if (provider === "manual") {
-    // Manual channel fallback: verify @taskovpn_official subscription when task is channel_sub
     if (taskId === "channel_sub") completed = await checkTaskoChannelSubscription(env, uid);
     else completed = true;
   }
-  if (provider === "flyer") completed = false; // conservative
-  if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание пока не подтверждено. Подпишитесь и попробуйте снова." }, origin);
+  if (provider === "flyer") completed = false;
+  if (!completed) return json(200, { ok: false, error: "not_completed", message: "Задание ещё не выполнено. Подпишитесь и попробуйте снова.", claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
 
   const days = taskId === "channel_sub" ? 2 : 3;
   if (!(await canGrantBonusDays(env, uid, days, 2))) {
-    return json(429, { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." }, origin);
+    return json(429, { ok: false, error: "daily_bonus_limit", message: "Лимит бонусных дней на сегодня исчерпан (максимум +2 дня в сутки)." }, origin);
   }
   const ext = await extendUserLicenseDays(env, uid, days, "offerwall");
-  try { await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,?2,?3,?4,?5)").bind(uid, provider, taskId, days, new Date().toISOString()).run(); } catch {}
-  return json(200, { ok: true, days_added: days, expires_at: ext.expires_at || null }, origin);
+  await recordTaskClaim(env, uid, provider, taskId, days);
+  return json(200, { ok: true, days_added: days, expires_at: ext.expires_at || null, claimed_task_ids: await getClaimedTaskIds(env, uid) }, origin);
 }
 
 async function grantAdsgramReward(env: Env, uid: string, slotHint?: string): Promise<{status:number; body:any}> {
@@ -4145,23 +4196,26 @@ async function grantAdsgramReward(env: Env, uid: string, slotHint?: string): Pro
   if (!/^\d{5,20}$/.test(userId)) return { status: 400, body: { ok: false, error: "invalid_user_id" } };
   await ensureMonetizationTables(env);
   const today = new Date().toISOString().slice(0, 10);
-  const taskPrefix = `adsgram:${today}:`;
+  const slot = `${today}:${String(slotHint || Date.now()).replace(/[^a-zA-Z0-9:_-]/g, "").slice(0, 80)}`;
   try {
-    const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id LIKE ?2").bind(userId, `${taskPrefix}%`).first<any>();
-    if (Number(cnt?.c || 0) >= 2) return { status: 429, body: { ok: false, error: "daily_limit", message: "Лимит на сегодня исчерпан: не более 2 просмотров в сутки." } };
+    const cnt = await env.DB!.prepare("SELECT COUNT(*) as c FROM ad_reward_claims WHERE tg_id=?1 AND day=?2").bind(userId, today).first<any>();
+    if (Number(cnt?.c || 0) >= 3) return { status: 429, body: { ok: false, error: "daily_limit", message: "Лимит наград за рекламу на сегодня исчерпан. Попробуйте завтра или выполните задания." } };
   } catch {}
-  if (!(await canGrantBonusDays(env, userId, 1, 2))) {
-    return { status: 429, body: { ok: false, error: "daily_bonus_limit", message: "Дневной лимит бонусов исчерпан: не более +2 дней в сутки." } };
-  }
-  const slot = `${taskPrefix}${(slotHint || String(Date.now())).replace(/[^a-zA-Z0-9:_-]/g, "").slice(0, 80)}`;
-  // Idempotency: same slot must not grant twice.
   try {
-    const exists = await env.DB!.prepare("SELECT 1 as ok FROM offerwall_claims WHERE tg_id=?1 AND provider='adsgram' AND task_id=?2 LIMIT 1").bind(userId, slot).first<any>();
+    const exists = await env.DB!.prepare("SELECT 1 as ok FROM ad_reward_claims WHERE tg_id=?1 AND day=?2 AND slot=?3 LIMIT 1").bind(userId, today, slot).first<any>();
     if (exists?.ok) return { status: 200, body: { ok: true, already_claimed: true, days_added: 0 } };
   } catch {}
-  const ext = await extendUserLicenseDays(env, userId, 1, "adsgram");
+  if (!(await canGrantBonusDays(env, userId, 1, 2))) {
+    return { status: 429, body: { ok: false, error: "daily_bonus_limit", message: "Лимит бонусных дней на сегодня исчерпан (максимум +2 дня в сутки)." } };
+  }
+  const ext = await extendUserLicenseDays(env, userId, 1, "ad_reward");
   try {
-    await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'adsgram',?2,1,?3)").bind(userId, slot, new Date().toISOString()).run();
+    await env.DB!.prepare("INSERT OR IGNORE INTO ad_reward_claims(tg_id,day,slot,reward_days,created_at) VALUES(?1,?2,?3,1,?4)")
+      .bind(userId, today, slot, new Date().toISOString()).run();
+  } catch {}
+  try {
+    await env.DB!.prepare("INSERT OR IGNORE INTO offerwall_claims(tg_id,provider,task_id,days_added,created_at) VALUES(?1,'adsgram',?2,1,?3)")
+      .bind(userId, `ad:${today}:${slot}`, new Date().toISOString()).run();
   } catch {}
   return { status: 200, body: { ok: true, days_added: 1, expires_at: ext.expires_at || null } };
 }
@@ -4185,7 +4239,8 @@ async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Respon
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
   const uid = String(v.user.id);
-  const r = await grantAdsgramReward(env, uid);
+  const slotHint = String(body?.slot || body?.event_id || body?.transaction_id || Date.now());
+  const r = await grantAdsgramReward(env, uid, slotHint);
   return json(r.status, r.body, origin);
 }
 
@@ -6263,6 +6318,7 @@ export default {
       if (path === "/api/webapp/tasks") return handleWebappTasks(req, env);
       if (path === "/api/webapp/tasks/check") return handleWebappTasksCheck(req, env);
       if (path === "/api/webapp/adsgram/reward") return handleWebappAdsgramReward(req, env);
+      if (path === "/api/webapp/ad-reward") return handleWebappAdsgramReward(req, env);
       if (path === "/api/webapp/payout") return handleWebappPayout(req, env);
       if (path === "/api/pay/create") return handlePayCreate(req, env);
       if (path === "/api/webapp/stars-invoice") return handleWebappStarsInvoice(req, env);
