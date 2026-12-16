@@ -2587,8 +2587,13 @@ async function handleActivatePage(req: Request, env: Env, tokenFromPath: string)
   const token = tokenFromPath.trim();
   const detected = detectOperatorFromRequest(req);
   const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
-  const subIncy = universalSubLink(String(token||""), env);
-  const subCompat = universalSubLink(String(token||""), env);
+  // Prefer jsDelivr CDN for RF reachability; fall back to dynamic universal link.
+  let subIncy = universalSubLink(String(token||""), env);
+  let subCompat = subIncy;
+  try {
+    const sid = await subFileIdForToken(token);
+    if (sid) { subIncy = jsdelivrSubUrl(sid); subCompat = subIncy; }
+  } catch { /* fallback to universal link */ }
   const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
   const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
   const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
