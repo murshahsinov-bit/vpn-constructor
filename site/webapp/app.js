@@ -376,6 +376,19 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     if (modal) { modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); }
   }
 
+  function openCardModal(planId) {
+    state.cardPlanId = String(planId || "");
+    const plan = (state.plans||[]).find(p=>String(p.id)===String(planId));
+    const sub = $("#cardModalSub");
+    if (sub) sub.textContent = plan ? ("Тариф: " + plan.title + " • " + (plan.price_rub || 0) + " ₽") : "Выберите способ оплаты";
+    const modal = $("#cardModal");
+    if (modal) { modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); }
+  }
+  function hideCardModal() {
+    const modal = $("#cardModal");
+    if (modal) { modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); }
+  }
+
   async function buy(planId, method, subProvider){
     const m = String(method || "").trim().toLowerCase();
     const sp = String(subProvider || "").trim().toLowerCase();
@@ -387,7 +400,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       showPayModal({ title: "Оплата", status: "Создаём платёж…", url: "", qrData: "" });
       const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
       const payload = { initData: state.initData, plan_id: planId, method: m, user_id: tgId, u: state.u, sig: state.sig };
-      if (m === "crypto" && sp) payload.sub_provider = sp;
+      if (sp && (m === "crypto" || m === "card" || m === "sbp")) payload.sub_provider = sp;
       const res = await api("/api/pay/create", {
         method: "POST",
         body: payload
@@ -472,6 +485,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       const method = String(btn.dataset.buy || "");
       const planId = String(btn.dataset.plan || "");
       if (method === "crypto") { openCryptoModal(planId); return; }
+      if (method === "card" || method === "sbp") { openCardModal(planId); return; }
       buy(planId, method);
     });
     $("#copyRefBtn").addEventListener("click", async ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; try{ await navigator.clipboard.writeText(link); toast("Ссылка скопирована"); }catch{ toast("Не удалось скопировать"); } });
@@ -486,9 +500,20 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
     const payClose=$("#payModalClose"); if(payClose) payClose.addEventListener("click", hidePayModal);
     const payModal=$("#payModal"); if(payModal) payModal.addEventListener("click", (e)=>{ if(e.target.id==="payModal") hidePayModal(); });
+    const cardClose=$("#cardModalClose"); if(cardClose) cardClose.addEventListener("click", hideCardModal);
+    const cardModal=$("#cardModal"); if(cardModal) cardModal.addEventListener("click", (e)=>{ if(e.target.id==="cardModal") hideCardModal(); });
+    const cardBtns = $("#cardProviderButtons");
+    if (cardBtns) cardBtns.querySelectorAll("[data-card-provider]").forEach(b=>b.addEventListener("click", ()=>{
+      const provider = String(b.dataset.cardProvider || "").trim();
+      const planId = String(state.cardPlanId || "");
+      hideCardModal();
+      if (!planId || !provider) return;
+      buy(planId, "card", provider);
+    }));
     const cryptoClose=$("#cryptoModalClose"); if(cryptoClose) cryptoClose.addEventListener("click", hideCryptoModal);
     const cryptoModal=$("#cryptoModal"); if(cryptoModal) cryptoModal.addEventListener("click", (e)=>{ if(e.target.id==="cryptoModal") hideCryptoModal(); });
-    $("#cryptoProviderButtons [data-crypto-provider]").forEach(b=>b.addEventListener("click", ()=>{
+    const cryptoBtns = $("#cryptoProviderButtons");
+    if (cryptoBtns) cryptoBtns.querySelectorAll("[data-crypto-provider]").forEach(b=>b.addEventListener("click", ()=>{
       const provider = String(b.dataset.cryptoProvider || "").trim();
       const planId = String(state.cryptoPlanId || "");
       hideCryptoModal();

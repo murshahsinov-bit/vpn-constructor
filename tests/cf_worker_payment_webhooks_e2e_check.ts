@@ -45,8 +45,8 @@ function makeFakeD1() {
           return { meta: { changes: 1 } };
         }
         if (sql.includes("INSERT INTO payments") && sql.includes("ON CONFLICT(tx_id)")) {
-          if (sql.includes("'snapex'") || sql.includes("'xrocket'") || sql.includes("'cryptobot'")) {
-            const provider = sql.includes("'snapex'") ? "snapex" : sql.includes("'xrocket'") ? "xrocket" : "cryptobot";
+          if (sql.includes("'snapex'") || sql.includes("'xrocket'") || sql.includes("'cryptobot'") || sql.includes("'crystalpay'")) {
+            const provider = sql.includes("'snapex'") ? "snapex" : sql.includes("'xrocket'") ? "xrocket" : sql.includes("'crystalpay'") ? "crystalpay" : "cryptobot";
             let amount: any;
             let currency = "RUB";
             let user_id: any;
@@ -112,6 +112,10 @@ async function hmacHexWithKeyBytes(keyBytes: ArrayBuffer, raw: string): Promise<
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+async function sha1Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 async function main() {
   const here = import.meta.dirname || process.cwd();
@@ -131,6 +135,9 @@ async function main() {
     SNAPEX_WEBHOOK_SECRET: "snap_secret_test",
     XROCKET_WEBHOOK_SECRET: "xrocket_secret_test",
     CRYPTOBOT_API_TOKEN: "cryptobot_token_test",
+    CRYSTALPAY_LOGIN: "tasko",
+    CRYSTALPAY_SECRET: "crystal_secret_test",
+    CRYSTALPAY_SALT: "crystal_salt_test",
     PAGES_ORIGIN: "https://taskovpn-sub.pages.dev",
     PUBLIC_BASE_URL: "https://taskovpn-sub.pages.dev",
     DB: makeFakeD1(),
@@ -229,6 +236,29 @@ async function main() {
       assert.match(String(cpMsgs[2].body.text), /https:\/\/\S+/);
     }
 
+    // CrystalPay V3 invalid signature
+    {
+      const raw = JSON.stringify({ id: "cp_inv_bad_1", state: "payed", amount: "59", currency: "RUB", rub_amount: "59", extra: `taskopay|m1|${adminId}|300|cp` });
+      const res = await worker.fetch(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: raw, headers: { "content-type": "application/json", "x-signature": "bad" } }), env, { waitUntil() {} });
+      assert.equal(res.status, 403, "crystalpay invalid signature must be rejected");
+    }
+
+    // CrystalPay V3 valid paid + idempotency + telegram notify
+    {
+      const invId = "cp_inv_ok_1";
+      const raw = JSON.stringify({ id: invId, state: "payed", amount: "59", currency: "RUB", rub_amount: "59", extra: `taskopay|m1|${adminId}|301|cp` });
+      const sig = await sha1Hex(`${invId}:crystal_salt_test`);
+      const mk = () => new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: raw, headers: { "content-type": "application/json", "x-signature": sig } });
+      const r1 = await worker.fetch(mk(), env, { waitUntil(p: Promise<any>) { p.catch(() => {}); } });
+      assert.equal(r1.status, 200, "crystalpay valid paid must return 200");
+      const r2 = await worker.fetch(mk(), env, { waitUntil(p: Promise<any>) { p.catch(() => {}); } });
+      assert.equal(r2.status, 200, "crystalpay duplicate must return 200");
+      assert.equal(env.DB.state.licenseInserts, 4, "crystalpay must issue license once (total 4)");
+      const cpMsgs = tgCalls.filter((m) => String(m.body?.chat_id) === String(adminId) && String(m.body?.text || "").includes("TASKO VPN"));
+      assert.equal(cpMsgs.length, 4, "crystalpay must notify once (total 4)");
+      assert.match(String(cpMsgs[3].body.text), /https:\/\/\S+/);
+    }
+
     console.log(JSON.stringify({
       ok: true,
       adminId,
@@ -242,6 +272,9 @@ async function main() {
         cryptopay_invalid_signature_403: true,
         cryptopay_paid_200: true,
         cryptopay_idempotent: true,
+        crystalpay_invalid_signature_403: true,
+        crystalpay_paid_200: true,
+        crystalpay_idempotent: true,
         telegram_notifications: tgCalls.length,
         license_inserts: env.DB.state.licenseInserts,
       }

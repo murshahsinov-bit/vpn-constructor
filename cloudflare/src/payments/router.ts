@@ -3,8 +3,10 @@ import { createSnapexPayment } from "./snapex.ts";
 import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
 import { createXrocketInvoice } from "./xrocket.ts";
+import { createCrystalPayPayment } from "./crystalpay.ts";
 
 export type CryptoSubProvider = "snapex" | "cryptopay" | "xrocket";
+export type CardSubProvider = "snapex" | "crystalpay";
 
 export type CreatePaymentDeps = {
   env: any;
@@ -13,7 +15,7 @@ export type CreatePaymentDeps = {
   userId: string;
   orderId: string;
   origin?: string;
-  subProvider?: CryptoSubProvider | null;
+  subProvider?: CryptoSubProvider | CardSubProvider | null;
 };
 
 function makeOrderId(prefix: string, planId: string, userId: string): string {
@@ -32,6 +34,17 @@ export function parseCryptoSubProvider(raw: unknown): CryptoSubProvider | null {
   return null;
 }
 
+export function parseCardSubProvider(raw: unknown): CardSubProvider | null {
+  const v = String(raw || "").trim().toLowerCase();
+  if (v === "snapex" || v === "snapex_pay" || v === "snapex-pay") return "snapex";
+  if (v === "crystalpay" || v === "crystal" || v === "crystal_pay") return "crystalpay";
+  return null;
+}
+
+export function parseAnySubProvider(raw: unknown): CryptoSubProvider | CardSubProvider | null {
+  return parseCryptoSubProvider(raw) || parseCardSubProvider(raw);
+}
+
 async function createCryptoByProvider(input: CreatePaymentDeps, provider: CryptoSubProvider): Promise<ProviderCreateResult> {
   const base = {
     env: input.env,
@@ -47,6 +60,21 @@ async function createCryptoByProvider(input: CreatePaymentDeps, provider: Crypto
   if (provider === "snapex") return await createSnapexPayment(base);
   if (provider === "xrocket") return await createXrocketInvoice(base);
   return await createCryptoPayInvoice(base);
+}
+
+async function createCardByProvider(input: CreatePaymentDeps, provider: CardSubProvider): Promise<ProviderCreateResult> {
+  const base = {
+    env: input.env,
+    plan: input.plan,
+    method: input.method as "card" | "sbp",
+    userId: input.userId,
+    orderId: input.orderId,
+    amountRub: input.plan.price_rub,
+    description: `TASKO VPN - ${input.plan.title}`,
+    origin: input.origin,
+  };
+  if (provider === "crystalpay") return await createCrystalPayPayment(base);
+  return await createSnapexPayment(base);
 }
 
 export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<PayCreateResult> {
@@ -79,17 +107,24 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       }
     }
   } else {
-    // card/sbp: SnapEX (single flow)
-    result = await createSnapexPayment({
-      env: input.env,
-      plan: input.plan,
-      method,
-      userId: input.userId,
-      orderId: input.orderId,
-      amountRub: input.plan.price_rub,
-      description: `TASKO VPN - ${input.plan.title}`,
-      origin: input.origin,
-    });
+    // card/sbp: SnapEX primary, CrystalPay second (automatic reserve) unless explicit provider chosen.
+    const sub = parseCardSubProvider(input.subProvider);
+    if (sub) {
+      result = await createCardByProvider(input, sub);
+    } else {
+      const snap = await createCardByProvider(input, "snapex");
+      if (snap.ok) {
+        result = snap;
+      } else {
+        const crystal = await createCardByProvider(input, "crystalpay");
+        if (crystal.ok) {
+          result = crystal;
+        } else {
+          const friendly = "СБП/карта временно недоступны. Попробуйте оплату криптой (CryptoPay) или Stars.";
+          result = { ...snap, error: snap.error || crystal.error, detail: friendly };
+        }
+      }
+    }
   }
 
   return {
@@ -100,7 +135,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,
-    detail: result.ok ? undefined : (result.detail || "Оплата временно недоступна. Попробуйте CryptoPay или Stars."),
+    detail: result.ok ? undefined : (result.detail || "Оплата временно недоступна. Попробуйте другой способ."),
   };
 }
 

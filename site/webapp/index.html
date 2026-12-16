@@ -342,6 +342,24 @@
     </div>
   </div>
 
+  <div class="modal hidden" id="cardModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="cardModalTitle">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="cardModalTitle">💳 Карта / СБП</div>
+          <div class="modal-sub" id="cardModalSub">Выберите способ оплаты</div>
+        </div>
+        <button class="icon-btn" id="cardModalClose" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pay-methods" id="cardProviderButtons">
+          <button class="pay-method" data-card-provider="snapex" type="button"><span class="pay-name">⚡ SnapEX Pay</span><span class="pay-sub">Основной</span></button>
+          <button class="pay-method" data-card-provider="crystalpay" type="button"><span class="pay-name">💠 CrystalPay</span><span class="pay-sub">Резерв / альтернативный</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal hidden" id="cryptoModal" aria-hidden="true">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="cryptoModalTitle">
       <div class="modal-head">

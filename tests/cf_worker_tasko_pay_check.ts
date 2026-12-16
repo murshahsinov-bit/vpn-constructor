@@ -98,6 +98,8 @@ async function main() {
     "sub_provider",
     "xRocket Pay",
     "SnapEX Pay (Рекомендуем)",
+    "CRYSTALPAY_SALT",
+    "crystalPayAmountRub",
   ]) {
     assert(workerSrc.includes(needle), `worker.ts missing ${needle}`);
   }
@@ -169,14 +171,18 @@ async function main() {
   const snapBad = await snapexMod.verifySnapexWebhook(new Request("https://edge.test/api/webhook/snapex", { method: "POST", body: snapRaw, headers: { "webhook-signature": "bad" } }), { SNAPEX_WEBHOOK_SECRET: snapSecret });
   assert.equal(snapBad.ok, false);
 
-  const crystalSecret = "crystal_secret";
+  // CrystalPay V3 webhook: signature is sha1(id:salt)
+  const crystalSalt = "crystal_salt_test";
   const crystalId = "inv_123";
-  const crystalSig = await sha1Hex(`${crystalId}:${crystalSecret}`);
-  const crystalRaw = JSON.stringify({ id: crystalId, state: "payed", amount: 199, extra: "taskopay|m1|42|1|x" });
-  const crystalOk = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "x-signature": crystalSig } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: crystalSecret });
+  const crystalSig = await sha1Hex(`${crystalId}:${crystalSalt}`);
+  const crystalRaw = JSON.stringify({ id: crystalId, signature: crystalSig, state: "payed", amount: "59", currency: "RUB", rub_amount: "59", extra: "taskopay|m1|42|1|x" });
+  const crystalOk = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "content-type": "application/json" } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: "secret", CRYSTALPAY_SALT: crystalSalt });
   assert.equal(crystalOk.ok, true);
-  const crystalBad = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "x-signature": "bad" } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: crystalSecret });
+  const crystalBad = await crystalMod.verifyCrystalPayWebhook(new Request("https://edge.test/api/webhook/crystalpay", { method: "POST", body: crystalRaw, headers: { "content-type": "application/json" } }), { CRYSTALPAY_LOGIN: "login", CRYSTALPAY_SECRET: "secret", CRYSTALPAY_SALT: "wrong_salt" });
   assert.equal(crystalBad.ok, false);
+  assert.equal(crystalBad.error, "invalid_signature");
+  assert.equal(crystalMod.crystalPayPaid({ state: "payed" }), true);
+  assert.equal(crystalMod.crystalPayPaid({ state: "notpayed" }), false);
 
   const mod: any = await import("../cloudflare/worker.ts");
   const worker = mod.default || mod;
@@ -260,6 +266,57 @@ async function main() {
       assert.equal(body.fiat, "RUB");
       assert.equal(String(body.amount), "199");
       assert.equal("asset" in body, false);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  }
+
+  // CrystalPay V3 create invoice (API v3) + router fallback for card/sbp
+  {
+    const calls: any[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = async (url: any, init?: any) => {
+      calls.push({ url: String(url), init });
+      const u = String(url);
+      if (u.includes("api.crystalpay.io/v3/invoice/create/")) {
+        return new Response(JSON.stringify({ error: false, errors: [], id: "cp_inv_1", url: "https://pay.crystalpay.io/?i=cp_inv_1", amount: "59", currency: "RUB", type: "purchase" }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (u.includes("api.snapex.cc") || u.includes("snapex")) {
+        return new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
+      }
+      return new Response("{}", { status: 404 });
+    };
+    try {
+      const r = await crystalMod.createCrystalPayPayment({
+        env: { CRYSTALPAY_LOGIN: "tasko", CRYSTALPAY_SECRET: "secret", CRYSTALPAY_SALT: "salt" },
+        plan: basePlan,
+        method: "card",
+        userId: "42",
+        orderId: "taskopay|m1|42|1|x",
+        amountRub: 59,
+        description: "TASKO VPN - 1 месяц",
+        origin: "https://example.test",
+      });
+      assert.equal(r.ok, true);
+      assert.equal(r.provider, "crystalpay");
+      assert.equal(r.transactionId, "cp_inv_1");
+      assert.match(String(r.paymentUrl || ""), /pay\.crystalpay\.io/);
+      const reqBody = JSON.parse(String(calls[0]?.init?.body || "{}"));
+      assert.equal(calls[0].url, "https://api.crystalpay.io/v3/invoice/create/");
+      assert.equal(reqBody.auth_login, "tasko");
+      assert.equal(reqBody.auth_secret, "secret");
+      assert.equal(reqBody.amount, 59);
+      assert.equal(reqBody.type, "purchase");
+      assert.equal(reqBody.lifetime, 30);
+      assert.equal(reqBody.extra, "taskopay|m1|42|1|x");
+      assert.match(String(reqBody.callback_url || ""), /\/api\/webhook\/crystalpay$/);
+
+      // Router: SnapEX unavailable => CrystalPay reserve for card/sbp
+      calls.length = 0;
+      const routed = await router.createTaskoPayPayment({ env: { CRYSTALPAY_LOGIN: "tasko", CRYSTALPAY_SECRET: "secret", CRYSTALPAY_SALT: "salt" }, plan: basePlan, method: "card", userId: "42", orderId: "taskopay|m1|42|2|y", origin: "https://example.test" });
+      assert.equal(routed.ok, true);
+      assert.equal(routed.provider, "crystalpay");
+      assert.equal(routed.provider_brand, "TASKO PAY");
     } finally {
       globalThis.fetch = orig;
     }

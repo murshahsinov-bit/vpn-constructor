@@ -3,11 +3,11 @@
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
  * Uses D1, Cache API and GitHub snapshot.
  */
-import { createTaskoPayPayment, buildOrderId, parseMethod, parseCryptoSubProvider } from "./src/payments/router.ts";
+import { createTaskoPayPayment, buildOrderId, parseMethod, parseCryptoSubProvider, parseCardSubProvider } from "./src/payments/router.ts";
 import { verifySnapexWebhook } from "./src/payments/snapex.ts";
 import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
 import { createSnapexPayment } from "./src/payments/snapex.ts";
-import { verifyCrystalPayWebhook, crystalPayPaid } from "./src/payments/crystalpay.ts";
+import { verifyCrystalPayWebhook, crystalPayPaid, crystalPayAmountRub } from "./src/payments/crystalpay.ts";
 import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
 
 interface D1Database {
@@ -38,6 +38,7 @@ interface Env {
   XROCKET_WEBHOOK_SECRET?: string;
   CRYSTALPAY_LOGIN?: string;
   CRYSTALPAY_SECRET?: string;
+  CRYSTALPAY_SALT?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;
@@ -3041,23 +3042,24 @@ async function handleCrystalPayWebhook(req: Request, env: Env, ctx?: ExecutionCo
     const verified = await verifyCrystalPayWebhook(req, env);
     if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
     const body: any = verified.body || {};
-    const txId = String(body?.id || body?.invoice_id || "").trim();
-    const paid = crystalPayPaid(body);
-    let userId = String(body?.payer_details || body?.metadata?.user_id || "").trim();
+    const txId = String(body?.id || "").trim();
+    const paid = crystalPayPaid(body); // V3: final paid state is "payed"
+    let userId = "";
     let plan = normalizePlan(String(body?.metadata?.plan_id || body?.plan || "m1"));
     const orderId = String(body?.extra || body?.order_id || body?.metadata?.order_id || "");
     const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
-    if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
+    if (pm) { if (pm[1]) plan = normalizePlan(pm[1]); if (pm[2]) userId = String(pm[2]); }
+    if (!userId) userId = String(body?.payer_details?.telegram_id || body?.metadata?.user_id || "").trim();
     const planDef = PLANS.find((p) => p.id === plan);
-    const amount = Math.round(Number(body?.amount || body?.amount_received || body?.price_amount || 0));
+    const amount = Math.round(Number(crystalPayAmountRub(body) || 0));
     const expectedRub = Math.round(Number(planDef?.price_rub || 0));
     const now = Math.floor(Date.now() / 1000);
     if (env.DB && txId) {
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
-        .bind(txId, String(body?.state || body?.status || "unknown"), amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
+        .bind(txId, String(body?.state || "unknown"), amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
     }
     if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
-    if (!amount || amount !== expectedRub) {
+    if (!planDef || !amount || amount !== expectedRub) {
       await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
         .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
       return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
@@ -4383,13 +4385,18 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
 
     const planId = String(body?.plan_id || body?.planId || "").trim();
     const method = parseMethod(body?.method);
-    const subProvider = parseCryptoSubProvider(body?.sub_provider ?? body?.subProvider ?? body?.provider);
+    const rawSubProvider = body?.sub_provider ?? body?.subProvider ?? body?.provider;
+    const cryptoSubProvider = parseCryptoSubProvider(rawSubProvider);
+    const cardSubProvider = parseCardSubProvider(rawSubProvider);
     const initData = String(body?.initData || body?.init_data || "").trim();
     let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
 
     if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
     if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO PAY" }, origin);
-    if (method === "crypto" && (body?.sub_provider ?? body?.subProvider ?? body?.provider) && !subProvider) {
+    if (method === "crypto" && rawSubProvider && !cryptoSubProvider) {
+      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO PAY" }, origin);
+    }
+    if ((method === "card" || method === "sbp") && rawSubProvider && !cardSubProvider) {
       return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO PAY" }, origin);
     }
 
@@ -4404,6 +4411,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
     if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO PAY" }, origin);
 
     const orderId = buildOrderId(plan.id, userId);
+    const selectedSubProvider = method === "crypto" ? cryptoSubProvider : ((method === "card" || method === "sbp") ? cardSubProvider : null);
     const created = await createTaskoPayPayment({
       env,
       plan: plan as any,
@@ -4411,7 +4419,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       userId,
       orderId,
       origin: publicBase(env, req),
-      subProvider: method === "crypto" ? subProvider : null,
+      subProvider: selectedSubProvider,
     });
 
     if (created.ok && env.DB && created.transaction_id) {
@@ -4429,7 +4437,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
           method === "crypto" ? "RUB" : (method === "stars" ? "XTR" : "RUB"),
           userId,
           plan.id,
-          JSON.stringify({ source: "taskopay", orderId, method, sub_provider: subProvider || undefined, provider_brand: "TASKO PAY" }).slice(0, 20000),
+          JSON.stringify({ source: "taskopay", orderId, method, sub_provider: selectedSubProvider || undefined, provider_brand: "TASKO PAY" }).slice(0, 20000),
           now,
         ).run();
       } catch { /* non-blocking */ }
@@ -4669,7 +4677,8 @@ function tgPlansKeyboard() {
 
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
-    [{ text: "💳 Карта / СБП", callback_data: `pay:card:${planId}` }],
+    [{ text: "⚡ Карта / СБП (SnapEX)", callback_data: `pay:card_snapex:${planId}` }],
+    [{ text: "💠 Карта / СБП (CrystalPay)", callback_data: `pay:card_crystalpay:${planId}` }],
     [{ text: "💎 Криптовалюта", callback_data: `paymenu:crypto:${planId}` }, { text: "⭐ Stars", callback_data: `pay:stars:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
   ]};
@@ -5004,7 +5013,7 @@ async function tgCreateStarsInvoice(env: Env, planId: string, userId: number, di
   return null;
 }
 
-async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = ""): Promise<{ url: string | null; error?: string }> {
+async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "", subProvider: "snapex" | "crystalpay" | null = null): Promise<{ url: string | null; error?: string }> {
   const plan = PLANS.find(p => p.id === planId);
   if (!plan) return { url: null, error: "Тариф не найден" };
   const amount = Math.max(1, Math.round(plan.price_rub * (100 - Math.max(0, Math.min(100, Math.floor(Number(discountPercent) || 0)))) / 100));
@@ -5017,6 +5026,7 @@ async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method
     userId: String(userId),
     orderId,
     origin: publicBase(env),
+    subProvider,
   });
   if (!created.ok || !created.payment_url) {
     const err = String(created.error || "");
@@ -5030,7 +5040,7 @@ async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method
     try {
       const now = Math.floor(Date.now()/1000);
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,'RUB',?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"TASKO PAY"}).slice(0,20000), now).run();
+        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"TASKO PAY",sub_provider:subProvider||undefined}).slice(0,20000), now).run();
     } catch {}
   }
   return { url: created.payment_url };
@@ -5861,13 +5871,18 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const link = await tgCreateStarsInvoice(env, planId, Number(from.id), discount, promoCode);
           if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или выберите другой способ.", { reply_markup: tgPayKeyboard(planId) });
-        } else if (method === "card" || method === "sbp") {
-          const pay = await tgCreateTaskoPay(env, planId, Number(from.id), method as any, discount, promoCode);
+        } else if (method === "card" || method === "sbp" || method === "card_snapex" || method === "card_crystalpay") {
+          const isCrystal = method === "card_crystalpay";
+          const isSnap = method === "card_snapex";
+          const payMethod: "card" | "sbp" = (method === "sbp") ? "sbp" : "card";
+          const subProvider = isCrystal ? "crystalpay" : (isSnap ? "snapex" : null);
+          const providerLabel = isCrystal ? "CrystalPay" : (isSnap ? "SnapEX Pay" : "СБП/карта");
+          const pay = await tgCreateTaskoPay(env, planId, Number(from.id), payMethod, discount, promoCode, subProvider);
           if (pay?.url) {
-            await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+            await tgEdit(env, chatId, msgId, `Оплата ${providerLabel}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           } else {
             const reason = String(pay?.error || "Неизвестная ошибка").slice(0, 180);
-            await tgEdit(env, chatId, msgId, `Не удалось создать платёж.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ оплаты.`, { reply_markup: tgPayKeyboard(planId) });
+            await tgEdit(env, chatId, msgId, `Не удалось создать платёж (${providerLabel}).\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ оплаты.`, { reply_markup: tgPayKeyboard(planId) });
           }
         } else if (method === "crypto") {
           // Backward compat: open crypto submenu

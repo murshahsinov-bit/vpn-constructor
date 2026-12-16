@@ -415,3 +415,14 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (http
 - Cloudflare secret names (wrangler secret list): present SNAPEX_API_KEY, CRYPTOBOT_API_TOKEN/CRYPTOBOT_TOKEN, XROCKET_API_KEY, XROCKET_WEBHOOK_SECRET, BOT_TOKEN, ADMIN_TELEGRAM_ID/ADMIN_CHAT_ID. **SNAPEX_WEBHOOK_SECRET is NOT configured**. Current SnapEX code accepts webhook payload when secret is unset (fail-open) -- signature verification is NOT enforced in prod for SnapEX until secret is added.
 - Webhook registration status in provider dashboards could not be confirmed from this machine (no provider API secrets in local env; workers.dev TLS blocked from local runtime; no authenticated browser session). Endpoints expected by code: SnapEX /api/webhook/snapex, CryptoPay /api/webhook/cryptopay, xRocket /api/webhook/xrocket on https://taskovpn-edge.tabasaranbusinessman.workers.dev.
 - No code changes required; no deploy performed. No secrets logged/committed. 4 VIP m12 (3650d) licenses untouched; sub/ untouched.
+
+## 2026-12-16 CrystalPay V3 + SnapEX primary / CrystalPay reserve (this session)
+- CrystalPay migrated to API V3: cloudflare/src/payments/crystalpay.ts now uses POST https://api.crystalpay.io/v3/invoice/create/ with uth_login, uth_secret, mount (RUB), 	ype: "purchase", lifetime: 30, callback_url, extra, description, edirect_url. Webhook verification uses SHA-1 signature sha1(id:salt) with CRYSTALPAY_SALT (V3 callback format).
+- cloudflare/worker.ts: CrystalPay webhook verifies V3 signature, accepts only payed, validates amount vs PLANS (ub_amount/amount), keeps idempotency via processed_payments(event_id,provider,...) and issues subscription/notify once. /api/pay/create accepts card/sbp sub_provider (snapex|crystalpay).
+- cloudflare/src/payments/router.ts: card/sbp flow keeps SnapEX as primary; on SnapEX failure falls back to CrystalPay automatically; explicit sub_provider supported for card/sbp and crypto.
+- Bot: pay keyboard shows ⚡ Карта / СБП (SnapEX) first and 💠 Карта / СБП (CrystalPay) second; callbacks support explicit card SnapEX/CrystalPay and legacy auto card/sbp.
+- Mini App: card/sbp opens provider modal (SnapEX top, CrystalPay second) and sends selected sub_provider to /api/pay/create.
+- Secrets set in Cloudflare Worker via wrangler secret put (names only): CRYSTALPAY_LOGIN, CRYSTALPAY_SECRET, CRYSTALPAY_SALT (values REDACTED, not stored in repo).
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests/test_cf_worker_tasko_pay.py tests/test_cf_worker_payment_webhooks_e2e.py tests/test_cf_worker_payments_security.py -q => 3 passed.
+- Deploy: worker 	askovpn-edge version  3b893de-6d25-4724-88b7-608c1ed6c378 (https://taskovpn-edge.tabasaranbusinessman.workers.dev). Pages https://ac452af7.taskovpn-sub.pages.dev (taskovpn-sub).
+- Safety: no secrets/tokens/salt values committed or logged; 4 VIP family m12 (3650 days) untouched; sub/ files untouched.
