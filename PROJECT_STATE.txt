@@ -405,3 +405,13 @@ px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (http
 - Tests/checks: py -3.14 scripts/check_text_hygiene.py OK; py -3.14 -m pytest tests/test_cf_worker_xrocket.py tests/test_cf_worker_tasko_pay.py tests/test_cf_worker_payments_security.py -q => 3 passed.
 - Deploy: worker 	askovpn-edge version 607752f-518e-4f2b-b4fa-9f4eb8a93fa6.
 - Safety: no secrets logged/committed; 4 VIP m12 (3650d) untouched; sub/ untouched.
+## 2026-12-16 (E2E payment webhook audit: SnapEX/CryptoPay/xRocket)
+- Added E2E worker-handler test 	ests/cf_worker_payment_webhooks_e2e_check.ts (+ pytest wrapper 	ests/test_cf_worker_payment_webhooks_e2e.py).
+- Verified locally by importing real cloudflare/worker.ts with mocked D1/fetch:
+  - SnapEX (/api/webhook/snapex): invalid HMAC signature -> 403; valid signed invoice.paid -> 200; duplicate webhook id/event -> 200 but no second license/notify (processed_payments idempotency). Telegram notify captured with personal sub link for ADMIN_TG_ID mock.
+  - xRocket (/api/webhook/xrocket): invalid HMAC signature -> 403; valid signed invoice_status_changed/paid -> 200; duplicate event -> 200 but no second license/notify. Amount checked against plan RUB (amountRub in callback payload supported for USDT-priced invoices).
+  - CryptoPay (/api/webhook/cryptopay): invalid HMAC signature -> 403; valid signed paid update -> 200; duplicate invoice -> 200 but no second license/notify. Handler rechecks invoice via CryptoPay getInvoices (mocked in test) before crediting.
+- Checks: py -3.14 scripts/check_text_hygiene.py OK; py -3.14 -m pytest tests/test_cf_worker_payment_webhooks_e2e.py tests/test_cf_worker_xrocket.py tests/test_cf_worker_tasko_pay.py tests/test_cf_worker_payments_security.py -q => 4 passed.
+- Cloudflare secret names (wrangler secret list): present SNAPEX_API_KEY, CRYPTOBOT_API_TOKEN/CRYPTOBOT_TOKEN, XROCKET_API_KEY, XROCKET_WEBHOOK_SECRET, BOT_TOKEN, ADMIN_TELEGRAM_ID/ADMIN_CHAT_ID. **SNAPEX_WEBHOOK_SECRET is NOT configured**. Current SnapEX code accepts webhook payload when secret is unset (fail-open) -- signature verification is NOT enforced in prod for SnapEX until secret is added.
+- Webhook registration status in provider dashboards could not be confirmed from this machine (no provider API secrets in local env; workers.dev TLS blocked from local runtime; no authenticated browser session). Endpoints expected by code: SnapEX /api/webhook/snapex, CryptoPay /api/webhook/cryptopay, xRocket /api/webhook/xrocket on https://taskovpn-edge.tabasaranbusinessman.workers.dev.
+- No code changes required; no deploy performed. No secrets logged/committed. 4 VIP m12 (3650d) licenses untouched; sub/ untouched.
