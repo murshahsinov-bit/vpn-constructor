@@ -3,8 +3,10 @@
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
  * Uses D1, Cache API and GitHub snapshot.
  */
-import { createTaskoPayPayment, buildOrderId, parseMethod } from "./src/payments/router.ts";
+import { createTaskoPayPayment, buildOrderId, parseMethod, parseCryptoSubProvider } from "./src/payments/router.ts";
 import { verifySnapexWebhook } from "./src/payments/snapex.ts";
+import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
+import { createSnapexPayment } from "./src/payments/snapex.ts";
 import { verifyCrystalPayWebhook, crystalPayPaid } from "./src/payments/crystalpay.ts";
 import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
 
@@ -32,6 +34,8 @@ interface Env {
   CRYPTOBOT_API_TOKEN?: string;
   SNAPEX_API_KEY?: string;
   SNAPEX_WEBHOOK_SECRET?: string;
+  XROCKET_API_KEY?: string;
+  XROCKET_WEBHOOK_SECRET?: string;
   CRYSTALPAY_LOGIN?: string;
   CRYSTALPAY_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
@@ -2961,6 +2965,75 @@ async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContex
   }
 }
 
+async function handleXrocketWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const origin = req.headers.get("origin");
+  try {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+    const verified = await verifyXrocketWebhook(req, env);
+    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
+
+    const body: any = verified.body || {};
+    const parsed = extractXrocketPaidOrder(body);
+    const webhookId = String((verified as any)?.webhookId || body?.id || "").trim();
+    const txId = String(parsed.invoiceId || webhookId || "").trim();
+    const eventName = String((verified as any)?.event || body?.data?.event || "invoice").trim();
+    const dedupeId = webhookId ? `xrocket:${webhookId}` : (txId ? `xrocket:${txId}:${eventName}` : "");
+
+    let userId = String(parsed.userId || "").trim();
+    let plan = normalizePlan(String(parsed.planId || "m1"));
+    const orderId = String(parsed.orderId || "").trim();
+    const pm = orderId.match(/^(?:taskopay|webapp|tg|xrocket)\|([^|]+)\|([^|]+)\|/);
+    if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
+
+    const planDef = PLANS.find((p) => p.id === plan);
+    const amount = Math.round(Number(parsed.amountRub || 0));
+    const expectedRub = Math.round(Number(planDef?.price_rub || 0));
+    const now = Math.floor(Date.now() / 1000);
+    const status = parsed.paid ? "paid" : String(body?.data?.invoice?.status || "unknown").toLowerCase();
+
+    if (env.DB && txId) {
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'xrocket',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=CASE WHEN excluded.amount_rub IS NOT NULL THEN excluded.amount_rub ELSE payments.amount_rub END, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        .bind(txId, status || "unknown", amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
+    }
+
+    if (!parsed.paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
+
+    if (!amount || amount !== expectedRub) {
+      await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'xrocket',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
+        .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
+      return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+    }
+
+    try {
+      if (!dedupeId) return json(200, { ok: true, ignored: "missing_event_id" }, origin);
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'xrocket',?2,?3,?4)")
+        .bind(dedupeId, parseInt(userId) || 0, amount, now).run();
+      if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true, deduped: true }, origin);
+    } catch {
+      // If processed_payments table is unavailable, fall back to license_issued guard below.
+    }
+
+    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
+    let alreadyIssued = false;
+    try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
+    if (!alreadyIssued) {
+      const days = planDays(plan);
+      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
+        .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token, xrocket_webhook_id: webhookId || undefined }).slice(0, 20000), now, txId).run().catch(() => null);
+      await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'xrocket',?2,?3,'RUB','paid',?4,?5,?5)")
+        .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
+      try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
+      try { await consumePendingPromo(env, userId); } catch {}
+      try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
+    }
+    return json(200, { ok: true }, origin);
+  } catch (e: any) {
+    return json(200, { ok: true, warning: "processed_with_error" }, origin);
+  }
+}
+
 async function handleCrystalPayWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
@@ -4310,11 +4383,15 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
 
     const planId = String(body?.plan_id || body?.planId || "").trim();
     const method = parseMethod(body?.method);
+    const subProvider = parseCryptoSubProvider(body?.sub_provider ?? body?.subProvider ?? body?.provider);
     const initData = String(body?.initData || body?.init_data || "").trim();
     let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
 
     if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
     if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO PAY" }, origin);
+    if (method === "crypto" && (body?.sub_provider ?? body?.subProvider ?? body?.provider) && !subProvider) {
+      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO PAY" }, origin);
+    }
 
     const plan = PLANS.find((p) => p.id === planId);
     if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
@@ -4334,6 +4411,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       userId,
       orderId,
       origin: publicBase(env, req),
+      subProvider: method === "crypto" ? subProvider : null,
     });
 
     if (created.ok && env.DB && created.transaction_id) {
@@ -4351,7 +4429,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
           method === "crypto" ? "RUB" : (method === "stars" ? "XTR" : "RUB"),
           userId,
           plan.id,
-          JSON.stringify({ source: "taskopay", orderId, method, provider_brand: "TASKO PAY" }).slice(0, 20000),
+          JSON.stringify({ source: "taskopay", orderId, method, sub_provider: subProvider || undefined, provider_brand: "TASKO PAY" }).slice(0, 20000),
           now,
         ).run();
       } catch { /* non-blocking */ }
@@ -4592,8 +4670,17 @@ function tgPlansKeyboard() {
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
     [{ text: "💳 Карта / СБП", callback_data: `pay:card:${planId}` }],
-    [{ text: "🪙 Криптовалюта", callback_data: `pay:crypto:${planId}` }, { text: "⭐ Stars", callback_data: `pay:stars:${planId}` }],
+    [{ text: "💎 Криптовалюта", callback_data: `paymenu:crypto:${planId}` }, { text: "⭐ Stars", callback_data: `pay:stars:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
+  ]};
+}
+
+function tgCryptoPayKeyboard(planId: string) {
+  return { inline_keyboard: [
+    [{ text: "⚡ SnapEX Pay (Рекомендуем)", callback_data: `pay:snapex:${planId}` }],
+    [{ text: "💠 CryptoPay", callback_data: `pay:cryptopay:${planId}` }],
+    [{ text: "🚀 xRocket Pay", callback_data: `pay:xrocket:${planId}` }],
+    [{ text: "‹ Назад", callback_data: `plan:${planId}` }],
   ]};
 }
 
@@ -5758,6 +5845,11 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             await tgAnswer(env, qid, "Не удалось проверить оплату. Попробуйте ещё раз.", true);
           }
         }
+      } else if (data.startsWith("paymenu:crypto:")) {
+        const planId = data.split(":")[2] || "";
+        const plan = PLANS.find(p => p.id === planId);
+        if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); return json(200,{ok:true}); }
+        await tgEdit(env, chatId, msgId, `💎 <b>Криптооплата</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽\n\nВыберите способ оплаты:`, { reply_markup: tgCryptoPayKeyboard(planId) });
       } else if (data.startsWith("pay:")) {
         const [, method, planId] = data.split(":");
         const plan = PLANS.find(p => p.id === planId);
@@ -5768,19 +5860,46 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (method === "stars") {
           const link = await tgCreateStarsInvoice(env, planId, Number(from.id), discount, promoCode);
           if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или через бот.", { reply_markup: tgPayKeyboard(planId) });
+          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или выберите другой способ.", { reply_markup: tgPayKeyboard(planId) });
         } else if (method === "card" || method === "sbp") {
           const pay = await tgCreateTaskoPay(env, planId, Number(from.id), method as any, discount, promoCode);
           if (pay?.url) {
-            await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты лицензия придёт в бот.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
+            await tgEdit(env, chatId, msgId, `Оплата ${method === "sbp" ? "СБП" : "картой"}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
           } else {
-            const reason = String(pay?.error || "неизвестная ошибка").slice(0, 180);
-            await tgEdit(env, chatId, msgId, `Не удалось создать платёж.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ.`, { reply_markup: tgPayKeyboard(planId) });
+            const reason = String(pay?.error || "Неизвестная ошибка").slice(0, 180);
+            await tgEdit(env, chatId, msgId, `Не удалось создать платёж.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ оплаты.`, { reply_markup: tgPayKeyboard(planId) });
           }
         } else if (method === "crypto") {
+          // Backward compat: open crypto submenu
+          await tgEdit(env, chatId, msgId, `💎 <b>Криптооплата</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽\n\nВыберите способ оплаты:`, { reply_markup: tgCryptoPayKeyboard(planId) });
+        } else if (method === "snapex") {
+          const orderId = buildOrderId(plan.id, String(from.id));
+          const snap = await createSnapexPayment({ env, plan: { ...plan, price_rub: discountedRub(plan.price_rub, discount) } as any, method: "crypto", userId: String(from.id), orderId, amountRub: discountedRub(plan.price_rub, discount), description: `TASKO VPN - ${plan.title}`, origin: publicBase(env) });
+          if (snap.ok && snap.paymentUrl) {
+            if (env.DB && snap.transactionId) {
+              try { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'snapex','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(String(snap.transactionId), discountedRub(plan.price_rub, discount), String(from.id), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method:"crypto",sub_provider:"snapex",provider_brand:"TASKO PAY"}).slice(0,20000), now).run(); } catch {}
+            }
+            await tgEdit(env, chatId, msgId, `⚡ <b>SnapEX Pay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в SnapEX", url: snap.paymentUrl}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
+          } else {
+            const reason = String(snap.detail || snap.error || "Ошибка создания счёта").slice(0, 180);
+            await tgEdit(env, chatId, msgId, `Не удалось создать счёт SnapEX Pay.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте другой способ оплаты.`, { reply_markup: tgCryptoPayKeyboard(planId) });
+          }
+        } else if (method === "cryptopay") {
           const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
-          if (inv?.url) await tgEdit(env, chatId, msgId, `Счёт CryptoPay: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить CryptoPay", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт CryptoPay. Попробуйте другой способ оплаты.", { reply_markup: tgPayKeyboard(planId) });
+          if (inv?.url) await tgEdit(env, chatId, msgId, `💠 <b>Счёт CryptoPay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в CryptoPay", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
+          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт CryptoPay. Попробуйте другой способ оплаты.", { reply_markup: tgCryptoPayKeyboard(planId) });
+        } else if (method === "xrocket") {
+          const orderId = buildOrderId(plan.id, String(from.id));
+          const xr = await createXrocketInvoice({ env, plan: { ...plan, price_rub: discountedRub(plan.price_rub, discount) } as any, method: "crypto", userId: String(from.id), orderId, amountRub: discountedRub(plan.price_rub, discount), description: `TASKO VPN - ${plan.title}`, origin: publicBase(env) });
+          if (xr.ok && xr.paymentUrl) {
+            if (env.DB && xr.transactionId) {
+              try { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'xrocket','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(String(xr.transactionId), discountedRub(plan.price_rub, discount), String(from.id), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method:"crypto",sub_provider:"xrocket",provider_brand:"TASKO PAY"}).slice(0,20000), now).run(); } catch {}
+            }
+            await tgEdit(env, chatId, msgId, `🚀 <b>xRocket Pay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в xRocket", url: xr.paymentUrl}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
+          } else {
+            const reason = String(xr.detail || xr.error || "Ошибка создания счёта").slice(0, 180);
+            await tgEdit(env, chatId, msgId, `Не удалось создать счёт xRocket Pay.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте другой способ оплаты.`, { reply_markup: tgCryptoPayKeyboard(planId) });
+          }
         }
       } else if (data === "promo") {
         await setPromoWaiting(env, String(from.id));
@@ -6152,6 +6271,7 @@ export default {
       if (path.startsWith("/api/reseller/tenants/") && path.endsWith("/issue")) return handleResellerTenantIssue(req, env, path);
 
       if (path === "/api/webhook/snapex" || path === "/webhook/snapex") return handleSnapexWebhook(req, env, ctx);
+      if (path === "/api/webhook/xrocket" || path === "/webhook/xrocket") return handleXrocketWebhook(req, env, ctx);
       if (path === "/api/webhook/crystalpay" || path === "/webhook/crystalpay") return handleCrystalPayWebhook(req, env, ctx);
       if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
       if (path === "/api/webhook/stars" || path === "/webhook/stars") return handleStarsWebhook(req, env, ctx);

@@ -363,8 +363,22 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     if (modal) { modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); }
   }
 
-  async function buy(planId, method){
+  function openCryptoModal(planId) {
+    state.cryptoPlanId = String(planId || "");
+    const plan = (state.plans||[]).find(p=>String(p.id)===String(planId));
+    const sub = $("#cryptoModalSub");
+    if (sub) sub.textContent = plan ? ("Тариф: " + plan.title + " • " + (plan.price_rub || 0) + " ₽") : "Выберите крипто-провайдер";
+    const modal = $("#cryptoModal");
+    if (modal) { modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); }
+  }
+  function hideCryptoModal() {
+    const modal = $("#cryptoModal");
+    if (modal) { modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); }
+  }
+
+  async function buy(planId, method, subProvider){
     const m = String(method || "").trim().toLowerCase();
+    const sp = String(subProvider || "").trim().toLowerCase();
     if(!state.initData){
       openBotFallback(`https://t.me/taskovpnbot?start=buy_${encodeURIComponent(planId)}`);
       return;
@@ -372,9 +386,11 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     try{
       showPayModal({ title: "Оплата", status: "Создаём платёж…", url: "", qrData: "" });
       const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
+      const payload = { initData: state.initData, plan_id: planId, method: m, user_id: tgId, u: state.u, sig: state.sig };
+      if (m === "crypto" && sp) payload.sub_provider = sp;
       const res = await api("/api/pay/create", {
         method: "POST",
-        body: { initData: state.initData, plan_id: planId, method: m, user_id: tgId, u: state.u, sig: state.sig }
+        body: payload
       });
 
       if (!res?.ok) {
@@ -452,7 +468,11 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     $("#plansList").addEventListener("click", (e)=>{
       const trialBtn=e.target.closest("[data-trial-plan]");
       if(trialBtn){ activateTrial(); return; }
-      const btn=e.target.closest("[data-buy]"); if(!btn) return; buy(btn.dataset.plan, btn.dataset.buy);
+      const btn=e.target.closest("[data-buy]"); if(!btn) return;
+      const method = String(btn.dataset.buy || "");
+      const planId = String(btn.dataset.plan || "");
+      if (method === "crypto") { openCryptoModal(planId); return; }
+      buy(planId, method);
     });
     $("#copyRefBtn").addEventListener("click", async ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; try{ await navigator.clipboard.writeText(link); toast("Ссылка скопирована"); }catch{ toast("Не удалось скопировать"); } });
     $("#shareRefBtn").addEventListener("click", ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("TASKO VPN — быстрый доступ к сети. Подключайся по моей ссылке")}`; if(tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank"); });
@@ -466,6 +486,15 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     const aiInput=$("#aiInput"); if(aiInput) aiInput.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); sendAiQuestion(); } });
     const payClose=$("#payModalClose"); if(payClose) payClose.addEventListener("click", hidePayModal);
     const payModal=$("#payModal"); if(payModal) payModal.addEventListener("click", (e)=>{ if(e.target.id==="payModal") hidePayModal(); });
+    const cryptoClose=$("#cryptoModalClose"); if(cryptoClose) cryptoClose.addEventListener("click", hideCryptoModal);
+    const cryptoModal=$("#cryptoModal"); if(cryptoModal) cryptoModal.addEventListener("click", (e)=>{ if(e.target.id==="cryptoModal") hideCryptoModal(); });
+    $("#cryptoProviderButtons [data-crypto-provider]").forEach(b=>b.addEventListener("click", ()=>{
+      const provider = String(b.dataset.cryptoProvider || "").trim();
+      const planId = String(state.cryptoPlanId || "");
+      hideCryptoModal();
+      if (!planId || !provider) return;
+      buy(planId, "crypto", provider);
+    }));
             const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
       const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn"); const hint=$("#quickKeyHint");
       qkBtn.disabled=true; qkBtn.textContent="Получаем...";

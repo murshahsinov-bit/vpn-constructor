@@ -1,0 +1,159 @@
+import type { ProviderCreateInput, ProviderCreateResult } from "./types.ts";
+
+const XROCKET_BASE = "https://pay.api.xrocket.exchange";
+
+function getApiKey(env: any): string {
+  return String(env?.XROCKET_API_KEY || "").trim();
+}
+
+function getWebhookSecret(env: any): string {
+  // xRocket Pay uses a dedicated webhook secret (separate from API token) per docs.
+  return String(env?.XROCKET_WEBHOOK_SECRET || env?.XROCKET_WEBHOOK_TOKEN || "").trim();
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function pickInvoiceUrl(data: any): string {
+  const links = data?.links && typeof data.links === "object" ? data.links : {};
+  return String(
+    links.webLink ||
+    links.telegramBotLink ||
+    links.telegramMiniAppLink ||
+    data?.webLink ||
+    data?.telegramBotLink ||
+    ""
+  ).trim();
+}
+
+export async function createXrocketInvoice(input: ProviderCreateInput): Promise<ProviderCreateResult> {
+  const apiKey = getApiKey(input.env);
+  if (!apiKey) return { ok: false, provider: "xrocket", error: "xrocket_not_configured" };
+
+  const origin = String(input.origin || "").trim().replace(/\/+$/, "");
+  const orderId = String(input.orderId || "").trim() || `xrocket-${Date.now()}`;
+  const callbackUrl = origin ? `${origin}/api/webhook/xrocket` : undefined;
+
+  const payload: Record<string, unknown> = {
+    priceAmount: String(input.amountRub),
+    priceCurrency: "RUB",
+    description: String(input.description || `TASKO VPN - ${input.plan.title}`).slice(0, 1000),
+    clientInvoiceId: orderId.slice(0, 128),
+    expiresIn: 3600000, // 1 hour in ms (per xRocket docs)
+    callback: callbackUrl ? { callbackUrl, payload: { orderId, planId: input.plan.id, userId: String(input.userId) } } : undefined,
+    url: origin ? { successUrl: `${origin}/webapp/?paid=1`, cancelUrl: `${origin}/webapp/?paid=0` } : undefined,
+  };
+  for (const k of Object.keys(payload)) { if (payload[k] === undefined) delete payload[k]; }
+
+  try {
+    const resp = await fetch(`${XROCKET_BASE}/api/v1/invoices`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept": "application/json",
+        "authorization": `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    const paymentUrl = pickInvoiceUrl(data);
+    const txId = String(data?.id || data?.invoiceId || orderId).trim();
+    if (!resp.ok || !paymentUrl) {
+      const detail = String(data?.detail || data?.message || data?.title || (resp.status ? `HTTP ${resp.status}` : "create_failed")).slice(0, 300);
+      return { ok: false, provider: "xrocket", error: "xrocket_create_failed", detail, raw: data };
+    }
+    return { ok: true, provider: "xrocket", paymentUrl, transactionId: txId, raw: data };
+  } catch (e: any) {
+    const msg = String(e?.name === "AbortError" ? "timeout" : (e?.message || e || "request_failed")).slice(0, 200);
+    return { ok: false, provider: "xrocket", error: "xrocket_create_failed", detail: msg };
+  }
+}
+
+export type XrocketWebhookVerifyResult = {
+  ok: boolean;
+  body?: any;
+  raw?: string;
+  error?: string;
+  webhookId?: string;
+  timestamp?: number;
+  event?: string;
+};
+
+export async function verifyXrocketWebhook(req: Request, env: any): Promise<XrocketWebhookVerifyResult> {
+  const raw = await req.text();
+  let body: any = {};
+  try { body = raw ? JSON.parse(raw) : {}; } catch { return { ok: false, error: "invalid_json", raw }; }
+
+  const secret = getWebhookSecret(env);
+  const signature = String(req.headers.get("Signature") || req.headers.get("signature") || "").trim();
+  const version = String(req.headers.get("Signature-Version") || req.headers.get("signature-version") || "").trim();
+  const tsHeader = String(req.headers.get("Signature-Timestamp") || req.headers.get("signature-timestamp") || "").trim();
+  const ts = Number(tsHeader || "0") || 0;
+  const webhookId = String(body?.id || "").trim();
+
+  if (!secret) {
+    // Secret not configured: accept payload (same fail-open policy as snapex when secret is absent).
+    return { ok: true, body, raw, webhookId, timestamp: ts, event: String(body?.data?.event || "") };
+  }
+
+  if (!signature || !version || !tsHeader) return { ok: false, error: "missing_signature_headers", body, raw, webhookId, timestamp: ts };
+  if (version !== "v1") return { ok: false, error: "unsupported_signature_version", body, raw, webhookId, timestamp: ts };
+
+  // Replay protection: 5 minute tolerance (docs recommend 300000ms)
+  const now = Date.now();
+  if (Math.abs(now - ts) > 300000) return { ok: false, error: "stale_timestamp", body, raw, webhookId, timestamp: ts };
+
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signedString = `${tsHeader}.${raw}`;
+    const buf = await crypto.subtle.sign("HMAC", key, enc.encode(signedString));
+    const expectedHex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    const receivedHex = signature.toLowerCase();
+    const expectedBuf = enc.encode(expectedHex);
+    const receivedBuf = enc.encode(receivedHex);
+    const ok = expectedBuf.length === receivedBuf.length && timingSafeEqual(expectedHex, receivedHex);
+    if (!ok) return { ok: false, error: "invalid_signature", body, raw, webhookId, timestamp: ts };
+  } catch {
+    return { ok: false, error: "signature_check_failed", body, raw, webhookId, timestamp: ts };
+  }
+
+  return { ok: true, body, raw, webhookId, timestamp: ts, event: String(body?.data?.event || "") };
+}
+
+export function extractXrocketPaidOrder(body: any): { paid: boolean; orderId: string; userId: string; planId: string; invoiceId: string; amountRub: number } {
+  const data = body?.data && typeof body.data === "object" ? body.data : {};
+  const event = String(data?.event || "").trim();
+  const invoice = data?.invoice && typeof data.invoice === "object" ? data.invoice : {};
+  const payment = data?.payment && typeof data.payment === "object" ? data.payment : {};
+  const status = String(invoice?.status || "").trim().toLowerCase();
+  const paid = (event === "invoice_status_changed" && status === "paid") || (event === "payment_status_changed" && String(payment?.status || "").toLowerCase() === "paid" && (status === "paid" || status === "partially_paid" || status === "active"));
+  // When payment_status_changed arrives, treat as paid only if payment is paid (we also issue on invoice_status_changed paid).
+  const isPaid = event === "invoice_status_changed" ? status === "paid" : (String(payment?.status || "").toLowerCase() === "paid");
+
+  const cbPayload = invoice?.callback?.payload && typeof invoice.callback.payload === "object" ? invoice.callback.payload : {};
+  const orderId = String(cbPayload?.orderId || invoice?.clientInvoiceId || "").trim();
+  const userId = String(cbPayload?.userId || cbPayload?.tgId || "").trim();
+  const planId = String(cbPayload?.planId || "").trim();
+
+  // Amount: prefer receiveAmount in RUB (priceCurrency), fallback to priceAmount.
+  let amountRub = Number(invoice?.priceAmount || 0) || 0;
+  if (String(payment?.receiveCurrency || "").toUpperCase() === "RUB" && Number(payment?.receiveAmount || 0) > 0) {
+    amountRub = Number(payment.receiveAmount);
+  }
+
+  return {
+    paid: isPaid,
+    orderId,
+    userId,
+    planId,
+    invoiceId: String(invoice?.id || "").trim(),
+    amountRub,
+  };
+}

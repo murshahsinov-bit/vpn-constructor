@@ -84,15 +84,20 @@ async function main() {
   for (const needle of [
     "/api/pay/create",
     "/api/webhook/snapex",
+    "/api/webhook/xrocket",
     "/api/webhook/crystalpay",
     "/api/webhook/cryptopay",
     "/api/webhook/stars",
     "handlePayCreate",
     "handleSnapexWebhook",
+    "handleXrocketWebhook",
     "handleCrystalPayWebhook",
     'provider_brand: "TASKO PAY"',
     "tasko_pay_unavailable",
     "CryptoPay",
+    "sub_provider",
+    "xRocket Pay",
+    "SnapEX Pay (Рекомендуем)",
   ]) {
     assert(workerSrc.includes(needle), `worker.ts missing ${needle}`);
   }

@@ -384,3 +384,16 @@ px --yes tsx@4.19.2 tests/cf_worker_stage2_check.ts OK.
 - Fixed pre-existing test/impl mismatches blocking pytest: `cloudflare/worker.ts` provider_brand restored to "TASKO PAY"; `cloudflare/src/payments/router.ts` provider_brand + fallback detail; `cloudflare/src/payments/snapex.ts` error code aligned to `tasko_pay_unavailable`.
 - Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 86 passed, 2 warnings.
 - Safety: no secrets/tokens logged or committed; .env/.secrets/vendor/node_modules not committed; 4 VIP m12 (3650d) licenses untouched; sub/ untouched.
+
+## 2026-12-16 (xRocket Pay + 3-variant crypto checkout)
+- Studied official xRocket Pay docs in visible OpenCode browser tabs: pay overview, create invoice, webhook signature, invoice event (+ exchange overview). Confirmed real API: base https://pay.api.xrocket.exchange, POST /api/v1/invoices (Authorization: Bearer <API token>), webhook headers Signature/Signature-Version(v1)/Signature-Timestamp(ms), signed string {ts}.{rawBody} HMAC-SHA256 with webhook secret; invoice events invoice_status_changed / payment_status_changed.
+- Added cloudflare/src/payments/xrocket.ts: createXrocketInvoice (RUB priceAmount, callbackUrl /api/webhook/xrocket, clientInvoiceId=orderId, payload carries orderId/userId/planId), verifyXrocketWebhook (HMAC-SHA256, 5-min replay window, constant-time compare), extractXrocketPaidOrder.
+- Updated cloudflare/src/payments/router.ts: parseCryptoSubProvider + subProvider support; crypto can route to snapex|cryptopay|xrocket explicitly (default crypto fallback kept snapex->cryptopay).
+- Updated cloudflare/worker.ts: Env has XROCKET_API_KEY/XROCKET_WEBHOOK_SECRET; added /api/webhook/xrocket handler (signature verify, paid-status check, amount match, D1 processed_payments dedupe, license issue/prolong, sub publish, user notify); /api/pay/create accepts sub_provider; bot payment keyboard now opens crypto submenu; callbacks support SnapEX Pay / CryptoPay / xRocket Pay (CryptoPay text no longer says CryptoBot).
+- Updated site/webapp/index.html, site/webapp/app.js, site/webapp/src/app.ts: crypto provider modal (SnapEX Pay recommended, CryptoPay, xRocket Pay) and /api/pay/create sends sub_provider.
+- Tests: added 	ests/cf_worker_xrocket_check.ts + 	ests/test_cf_worker_xrocket.py; extended 	ests/cf_worker_tasko_pay_check.ts. Checks: 
+ode --check site/webapp/app.js OK; py -3.14 scripts/check_text_hygiene.py OK; targeted pytest 	ests/test_cf_worker_tasko_pay.py tests/test_cf_worker_xrocket.py tests/test_cf_worker_stage2.py tests/test_cf_worker_payments_security.py => 5 passed. Full py -3.14 -m pytest tests -q --ignore=tests/test_formatter.py --ignore=tests/test_run.py => 59 passed, 3 failed (	est_generate_warp_keys.py missing local cryptography module; unrelated).
+- Deploy: 
+px wrangler deploy --config cloudflare/wrangler.toml OK (taskovpn-edge version 97eed911-6400-493d-a020-c12bcd93ac2a). 
+px wrangler pages deploy site --project-name taskovpn-sub --branch main OK (https://154c0aec.taskovpn-sub.pages.dev).
+- Safety: no secrets/tokens/keys committed or logged; 4 VIP m12 (3650d) licenses untouched; sub/ files not deleted; vendor/node_modules not committed.

@@ -1,7 +1,10 @@
-import type { PayCreateRequest, PayCreateResult, PlanDef, ProviderCreateResult } from "./types.ts";
+import type { PayCreateResult, PlanDef, ProviderCreateResult } from "./types.ts";
 import { createSnapexPayment } from "./snapex.ts";
 import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
+import { createXrocketInvoice } from "./xrocket.ts";
+
+export type CryptoSubProvider = "snapex" | "cryptopay" | "xrocket";
 
 export type CreatePaymentDeps = {
   env: any;
@@ -10,6 +13,7 @@ export type CreatePaymentDeps = {
   userId: string;
   orderId: string;
   origin?: string;
+  subProvider?: CryptoSubProvider | null;
 };
 
 function makeOrderId(prefix: string, planId: string, userId: string): string {
@@ -18,6 +22,31 @@ function makeOrderId(prefix: string, planId: string, userId: string): string {
 
 export function buildOrderId(planId: string, userId: string): string {
   return makeOrderId("taskopay", planId, userId);
+}
+
+export function parseCryptoSubProvider(raw: unknown): CryptoSubProvider | null {
+  const v = String(raw || "").trim().toLowerCase();
+  if (v === "snapex" || v === "snapex_pay" || v === "snapex-pay") return "snapex";
+  if (v === "cryptopay" || v === "crypto_pay" || v === "crypto-pay" || v === "cryptobot") return "cryptopay";
+  if (v === "xrocket" || v === "xrocket_pay" || v === "xrocket-pay" || v === "x_rocket") return "xrocket";
+  return null;
+}
+
+async function createCryptoByProvider(input: CreatePaymentDeps, provider: CryptoSubProvider): Promise<ProviderCreateResult> {
+  const base = {
+    env: input.env,
+    plan: input.plan,
+    method: "crypto" as const,
+    userId: input.userId,
+    orderId: input.orderId,
+    amountRub: input.plan.price_rub,
+    description: `TASKO VPN - ${input.plan.title}`,
+    origin: input.origin,
+  };
+
+  if (provider === "snapex") return await createSnapexPayment(base);
+  if (provider === "xrocket") return await createXrocketInvoice(base);
+  return await createCryptoPayInvoice(base);
 }
 
 export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<PayCreateResult> {
@@ -32,35 +61,22 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       userId: input.userId,
       orderId: input.orderId,
       amountRub: input.plan.price_rub,
-      description: `TASKO VPN — ${input.plan.title}`,
+      description: `TASKO VPN - ${input.plan.title}`,
       origin: input.origin,
     });
   } else if (method === "crypto") {
-    // Crypto: SnapEX first, CryptoPay as fallback.
-    const snap = await createSnapexPayment({
-      env: input.env,
-      plan: input.plan,
-      method,
-      userId: input.userId,
-      orderId: input.orderId,
-      amountRub: input.plan.price_rub,
-      description: `TASKO VPN — ${input.plan.title}`,
-      origin: input.origin,
-    });
-    if (snap.ok) {
-      result = snap;
+    const sub = parseCryptoSubProvider(input.subProvider);
+    if (sub) {
+      result = await createCryptoByProvider(input, sub);
     } else {
-      const cp = await createCryptoPayInvoice({
-        env: input.env,
-        plan: input.plan,
-        method,
-        userId: input.userId,
-        orderId: input.orderId,
-        amountRub: input.plan.price_rub,
-        description: `TASKO VPN — ${input.plan.title}`,
-        origin: input.origin,
-      });
-      result = cp.ok ? cp : snap;
+      // Default crypto behavior (backward compat): SnapEX first, CryptoPay fallback.
+      const snap = await createCryptoByProvider(input, "snapex");
+      if (snap.ok) {
+        result = snap;
+      } else {
+        const cp = await createCryptoByProvider(input, "cryptopay");
+        result = cp.ok ? cp : snap;
+      }
     }
   } else {
     // card/sbp: SnapEX (single flow)
@@ -71,7 +87,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       userId: input.userId,
       orderId: input.orderId,
       amountRub: input.plan.price_rub,
-      description: `TASKO VPN — ${input.plan.title}`,
+      description: `TASKO VPN - ${input.plan.title}`,
       origin: input.origin,
     });
   }
@@ -84,7 +100,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,
-    detail: result.ok ? undefined : (result.detail || "Доступны CryptoPay или Stars"),
+    detail: result.ok ? undefined : (result.detail || "Оплата временно недоступна. Попробуйте CryptoPay или Stars."),
   };
 }
 

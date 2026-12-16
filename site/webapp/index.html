@@ -159,10 +159,14 @@
           <div class="selected-summary" id="selectedSummary"></div>
           <p class="muted mb-12">Способ оплаты</p>
           <div class="pay-methods" id="payMethods">
-            <button class="pay-method" data-pay="card" type="button"><span class="pay-name">Карта РФ</span><span class="pay-sub">TASKO PAY</span></button>
-            <button class="pay-method" data-pay="sbp" type="button"><span class="pay-name">СБП</span><span class="pay-sub">TASKO PAY</span></button>
+            <button class="pay-method" data-pay="card" type="button"><span class="pay-name">Карта / СБП</span><span class="pay-sub">TASKO PAY</span></button>
             <button class="pay-method" data-pay="stars" type="button"><span class="pay-name">Telegram Stars</span><span class="pay-sub" id="starsPriceLabel">TASKO PAY</span></button>
-            <button class="pay-method" data-pay="crypto" type="button"><span class="pay-name">CryptoPay</span><span class="pay-sub">TASKO PAY</span></button>
+            <button class="pay-method" data-pay="crypto" type="button"><span class="pay-name">Криптовалюта</span><span class="pay-sub">USDT / TON</span></button>
+          </div>
+          <div class="pay-methods hidden" id="cryptoProviders" style="margin-top:10px;">
+            <button class="pay-method" data-crypto-provider="snapex" type="button"><span class="pay-name">⚡ SnapEX Pay</span><span class="pay-sub">Рекомендуем</span></button>
+            <button class="pay-method" data-crypto-provider="cryptopay" type="button"><span class="pay-name">💠 CryptoPay</span><span class="pay-sub">Crypto Pay</span></button>
+            <button class="pay-method" data-crypto-provider="xrocket" type="button"><span class="pay-name">🚀 xRocket Pay</span><span class="pay-sub">xRocket</span></button>
           </div>
           <p class="hint">Оплата проходит через TASKO PAY. После оплаты доступ активируется автоматически.</p>
           <div class="wizard-nav">
@@ -334,6 +338,25 @@
       </div>
       <div class="modal-body" id="tasksModalBody">
         <div class="muted">Загрузка заданий...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="cryptoModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="cryptoModalTitle">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="cryptoModalTitle">💎 Криптооплата</div>
+          <div class="modal-sub" id="cryptoModalSub">Выберите крипто-провайдер</div>
+        </div>
+        <button class="icon-btn" id="cryptoModalClose" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pay-methods" id="cryptoProviderButtons">
+          <button class="pay-method" data-crypto-provider="snapex" type="button"><span class="pay-name">⚡ SnapEX Pay</span><span class="pay-sub">Рекомендуем</span></button>
+          <button class="pay-method" data-crypto-provider="cryptopay" type="button"><span class="pay-name">💠 CryptoPay</span><span class="pay-sub">Crypto Pay</span></button>
+          <button class="pay-method" data-crypto-provider="xrocket" type="button"><span class="pay-name">🚀 xRocket Pay</span><span class="pay-sub">xRocket</span></button>
+        </div>
       </div>
     </div>
   </div>
