@@ -2,6 +2,6 @@
   "profiles": 5,
   "source": "scripts/build_static_incy_feed.py",
   "out": "sub/incy.txt",
-  "format": "vless-only",
-  "notes": "5 vless:// URI profiles for INCY iOS + static jsDelivr. Unique fp/path mode per profile; base prefers Alwaysdata priority gateway."
+  "format": "vless+json-profile5",
+  "notes": "5 profiles for static jsDelivr fallback. Profiles 1-4 vless:// URI; profile 5 JSON with routing (AI+TG via proxy, RU/default direct). Base prefers Alwaysdata priority gateway."
 }

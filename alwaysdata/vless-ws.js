@@ -17,6 +17,9 @@ const UUID = String(process.env.VLESS_UUID || '').trim().toLowerCase();
 const PORT = Number(process.env.PORT || process.env.ALWAYSDATA_HTTPD_PORT || 8100);
 const HOST = process.env.IP || '::';
 const WS_PATH = process.env.WS_PATH || '/ws';
+// Alwaysdata free tier is shared hosting; default is a conservative measured/plan-based
+// total budget. Override via env when a higher/lower limit is needed.
+const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 30));
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)) {
   console.error('[vless-ws] VLESS_UUID env is missing or invalid');
@@ -24,7 +27,15 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)
 }
 const UUID_BUF = Buffer.from(UUID.replace(/-/g, ''), 'hex');
 
+let activeConnections = 0;
+
 function log(...args) { console.log(new Date().toISOString(), ...args); }
+
+function perClientBytesPerSec() {
+  // Fair-share: 1 active user = 100% of total, N users = 1/N each.
+  const totalBps = (TOTAL_BANDWIDTH_MBPS * 1000000) / 8;
+  return Math.max(16384, Math.floor(totalBps / Math.max(1, activeConnections)));
+}
 
 function makeAccept(key) {
   return crypto
@@ -99,14 +110,91 @@ class WsConnection {
     this.closed = false;
     this.headerParsed = false;
     this.pending = [];
+    // Fair-share token bucket (bytes). Dynamic: rate is recomputed from activeConnections.
+    this.tbTokens = perClientBytesPerSec();
+    this.tbLast = Date.now();
+    this.wsQueue = [];
+    this.wsQueueBytes = 0;
+    this.remoteQueue = [];
+    this.remoteQueueBytes = 0;
+    this.flushTimer = null;
+    this.counted = false;
   }
 
   start() {
+    activeConnections += 1;
+    this.counted = true;
+    log('[vless-ws] active=', activeConnections, 'perClientBps=', perClientBytesPerSec());
     this.socket.on('data', (chunk) => this.onData(chunk));
     this.socket.on('error', (e) => this.close('socket-error:' + e.message));
     this.socket.on('end', () => this.close('socket-end'));
     this.socket.on('close', () => this.close('socket-close'));
     this.socket.setTimeout(300000, () => this.close('timeout'));
+  }
+
+  refillTokens() {
+    const now = Date.now();
+    const elapsed = Math.max(0, now - this.tbLast);
+    if (elapsed <= 0) return;
+    this.tbLast = now;
+    const rate = perClientBytesPerSec();
+    const cap = Math.max(rate * 2, 256 * 1024); // allow small bursts (2s cap)
+    this.tbTokens = Math.min(cap, this.tbTokens + (rate * elapsed) / 1000);
+  }
+
+  takeTokens(n) {
+    this.refillTokens();
+    if (this.tbTokens >= n) {
+      this.tbTokens -= n;
+      return n;
+    }
+    return 0;
+  }
+
+  scheduleFlush() {
+    if (this.closed || this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.flushQueues();
+    }, 20);
+  }
+
+  enqueue(queueName, chunk) {
+    const maxQueued = 2 * 1024 * 1024;
+    const q = queueName === 'ws' ? this.wsQueue : this.remoteQueue;
+    q.push(chunk);
+    if (queueName === 'ws') this.wsQueueBytes += chunk.length;
+    else this.remoteQueueBytes += chunk.length;
+    const total = this.wsQueueBytes + this.remoteQueueBytes;
+    if (total > maxQueued) {
+      this.close('throttle-queue-overflow');
+      return false;
+    }
+    this.scheduleFlush();
+    return true;
+  }
+
+  flushQueues() {
+    if (this.closed) return;
+    this.refillTokens();
+    // Fair-share: serve remote->ws and ws->remote from same per-client bucket.
+    while (this.wsQueue.length > 0) {
+      const chunk = this.wsQueue[0];
+      if (this.takeTokens(chunk.length) < chunk.length) { this.scheduleFlush(); return; }
+      this.wsQueue.shift();
+      this.wsQueueBytes -= chunk.length;
+      this._writeWsRaw(chunk);
+      if (this.closed) return;
+    }
+    while (this.remoteQueue.length > 0) {
+      const chunk = this.remoteQueue[0];
+      if (!this.remote || this.remote.destroyed) { this.remoteQueue = []; this.remoteQueueBytes = 0; return; }
+      if (this.takeTokens(chunk.length) < chunk.length) { this.scheduleFlush(); return; }
+      this.remoteQueue.shift();
+      this.remoteQueueBytes -= chunk.length;
+      try { this.remote.write(chunk); } catch (_) { this.close('remote-write-error'); return; }
+      if (this.closed) return;
+    }
   }
 
   onData(chunk) {
@@ -172,10 +260,22 @@ class WsConnection {
     }
 
     if (this.remote && !this.remote.destroyed) {
-      this.remote.write(payload);
+      this.sendToRemote(payload);
     } else {
       this.pending.push(payload);
     }
+  }
+
+  sendToRemote(payload) {
+    if (this.closed || !this.remote || this.remote.destroyed) return;
+    this.refillTokens();
+    // Fast path: no queue and enough tokens.
+    if (this.remoteQueue.length === 0 && this.takeTokens(payload.length) >= payload.length) {
+      try { this.remote.write(payload); } catch (_) { this.close('remote-write-error'); }
+      return;
+    }
+    // Need to account for token we didn't take in fast path check properly.
+    this.enqueue('remote', payload);
   }
 
   handleFirstPacket(buf) {
@@ -198,9 +298,9 @@ class WsConnection {
       // VLESS response header: version + addons(0)
       this.sendWs(Buffer.from([parsed.ver || 0, 0]), 0x2);
       if (parsed.payload && parsed.payload.length > 0) {
-        remote.write(parsed.payload);
+        this.sendToRemote(parsed.payload);
       }
-      for (const p of this.pending) remote.write(p);
+      for (const p of this.pending) this.sendToRemote(p);
       this.pending = [];
     });
 
@@ -213,7 +313,7 @@ class WsConnection {
     remote.setTimeout(300000, () => this.close('remote-timeout'));
   }
 
-  sendWs(data, opcode = 0x2) {
+  _writeWsRaw(data, opcode = 0x2) {
     if (this.closed || this.socket.destroyed) return;
     try {
       this.socket.write(encodeWsFrame(data, opcode));
@@ -222,14 +322,33 @@ class WsConnection {
     }
   }
 
+  sendWs(data, opcode = 0x2) {
+    if (this.closed || this.socket.destroyed) return;
+    const payload = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    // Control frames (pong/close/header response) are small; send immediately.
+    if (opcode !== 0x2 && opcode !== 0x1) {
+      this._writeWsRaw(payload, opcode);
+      return;
+    }
+    this.refillTokens();
+    if (this.wsQueue.length === 0 && this.takeTokens(payload.length) >= payload.length) {
+      this._writeWsRaw(payload, opcode);
+      return;
+    }
+    this.enqueue('ws', payload);
+  }
+
   close(reason) {
     if (this.closed) return;
     this.closed = true;
+    if (this.flushTimer) { try { clearTimeout(this.flushTimer); } catch (_) {} this.flushTimer = null; }
+    if (this.counted) { this.counted = false; activeConnections = Math.max(0, activeConnections - 1); }
+    this.wsQueue = []; this.remoteQueue = []; this.wsQueueBytes = 0; this.remoteQueueBytes = 0;
     try { if (this.remote && !this.remote.destroyed) this.remote.destroy(); } catch (_) {}
     try { if (!this.socket.destroyed) this.socket.destroy(); } catch (_) {}
-    // log only non-noisy closes
+    // keep logs minimal; avoid noisy closes
     if (reason && !/socket-close|remote-end|client-close/.test(reason)) {
-      // keep logs minimal
+      // intentional no-op (minimal logs)
     }
   }
 }
@@ -238,6 +357,17 @@ const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+  if (req.url === '/stats') {
+    const body = JSON.stringify({
+      ok: true,
+      activeConnections,
+      totalBandwidthMbps: TOTAL_BANDWIDTH_MBPS,
+      perClientMbps: Number((TOTAL_BANDWIDTH_MBPS / Math.max(1, activeConnections)).toFixed(3)),
+    });
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(body);
     return;
   }
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

@@ -144,6 +144,99 @@ def has_confirmed_live_links(links: list[str]) -> bool:
     return len(links) > 0
 
 
+def _parse_vless_proxy(link: str) -> dict | None:
+    try:
+        p = urlsplit(link.strip())
+        if p.scheme.lower() != "vless":
+            return None
+        q = dict(parse_qsl(p.query, keep_blank_values=True))
+        host = p.hostname or ""
+        port = p.port or 443
+        uuid = p.username or ""
+        security = (q.get("security") or "tls").lower()
+        net = (q.get("type") or q.get("net") or "ws").lower()
+        ws_path = q.get("path") or "/"
+        sni = q.get("sni") or q.get("host") or host
+        fp = q.get("fp") or "chrome"
+        alpn = [x for x in (q.get("alpn") or "").split(",") if x]
+        pbk = q.get("pbk") or ""
+        sid = q.get("sid") or q.get("shortId") or ""
+        spx = q.get("spx") or q.get("spiderX") or "/"
+        flow = q.get("flow") or ""
+        out: dict = {
+            "tag": "tasko-proxy",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": host, "port": port, "users": [{"id": uuid, "encryption": "none", **({"flow": flow} if flow else {})}]}]},
+            "streamSettings": {"network": net, "security": security},
+        }
+        if net == "ws":
+            out["streamSettings"]["wsSettings"] = {"path": ws_path, "headers": {"Host": q.get("host") or host}}
+        if security == "tls":
+            tls: dict = {"serverName": sni, "fingerprint": fp, "allowInsecure": False}
+            if alpn:
+                tls["alpn"] = alpn
+            out["streamSettings"]["tlsSettings"] = tls
+        elif security == "reality":
+            reality: dict = {"serverName": sni, "fingerprint": fp or "chrome", "publicKey": pbk, "shortId": sid, "spiderX": spx}
+            out["streamSettings"]["realitySettings"] = reality
+        return out
+    except Exception:
+        return None
+
+
+def build_direct_ru_ai_profile(proxy_link: str, name: str) -> str:
+    """Profile 5: AI+TG via proxy tunnel; RU/geoip/default direct (Russian IP preserved)."""
+    ai_domains = [
+        "domain:chatgpt.com", "domain:openai.com", "domain:oaistatic.com", "domain:oaiusercontent.com",
+        "domain:gemini.google.com", "domain:generativelanguage.googleapis.com", "domain:aistudio.google.com",
+        "domain:claude.ai", "domain:anthropic.com", "domain:grok.com", "domain:x.ai",
+        "domain:copilot.microsoft.com", "domain:perplexity.ai",
+    ]
+    tg_domains = [
+        "domain:telegram.org", "domain:t.me", "domain:tdesktop.com", "domain:telegra.ph",
+        "domain:telegram.me", "domain:telesco.pe", "domain:tg.dev", "domain:cdn-telegram.org",
+    ]
+    tg_ips = ["91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24"]
+    ru_domains = [
+        "domain:ru", "domain:xn--p1ai", "domain:su", "domain:gosuslugi.ru", "domain:sberbank.ru",
+        "domain:tinkoff.ru", "domain:tbank.ru", "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:vk.com",
+    ]
+    dns = {
+        "servers": [
+            {"address": "https://77.88.8.8/dns-query", "domains": ru_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
+            {"address": "https://dns.dns-ai.ru/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
+            {"address": "https://xbox-dns.ru/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
+            {"address": "https://dns.comms.one/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
+            {"address": "https://1.1.1.1/dns-query", "queryStrategy": "UseIPv4"},
+            {"address": "localhost"},
+        ]
+    }
+    direct = {"tag": "direct", "protocol": "freedom", "settings": {}}
+    proxy = _parse_vless_proxy(proxy_link)
+    outbounds = ([proxy] if proxy else []) + [direct]
+    rules = []
+    subject = ["direct"]
+    if proxy:
+        rules.append({"type": "field", "ip": tg_ips, "outboundTag": "tasko-proxy"})
+        rules.append({"type": "field", "domain": tg_domains, "outboundTag": "tasko-proxy"})
+        rules.append({"type": "field", "domain": ai_domains, "outboundTag": "tasko-proxy"})
+        subject = ["tasko-proxy", "direct"]
+    rules.append({"type": "field", "ip": ["geoip:ru", "geoip:private"], "outboundTag": "direct"})
+    rules.append({"type": "field", "domain": ru_domains, "outboundTag": "direct"})
+    rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "direct"})
+    cfg = {
+        "remarks": name,
+        "ps": name,
+        "log": {"loglevel": "warning"},
+        "inbounds": [],
+        "dns": dns,
+        "outbounds": outbounds,
+        "observatory": {"subjectSelector": subject, "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
+        "routing": {"domainStrategy": "AsIs", "rules": rules},
+    }
+    return json.dumps(cfg, ensure_ascii=False, separators=(",", ":")) + "#" + quote(name, safe="")
+
+
 def main():
     data = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     links = pick_links(data)
@@ -172,13 +265,15 @@ def main():
     strict_base = strict_base or working_gateway
     reserve_base = reserve_base or working_gateway
 
-    # Emit 5 valid vless:// URIs (INCY iOS imports all of them; Android also can import).
+    # Emit 5 profiles. Profile 5 is a JSON config with explicit routing rules
+    # (AI+TG via proxy tunnel; RU/geoip/default direct) to satisfy routing requirements.
+    direct_ru_json = build_direct_ru_ai_profile(base, NAMES[4])
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "chrome", "alpn": "http/1.1", "_mode": "auto"}),
         make_vless_variant(base, NAMES[1], {"fp": "chrome", "alpn": "http/1.1", "_mode": "tg"}),
         make_vless_variant(strict_base, NAMES[2], {"fp": "chrome", "alpn": "http/1.1", "_mode": "strict"}),
         make_vless_variant(reserve_base, NAMES[3], {"fp": "ios", "alpn": "h2,http/1.1", "_mode": "reserve"}),
-        make_vless_variant(base, NAMES[4], {"fp": "randomized", "alpn": "http/1.1", "_mode": "direct"}),
+        direct_ru_json,
     ]
 
     # Safety: unique keys (avoid INCY dedupe issues) - keep as-is since params differ.
@@ -189,8 +284,8 @@ def main():
         "profiles": len(out[:5]),
         "source": "scripts/build_static_incy_feed.py",
         "out": str(OUT.relative_to(ROOT)).replace("\\", "/"),
-        "format": "vless-only",
-        "notes": "5 vless:// URI profiles for INCY iOS + static jsDelivr. Unique fp/path mode per profile; base prefers Alwaysdata priority gateway.",
+        "format": "vless+json-profile5",
+        "notes": "5 profiles for static jsDelivr fallback. Profiles 1-4 vless:// URI; profile 5 JSON with routing (AI+TG via proxy, RU/default direct). Base prefers Alwaysdata priority gateway.",
     }
     (ROOT / "generated" / "incy_feed_template.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

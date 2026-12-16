@@ -142,7 +142,7 @@ async function main() {
       const cfg = JSON.parse(lines[4].split("#")[0]);
       assert.equal(Array.isArray(cfg.outbounds), true);
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
-      assert.equal(outTags.includes("direct-clean"), true, "RU profile must have direct-clean outbound");
+      assert.equal(outTags.includes("direct"), true, "RU profile must have direct outbound");
       // Every dialerProxy target must be a real outbound, otherwise the core fails to start.
       for (const ob of cfg.outbounds || []) {
         const dialer = ob?.streamSettings?.sockopt?.dialerProxy;
@@ -151,18 +151,27 @@ async function main() {
         }
       }
       const rules = cfg?.routing?.rules || [];
-      const cleanRule = rules.find((r: any) => r.outboundTag === "direct-clean");
-      const cleanDomains = JSON.stringify(cleanRule?.domain || []);
-      assert.match(cleanDomains, /domain:ru/);
-      assert.match(cleanDomains, /domain:su/);
-      assert.match(cleanDomains, /gosuslugi\.ru/);
-      assert.match(cleanDomains, /sberbank\.ru/);
-      assert.match(cleanDomains, /tinkoff\.ru/);
-      assert.match(cleanDomains, /vtb\.ru/);
-      assert.match(cleanDomains, /alfabank\.ru/);
-      assert.match(cleanDomains, /yandex\.ru/);
-      assert.match(cleanDomains, /vk\.com/);
-      assert.match(cleanDomains, /domain:xn--p1ai/, "punycode .рф must be routed direct");
+      // AI domains must be routed through proxy tunnel (Russian IP is blocked by AI providers).
+      const aiProxyRule = rules.find((r: any) => r.outboundTag === "tasko-proxy" && JSON.stringify(r.domain || []).includes("openai.com"));
+      assert.ok(aiProxyRule, "AI domains must go via proxy");
+      const aiDomains = JSON.stringify(aiProxyRule?.domain || []);
+      for (const d of ["chatgpt.com","openai.com","oaistatic.com","oaiusercontent.com","gemini.google.com","generativelanguage.googleapis.com","aistudio.google.com","claude.ai","anthropic.com","grok.com","x.ai","copilot.microsoft.com","perplexity.ai"]) {
+        assert.match(aiDomains, new RegExp(d.replace(/\./g, "\\.")), `AI domain ${d} must be proxied`);
+      }
+      // Telegram via proxy
+      const tgProxyRule = rules.find((r: any) => r.outboundTag === "tasko-proxy" && JSON.stringify(r.domain || []).includes("t.me"));
+      assert.ok(tgProxyRule, "Telegram domains must go via proxy");
+      // RU domains + geoip:ru + default must stay direct (Russian IP preserved)
+      const ruRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.domain || []).includes("domain:ru"));
+      assert.ok(ruRule, "RU domains must go direct");
+      const ruDomains = JSON.stringify(ruRule?.domain || []);
+      for (const d of ["domain:ru","domain:su","gosuslugi.ru","sberbank.ru","tinkoff.ru","vtb.ru","alfabank.ru","yandex.ru","vk.com","domain:xn--p1ai"]) {
+        assert.match(ruDomains, new RegExp(d.replace(/\./g, "\\.")), `RU domain ${d} must be direct`);
+      }
+      const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
+      assert.ok(geoRule, "geoip:ru must go direct");
+      const lastRule = rules[rules.length - 1];
+      assert.equal(lastRule?.outboundTag, "direct", "default outbound must be direct");
       // Smart-DNS: AI resolvers bound to AI domains with IPv4-only queries.
       const dnsServers = cfg?.dns?.servers || [];
       const dnsJson = JSON.stringify(dnsServers);

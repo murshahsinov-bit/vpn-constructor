@@ -1387,11 +1387,13 @@ export const SMART_DNS_AI_DOMAINS = [
   "domain:oaiusercontent.com",
   "domain:gemini.google.com",
   "domain:generativelanguage.googleapis.com",
+  "domain:aistudio.google.com",
   "domain:claude.ai",
   "domain:anthropic.com",
-  "domain:copilot.microsoft.com",
   "domain:grok.com",
   "domain:x.ai",
+  "domain:copilot.microsoft.com",
+  "domain:perplexity.ai",
 ];
 
 export const SMART_DNS_RU_DOMAINS = [
@@ -1428,24 +1430,11 @@ export function buildSmartDnsConfig(): { servers: any[] } {
 }
 
 function buildAntiDpiRuDirectConfig(proxyLink?: string | null): string {
-  // Direct RU: Telegram goes through working proxy (Alwaysdata/bridge) when available;
-  // RU/bank/gov domains stay clean-direct; all other traffic uses fragmented freedom.
-  // Smart-DNS is kept for RU + AI domains.
-  const freedomFragmented: any = {
+  // Direct RU + AI: AI domains and Telegram go through proxy tunnel (Alwaysdata/WARP working node).
+  // All RU traffic (geoip:ru, .ru/.рф/.su, banks/gov/yandex/vk) and default traffic stays direct
+  // to preserve Russian IP for Russian websites. DoH DNS alone is not enough for AI (IP blocking).
+  const freedomDirect: any = {
     tag: "direct",
-    protocol: "freedom",
-    settings: {
-      fragment: {
-        packets: "tlshello",
-        length: "10-20",
-        interval: "3-10",
-        maxSplit: "100",
-      },
-      noises: [{ type: "rand", packet: "10-20", delay: "5-15" }],
-    },
-  };
-  const freedomClean: any = {
-    tag: "direct-clean",
     protocol: "freedom",
     settings: {},
   };
@@ -1470,17 +1459,23 @@ function buildAntiDpiRuDirectConfig(proxyLink?: string | null): string {
     "149.154.160.0/20",
     "185.76.151.0/24",
   ];
-  const outbounds: any[] = [freedomClean, freedomFragmented];
+  const aiDomains = SMART_DNS_AI_DOMAINS;
+  const outbounds: any[] = [freedomDirect];
   const rules: any[] = [];
-  let subject = ["direct", "direct-clean"];
+  let subject = ["direct"];
   const proxy = proxyLink ? buildVlessOutboundFromLink(proxyLink, "tasko-proxy") : null;
   if (proxy) {
     outbounds.unshift(proxy);
     rules.push({ type: "field", ip: tgIps, outboundTag: "tasko-proxy" });
     rules.push({ type: "field", domain: tgDomains, outboundTag: "tasko-proxy" });
-    subject = ["tasko-proxy", "direct", "direct-clean"];
+    rules.push({ type: "field", domain: aiDomains, outboundTag: "tasko-proxy" });
+    subject = ["tasko-proxy", "direct"];
+  } else {
+    // No proxy available: keep AI/TG DNS hints but cannot tunnel; still keep RU direct.
+    // (worker normally passes a working gateway/proxy link)
   }
-  rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct-clean" });
+  rules.push({ type: "field", ip: ["geoip:ru", "geoip:private"], outboundTag: "direct" });
+  rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
   rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   const config: any = {
     remarks: "🚀 Прямой доступ (RU + ИИ)",
@@ -2028,108 +2023,101 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 4) Emergency bridge LAST (triple cascade JSON) for paid users
   const name4 = '🐢 Резервный путь';
-  const reserveBridge = (!hasConfirmedLive ? (workingGateway || emergencyNorm) : (emergencyNorm || workingGateway));
-  if (isPaid && reserveBridge) {
-    const zapretOut: any = {
-      tag: 'zapret-desync',
-      protocol: 'freedom',
-      settings: {
-        fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' },
-        noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }],
-      },
-    };
-    const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
-    if (bridgeOut) {
-      if (warp) {
-        const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
-        if (warpOut) {
-          // warp goes through cdn-bridge
-          (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
-          (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
-          const cfg: any = {
-            remarks: name4,
-            ps: name4,
-            log: { loglevel: 'warning' },
-            inbounds: [],
-            outbounds: [zapretOut, bridgeOut, warpOut],
-            observatory: {
-              subjectSelector: ['warp-clean-exit'],
-              probeURL: 'https://cp.cloudflare.com/generate_204',
-              probeInterval: '1m',
-            },
-            routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
-          };
-          pushUnique(JSON.stringify(cfg) + '#' + name4);
-        } else {
-          // no warp -> 2-step: zapret -> bridge
-          const cfg: any = {
-            remarks: name4,
-            ps: name4,
-            log: { loglevel: 'warning' },
-            inbounds: [],
-            outbounds: [zapretOut, bridgeOut],
-            observatory: {
-              subjectSelector: ['cdn-bridge'],
-              probeURL: 'https://cp.cloudflare.com/generate_204',
-              probeInterval: '1m',
-            },
-            routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
-          };
-          pushUnique(JSON.stringify(cfg) + '#' + name4);
-        }
-      } else {
-        // no warp -> 2-step
+  // Reserve priority: WARP (when configured/active) first, Alwaysdata/bridge as fallback.
+  const reserveFallbackBase = (!hasConfirmedLive ? (workingGateway || bypassBase || emergencyNorm || fastNode) : (workingGateway || bypassBase || emergencyNorm || fastNode || best));
+  const reserveBridge = (isPaid ? (emergencyNorm || workingGateway) : (workingGateway || emergencyNorm || reserveFallbackBase || ""));
+
+  const pushAlwaysdataReserveFallback = () => {
+    if (!reserveFallbackBase) return;
+    const reserveOut = buildVlessOutboundFromLink(reserveFallbackBase, "tasko-reserve-proxy");
+    if (reserveOut) {
+      (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
+      (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+      const zapretOut2: any = {
+        tag: "zapret-desync",
+        protocol: "freedom",
+        settings: { fragment: { packets: "tlshello", length: "1-3", interval: "5-15" }, noises: [{ type: "rand", packet: "10-20", delay: "5-15" }] },
+      };
+      const cfg: any = {
+        remarks: name4,
+        ps: name4,
+        log: { loglevel: "warning" },
+        inbounds: [],
+        outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }],
+        observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+        routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] },
+      };
+      pushUnique(JSON.stringify(cfg) + "#" + name4);
+    } else {
+      pushUnique(renameLink(reserveFallbackBase, name4));
+    }
+  };
+
+  if (warp) {
+    const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
+    if (warpOut) {
+      const zapretOut: any = {
+        tag: 'zapret-desync',
+        protocol: 'freedom',
+        settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' }, noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }] },
+      };
+      const bridgeOut = reserveBridge ? buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync') : null;
+      if (bridgeOut) {
+        // WARP priority: zapret-desync -> cdn-bridge -> warp-clean-exit (WARP exit is primary)
+        (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
+        (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
         const cfg: any = {
           remarks: name4,
           ps: name4,
           log: { loglevel: 'warning' },
           inbounds: [],
-          outbounds: [zapretOut, bridgeOut],
-          observatory: {
-            subjectSelector: ['cdn-bridge'],
-            probeURL: 'https://cp.cloudflare.com/generate_204',
-            probeInterval: '1m',
-          },
-          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
+          outbounds: [zapretOut, bridgeOut, warpOut],
+          observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
+          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
         };
         pushUnique(JSON.stringify(cfg) + '#' + name4);
-      }
-    } else if (warp) {
-      pushUnique(normalizeWarpLink(warp, name4));
-    } else {
-      pushUnique(renameLink(reserveBridge, name4));
-    }
-  } else if (isPaid && warp) {
-    pushUnique(normalizeWarpLink(warp, name4));
-  } else {
-    // No paid cascade bridge configured: use working Alwaysdata/bridge gateway (or best available) as reserve base.
-    const reserveBase = (!hasConfirmedLive ? (workingGateway || bypassBase) : (workingGateway || bypassBase || emergencyNorm || fastNode));
-    if (reserveBase) {
-      const reserveOut = buildVlessOutboundFromLink(reserveBase, "tasko-reserve-proxy");
-      if (reserveOut) {
-        (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
-        (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-        const zapretOut2: any = {
-          tag: "zapret-desync",
-          protocol: "freedom",
-          settings: { fragment: { packets: "tlshello", length: "1-3", interval: "5-15" }, noises: [{ type: "rand", packet: "10-20", delay: "5-15" }] },
-        };
+      } else {
+        // WARP direct (no bridge) as priority
         const cfg: any = {
           remarks: name4,
           ps: name4,
-          log: { loglevel: "warning" },
+          log: { loglevel: 'warning' },
           inbounds: [],
-          outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }],
-          observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
-          routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] },
+          outbounds: [warpOut, { tag: 'direct', protocol: 'freedom' }],
+          observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
+          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
         };
-        pushUnique(JSON.stringify(cfg) + "#" + name4);
-      } else {
-        pushUnique(renameLink(reserveBase, name4));
+        pushUnique(JSON.stringify(cfg) + '#' + name4);
       }
-    } else if (bypassBase) {
-      pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
+    } else {
+      pushUnique(normalizeWarpLink(warp, name4));
     }
+  } else if (isPaid && reserveBridge) {
+    // No WARP configured: keep Alwaysdata/bridge reserve as fallback path.
+    const zapretOut: any = {
+      tag: 'zapret-desync',
+      protocol: 'freedom',
+      settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' }, noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }] },
+    };
+    const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
+    if (bridgeOut) {
+      const cfg: any = {
+        remarks: name4,
+        ps: name4,
+        log: { loglevel: 'warning' },
+        inbounds: [],
+        outbounds: [zapretOut, bridgeOut],
+        observatory: { subjectSelector: ['cdn-bridge'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
+        routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
+      };
+      pushUnique(JSON.stringify(cfg) + '#' + name4);
+    } else {
+      pushAlwaysdataReserveFallback();
+    }
+  } else {
+    // No WARP configured: Alwaysdata/working gateway as reserve fallback.
+    pushAlwaysdataReserveFallback();
+    if (!reserveFallbackBase && bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
   }
 
   // 5) Direct mode (RU + AI): Telegram via working proxy; rest RU direct + Smart-DNS
