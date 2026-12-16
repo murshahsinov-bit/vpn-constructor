@@ -26,18 +26,34 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install deps
-        run: python -m pip install --quiet cryptography
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Generate and upload WARP keys
+      - name: Install deps
+        run: python -m pip install --quiet cryptography requests
+
+      - name: Generate WARP keys
+        env:
+          WARP_COUNT: '12'
+          WARP_OUT: 'warp_keys.txt'
+        run: |
+          python scripts/generate_warp_keys.py
+          echo "WARP keys generated (count=$(wc -l < warp_keys.txt))"
+
+      - name: Upload WARP keys to Cloudflare (optional)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WARP_COUNT: '12'
-          WARP_UPLOAD: '1'
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "CLOUDFLARE_API_TOKEN not set, skipping WARP generation"
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set; skipping Cloudflare secret upload (keys generated only)."
             exit 0
           fi
-          python scripts/generate_warp_keys.py
+          if [ ! -s warp_keys.txt ]; then
+            echo "::warning::warp_keys.txt is missing/empty; nothing to upload."
+            exit 0
+          fi
+          cat warp_keys.txt | npx --yes wrangler secret put CF_WARP_WIREGUARD_LINKS --config cloudflare/wrangler.toml
+          echo "WARP keys uploaded to Cloudflare secret CF_WARP_WIREGUARD_LINKS"
