@@ -47,7 +47,7 @@
     sig: String(qs.get("sig") || "").trim(),
     user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
     operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
-    adsgramBlockId: "", monetagZoneId: "", payoutMethod: "card", quickKey: "",
+    adsgramBlockId: "", monetagZoneId: "", payoutMethod: "card", quickKey: "", directVlessLink: "",
   };
   function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   toast._t = null;
@@ -151,21 +151,21 @@ function _syncSha256Hex(input){
   return [h0,h1,h2,h3,h4,h5,h6,h7].map(x=>x.toString(16).padStart(8,'0')).join('');
 }
 
-function buildUniversalSubUrl(token){
+function buildPrimarySubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  // Canonical CDN link (works in RF without foreign VPN). Same id formula as worker publishPersonalSub.
+  // Primary RF link: GitHub Pages (published from main/sub/<id>). Same id formula as worker publishPersonalSub.
   const subId = _syncSha256Hex(clean.slice(0,24)).slice(0,16);
-  return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
+  return `https://murshahsinov-bit.github.io/vpn-constructor/sub/${encodeURIComponent(subId)}`;
 }
 function buildReserveSubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  const base = (CANONICAL_BASE || "https://taskovpn-sub.pages.dev").replace(/\/+$/, "");
-  // Same format as worker universalSubLink(): /sub/<token> (handled by pages function / worker).
-  return `${base}/sub/${encodeURIComponent(clean)}`;
+  const subId = _syncSha256Hex(clean.slice(0,24)).slice(0,16);
+  return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
 }
-async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
+function buildUniversalSubUrl(token){ return buildPrimarySubUrl(token); }
+async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
   function renderQr(text){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
   async function _updateConnectUICore(){
     const lic=getActiveLicense();
@@ -176,17 +176,22 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       const profileCdn = String(state.profile?.active_license?.cdn_url || "").trim();
       const profileReserve = String(state.profile?.active_license?.reserve_url || "").trim();
       state.subUrl = profileCdn || await buildSubUrl(token);
+      state.reserveSubUrl = profileReserve || buildReserveSubUrl(token);
       $("#subLink").textContent=state.subUrl;
       const sld=$("#subLinkDevices"); if(sld) sld.textContent=state.subUrl;
-      // Single-link UX: reserve mirror hidden from UI (point 1).
+      const rLink = $("#reserveLink"); if (rLink) rLink.textContent = state.reserveSubUrl || "—";
+      const rBtn = $("#copyReserveBtn"); if (rBtn) rBtn.disabled = !state.reserveSubUrl;
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=false;
       $("#qrToggleBtn").disabled=false;
     } else {
       state.subUrl="";
+      state.reserveSubUrl="";
       const msg="Ссылки появятся после активации доступа.";
       $("#subLink").textContent=msg;
       const sld=$("#subLinkDevices"); if(sld) sld.textContent=msg;
+      const rLink = $("#reserveLink"); if (rLink) rLink.textContent = "Появится после активации.";
+      const rBtn = $("#copyReserveBtn"); if (rBtn) rBtn.disabled = true;
       const mHint=$("#mirrorLinkHint"); if(mHint){ mHint.style.display="none"; }
       const mLink=$("#mirrorLink"); if(mLink){ mLink.style.display="none"; mLink.textContent=""; }
       const mBtn=$("#copyMirrorBtn"); if(mBtn){ mBtn.style.display="none"; }
@@ -270,6 +275,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       }
       const prof=await api("/api/webapp/profile",{method:"POST",body:{initData:state.initData,start_param:state.startParam,u:state.u,sig:state.sig},timeoutMs:6000});
       state.profile=prof;
+      if (prof?.direct_vless_link) state.directVlessLink = String(prof.direct_vless_link || "");
       if (prof?.user) { state.user = prof.user; setUserLabel(state.user); }
       state.plans=prof.plans||state.plans||[];
       const lic=getActiveLicense();
@@ -472,6 +478,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
     $("#refreshBtn").addEventListener("click", async ()=>{ toast("Обновляю..."); try{ await loadProfile(); }catch{ toast("Не удалось обновить"); } });
     $("#connectBtn").addEventListener("click", ()=>{ if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; } const url=`incy://import-subscription?url=${encodeURIComponent(state.subUrl)}`; window.location.href=url; });
     $("#copyBtn").addEventListener("click", async ()=>{ if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ссылка скопирована"); } });
+    const copyReserveBtn=$("#copyReserveBtn"); if(copyReserveBtn) copyReserveBtn.addEventListener("click", async ()=>{ const v=String(state.reserveSubUrl||"").trim(); if(!v) return; try{ await navigator.clipboard.writeText(v); toast("Резервная ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервная ссылка скопирована"); } });
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     $("#qrToggleBtn").addEventListener("click", ()=>{ const wrap=$("#qrWrap"); if(wrap.hidden){ if(!state.subUrl) return; renderQr(state.subUrl); wrap.hidden=false; $("#qrToggleBtn").textContent="Скрыть QR"; } else { wrap.hidden=true; $("#qrToggleBtn").textContent="Показать QR"; } });
     const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);
@@ -520,22 +527,28 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       if (!planId || !provider) return;
       buy(planId, "crypto", provider);
     }));
-            const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
-      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn"); const hint=$("#quickKeyHint");
-      qkBtn.disabled=true; qkBtn.textContent="Получаем...";
+    const qkBtn=$("#quickKeyBtn"); if(qkBtn) qkBtn.addEventListener("click", async ()=>{
+      const out=$("#quickKeyValue"); const copy=$("#quickKeyCopyBtn"); const hint=$("#quickKeyHint"); const actions=$("#quickKeyActions");
+      qkBtn.disabled=true; const prev=qkBtn.textContent; qkBtn.textContent="Копируем...";
       try {
-        const res=await api("/api/quick-key");
-        if(res?.ok && res.key){
-          state.quickKey=res.key;
-          if(out){ out.style.display="block"; out.value=res.key; try{ out.focus(); out.select(); }catch(e){} }
+        let key = String(state.directVlessLink || state.quickKey || "").trim();
+        if (!key) {
+          const res=await api("/api/quick-key");
+          key = String(res?.direct_vless_link || res?.key || "").trim();
+          if (res?.direct_vless_link) state.directVlessLink = String(res.direct_vless_link);
+        }
+        if(key){
+          state.quickKey=key;
+          if(out){ out.style.display="block"; out.value=key; try{ out.focus(); out.select(); }catch(e){} }
           if(hint) hint.style.display="block";
+          if(actions) actions.style.display="flex";
           if(copy) copy.disabled=false;
-          try{ await navigator.clipboard.writeText(res.key); toast("Ключ скопирован в буфер обмена"); }
+          try{ await navigator.clipboard.writeText(key); toast("Быстрый ключ скопирован. Вставьте его в INCY/TASKO VPN."); }
           catch{
             try{
               if(out){ out.focus(); out.select(); }
               const ok = document.execCommand && document.execCommand('copy');
-              if(ok){ toast("Ключ скопирован"); }
+              if(ok){ toast("Быстрый ключ скопирован"); }
               else { toast("Ключ получен — выделите и скопируйте вручную"); }
             }catch{ toast("Ключ получен — выделите и скопируйте вручную"); }
           }
@@ -545,7 +558,7 @@ async function buildSubUrl(token){ return buildUniversalSubUrl(token); }
       } catch(e){
         toast("Ошибка получения ключа");
       } finally {
-        qkBtn.disabled=false; qkBtn.textContent="Получить быстрый ключ";
+        qkBtn.disabled=false; qkBtn.textContent=prev || "📋 Скопировать быстрый ключ (если подписка не грузится)";
       }
     });
     const qkCopy=$("#quickKeyCopyBtn"); if(qkCopy) qkCopy.addEventListener("click", async ()=>{

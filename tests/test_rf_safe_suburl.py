@@ -1,26 +1,34 @@
-"""Sanity checks: RF-safe CDN sub URLs and incy:// deep link generation patterns."""
+"""Sanity checks: primary GitHub Pages sub URLs, jsDelivr reserve, direct_vless_link, and incy:// deep link."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_worker_has_get_rf_safe_suburl_and_subscription_url():
+def test_worker_has_primary_github_pages_suburl_and_reserve():
     w = (ROOT / "cloudflare" / "worker.ts").read_text(encoding="utf-8", errors="replace")
-    assert "function getRfSafeSubUrl" in w
+    assert "function getPrimarySubUrl" in w
+    assert "function getReserveSubUrl" in w
+    assert "https://murshahsinov-bit.github.io/vpn-constructor/sub/" in w
     assert "cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/" in w
     assert "#subscription-url:" in w
+    assert "direct_vless_link" in w
+    assert "buildDirectVlessQuickStartLink" in w
 
 
-def test_site_app_uses_cdn_for_svs1():
+def test_site_app_uses_github_pages_for_svs1():
     s = (ROOT / "site" / "app.js").read_text(encoding="utf-8", errors="replace")
-    assert "cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/" in s
+    assert "https://murshahsinov-bit.github.io/vpn-constructor/sub/" in s
     assert "incy://import-subscription?url=" in s
 
 
-def test_webapp_uses_cdn_and_incy_deeplink():
+def test_webapp_uses_github_pages_primary_jsdelivr_reserve_and_incy_deeplink():
     a = (ROOT / "site" / "webapp" / "app.js").read_text(encoding="utf-8", errors="replace")
     ts = (ROOT / "site" / "webapp" / "src" / "app.ts").read_text(encoding="utf-8", errors="replace")
-    assert "cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/" in a
-    assert "incy://import-subscription?url=" in a
-    assert "cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/" in ts
-    assert "incy://import-subscription?url=" in ts
+    idx = (ROOT / "site" / "webapp" / "index.html").read_text(encoding="utf-8", errors="replace")
+    for src in (a, ts):
+        assert "https://murshahsinov-bit.github.io/vpn-constructor/sub/" in src
+        assert "cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/" in src
+        assert "incy://import-subscription?url=" in src
+        assert "direct_vless_link" in src
+    assert "Скопировать быстрый ключ" in idx
+    assert "quickKeyBtn" in idx

@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
@@ -61,8 +61,15 @@
             <button class="secondary-btn" id="copyBtn" type="button">Скопировать ссылку</button>
           </div>
           <div class="sub-link-box">
-            <div class="sub-link-label">Ваша ссылка подписки (работает в РФ)</div>
+            <div class="sub-link-label">Ваша ссылка подписки (основная, GitHub Pages)</div>
             <div class="sub-link mono" id="subLink">Ссылка появится после активации.</div>
+          </div>
+          <div class="sub-link-box" id="reserveLinkBox" style="margin-top:10px;">
+            <div class="sub-link-label">Резервное зеркало (jsDelivr)</div>
+            <div class="sub-link mono" id="reserveLink">Появится после активации.</div>
+            <div class="inline-actions" style="margin-top:8px;">
+              <button class="text-btn" id="copyReserveBtn" type="button">Скопировать резервную ссылку</button>
+            </div>
           </div>
           <div class="inline-actions">
             <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
@@ -75,9 +82,26 @@
           <p class="hint" style="margin-top:10px;">Эта же ссылка работает в INCY (Windows/macOS, iPhone/iPad, Android) и в TASKO VPN (Android).</p>
         </div></section>
 
+      <section class="card" id="quickKeyCard">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Если подписка не грузится</div>
+            <h3>Быстрый ключ</h3>
+          </div>
+        </div>
+        <p class="muted">Скопируйте прямой ключ и вставьте в INCY или TASKO VPN через «+» → «Импорт из буфера обмена». Это работает без VPN и без загрузки подписки.</p>
+        <div class="action-grid mt-16" style="grid-template-columns:1fr;">
+          <button class="secondary-btn" id="quickKeyBtn" type="button">📋 Скопировать быстрый ключ (если подписка не грузится)</button>
+        </div>
+        <textarea id="quickKeyValue" class="sub-link mono" style="display:none;margin-top:12px;width:100%;min-height:84px;resize:vertical;" readonly></textarea>
+        <div class="inline-actions" id="quickKeyActions" style="display:none;margin-top:8px;">
+          <button class="text-btn" id="quickKeyCopyBtn" type="button">Скопировать ещё раз</button>
+          <span class="dot-sep"></span>
+          <span class="hint-inline" id="quickKeyHint">Если не скопировалось — выделите ключ вручную.</span>
+        </div>
+      </section>
 
-
-            <section class="card compact-install" id="compactInstallCard">
+      <section class="card compact-install" id="compactInstallCard">
         <div class="section-head">
           <div>
             <div class="eyebrow">Подключение</div>
