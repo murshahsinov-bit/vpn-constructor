@@ -77,6 +77,19 @@ def pick_links(data):
     return out
 
 
+def pick_warp_link() -> str:
+    # WARP WireGuard config link (secret). Never log/print the value.
+    for key in ("CF_WARP_WIREGUARD_LINKS", "CF_WARP_WIREGUARD_LINK", "WARP_WIREGUARD_LINK"):
+        raw = (os.getenv(key) or "").strip()
+        if not raw:
+            continue
+        for line in raw.replace(",", "\n").replace(";", "\n").splitlines():
+            v = line.strip()
+            if v.lower().startswith("wireguard://"):
+                return v
+    return ""
+
+
 def pick_emergency(data):
     """Live Cloudflare Worker bridge found by the snapshot builder."""
     out = []
@@ -265,14 +278,26 @@ def main():
     strict_base = strict_base or working_gateway
     reserve_base = reserve_base or working_gateway
 
+    # Reserve priority: prefer WARP when configured (same intent as worker).
+    # Safety: never embed WARP secret into public static feed unless explicitly opted in.
+    warp_link = pick_warp_link()
+    allow_warp_in_static = (os.getenv("STATIC_INCLUDE_WARP_SECRET") or "").strip() == "1"
+    reserve_warp = warp_link if (warp_link and allow_warp_in_static) else ""
+
     # Emit 5 profiles. Profile 5 is a JSON config with explicit routing rules
     # (AI+TG via proxy tunnel; RU/geoip/default direct) to satisfy routing requirements.
     direct_ru_json = build_direct_ru_ai_profile(base, NAMES[4])
+    reserve_link = reserve_warp or reserve_base
+    if reserve_warp:
+        # WARP is a WireGuard link; emit as-is (private/local build only).
+        reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[3], safe="")
+    else:
+        reserve_entry = make_vless_variant(reserve_link, NAMES[3], {"fp": "ios", "alpn": "h2,http/1.1", "_mode": "reserve"})
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "chrome", "alpn": "http/1.1", "_mode": "auto"}),
         make_vless_variant(base, NAMES[1], {"fp": "chrome", "alpn": "http/1.1", "_mode": "tg"}),
         make_vless_variant(strict_base, NAMES[2], {"fp": "chrome", "alpn": "http/1.1", "_mode": "strict"}),
-        make_vless_variant(reserve_base, NAMES[3], {"fp": "ios", "alpn": "h2,http/1.1", "_mode": "reserve"}),
+        reserve_entry,
         direct_ru_json,
     ]
 

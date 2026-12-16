@@ -112,5 +112,6 @@ jobs:
             echo "Snapshot unchanged"
           else
             git commit -m "[skip ci] update free node snapshot"
-            git push
+            git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME:-main}"
           fi
