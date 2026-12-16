@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Дополнительная проверка снимка узлов реальным HTTP-запросом через Xray.
+"""Real Xray validation for generated free-node snapshot.
 
-Скрипт не заменяет быстрый TLS ServerHello-проб в ``build_free_snapshot.py``:
-он берёт уже отобранные ссылки и прогоняет их через ``xray-knife http`` с
-пресетом ``google`` (ожидается точный 204). Это отсекает узлы, которые
-успешно делают TLS-handshake, но отдают CAPTCHA/403/301 на HTTP-запросе.
+This validator takes already prefiltered links and checks them through real Xray
+workers in parallel:
+- real generate_204 reachability (Google/Cloudflare endpoints through tunnel)
+- real download probe (>= 300 KB by default)
+- Google/YouTube accessibility (no captcha/sorry/403/429 dirty exits)
 
-Если бинарник отсутствует, упал или не вернул разбираемый результат, снимок
-остаётся прежним — CI не должен терять рабочие узлы из-за сбоя чекера.
+It sorts passed nodes by real measured latency and writes top-N (default 20)
+back to generated/free_snapshot.json.
+
+If xray/curl binaries are unavailable, it falls back to xray-knife validation
+(when present) and otherwise keeps snapshot unchanged (fail-open for CI).
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
@@ -26,19 +32,22 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.build_free_snapshot import write_outputs, _xray_generate204_one, _find_xray_bin              
+from scripts.build_free_snapshot import write_outputs, _xray_generate204_one, _find_xray_bin  # noqa: E402
 
 PASS_STATUSES = {"passed", "semi-passed"}
 # Top Auto pool must pass real Google/YouTube accessibility (no captcha/sorry/403/429).
 DEFAULT_PRESETS = ["google", "youtube"]
 DEFAULT_TIMEOUT_S = 240
 DEFAULT_WORKERS = 16
-DIRTY_MARKERS = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many", "consent.youtube", "accounts.google.com/servicelogin")
+DIRTY_MARKERS = (
+    "sorry/index", "captcha", "/sorry/", "unusual traffic",
+    "429 too many", "consent.youtube", "accounts.google.com/servicelogin",
+)
 Runner = Callable[..., Any]
 
 
 def load_links(path: Path) -> tuple[dict[str, Any], list[str]]:
-    """Читает ``links`` из снимка; не segmented/не сетевые ошибки наружу."""
+    """Read `links` from snapshot JSON."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("snapshot root must be an object")
@@ -78,7 +87,7 @@ def _latency_ms(item: dict[str, Any]) -> float | None:
             n = float(v)
         except (TypeError, ValueError):
             continue
-                                                                
+        # Some tools report seconds for small values.
         if 0 < n < 20 and key in ("delay", "latency", "ttfb"):
             n = n * 1000.0
         if n >= 0:
@@ -87,7 +96,7 @@ def _latency_ms(item: dict[str, Any]) -> float | None:
 
 
 def parse_results(raw: Any, links: list[str], *, max_latency_ms: float = 700.0) -> list[str]:
-    """Проверяет результаты xray-knife; отбрасывает dirty/captcha/429 и медленные узлы."""
+    """Parse xray-knife results; drop dirty/captcha/429/slow nodes. Keep snapshot order."""
     if isinstance(raw, dict):
         raw = raw.get("results", [])
     if not isinstance(raw, list):
@@ -121,10 +130,10 @@ def run_validation(
     workers: int = DEFAULT_WORKERS,
     runner: Runner | None = None,
 ) -> tuple[list[str], bool]:
-    """Проверяет узлы через xray-knife по одному или нескольким preset'ам.
+    """Validate nodes via xray-knife presets.
 
-    Возвращает ``(links, ok)``: при ``ok=False`` нельзя считать проверку пройденной.
-    Если передано несколько preset'ов, узел должен пройти все (пересечение).
+    Returns ``(links, ok)``. If ``ok`` is False, validation was inconclusive.
+    If multiple presets are provided, a node must pass all (intersection).
     """
     if not links:
         return [], False
@@ -197,43 +206,177 @@ def run_validation(
 
     return current, True
 
+
+def validate_with_real_xray(
+    links: list[str],
+    *,
+    xray_bin: str | None = None,
+    workers: int = 12,
+    timeout_s: int = 18,
+    top_n: int = 20,
+    min_download_bytes: int = 300 * 1024,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Validate links with real Xray workers in parallel.
+
+    Checks per node:
+    - generate_204 reachability through Xray tunnel (Google/Cloudflare)
+    - download probe >= min_download_bytes (default 300 KB)
+    Returns (passed_items_sorted_by_latency, ok).
+    """
+    if not links:
+        return [], False
+    xray = xray_bin or os.getenv("XRAY_BIN") or _find_xray_bin()
+    curl_bin = shutil.which("curl") or shutil.which("curl.exe")
+    if not xray or not curl_bin:
+        return [], False
+
+    # Ensure download probe threshold is at least requested value.
+    os.environ.setdefault("FREE_NODES_DL_BYTES", str(max(300 * 1024, int(min_download_bytes))))
+    os.environ.setdefault("FREE_NODES_DL_TIMEOUT_SEC", "6")
+
+    max_workers = max(1, min(15, int(workers or 12)))
+    candidates = list(links)
+    total = len(candidates)
+    print(f"[xray-validate] start: candidates={total} workers={max_workers} top_n={top_n}", flush=True)
+
+    results: list[dict[str, Any]] = []
+    base_port = 26000
+
+    def _probe(index_link: tuple[int, str]) -> dict[str, Any]:
+        idx, link = index_link
+        port = base_port + (idx % (max_workers * 3))
+        ok, latency = _xray_generate204_one(link, xray, port, timeout_s=timeout_s)
+        return {
+            "link": link,
+            "ok": bool(ok),
+            "latency_ms": float(latency) if latency is not None else None,
+        }
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_probe, (i, link)): link for i, link in enumerate(candidates)}
+        done = 0
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                item = fut.result()
+            except Exception:
+                item = {"link": futures.get(fut, ""), "ok": False, "latency_ms": None}
+            if item.get("ok"):
+                results.append(item)
+            if done % 5 == 0 or item.get("ok") or done == total:
+                print(f"[xray-validate] progress {done}/{total} ok={len(results)}", flush=True)
+
+    passed = [r for r in results if r.get("ok") and isinstance(r.get("latency_ms"), (int, float))]
+    passed.sort(key=lambda r: (float(r["latency_ms"]), str(r["link"])))
+    top = passed[: max(1, int(top_n))]
+    return top, True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="generated/free_snapshot.json")
     parser.add_argument(
         "--binary",
         default=None,
-        help="путь к xray-knife (по умолчанию XRAY_KNIFE_BIN или PATH)",
+        help="path to xray-knife (default: XRAY_KNIFE_BIN or PATH)",
     )
     parser.add_argument("--preset", default=None, help="single preset (legacy)")
     parser.add_argument("--presets", default="google,youtube", help="comma-separated presets, e.g. google,youtube")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_S)
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     parser.add_argument("--max-latency-ms", type=float, default=700.0)
+    parser.add_argument("--top", type=int, default=20, help="keep top-N nodes by real latency")
+    parser.add_argument("--real-xray", action="store_true", help="force real xray-core validation path")
     args = parser.parse_args(argv)
 
     data, links = load_links(args.snapshot)
-    passed, ok = run_validation(
-        links,
-        args.binary,
-        presets=[x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()],
-        timeout_s=args.timeout,
-        workers=args.workers,
-    )
-    report = {"ok": ok, "total": len(links), "passed": len(passed), "presets": [x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()]}
+    original_count = len(links)
+    passed_links: list[str] = list(links)
+    ok = False
+    mode = "none"
+
+    # Preferred path: real Xray workers (meets objective: generate_204 + download >=300KB + latency sort + top-20).
+    # Auto-enable in CI or when explicitly requested / XRAY_BIN provided.
+    auto_real = bool(os.getenv("GITHUB_ACTIONS") or os.getenv("XRAY_BIN"))
+    want_real = args.real_xray or auto_real
+    real_items: list[dict[str, Any]] = []
+    if want_real:
+        real_items, real_ok = validate_with_real_xray(
+            links,
+            xray_bin=os.getenv("XRAY_BIN") or _find_xray_bin(),
+            workers=max(10, min(15, int(args.workers or 12))),
+            timeout_s=max(8, min(30, int(args.timeout / 10) if args.timeout > 60 else 18)),
+            top_n=max(1, int(args.top or 20)),
+            min_download_bytes=300 * 1024,
+        )
+        if real_ok and real_items:
+            passed_links = [str(it["link"]) for it in real_items]
+            ok = True
+            mode = "real-xray"
+
+    # Fallback: xray-knife presets (Google/YouTube) when real xray path unavailable or inconclusive.
+    if not ok:
+        knife_passed, knife_ok = run_validation(
+            links,
+            args.binary,
+            presets=[x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()],
+            timeout_s=args.timeout,
+            workers=args.workers,
+        )
+        if knife_ok:
+            passed_links = knife_passed
+            ok = True
+            mode = "xray-knife"
+
+    # If validation was inconclusive, keep existing snapshot unchanged.
+    report = {
+        "ok": ok,
+        "mode": mode,
+        "total": original_count,
+        "passed": len(passed_links),
+        "presets": [x.strip() for x in (args.presets or args.preset or "google").split(",") if x.strip()],
+        "top": max(1, int(args.top or 20)),
+    }
+    if real_items:
+        report["avg_latency_ms"] = round(sum(float(x["latency_ms"]) for x in real_items) / len(real_items), 1)
     print(json.dumps(report, ensure_ascii=False))
+
     if ok:
         from datetime import datetime, timezone
+
+        # Enforce top-N (default 20) and stable ordering by measured latency when available.
+        if real_items:
+            # real_items already sorted by latency
+            ordered = [str(it["link"]) for it in real_items][: max(1, int(args.top or 20))]
+        else:
+            ordered = list(passed_links)[: max(1, int(args.top or 20))]
+
+        status = data.get("status") if isinstance(data.get("status"), dict) else None
+        # Update status latency/count from real measurements when present.
+        if real_items and isinstance(status, dict):
+            lats = [float(x["latency_ms"]) for x in real_items if isinstance(x.get("latency_ms"), (int, float))]
+            if lats:
+                status = dict(status)
+                status["avg_latency_ms"] = round(sum(lats) / len(lats), 1)
+                status["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                status["source"] = "xray_http_validate(real-xray)"
+
         kwargs = dict(
             updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            status=data.get("status") if isinstance(data.get("status"), dict) else None,
+            status=status,
             telegram_nodes=data.get("telegram_nodes") if isinstance(data.get("telegram_nodes"), list) else None,
+            cf_proxy_ips=data.get("cf_proxy_ips") if isinstance(data.get("cf_proxy_ips"), list) else None,
+            tls_fallback_links=data.get("tls_fallback_links") if isinstance(data.get("tls_fallback_links"), list) else None,
+            ru_relay_links=data.get("ru_relay_links") if isinstance(data.get("ru_relay_links"), list) else None,
+            ru_relay_items=data.get("ru_relay_items") if isinstance(data.get("ru_relay_items"), list) else None,
         )
         try:
-            write_outputs(passed, args.snapshot.parent, **kwargs)
+            write_outputs(ordered, args.snapshot.parent, **kwargs)
         except TypeError:
-            kwargs.pop("telegram_nodes", None)
-            write_outputs(passed, args.snapshot.parent, **kwargs)
+            # Backward compat with older write_outputs signature.
+            for k in ("telegram_nodes", "cf_proxy_ips", "tls_fallback_links", "ru_relay_links", "ru_relay_items"):
+                kwargs.pop(k, None)
+            write_outputs(ordered, args.snapshot.parent, **kwargs)
     return 0
 
 

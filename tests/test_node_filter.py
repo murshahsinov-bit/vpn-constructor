@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты канонического фильтра share-ссылок (без сети)."""
+"""Tests for shared node_filter (link parsing/extraction)."""
 
 import base64
 import json
@@ -117,3 +117,27 @@ def test_extract_links_handles_base64_subscription():
     encoded = base64.b64encode("\n".join([VLESS_REALITY, HY2]).encode()).decode("ascii")
     links = extract_links(f"junk\n{encoded}\ntrailer")
     assert links == [VLESS_REALITY, HY2]
+
+
+def test_extract_links_handles_urlsafe_base64_and_multilayer():
+    payload = "\n".join([VLESS_REALITY, TROJAN_TLS, HY2])
+    b64 = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+    nested = base64.b64encode(b64.encode()).decode()
+    links = extract_links(nested)
+    assert VLESS_REALITY in links
+    assert TROJAN_TLS in links
+    assert HY2 in links
+
+
+def test_extract_links_extracts_from_telegram_html_preview():
+    html = """
+    <div class="tgme_widget_message_text">
+      New config:<br>
+      vless://uuid-1234@node.example:443?security=reality&amp;type=tcp&amp;sni=yahoo.com&amp;fp=chrome&amp;pbk=test&amp;sid=abcd#RU
+      <br>
+      trojan://pw@node2.example:443?security=tls&amp;sni=apple.com#TR
+    </div>
+    """
+    links = extract_links(html)
+    assert any(link.startswith("vless://uuid-1234@node.example:443") for link in links)
+    assert any(link.startswith("trojan://pw@node2.example:443") for link in links)

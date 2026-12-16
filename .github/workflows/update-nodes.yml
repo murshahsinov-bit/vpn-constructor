@@ -60,16 +60,18 @@ jobs:
 
       - name: Build snapshot
         env:
-          FREE_NODES_MAX_SOURCES: "18"
-          FREE_NODES_G204_TIMEOUT_MS: "4000"
-          FREE_NODES_G204_WORKERS: "20"
-          FREE_NODES_REALTEST_LIMIT: "80"
-          FREE_NODES_PROBE_LIMIT: "250"
-          FREE_NODES_MAX_RUNTIME_SEC: "120"
-          FREE_NODES_G204_TARGET: "15"
+          FREE_NODES_MAX_SOURCES: "45"
+          FREE_NODES_SOURCE_TIMEOUT: "8"
+          FREE_NODES_G204_TIMEOUT_MS: "5000"
+          FREE_NODES_G204_WORKERS: "15"
+          FREE_NODES_REALTEST_LIMIT: "120"
+          FREE_NODES_PROBE_LIMIT: "400"
+          FREE_NODES_MAX_RUNTIME_SEC: "300"
+          FREE_NODES_G204_TARGET: "20"
           FREE_NODES_MIN_G204_OK: "5"
           FREE_NODES_TLS_FALLBACK_TARGET: "20"
-        run: timeout -s TERM 180s python scripts/build_free_snapshot.py --limit 30 --probe-limit 250 || true
+          FREE_NODES_TOP_LIMIT: "20"
+        run: timeout -s TERM 420s python scripts/build_free_snapshot.py --limit 20 --probe-limit 400 --workers 16 || true
 
       - name: Guard minimum valid nodes
         run: |
@@ -84,9 +86,12 @@ jobs:
               print(f'OK: snapshot has {count} valid nodes')
           PY
 
-      - name: Validate nodes over real HTTP
+      - name: Validate nodes over real HTTP (real Xray, top-20)
         continue-on-error: true
-        run: timeout 240s python scripts/xray_http_validate.py generated/free_snapshot.json
+        env:
+          FREE_NODES_DL_BYTES: "307200"
+          FREE_NODES_DL_TIMEOUT_SEC: "6"
+        run: timeout 300s python scripts/xray_http_validate.py generated/free_snapshot.json --real-xray --workers 12 --top 20
 
       - name: Generate static sub/incy.txt
         env:

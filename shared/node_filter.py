@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Канонический фильтр публичных share-ссылок для TASKO VPN.
+"""Shared link filter for TASKO VPN subscription/node sources.
 
-Правила намеренно жёсткие: в снимок попадают только VLESS с TLS/Reality,
-Trojan с TLS, Hysteria2/hy2 и Shadowsocks с современным AEAD-методом.
-SSR, обычный VMess, слабые SS-шифры и ссылки без защищённого транспорта
-отклоняются. Модуль использует только стандартную библиотеку.
+Accepts only secure proxy profiles: VLESS with TLS/Reality, Trojan with TLS,
+Hysteria2/hy2, and Shadowsocks with strong AEAD ciphers.
+Rejects SSR, plain/insecure VMess, weak SS ciphers and links without security.
 
-Флаг ``legacy=True`` нужен для совместимости с уже собранными подписками,
-где VLESS/Trojan встречаются без явного ``security``. Канонический вызов
-(без флага) всегда строгий.
+When ``legacy=True`` only old VLESS/Trojan links without explicit security and
+VMess are allowed for backward compatibility. SSR/weak SS remain rejected.
 """
 
 from __future__ import annotations
@@ -24,8 +22,6 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 SECURE_VLESS = ("reality", "tls")
 LINK_PROTOCOLS = ("vless", "trojan", "hysteria2", "hy2", "ss", "ssr", "vmess")
 
-                                                                              
-                                                                              
 STRONG_SS_METHODS = frozenset(
     {
         "2022-blake3-aes-128-gcm",
@@ -46,7 +42,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def link_protocol(link: str) -> str | None:
-    """Возвращает канонический протокол ссылки (hy2 → hysteria2)."""
+    """Return normalized protocol name (hy2 -> hysteria2) or None."""
     if not isinstance(link, str):
         return None
     try:
@@ -71,18 +67,60 @@ def _query(split: Any) -> dict[str, str]:
 
 
 def _decode_b64(value: str) -> str | None:
-    """Декодирует base64 из userinfo; поддерживает standard и urlsafe."""
+    """Decode base64 (standard or URL-safe). Returns decoded UTF-8 text or None."""
     if not value:
         return None
-    padded = value + "=" * (-len(value) % 4)
-    for altchars in (None, b"-_"):
+    s = "".join(str(value).split())
+    if len(s) < 8:
+        return None
+    padded = s + "=" * (-len(s) % 4)
+    candidates = [
+        (padded, None),
+        (padded, b"-_"),
+        (s.replace("-", "+").replace("_", "/") + "=" * (-len(s.replace("-", "+").replace("_", "/")) % 4), None),
+    ]
+    seen: set[tuple[str, object]] = set()
+    for candidate, altchars in candidates:
+        key = (candidate, altchars)
+        if key in seen:
+            continue
+        seen.add(key)
         try:
-            data = padded.encode("ascii")
-            raw = base64.b64decode(data, altchars=altchars, validate=True)
+            raw = base64.b64decode(candidate.encode("ascii"), altchars=altchars, validate=False)
         except (binascii.Error, ValueError, UnicodeEncodeError):
             continue
-        return raw.decode("utf-8", "ignore")
+        if not raw:
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("utf-8", "ignore")
+        printable = sum(1 for ch in text if ch.isprintable() or ch in "\r\n\t")
+        if printable / max(1, len(text)) < 0.85:
+            continue
+        return text
     return None
+
+
+def _maybe_decode_b64_layers(value: str, *, max_layers: int = 3) -> str | None:
+    """Try to decode nested/URL-safe base64 layers into text containing links."""
+    current = "".join(str(value or "").split())
+    if not current:
+        return None
+    best: str | None = None
+    for _ in range(max(1, max_layers)):
+        decoded = _decode_b64(current)
+        if not decoded:
+            break
+        best = decoded
+        if _LINK_RE.search(decoded):
+            return decoded
+        compact = "".join(decoded.split())
+        # Continue only if it still looks like base64 payload.
+        if len(compact) < 16 or re.fullmatch(r"[A-Za-z0-9+/_=-]+", compact) is None:
+            break
+        current = compact
+    return best
 
 
 def _valid_host(host: str) -> bool:
@@ -97,10 +135,7 @@ def _valid_host(host: str) -> bool:
 
 
 def extract_host_port_sni(link: str) -> tuple[str, int, str] | None:
-    """Достаёт (host, port, sni) из share-ссылки.
-
-    Порт по умолчанию 443, для ss — 8388. Если SNI не задан, возвращается host.
-    """
+    """Return (host, port, sni) for a share link."""
     try:
         split = _split(link)
         host = (split.hostname or "").lower()
@@ -124,7 +159,7 @@ def extract_host_port_sni(link: str) -> tuple[str, int, str] | None:
 
 
 def parse_vless(link: str, *, require_secure: bool = True) -> dict[str, Any] | None:
-    """Разбирает VLESS. По умолчанию требует security=tls|reality."""
+    """Parse VLESS. Requires security=tls|reality by default."""
     if link_protocol(link) != "vless":
         return None
     split = _split(link)
@@ -151,7 +186,7 @@ def parse_vless(link: str, *, require_secure: bool = True) -> dict[str, Any] | N
 
 
 def parse_trojan(link: str, *, require_tls: bool = True) -> dict[str, Any] | None:
-    """Разбирает Trojan. По умолчанию требует TLS через security/tls."""
+    """Parse Trojan. Requires TLS by default."""
     if link_protocol(link) != "trojan":
         return None
     split = _split(link)
@@ -179,7 +214,7 @@ def parse_trojan(link: str, *, require_tls: bool = True) -> dict[str, Any] | Non
 
 
 def parse_hy2(link: str) -> dict[str, Any] | None:
-    """Разбирает hysteria2:// и hy2:// (QUIC/TLS по умолчанию)."""
+    """Parse hysteria2:// or hy2://."""
     if link_protocol(link) not in ("hysteria2",):
         return None
     split = _split(link)
@@ -204,7 +239,7 @@ def parse_hy2(link: str) -> dict[str, Any] | None:
 
 
 def parse_ss(link: str) -> dict[str, Any] | None:
-    """Разбирает Shadowsocks и пропускает только сильные AEAD-методы."""
+    """Parse Shadowsocks and allow only strong AEAD methods."""
     if link_protocol(link) != "ss":
         return None
     split = _split(link)
@@ -240,7 +275,7 @@ def parse_ss(link: str) -> dict[str, Any] | None:
 
 
 def parse_vmess(link: str) -> dict[str, Any] | None:
-    """Только для legacy-парсера: обычный VMess каноническим фильтром не принимается."""
+    """Parse VMess only for legacy mode."""
     if link_protocol(link) != "vmess":
         return None
     split = _split(link)
@@ -264,12 +299,7 @@ def parse_vmess(link: str) -> dict[str, Any] | None:
 
 
 def is_supported_link(link: str, *, legacy: bool = False) -> bool:
-    """Каноническая проверка ссылки.
-
-    ``legacy=True`` включается только старым локальным парсером воркера: он
-    допускает VLESS/Trojan без security и обычный VMess, чтобы не сломать уже
-    сохранённые подписки. SSR и слабые SS-шифры отклоняются в любом режиме.
-    """
+    """Return True when link is a supported secure profile."""
     protocol = link_protocol(link)
     if protocol == "vless":
         return parse_vless(link, require_secure=not legacy) is not None
@@ -288,20 +318,44 @@ def is_supported_link(link: str, *, legacy: bool = False) -> bool:
 
 
 def extract_links(text: str) -> list[str]:
-    """Достаёт ссылки из текста или base64-подписки, не обращаясь к сети."""
+    """Extract proxy links from raw text, HTML (t.me/s) or base64 subscriptions."""
     body = str(text or "")
+    # Decode HTML entities that may hide links in t.me web previews.
+    if "&" in body:
+        body = (
+            body.replace("&amp;", "&")
+            .replace("&quot;", '"')
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+        )
+
     if not _LINK_RE.search(body):
-                                                                          
         compact = "".join(body.split())
         if compact:
-            for candidate in (compact, compact.replace("-", "+").replace("_", "/")):
-                decoded = _decode_b64(candidate)
-                if decoded and _LINK_RE.search(decoded):
-                    body = decoded
-                    break
+            # Try multi-layer URL-safe/standard base64 decode.
+            decoded = _maybe_decode_b64_layers(compact, max_layers=3)
+            if decoded and _LINK_RE.search(decoded):
+                body = decoded
+            else:
+                # As a fallback, also try URL-safe normalized single pass.
+                for candidate in (compact, compact.replace("-", "+").replace("_", "/")):
+                    decoded2 = _decode_b64(candidate)
+                    if decoded2 and _LINK_RE.search(decoded2):
+                        body = decoded2
+                        break
+
     links: list[str] = []
     for match in _LINK_RE.finditer(body):
         link = _CONTROL_RE.sub("", match.group(1)).rstrip(".,;")
         if link:
             links.append(link)
-    return links
+    # Deduplicate while preserving order.
+    seen: set[str] = set()
+    out: list[str] = []
+    for link in links:
+        if link in seen:
+            continue
+        seen.add(link)
+        out.append(link)
+    return out

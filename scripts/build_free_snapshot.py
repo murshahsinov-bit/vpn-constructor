@@ -40,11 +40,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from shared.node_filter import (              
+from shared.node_filter import (
     extract_host_port_sni,
     extract_links,
     is_supported_link,
     link_protocol,
+    parse_trojan,
     parse_vless,
 )
 from shared.countries import COUNTRY_BY_CODE              
@@ -54,10 +55,10 @@ from shared.ru_bypass import parse_ru_transit_candidates
 USER_AGENT = "taskovpn-node-builder/1.0"
 MAX_WORKERS = 16
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
-SOURCE_TIMEOUT = 5.0
+SOURCE_TIMEOUT = float(os.getenv("FREE_NODES_SOURCE_TIMEOUT", "8"))
 TLS_TIMEOUT = 1.5
 MAX_LATENCY_MS = float(os.getenv("FREE_NODES_MAX_LATENCY_MS", "700"))
-TOP_LIMIT = max(20, int(os.getenv("FREE_NODES_TOP_LIMIT", "60")))
+TOP_LIMIT = max(1, int(os.getenv("FREE_NODES_TOP_LIMIT", "20")))
 PER_SOURCE_LIMIT = max(30, int(os.getenv("FREE_NODES_PER_SOURCE", "300")))
 PROBE_LIMIT = max(TOP_LIMIT, int(os.getenv("FREE_NODES_PROBE_LIMIT", "2000")))
 BAN_FAILS_THRESHOLD = 2
@@ -89,7 +90,7 @@ PRIORITY_SOURCE_PATTERNS = (
     "Hidashimora/free-vpn-anti-rkn",
     "zieng2/wl",
 )
-MAX_SOURCES_PER_RUN = max(5, int(os.getenv("FREE_NODES_MAX_SOURCES", "18")))
+MAX_SOURCES_PER_RUN = max(5, int(os.getenv("FREE_NODES_MAX_SOURCES", "60")))
 
 
 def _select_sources_for_run(sources: list[dict[str, str]], *, limit: int = MAX_SOURCES_PER_RUN) -> list[dict[str, str]]:
@@ -614,6 +615,8 @@ def collect_candidates(
                 continue
             if _is_dirty_link(link):
                 continue
+            if not _is_rf_compatible_link(link):
+                continue
             address = extract_host_port_sni(link)
             if address is None:
                 continue
@@ -857,27 +860,177 @@ def build_status_stats(
     }
 
 
-def _priority_tier(link: str) -> int:
-    """Lower is better: REALITY (pbk) > Hysteria2 > others."""
+POPULAR_RF_SNI = (
+    "yahoo.com", "www.yahoo.com",
+    "microsoft.com", "www.microsoft.com",
+    "apple.com", "www.apple.com",
+    "samsung.com", "www.samsung.com",
+    "google.com", "www.google.com",
+    "cloudflare.com", "www.cloudflare.com",
+    "cdn.discordapp.com", "discord.com",
+    "www.speedtest.net", "speedtest.net",
+    "github.com", "www.github.com",
+    "bing.com", "www.bing.com",
+)
+FAST_PORTS = {443, 8443, 2053, 2083, 2087, 2096, 80, 8080, 8880}
+SLOW_BLOCKED_PORTS = {22, 23, 25, 53, 110, 143, 445, 465, 587, 993, 995, 3389, 5060}
+
+
+def _link_query(link: str) -> dict[str, str]:
     try:
-        proto = (link_protocol(link) or "").lower()
-        if proto == "vless":
-            parsed = parse_vless(link, require_secure=False) or {}
-            sec = str(parsed.get("security") or "").lower()
-            pbk = str(parsed.get("pbk") or parsed.get("publicKey") or "").strip()
-            if not pbk:
-                from urllib.parse import parse_qsl
-                q = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True))
-                pbk = str(q.get("pbk") or q.get("publicKey") or "").strip()
-                if not sec:
-                    sec = str(q.get("security") or "").lower()
-            if sec == "reality" and pbk:
+        return dict(parse_qs(urlsplit((link or "").strip()).query, keep_blank_values=True))
+    except Exception:
+        return {}
+
+
+def _q1(q: dict[str, Any], *names: str) -> str:
+    for name in names:
+        v = q.get(name)
+        if isinstance(v, list):
+            if v and str(v[0]).strip():
+                return str(v[0]).strip()
+        elif isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
+
+
+def _rf_sni_bonus(sni: str) -> int:
+    s = (sni or "").strip().lower()
+    if not s:
+        return 0
+    for good in POPULAR_RF_SNI:
+        if s == good or s.endswith("." + good):
+            return 2
+    # Generic plausible public SNI is still better than empty/random junk.
+    if "." in s and not s.replace(".", "").isdigit():
+        return 1
+    return 0
+
+
+def _rf_proto_profile(link: str) -> dict[str, Any]:
+    """Return normalized protocol/profile fields for RF scoring/filtering."""
+    proto = (link_protocol(link) or "").lower()
+    q = _link_query(link)
+    sec = _q1(q, "security").lower()
+    net = _q1(q, "type", "net").lower() or "tcp"
+    sni = _q1(q, "sni", "servername", "peer", "host").lower()
+    pbk = _q1(q, "pbk", "publicKey")
+    sid = _q1(q, "sid", "shortId")
+    fp = _q1(q, "fp")
+    port = 0
+    host = ""
+    addr = extract_host_port_sni(link)
+    if addr:
+        host = (addr[0] or "").lower()
+        port = int(addr[1] or 0)
+        if not sni:
+            sni = (addr[2] or "").lower()
+    if proto == "vless":
+        parsed = parse_vless(link, require_secure=False) or {}
+        sec = (str(parsed.get("security") or sec) or "").lower()
+        net = (str(parsed.get("network") or net) or "tcp").lower()
+        if not sni:
+            sni = str(parsed.get("sni") or "").lower()
+    elif proto == "trojan":
+        parsed_t = parse_trojan(link, require_tls=False) or {}
+        if not sec:
+            sec = str(parsed_t.get("security") or "tls").lower()
+    elif proto in {"hysteria2", "hy2"}:
+        sec = "tls"
+        net = "hysteria2"
+    return {
+        "proto": proto,
+        "sec": sec,
+        "net": net,
+        "sni": sni,
+        "pbk": pbk,
+        "sid": sid,
+        "fp": fp,
+        "port": port,
+        "host": host,
+    }
+
+
+def _is_rf_compatible_link(link: str) -> bool:
+    """Filter out legacy/easily blocked profiles for RF (no TLS, bad ports, weak SS)."""
+    p = _rf_proto_profile(link)
+    proto = p["proto"]
+    sec = p["sec"]
+    port = int(p["port"] or 0)
+    net = p["net"]
+
+    if proto not in {"vless", "trojan", "hysteria2", "ss"}:
+        return False
+    if port in SLOW_BLOCKED_PORTS:
+        return False
+    # Block obviously bad/slow nonstandard ports except common web ports.
+    if port and port not in FAST_PORTS and port < 1024:
+        return False
+
+    if proto == "vless":
+        if sec not in {"reality", "tls"}:
+            return False
+        # Reality must have pbk; sid is strongly preferred.
+        if sec == "reality" and not p["pbk"]:
+            return False
+        # For RF, prefer WS/gRPC/XHTTP/TCP with TLS/Reality; block plain transport without TLS already excluded.
+        if net not in {"tcp", "ws", "grpc", "xhttp", "splithttp", "httpupgrade"}:
+            return False
+        return True
+
+    if proto == "trojan":
+        return sec == "tls"
+
+    if proto == "hysteria2":
+        # Hysteria2 can be useful, but keep as secondary.
+        return bool(p["host"] and port)
+
+    if proto == "ss":
+        # SS without TLS is often blocked in RF; keep only when explicitly enabled.
+        return os.getenv("FREE_NODES_ALLOW_SS", "0").strip().lower() in {"1", "true", "yes"}
+
+    return False
+
+
+def _priority_tier(link: str) -> int:
+    """Lower is better. RF preference: VLESS Reality (pbk+sid+popular SNI) > VLESS WS/gRPC+TLS > others."""
+    try:
+        p = _rf_proto_profile(link)
+        proto = p["proto"]
+        sec = p["sec"]
+        net = p["net"]
+        sni_bonus = _rf_sni_bonus(p["sni"])
+        has_pbk = bool(p["pbk"])
+        has_sid = bool(p["sid"])
+
+        if proto == "vless" and sec == "reality" and has_pbk:
+            # Best for RF: Reality with pbk+sid and popular SNI.
+            if has_sid and sni_bonus >= 2:
                 return 0
+            if has_sid and sni_bonus >= 1:
+                return 1
+            if has_sid:
+                return 2
+            return 3
+
+        if proto == "vless" and sec == "tls" and net in {"ws", "grpc", "httpupgrade", "xhttp", "splithttp"}:
+            # Strong RF transports (WS+TLS / gRPC+TLS etc.)
+            return 4 if sni_bonus >= 1 else 5
+
+        if proto == "vless" and sec == "tls" and net == "tcp":
+            return 6
+
+        if proto == "trojan" and sec == "tls":
+            return 7
+
         if proto in {"hysteria2", "hy2"}:
-            return 1
+            return 8
+
+        if proto == "ss":
+            return 9
     except Exception:
         pass
-    return 2
+    return 10
 
 
 def select_fastest_with_latencies(
@@ -1305,7 +1458,8 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
                     except Exception:
                         http_code = 0
                     size = out_path.stat().st_size if out_path.exists() else 0
-                    if dp.returncode == 0 and http_code in (200, 206) and size >= min(dl_bytes, 256 * 1024):
+                    min_required = min(dl_bytes, 300 * 1024)
+                    if dp.returncode == 0 and http_code in (200, 206) and size >= min_required:
                         dl_ok = True
                         break
                 except Exception:
