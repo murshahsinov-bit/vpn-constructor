@@ -98,3 +98,4 @@
 2026-12-18 18:18:57 +03:00 | test | node --check site/webapp/app.js OK; node --check alwaysdata/vless-ws.js OK.
 2026-12-18 18:18:57 +03:00 | config | Deployed worker taskovpn-edge version c0334c1d-62f7-42fb-b151-d5f5b20a4a8d; pages https://5e5463d8.taskovpn-sub.pages.dev.
 2026-12-18 18:18:57 +03:00 | note | Opened admin.alwaysdata.com and huggingface.co/new-space in OpenCode browser (both login-gated, no active session) - manual Alwaysdata upload/restart and HF Space creation required.
+2026-12-18 18:23:19 +03:00 | config | Alwaysdata admin session active (tasko). Triggered restart for site tasko.alwaysdata.net (#1123010) via admin UI; action recorded in Alwaysdata action history. Start command pulls fresh alwaysdata/vless-ws.js from GitHub main on boot. Verified: /health=ok, /stats={"ok":true,"activeConnections":0,"totalBandwidthMbps":20,"perClientMbps":20}. No secrets logged.
