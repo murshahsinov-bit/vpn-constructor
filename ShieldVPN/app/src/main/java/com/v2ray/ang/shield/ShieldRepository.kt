@@ -224,7 +224,15 @@ object ShieldRepository {
     }
 
     internal fun refreshRuRelayLinks() {
-        for (url in ShieldConfig.SNAPSHOT_MIRRORS) {
+        val preferred = runCatching { raceMirrorBase(2_500L) }.getOrNull()
+        val mirrors = mutableListOf<String>()
+        if (!preferred.isNullOrBlank()) {
+            val p = preferred.trimEnd('/')
+            mirrors.add("$p/generated/free_snapshot.json")
+            mirrors.add("$p/shared/active_mirrors.json") // harmless probe fallback if needed
+        }
+        mirrors.addAll(ShieldConfig.SNAPSHOT_MIRRORS)
+        for (url in mirrors.distinct()) {
             try {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 2_500
@@ -339,7 +347,15 @@ object ShieldRepository {
 
     internal fun refreshDpiPresets() {
         val localVersion = ShieldPrefs.dpiPresetsVersion()
-        for (url in ShieldConfig.DPI_PRESETS_MIRRORS) {
+        val preferred = runCatching { raceMirrorBase(2_500L) }.getOrNull()
+        val mirrors = mutableListOf<String>()
+        if (!preferred.isNullOrBlank()) {
+            val p = preferred.trimEnd('/')
+            mirrors.add("$p/shared/dpi_presets.json")
+            mirrors.add("$p/generated/free_snapshot.json")
+        }
+        mirrors.addAll(ShieldConfig.DPI_PRESETS_MIRRORS)
+        for (url in mirrors.distinct()) {
             try {
                 val text = fetchText(url, accept = "application/json,text/plain,*/*") ?: continue
                 val candidate = if (isTelegramWebPreviewUrl(url)) extractDpiPresetsJsonFromTelegramHtml(text) else text.trim()
@@ -379,6 +395,94 @@ object ShieldRepository {
         conn.disconnect()
         if (code !in 200..299 || text.isBlank()) return null
         return text
+    }
+
+    /**
+     * Fast parallel mirror ping-race (Promise.any equivalent) over active_mirrors.json.
+     * Timeout 2.5s per candidate; returns first healthy mirror base URL.
+     */
+    internal fun raceMirrorBase(timeoutMs: Long = 2_500L): String? {
+        val candidates = linkedSetOf<String>()
+        // Known manifest locations (static, RF-friendly first)
+        val manifestUrls = listOf(
+            "https://tasko.alwaysdata.net/shared/active_mirrors.json",
+            "https://murshahsinov-bit.github.io/vpn-constructor/shared/active_mirrors.json",
+            "https://murshahsinov-bit.github.io/taskovpn-mirror/shared/active_mirrors.json",
+            "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/shared/active_mirrors.json"
+        )
+        for (manifestUrl in manifestUrls) {
+            try {
+                val text = fetchText(manifestUrl, accept = "application/json,text/plain,*/*", timeoutMs = timeoutMs.toInt()) ?: continue
+                val active = extractJsonString(text, "active").trim().trimEnd('/')
+                if (active.startsWith("http")) candidates.add(active)
+                val urls = extractJsonStringArray(text, "url")
+                    .map { it.trim().trimEnd('/') }
+                    .filter { it.startsWith("http") }
+                // also parse "mirrors":[{"url":...}] manually by scanning objects
+                val objUrlRegex = Regex("\"url\"\\s*:\\s*\"(https?://[^\"]+)\"")
+                objUrlRegex.findAll(text).forEach { m ->
+                    val u = m.groupValues[1].trim().trimEnd('/')
+                    if (u.isNotBlank()) candidates.add(u)
+                }
+                if (candidates.isNotEmpty()) break
+            } catch (_: Throwable) {
+            }
+        }
+        // Fallback candidates if manifest unavailable
+        if (candidates.isEmpty()) {
+            candidates.addAll(listOf(
+                "https://tasko.alwaysdata.net",
+                "https://murshahsinov-bit.github.io/vpn-constructor",
+                "https://murshahsinov-bit.github.io/taskovpn-mirror",
+                "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main"
+            ))
+        }
+
+        val pool = Executors.newFixedThreadPool(candidates.size.coerceAtMost(6))
+        try {
+            val futures = candidates.map { base ->
+                pool.submit(Callable {
+                    val probe = when {
+                        base.contains("cdn.jsdelivr.net") || base.contains("github.io") -> "$base/shared/active_mirrors.json"
+                        else -> "$base/health"
+                    }
+                    val conn = (URL(probe).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = timeoutMs.toInt()
+                        readTimeout = timeoutMs.toInt()
+                        instanceFollowRedirects = true
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", AppConfig.SUBSCRIPTION_USER_AGENT)
+                    }
+                    val code = try { conn.responseCode } finally { conn.disconnect() }
+                    if (code in 200..399) base else throw IOException("bad_status_$code")
+                })
+            }
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            // Poll for first completed success (Promise.any equivalent)
+            while (System.nanoTime() < deadline) {
+                var allDone = true
+                for (f in futures) {
+                    if (f.isDone) {
+                        val ok = runCatching { f.get(0, TimeUnit.MILLISECONDS) }.getOrNull()
+                        if (!ok.isNullOrBlank()) return ok
+                    } else {
+                        allDone = false
+                    }
+                }
+                if (allDone) break
+                Thread.sleep(50)
+            }
+            // Last chance: return any completed success
+            for (f in futures) {
+                if (f.isDone) {
+                    val ok = runCatching { f.get() }.getOrNull()
+                    if (!ok.isNullOrBlank()) return ok
+                }
+            }
+            return null
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     /**

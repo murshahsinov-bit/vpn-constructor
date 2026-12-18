@@ -1,0 +1,35 @@
+﻿{
+  "version": 1,
+  "updated_at": "2026-04-11T00:00:00Z",
+  "active": "https://tasko.alwaysdata.net",
+  "mirrors": [
+    {
+      "name": "alwaysdata",
+      "url": "https://tasko.alwaysdata.net",
+      "health": "https://tasko.alwaysdata.net/health",
+      "type": "proxy",
+      "enabled": true
+    },
+    {
+      "name": "github-pages-main",
+      "url": "https://murshahsinov-bit.github.io/vpn-constructor",
+      "health": "https://murshahsinov-bit.github.io/vpn-constructor/shared/active_mirrors.json",
+      "type": "github-pages",
+      "enabled": true
+    },
+    {
+      "name": "github-pages-mirror",
+      "url": "https://murshahsinov-bit.github.io/taskovpn-mirror",
+      "health": "https://murshahsinov-bit.github.io/taskovpn-mirror/index.html",
+      "type": "github-pages",
+      "enabled": true
+    },
+    {
+      "name": "jsdelivr",
+      "url": "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main",
+      "health": "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/shared/active_mirrors.json",
+      "type": "cdn",
+      "enabled": true
+    }
+  ]
+}

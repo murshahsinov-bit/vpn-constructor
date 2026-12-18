@@ -3,9 +3,9 @@
 
 This validator takes already prefiltered links and checks them through real Xray
 workers in parallel:
-- real generate_204 reachability (Google/Cloudflare endpoints through tunnel)
-- real download probe (>= 300 KB by default)
-- Google/YouTube accessibility (no captcha/sorry/403/429 dirty exits)
+- real generate_204 reachability (YouTube/Google endpoints through tunnel)
+- no 300KB download requirement
+- simple alive ping check (HTTP 200/204)
 
 It sorts passed nodes by real measured latency and writes top-N (default 20)
 back to generated/free_snapshot.json.
@@ -39,10 +39,7 @@ PASS_STATUSES = {"passed", "semi-passed"}
 DEFAULT_PRESETS = ["google", "youtube"]
 DEFAULT_TIMEOUT_S = 240
 DEFAULT_WORKERS = 16
-DIRTY_MARKERS = (
-    "sorry/index", "captcha", "/sorry/", "unusual traffic",
-    "429 too many", "consent.youtube", "accounts.google.com/servicelogin",
-)
+DIRTY_MARKERS: tuple[str, ...] = ()
 Runner = Callable[..., Any]
 
 
@@ -58,22 +55,9 @@ def load_links(path: Path) -> tuple[dict[str, Any], list[str]]:
 
 
 def _is_dirty_result(item: dict[str, Any]) -> bool:
-    """Reject dirty exits: captcha/sorry, 403/429, or unexpected landing markers."""
-    hay = " ".join(
-        str(item.get(k, "") or "")
-        for k in ("body", "content", "title", "url", "final_url", "location", "error", "reason", "message")
-    ).lower()
-    if any(m in hay for m in DIRTY_MARKERS):
-        return True
+    """Simple alive check: reject only when explicit non-200/204 code is present."""
     code = str(item.get("status_code") or item.get("http_code") or item.get("code") or "").strip()
-    # Clean exit rule for Google/YouTube checks: only 200 (or 204) without captcha/sorry redirect.
     if code and code not in {"200", "204"}:
-        if code in {"301", "302", "303", "307", "308", "403", "429"}:
-            return True
-    if code in {"429", "403"}:
-        return True
-    final_url = str(item.get("final_url") or item.get("location") or item.get("url") or "").lower()
-    if (("google." in final_url or "youtube." in final_url or "youtu.be" in final_url) and ("/sorry/" in final_url or "captcha" in final_url)):
         return True
     return False
 
@@ -187,23 +171,7 @@ def run_validation(
         # Validation ran but no nodes passed presets; keep original as inconclusive fallback.
         return list(links), True
 
-    # Extra gate: real 500KB download through tunnel (cp.cloudflare.com/speed.cloudflare.com path)
-    # to satisfy "TLS + 500KB download + Google/YouTube no captcha/403/429" for Auto top pool.
-    xray_bin = os.getenv("XRAY_BIN") or _find_xray_bin()
-    curl_bin = shutil.which("curl") or shutil.which("curl.exe")
-    if xray_bin and curl_bin and current:
-        dl_ok: list[str] = []
-        base_port = 24000
-        for i, link in enumerate(current[:40]):
-            ok, _lat = _xray_generate204_one(link, xray_bin, base_port + (i % 20), timeout_s=12)
-            if ok:
-                dl_ok.append(link)
-            if len(dl_ok) >= 30:
-                break
-        if dl_ok:
-            current = dl_ok
-        # if none passed download gate but presets passed, keep presets result (fail-open for CI stability)
-
+    # Download gate removed (simple 200/204 ping only).
     return current, True
 
 
@@ -214,13 +182,13 @@ def validate_with_real_xray(
     workers: int = 12,
     timeout_s: int = 18,
     top_n: int = 20,
-    min_download_bytes: int = 300 * 1024,
+    min_download_bytes: int = 0,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Validate links with real Xray workers in parallel.
 
     Checks per node:
-    - generate_204 reachability through Xray tunnel (Google/Cloudflare)
-    - download probe >= min_download_bytes (default 300 KB)
+    - generate_204 reachability through Xray tunnel (YouTube/Google), HTTP 200/204
+    - no download/300KB requirement
     Returns (passed_items_sorted_by_latency, ok).
     """
     if not links:
@@ -230,9 +198,9 @@ def validate_with_real_xray(
     if not xray or not curl_bin:
         return [], False
 
-    # Ensure download probe threshold is at least requested value.
-    os.environ.setdefault("FREE_NODES_DL_BYTES", str(max(300 * 1024, int(min_download_bytes))))
-    os.environ.setdefault("FREE_NODES_DL_TIMEOUT_SEC", "6")
+    # No download gate: keep liveness-only ping.
+    os.environ.setdefault("FREE_NODES_DL_BYTES", "0")
+    os.environ.setdefault("FREE_NODES_DL_TIMEOUT_SEC", "1")
 
     max_workers = max(1, min(15, int(workers or 12)))
     candidates = list(links)

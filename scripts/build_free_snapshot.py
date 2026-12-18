@@ -1418,53 +1418,15 @@ def _xray_generate204_one(link: str, xray_bin: str, socks_port: int, timeout_s: 
 
             ok = False
             latency = None
-            # HTTPS first; on Windows schannel-through-SOCKS failures (rc 35) fall back to plain HTTP
-            # so the gate still measures real tunnel liveness instead of returning false negatives.
+            # Simple alive ping check: HTTP 200/204 on YouTube/Google generate_204 only.
             for probe_url in (
+                "https://www.youtube.com/generate_204",
                 "https://www.gstatic.com/generate_204",
-                "https://cp.cloudflare.com/generate_204",
-                "http://cp.cloudflare.com/generate_204",
-                "http://www.gstatic.com/generate_204",
             ):
                 ok, latency, _code = _probe_url(probe_url, timeout_s)
                 if ok:
                     break
             if not ok:
-                return (False, None)
-
-            # #4 active probe: download 500 KB chunk through tunnel (timeout 4s).
-            # Drops nodes where TCP/TLS handshakes pass but real transfer stalls (mobile/RF).
-            dl_timeout = max(2, int(os.getenv("FREE_NODES_DL_TIMEOUT_SEC", "4")))
-            dl_bytes = max(128 * 1024, int(os.getenv("FREE_NODES_DL_BYTES", str(512 * 1024))))
-            dl_urls = [
-                f"https://speed.cloudflare.com/__down?bytes={dl_bytes}",
-                f"https://cp.cloudflare.com/__down?bytes={dl_bytes}",
-                f"http://speed.cloudflare.com/__down?bytes={dl_bytes}",
-                f"http://cp.cloudflare.com/__down?bytes={dl_bytes}",
-                "https://proof.ovh.net/files/1Mb.dat",
-                "http://proof.ovh.net/files/1Mb.dat",
-            ]
-            dl_ok = False
-            for dl_url in dl_urls:
-                try:
-                    out_path = Path(tmp) / "chunk.bin"
-                    # -r limits range for the OVH file; cloudflare endpoint honors bytes param.
-                    range_arg = ["-r", f"0-{dl_bytes - 1}"] if "proof.ovh.net" in dl_url else []
-                    dl_cmd = [curl, "-sS", "-L", "-m", str(dl_timeout), "--socks5-hostname", f"127.0.0.1:{socks_port}", *range_arg, "-o", str(out_path), "-w", "%{http_code}", dl_url]
-                    dp = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=dl_timeout + 5)
-                    http_code = 0
-                    try:
-                        http_code = int((dp.stdout or "").strip()[-3:])
-                    except Exception:
-                        http_code = 0
-                    size = out_path.stat().st_size if out_path.exists() else 0
-                    min_required = min(dl_bytes, 300 * 1024)
-                    if dp.returncode == 0 and http_code in (200, 206) and size >= min_required:
-                        dl_ok = True
-                        break
-                except Exception:
-                    continue
-            if not dl_ok:
                 return (False, None)
 
             return (True, round(latency, 1))
@@ -1526,7 +1488,6 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                     items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
                     allowed = set(links)
                     passed = set()
-                    dirty_markers = ("sorry/index", "captcha", "/sorry/", "unusual traffic", "429 too many", "consent.youtube")
                     for item in items:
                         if not isinstance(item, dict):
                             continue
@@ -1534,34 +1495,14 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                         if status not in {"passed", "semi-passed"}:
                             continue
                         code = str(item.get("status_code") or item.get("http_code") or item.get("code") or "").strip()
-                        if code in {"403", "429", "301", "302", "303", "307", "308"}:
-                            continue
-                        hay = " ".join(str(item.get(k, "") or "") for k in ("body","content","title","url","final_url","location","error","reason","message")).lower()
-                        if any(m in hay for m in dirty_markers):
-                            continue
-                        final_url = str(item.get("final_url") or item.get("location") or item.get("url") or "").lower()
-                        if (("google." in final_url or "youtube." in final_url) and ("/sorry/" in final_url or "captcha" in final_url)):
+                        # Simple alive ping: accept 200/204 only (no captcha/sorry rejection).
+                        if code and code not in {"200", "204"}:
                             continue
                         link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
                         if link in allowed:
                             passed.add(link)
                     out = [l for l in links if l in passed][:max(30, target_ok)]
-                    # #4: xray-knife doesn't do 500KB transfer test; apply download probe on passed nodes.
-                    xray_bin = _find_xray_bin()
-                    if xray_bin and out and not (os.getenv("FREE_NODES_SKIP_DL_PROBE", "0").strip().lower() in {"1", "true", "yes"}):
-                        dl_checked: list[str] = []
-                        base_port = 21000 + random.randint(0, 300)
-                        for i, link in enumerate(out[:40]):
-                            if _build_deadline_exceeded():
-                                dl_checked.extend(out[i:])
-                                break
-                            ok, _lat = _xray_generate204_one(link, xray_bin, base_port + (i % 10), timeout_s=max(4, int(timeout_ms / 1000) + 2))
-                            if ok:
-                                dl_checked.append(link)
-                            if len(dl_checked) >= target_ok:
-                                break
-                        if dl_checked:
-                            out = dl_checked
+                    # No 300KB/speed gate: keep simple 200/204 alive check only.
                     try:
                         _PARTIAL_LINKS[:] = list(dict.fromkeys(out))
                         _save_partial_snapshot()

@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
 """Shared link filter for TASKO VPN subscription/node sources.
 
-Accepts only secure proxy profiles: VLESS with TLS/Reality, Trojan with TLS,
-Hysteria2/hy2, and Shadowsocks with strong AEAD ciphers.
-Rejects SSR, plain/insecure VMess, weak SS ciphers and links without security.
-
-When ``legacy=True`` only old VLESS/Trojan links without explicit security and
-VMess are allowed for backward compatibility. SSR/weak SS remain rejected.
+Accepts working proxy profiles: VLESS, Trojan, VMess, Shadowsocks (and Hysteria2/hy2).
+Parser is intentionally permissive; liveness is validated by the builder.
 """
 
 from __future__ import annotations
@@ -275,11 +271,14 @@ def parse_ss(link: str) -> dict[str, Any] | None:
 
 
 def parse_vmess(link: str) -> dict[str, Any] | None:
-    """Parse VMess only for legacy mode."""
+    """Parse VMess link (permissive; liveness checked by builder)."""
     if link_protocol(link) != "vmess":
         return None
     split = _split(link)
-    payload = json.loads(_decode_b64(unquote(split.username or "")) or _decode_b64(split.netloc) or "")
+    try:
+        payload = json.loads(_decode_b64(unquote(split.username or "")) or _decode_b64(split.netloc) or "{}")
+    except Exception:
+        return None
     if not isinstance(payload, dict) or not (payload.get("id") and (payload.get("add") or split.hostname)):
         return None
     host = str(payload.get("add") or split.hostname or "").lower()
@@ -299,17 +298,18 @@ def parse_vmess(link: str) -> dict[str, Any] | None:
 
 
 def is_supported_link(link: str, *, legacy: bool = False) -> bool:
-    """Return True when link is a supported secure profile."""
+    """Return True when link is a supported working profile."""
     protocol = link_protocol(link)
     if protocol == "vless":
-        return parse_vless(link, require_secure=not legacy) is not None
+        # Permissive: accept VLESS; runtime validation decides liveness.
+        return parse_vless(link, require_secure=False) is not None or parse_vless(link, require_secure=not legacy) is not None
     if protocol == "trojan":
-        return parse_trojan(link, require_tls=not legacy) is not None
+        return parse_trojan(link, require_tls=False) is not None or parse_trojan(link, require_tls=not legacy) is not None
     if protocol == "hysteria2":
         return parse_hy2(link) is not None
     if protocol == "ss":
         return parse_ss(link) is not None
-    if protocol == "vmess" and legacy:
+    if protocol == "vmess":
         try:
             return parse_vmess(link) is not None
         except (ValueError, TypeError):

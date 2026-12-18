@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Doctor mirror rotator.
+
+Checks mirrors listed in shared/active_mirrors.json, switches active mirror to
+the first healthy one, and (when GitHub Pages mirrors are unavailable) can
+create a fresh public GitHub Pages mirror repo via GitHub API.
+
+Environment:
+  GITHUB_TOKEN / GH_TOKEN   - token with repo permissions (optional but required for auto-create)
+  GITHUB_REPO_OWNER         - default: murshahsinov-bit
+  GITHUB_REPO_NAME          - default: vpn-constructor
+  DOCTOR_TIMEOUT_SEC        - per-request timeout (default: 8)
+  DOCTOR_CREATE_ON_PAGES_FAIL - "1" to create new GH Pages repo when all GH Pages mirrors are down (default: 1)
+
+No secrets are printed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+MIRRORS_FILE = ROOT / "shared" / "active_mirrors.json"
+SITE_MIRRORS_FILE = ROOT / "site" / "active_mirrors.json"
+TIMEOUT = float(os.getenv("DOCTOR_TIMEOUT_SEC", "8"))
+OWNER = (os.getenv("GITHUB_REPO_OWNER") or "murshahsinov-bit").strip()
+REPO = (os.getenv("GITHUB_REPO_NAME") or "vpn-constructor").strip()
+CREATE_ON_PAGES_FAIL = (os.getenv("DOCTOR_CREATE_ON_PAGES_FAIL", "1").strip().lower() not in {"0", "false", "no"})
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _log(msg: str) -> None:
+    print(f"[doctor] {msg}", flush=True)
+
+
+def _token() -> str:
+    return (os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN") or "").strip()
+
+
+def _load() -> dict[str, Any]:
+    if not MIRRORS_FILE.exists():
+        return {
+            "version": 1,
+            "updated_at": _now(),
+            "active": "https://tasko.alwaysdata.net",
+            "mirrors": [],
+        }
+    return json.loads(MIRRORS_FILE.read_text(encoding="utf-8"))
+
+
+def _save(data: dict[str, Any]) -> None:
+    data["updated_at"] = _now()
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    MIRRORS_FILE.write_text(text, encoding="utf-8")
+    SITE_MIRRORS_FILE.write_text(text, encoding="utf-8")
+
+
+def _http_status(url: str, *, method: str = "GET", timeout: float = TIMEOUT, headers: dict[str, str] | None = None, body: bytes | None = None) -> int:
+    req = Request(url, data=body, method=method)
+    req.add_header("User-Agent", "taskovpn-doctor/1.0")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            # Drain a tiny bit to ensure request completed.
+            try:
+                resp.read(64)
+            except Exception:
+                pass
+            return int(getattr(resp, "status", 200) or 200)
+    except HTTPError as e:
+        return int(getattr(e, "code", 0) or 0)
+    except (URLError, TimeoutError, OSError, ValueError):
+        return 0
+
+
+def check_mirror(m: dict[str, Any]) -> bool:
+    if not m.get("enabled", True):
+        return False
+    health = str(m.get("health") or m.get("url") or "").strip()
+    if not health:
+        return False
+    status = _http_status(health)
+    ok = 200 <= status < 400
+    _log(f"check {m.get('name','?')} status={status} ok={ok}")
+    return ok
+
+
+def _gh_api(method: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    token = _token()
+    if not token:
+        return 0, {"error": "no_token"}
+    url = f"https://api.github.com{path}"
+    body = None
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+    }
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+    req = Request(url, data=body, method=method, headers=headers)
+    req.add_header("User-Agent", "taskovpn-doctor/1.0")
+    try:
+        with urlopen(req, timeout=TIMEOUT) as resp:
+            raw = resp.read(65536).decode("utf-8", "ignore")
+            try:
+                data = json.loads(raw) if raw else {}
+            except Exception:
+                data = {"raw": raw[:500]}
+            return int(getattr(resp, "status", 200) or 200), data if isinstance(data, dict) else {"data": data}
+    except HTTPError as e:
+        raw = ""
+        try:
+            raw = e.read().decode("utf-8", "ignore")
+        except Exception:
+            raw = ""
+        try:
+            data = json.loads(raw) if raw else {}
+        except Exception:
+            data = {"raw": raw[:500]}
+        return int(getattr(e, "code", 0) or 0), data if isinstance(data, dict) else {"data": data}
+    except Exception as e:
+        return 0, {"error": type(e).__name__}
+
+
+def _run_git(args: list[str], *, cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=str(cwd or ROOT), text=True, capture_output=True, check=check)
+
+
+def _create_pages_repo() -> str | None:
+    """Create a fresh public GitHub Pages mirror repo and return its pages URL."""
+    token = _token()
+    if not token:
+        _log("skip create pages repo: no GITHUB_TOKEN")
+        return None
+
+    ts = int(time.time())
+    name = f"taskovpn-node-{ts}"
+    _log(f"creating public repo {OWNER}/{name}")
+    status, data = _gh_api("POST", "/user/repos", {
+        "name": name,
+        "description": "TASKO VPN mirror node (auto-created)",
+        "private": False,
+        "auto_init": True,
+        "has_issues": False,
+        "has_projects": False,
+        "has_wiki": False,
+    })
+    if status not in (200, 201):
+        # Fallback for org/user endpoint differences
+        status2, data2 = _gh_api("POST", f"/orgs/{OWNER}/repos", {
+            "name": name,
+            "description": "TASKO VPN mirror node (auto-created)",
+            "private": False,
+            "auto_init": True,
+        })
+        if status2 not in (200, 201):
+            _log(f"repo create failed status={status}/{status2}")
+            return None
+        data = data2
+
+    default_branch = str(data.get("default_branch") or "main")
+
+    # Enable GitHub Pages (legacy/build_type workflow for main branch root)
+    status_pages, _ = _gh_api("POST", f"/repos/{OWNER}/{name}/pages", {
+        "source": {"branch": default_branch, "path": "/"},
+        "build_type": "legacy",
+    })
+    if status_pages not in (200, 201, 202, 204, 409):
+        # Try newer schema
+        _gh_api("POST", f"/repos/{OWNER}/{name}/pages", {
+            "build_type": "legacy",
+            "source": {"branch": default_branch, "path": "/"},
+        })
+
+    # Push minimal mirror content (index.html + active_mirrors.json) using git.
+    # We avoid printing token; embed in URL only for local git command env.
+    work = ROOT / ".tmp" / f"mirror-{name}"
+    work.parent.mkdir(parents=True, exist_ok=True)
+    if work.exists():
+        # best-effort cleanup
+        try:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+        except Exception:
+            pass
+    clone_url = f"https://x-access-token:{token}@github.com/{OWNER}/{name}.git"
+    r = _run_git(["clone", "--depth", "1", clone_url, str(work)])
+    if r.returncode != 0:
+        _log("git clone failed for new mirror repo")
+        return None
+
+    # Minimal static mirror payload: index + shared/site active_mirrors.json
+    (work / "index.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='0; url=./site/'>"
+        "<title>TASKO VPN Mirror</title></head><body>Mirror</body></html>\n",
+        encoding="utf-8",
+    )
+    (work / "shared").mkdir(parents=True, exist_ok=True)
+    (work / "site").mkdir(parents=True, exist_ok=True)
+    mirrors_payload = _load()
+    # Point active to this mirror itself so clients can discover it.
+    mirror_url = f"https://{OWNER}.github.io/{name}"
+    mirrors_payload["active"] = mirror_url
+    # Ensure this mirror is present in list.
+    mirrors = [m for m in mirrors_payload.get("mirrors", []) if isinstance(m, dict)]
+    if not any(str(m.get("url", "")).rstrip("/") == mirror_url for m in mirrors):
+        mirrors.insert(0, {
+            "name": name,
+            "url": mirror_url,
+            "health": f"{mirror_url}/index.html",
+            "type": "github-pages",
+            "enabled": True,
+            "auto_created": True,
+        })
+    mirrors_payload["mirrors"] = mirrors
+    payload_text = json.dumps(mirrors_payload, ensure_ascii=False, indent=2) + "\n"
+    (work / "shared" / "active_mirrors.json").write_text(payload_text, encoding="utf-8")
+    (work / "site" / "active_mirrors.json").write_text(payload_text, encoding="utf-8")
+    # Copy current static site for mirror browsing (best-effort, small)
+    try:
+        import shutil
+        src_site = ROOT / "site"
+        if src_site.exists():
+            # copytree into work/site (already exists) - copy contents
+            for item in src_site.iterdir():
+                dst = work / "site" / item.name
+                if item.is_dir():
+                    if dst.exists():
+                        shutil.rmtree(dst, ignore_errors=True)
+                    shutil.copytree(item, dst)
+                else:
+                    shutil.copy2(item, dst)
+    except Exception:
+        pass
+
+    _run_git(["add", "-A"], cwd=work)
+    _run_git(["config", "user.email", "doctor@users.noreply.github.com"], cwd=work)
+    _run_git(["config", "user.name", "TASKO Doctor"], cwd=work)
+    c = _run_git(["commit", "-m", "chore: init mirror node"], cwd=work)
+    if c.returncode != 0:
+        # maybe nothing to commit
+        pass
+    p = _run_git(["push", "origin", f"HEAD:{default_branch}"], cwd=work)
+    if p.returncode != 0:
+        _log("git push failed for new mirror repo")
+        return None
+
+    # Best-effort: request pages build
+    _gh_api("POST", f"/repos/{OWNER}/{name}/pages/builds", None)
+
+    return mirror_url
+
+
+def main() -> int:
+    data = _load()
+    mirrors = [m for m in (data.get("mirrors") or []) if isinstance(m, dict)]
+    if not mirrors:
+        _log("no mirrors configured")
+        return 1
+
+    statuses: list[tuple[dict[str, Any], bool]] = []
+    for m in mirrors:
+        statuses.append((m, check_mirror(m)))
+
+    healthy = [m for m, ok in statuses if ok]
+    healthy_pages = [m for m, ok in statuses if ok and str(m.get("type")) == "github-pages"]
+
+    current_active = str(data.get("active") or "").strip().rstrip("/")
+    current_ok = any(ok and str(m.get("url") or "").rstrip("/") == current_active for m, ok in statuses)
+
+    chosen = None
+    if current_ok:
+        chosen = current_active
+        _log(f"active mirror still healthy: {chosen}")
+    elif healthy:
+        # Prefer non-CDN proxy first, then github pages, then cdn
+        def _rank(m: dict[str, Any]) -> int:
+            t = str(m.get("type") or "")
+            if t == "proxy":
+                return 0
+            if t == "github-pages":
+                return 1
+            return 2
+        healthy_sorted = sorted(healthy, key=_rank)
+        chosen = str(healthy_sorted[0].get("url") or "").strip().rstrip("/")
+        _log(f"switching active mirror to: {chosen}")
+    else:
+        _log("no healthy mirrors found")
+
+    # If no healthy GH Pages mirrors, create a new one.
+    if not healthy_pages and CREATE_ON_PAGES_FAIL:
+        new_url = _create_pages_repo()
+        if new_url:
+            new_url = new_url.rstrip("/")
+            # refresh list in data (may have been updated inside creator)
+            data = _load()
+            mirrors = [m for m in (data.get("mirrors") or []) if isinstance(m, dict)]
+            if not any(str(m.get("url") or "").rstrip("/") == new_url for m in mirrors):
+                mirrors.insert(0, {
+                    "name": new_url.rsplit("/", 1)[-1],
+                    "url": new_url,
+                    "health": f"{new_url}/index.html",
+                    "type": "github-pages",
+                    "enabled": True,
+                    "auto_created": True,
+                })
+                data["mirrors"] = mirrors
+            if not chosen:
+                chosen = new_url
+            _log(f"new github pages mirror ready: {new_url}")
+
+    if chosen:
+        data["active"] = chosen
+    # Mark statuses
+    status_map = {str(m.get("name") or m.get("url")): ok for m, ok in statuses}
+    data["last_check"] = {"at": _now(), "status": status_map}
+    _save(data)
+    _log(f"active={data.get('active')} healthy={len(healthy)}/{len(mirrors)}")
+    return 0 if healthy or data.get("active") else 2
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130)

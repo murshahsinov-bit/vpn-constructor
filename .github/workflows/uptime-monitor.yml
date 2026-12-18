@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: uptime-monitor
@@ -16,8 +16,40 @@ jobs:
   ping:
     name: Check endpoints and alert
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+
+      - name: Rotate mirrors (doctor)
+        id: doctor
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCTOR_CREATE_ON_PAGES_FAIL: "1"
+        run: |
+          set -euo pipefail
+          python scripts/doctor_mirror_rotator.py || true
+          if ! git diff --quiet -- shared/active_mirrors.json site/active_mirrors.json; then
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit mirror rotation
+        if: steps.doctor.outputs.changed == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shared/active_mirrors.json site/active_mirrors.json
+          git commit -m "chore: rotate active mirror [doctor]" || exit 0
+          git push || true
+
       - name: Check health endpoints
         id: check
         shell: bash
@@ -49,6 +81,7 @@ jobs:
           check_url "Alwaysdata gateway /health" "https://tasko.alwaysdata.net/health"
           check_url "Cloudflare Worker /healthz" "https://taskovpn-edge.tabasaranbusinessman.workers.dev/healthz"
           check_url "GitHub Pages mirror" "https://murshahsinov-bit.github.io/vpn-constructor/site/"
+          check_url "Active mirror manifest" "https://murshahsinov-bit.github.io/vpn-constructor/shared/active_mirrors.json"
 
           # Ping all priority-pool nodes (keeps HF Spaces / Render free instances awake; detects dead nodes).
           # 1) Explicit health URLs secret (safe, no credentials)

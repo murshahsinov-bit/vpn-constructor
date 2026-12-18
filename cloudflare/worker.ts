@@ -459,23 +459,43 @@ async function githubUpsertFile(env: Env, path: string, contentText: string, mes
   return { ok:true };
 }
 
-async function publishPersonalSub(env: Env, token: string, plmn = ""): Promise<{ok:boolean; subId?:string; url?:string; reserve_url?:string; error?:string; skipped?:boolean}> {
-  // Publishes personal sub file to main so GitHub Pages serves it (primary) and jsDelivr mirrors it (reserve).
-  // Dynamic /sub/<token> remains the source of truth/fallback.
+async function publishGeneralIncyTemplate(env: Env, content: string): Promise<void> {
+  // Throttle: commit general template at most once per 6 hours.
+  try {
+    const cache = getCache();
+    const markerUrl = "https://internal.tasko.local/cache/incy-template-published-v1";
+    if (cache) {
+      const hit = await cache.match(new Request(markerUrl, { method: "GET" })).catch(() => null);
+      if (hit) return;
+    }
+    const r = await githubUpsertFile(env, "sub/incy.txt", content, "chore: update general incy template");
+    if (r.ok && cache) {
+      await cache.put(
+        new Request(markerUrl, { method: "GET" }),
+        new Response("1", { headers: { "cache-control": "max-age=21600", "content-type": "text/plain" } })
+      ).catch(() => null);
+    }
+  } catch {}
+}
+
+async function publishPersonalSub(env: Env, token: string, _plmn = ""): Promise<{ok:boolean; subId?:string; url?:string; reserve_url?:string; error?:string; skipped?:boolean}> {
+  // Personal subs are served dynamically via RF-accessible gateway (Alwaysdata -> Worker) with Cache API.
+  // No per-user GitHub commits to avoid repo spam.
   try {
     const clean = String(token || "").trim();
     if (!clean) return { ok: false, error: "empty_token" };
     const subId = await subFileIdForToken(clean);
-    const content = await buildIncySubscriptionContent(env, clean, plmn);
-    const r = await githubUpsertFile(env, `sub/${subId}`, content, `chore: update personal sub ${subId.slice(0,8)}`);
-    const primaryUrl = githubPagesSubUrl(subId);
-    const reserveUrl = jsdelivrSubUrl(subId);
-    if (!r.ok) return { ok:false, subId, url: primaryUrl, reserve_url: reserveUrl, error:r.error, skipped:r.skipped };
-    try { fetch(`https://purge.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`).catch(() => {}); } catch {}
-    return { ok:true, subId, url: primaryUrl, reserve_url: reserveUrl };
+    const primaryUrl = alwaysdataSubUrl(clean);
+    const reserveUrl = universalSubLink(clean, env);
+    return { ok:true, subId, url: primaryUrl, reserve_url: reserveUrl, skipped:true };
   } catch (e:any) {
     return { ok:false, error:String(e?.message||e) };
   }
+}
+
+function alwaysdataSubUrl(token: string): string {
+  const clean = String(token || "").trim();
+  return `https://tasko.alwaysdata.net/sub/${encodeURIComponent(clean)}`;
 }
 
 async function fetchSnapshotData(env: Env): Promise<any> {
@@ -2596,11 +2616,12 @@ async function handleLicense(req: Request, env: Env): Promise<Response> {
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
   };
-  let subscription_url = universalSubLink(String(token||""), env);
+  let subscription_url = alwaysdataSubUrl(String(token||""));
   let ios_url = subscription_url;
-  try { const sid = await subFileIdForToken(String(token||"")); if (sid) { subscription_url = jsdelivrSubUrl(sid); ios_url = subscription_url; } } catch {}
+  // Reserve (static) kept only as fallback reference; primary is dynamic RF gateway.
   out.subscription_url = subscription_url;
   out.ios_url = ios_url;
+  out.subscription_url_reserve = universalSubLink(String(token||""), env);
   return json(200, out, origin);
 }
 
@@ -2640,11 +2661,11 @@ async function handleActivate(req: Request, env: Env): Promise<Response> {
     days_left: Math.max(0, Math.ceil((exp * 1000 - Date.now()) / 86400000)),
     trial: payload.plan === "trial",
   };
-  let subscription_url = universalSubLink(String(token||""), env);
+  let subscription_url = alwaysdataSubUrl(String(token||""));
   let ios_url = subscription_url;
-  try { const sid = await subFileIdForToken(String(token||"")); if (sid) { subscription_url = githubPagesSubUrl(sid); ios_url = subscription_url; } } catch {}
   out.subscription_url = subscription_url;
   out.ios_url = ios_url;
+  out.subscription_url_reserve = universalSubLink(String(token||""), env);
   return json(200, out, origin);
 }
 
@@ -2654,14 +2675,10 @@ async function handleActivatePage(req: Request, env: Env, tokenFromPath: string)
   const token = tokenFromPath.trim();
   const detected = detectOperatorFromRequest(req);
   const deviceId = (new URL(req.url).searchParams.get("device_id") || "").trim();
-  // Primary: GitHub Pages (RF). Reserve: jsDelivr.
-  let subIncy = universalSubLink(String(token||""), env);
-  let subReserve = subIncy;
+  // Primary: RF-accessible dynamic gateway (Alwaysdata -> Worker, Cache API 10 min). Reserve: worker direct.
+  let subIncy = alwaysdataSubUrl(String(token||""));
+  let subReserve = universalSubLink(String(token||""), env);
   let subCompat = subIncy;
-  try {
-    const sid = await subFileIdForToken(token);
-    if (sid) { subIncy = githubPagesSubUrl(sid); subReserve = jsdelivrSubUrl(sid); subCompat = subIncy; }
-  } catch { /* fallback to universal link */ }
   const deepLink = `taskovpn://activate?token=${encodeURIComponent(token)}`;
   const incyDeep = `incy://import-subscription?url=${encodeURIComponent(subIncy)}`;
   const subB64 = btoa(subIncy).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -4464,7 +4481,7 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
     if (!token) continue;
     let primaryUrl = universalSubLink(token, env);
     let reserveUrl = universalSubLink(token, env);
-    try { const sid = await subFileIdForToken(token); primaryUrl = githubPagesSubUrl(sid); reserveUrl = jsdelivrSubUrl(sid); } catch {}
+    primaryUrl = alwaysdataSubUrl(token); reserveUrl = universalSubLink(token, env);
     activeLicense = { ...l, cdn_url: primaryUrl, reserve_url: reserveUrl, source: (l as any).source || "paid" };
     break;
   }
@@ -4955,15 +4972,14 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     if (!uid) return tgSend(env, chatId, "Формат: /admin issue m3 90 123456");
     const lic = await issueLicenseToken(env, plan, days, uid, "any");
     const token = String((lic as any)?.token || "");
-    let primary = token ? universalSubLink(token, env) : (env.SUBSCRIPTION_BASE_URL || TG_SITE_URL).replace(/\/+$/, "");
+    let primary = token ? alwaysdataSubUrl(token) : (env.SUBSCRIPTION_BASE_URL || TG_SITE_URL).replace(/\/+$/, "");
     if (token) {
-      try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
       publishPersonalSub(env, token, "").catch(() => null);
     }
     return tgSend(env, chatId, [
       `Лицензия выдана пользователю ${escapeHtml(uid)}.`,
       `Тариф: ${plan.toUpperCase()}, дней: ${days}`,
-      `Ссылка подписки (jsDelivr, РФ):`,
+      `Ссылка подписки (РФ-шлюз, динамическая):`,
       `<code>${escapeHtml(primary)}</code>`,
     ].join("\n"));
   }
@@ -5265,7 +5281,7 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
         if (botToken) {
           let primary = sub;
           let reserve = sub;
-          try { const sid = await subFileIdForToken(String(lic.token || "")); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch {}
+          primary = alwaysdataSubUrl(String(lic.token || "")); reserve = universalSubLink(String(lic.token || ""), env);
           const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n${primary}`;
           await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false, reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}]] } }) });
         }
@@ -5685,7 +5701,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
               publishPersonalSub(env, token, "").catch(()=>null);
               let primary = universalSubLink(token, env);
               let reserve = primary;
-              try { const sid = await subFileIdForToken(token); primary = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); }
+              primary = alwaysdataSubUrl(token);
               reserve = universalSubLink(token, env);
               await tgSend(env, chatId, `Оплата получена. Подписка TASKO VPN активирована.
 Тариф: ${plan.toUpperCase()}
@@ -5794,7 +5810,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           await publishPersonalSub(env, token, "").catch(()=>null);
           let primary = universalSubLink(token, env);
           let reserve = primary;
-          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
+          primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
           const direct = buildDirectVlessQuickStartLink(env, token);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
           const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
@@ -5826,7 +5842,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             await publishPersonalSub(env, token, "").catch(()=>null);
             let primary = universalSubLink(token, env);
             let reserve = primary;
-            try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
+            primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
             const direct = buildDirectVlessQuickStartLink(env, token);
             subLine = `
 Универсальная ссылка (iPhone, Android, Windows, macOS):
@@ -5877,7 +5893,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             const token = String(lic.license_key);
             primary = universalSubLink(token, env);
             reserve = primary;
-            try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
+            primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
             direct = buildDirectVlessQuickStartLink(env, token);
           }
           await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
@@ -5901,7 +5917,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic?.license_key && String(lic.status||"active") === "active") {
           const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
-          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); } catch {}
+          primary = alwaysdataSubUrl(token);
           await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
@@ -5943,7 +5959,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic?.license_key && String(lic.status||"active") === "active") {
           const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
-          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); } catch {}
+          primary = alwaysdataSubUrl(token);
           await tgEdit(env, chatId, msgId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔗 Моя подписка", callback_data:"mine"}]] } });
         } else {
           await tgEdit(env, chatId, msgId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка для подключения.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"В меню", callback_data:"menu"}]] } });
@@ -6319,6 +6335,9 @@ export default {
         const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
         const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed, vlessOnly: !tasko }));
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
+        // Commit only general template sub/incy.txt at most once per 6 hours (no per-user commits).
+        const generalTemplate = prebuilt || bodyRaw;
+        try { void publishGeneralIncyTemplate(env, generalTemplate); } catch {}
         return subCachePut(cacheKey, body);
       }
       if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {

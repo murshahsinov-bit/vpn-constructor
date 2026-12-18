@@ -12,6 +12,11 @@
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
   const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
   const BOT_URL = "https://t.me/taskovpnbot";
+  const MIRROR_MANIFEST_PATHS = [
+    "./active_mirrors.json",
+    "../shared/active_mirrors.json",
+    "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/shared/active_mirrors.json",
+  ];
 
   // API base cascade for RF blocking of *.workers.dev:
   // 1) CUSTOM_API_DOMAIN (RF-accessible Alwaysdata proxy)
@@ -47,6 +52,94 @@
   function apiBase(){ return API_BASE_URLS[0] || WORKER_BASE; }
   const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
   const API_BASE = RAW_API_BASE || apiBase();
+
+  let _mirrorRacePromise = null;
+  let _mirrorRaceWinner = "";
+
+  async function _fetchJsonWithTimeout(url, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+    try {
+      const res = await fetch(url, { method: "GET", cache: "no-store", signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function loadActiveMirrors() {
+    for (const p of MIRROR_MANIFEST_PATHS) {
+      try {
+        const data = await _fetchJsonWithTimeout(p, 2500);
+        const mirrors = Array.isArray(data?.mirrors) ? data.mirrors : [];
+        const out = [];
+        const active = normalizeBaseUrl(data?.active || "");
+        if (active) out.push(active);
+        for (const m of mirrors) {
+          if (!m || m.enabled === false) continue;
+          const b = normalizeBaseUrl(m.url || "");
+          if (b) out.push(b);
+        }
+        if (out.length) return Array.from(new Set(out));
+      } catch (_) { /* try next */ }
+    }
+    return [];
+  }
+
+  async function raceMirrorBases(bases, timeoutMs = 2500) {
+    const candidates = Array.from(new Set((bases || []).map(normalizeBaseUrl).filter(Boolean)));
+    if (!candidates.length) return "";
+    if (candidates.length === 1) return candidates[0];
+
+    const probes = candidates.map((base) => new Promise((resolve, reject) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => { ctrl.abort(); reject(new Error("timeout")); }, timeoutMs);
+      // Use /health on API hosts, and a cheap GET on static mirrors.
+      const probeUrl = base.includes("cdn.jsdelivr.net") || base.includes("github.io")
+        ? (base + "/shared/active_mirrors.json")
+        : (base + "/health");
+      fetch(probeUrl, { method: "GET", cache: "no-store", signal: ctrl.signal, mode: "cors" })
+        .then((res) => {
+          clearTimeout(timer);
+          if (res && (res.ok || res.status === 204)) resolve(base);
+          else reject(new Error("bad_status"));
+        })
+        .catch((e) => { clearTimeout(timer); reject(e); });
+    }));
+
+    try {
+      return await Promise.any(probes);
+    } catch (_) {
+      return candidates[0];
+    }
+  }
+
+  async function getPreferredApiBases() {
+    if (RAW_API_BASE) return [normalizeBaseUrl(RAW_API_BASE)].filter(Boolean);
+    if (_mirrorRaceWinner) {
+      const rest = API_BASE_URLS.filter((b) => b !== _mirrorRaceWinner);
+      return [_mirrorRaceWinner, ...rest];
+    }
+    if (!_mirrorRacePromise) {
+      _mirrorRacePromise = (async () => {
+        const manifestBases = await loadActiveMirrors();
+        const merged = [];
+        const push = (v) => { const b = normalizeBaseUrl(v); if (b && !merged.includes(b)) merged.push(b); };
+        for (const b of manifestBases) push(b);
+        for (const b of API_BASE_URLS) push(b);
+        const winner = await raceMirrorBases(merged, 2500);
+        _mirrorRaceWinner = winner || "";
+        return _mirrorRaceWinner;
+      })().catch(() => "");
+    }
+    const winner = await _mirrorRacePromise;
+    const merged = [];
+    const push = (v) => { const b = normalizeBaseUrl(v); if (b && !merged.includes(b)) merged.push(b); };
+    if (winner) push(winner);
+    for (const b of API_BASE_URLS) push(b);
+    return merged.length ? merged : API_BASE_URLS.slice();
+  }
   const qs = new URLSearchParams(location.search);
   const state = {
     initData: tg?.initData || "",
@@ -78,10 +171,21 @@
     const host = String(location.hostname || "").toLowerCase();
 
     // Build candidate bases. If explicit RAW_API_BASE was provided, honor it first.
-    const bases = [];
+    // Otherwise use parallel mirror ping-race (Promise.any, 2.5s) over shared/active_mirrors.json.
+    let bases = [];
     const pushBase = (v) => { const b = normalizeBaseUrl(v); if (b && !bases.includes(b)) bases.push(b); };
-    if (RAW_API_BASE) pushBase(RAW_API_BASE);
-    for (const b of API_BASE_URLS) pushBase(b);
+    if (RAW_API_BASE) {
+      pushBase(RAW_API_BASE);
+    } else if (isApiPath) {
+      try {
+        const raced = await getPreferredApiBases();
+        for (const b of raced) pushBase(b);
+      } catch (_) {
+        for (const b of API_BASE_URLS) pushBase(b);
+      }
+    } else {
+      for (const b of API_BASE_URLS) pushBase(b);
+    }
     // If running on pages.dev and no explicit base, prefer worker/custom cascade; same-origin not used for /api.
     if (!bases.length && host.endsWith(".pages.dev")) pushBase(WORKER_BASE);
     if (!bases.length) pushBase("");
