@@ -507,3 +507,11 @@ ode --check alwaysdata/vless-ws.js OK.
 - Deploy: worker `taskovpn-edge` version `c0334c1d-62f7-42fb-b151-d5f5b20a4a8d`; pages `https://5e5463d8.taskovpn-sub.pages.dev`.
 - Browser: opened `https://admin.alwaysdata.com/` and `https://huggingface.co/new-space` in OpenCode browser; both login-gated (no active session). Manual actions required.
 - Safety: 4 VIP family m12 (3650 days) untouched; `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-18 UI hotfix: webapp mojibake + Telegram callback buttons (this session)
+- Fixed mojibake in `site/webapp/index.html` (Russian strings were UTF-8 bytes mis-decoded as CP866; emojis/₽ also broken). File normalized to clean UTF-8 without BOM. `site/webapp/app.js` and `site/webapp/src/app.ts` had no mojibake markers.
+- Fixed Telegram inline-button responsiveness in `cloudflare/worker.ts`: callback handler now always answers callback, uses safe edit (caption/text fallback via `tgEdit`), and handles `buy/plan/paymenu/pay/mine/trial/faq/help/promo/menu/quickkey/downloads/ai/ref/payout/admin`. Removed duplicate `cq.id` answer bug on quickkey.
+- Reply keyboard compacted to `📱 Меню / 🔑 Моя подписка` (`tgReplyKeyboard`).
+- Checks: `node --check site/webapp/app.js` OK; UTF-8 decode scan for `site/*` and `cloudflare/src`+`worker.ts` = 0 bad.
+- Deploy: worker `taskovpn-edge` version `cc06a25d-71af-4f7f-a9a6-91b3b2779cbd`; pages `https://b986f969.taskovpn-sub.pages.dev`.
+- Safety: 4 VIP m12 (3650 days) untouched; `sub/` untouched; no secrets/.env/vendor/node_modules committed.
