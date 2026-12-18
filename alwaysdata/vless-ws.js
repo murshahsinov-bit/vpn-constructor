@@ -10,6 +10,7 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const net = require('net');
 const crypto = require('crypto');
 
@@ -21,6 +22,8 @@ const WS_PATH = process.env.WS_PATH || '/ws';
 // no published Mbps bandwidth cap). Default is a conservative plan-based total budget.
 // Override via env TOTAL_BANDWIDTH_MBPS when a measured limit is available.
 const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 20));
+// RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
+const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev').replace(/\/+$/, '');
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)) {
   console.error('[vless-ws] VLESS_UUID env is missing or invalid');
@@ -354,6 +357,83 @@ class WsConnection {
   }
 }
 
+function shouldProxyPath(urlPath) {
+  const p = String(urlPath || '/');
+  return p === '/api' || p.startsWith('/api/') || p === '/sub' || p.startsWith('/sub/');
+}
+
+function proxyToEdge(req, res) {
+  let target;
+  try {
+    target = new URL(req.url || '/', API_PROXY_ORIGIN);
+  } catch (_) {
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('bad request');
+    return;
+  }
+
+  const hopByHop = new Set([
+    'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+    'te', 'trailer', 'transfer-encoding', 'upgrade', 'host'
+  ]);
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers || {})) {
+    const lk = k.toLowerCase();
+    if (hopByHop.has(lk) || v === undefined) continue;
+    headers[k] = v;
+  }
+  headers['host'] = target.host;
+  headers['x-forwarded-host'] = req.headers['host'] || '';
+  headers['x-forwarded-proto'] = 'https';
+  headers['x-forwarded-for'] = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : '';
+  headers['x-tasko-proxy'] = 'alwaysdata-edge';
+
+  const isHttps = target.protocol === 'https:';
+  const client = isHttps ? https : http;
+  const opts = {
+    protocol: target.protocol,
+    hostname: target.hostname,
+    port: target.port || (isHttps ? 443 : 80),
+    method: req.method || 'GET',
+    path: target.pathname + target.search,
+    headers,
+    timeout: 30000,
+  };
+
+  const upstream = client.request(opts, (upRes) => {
+    const outHeaders = {};
+    for (const [k, v] of Object.entries(upRes.headers || {})) {
+      const lk = k.toLowerCase();
+      if (hopByHop.has(lk) || lk === 'content-length') continue;
+      outHeaders[k] = v;
+    }
+    // Preserve origin content-length when present for non-chunked responses.
+    if (upRes.headers['content-length'] !== undefined) outHeaders['content-length'] = upRes.headers['content-length'];
+    res.writeHead(upRes.statusCode || 502, outHeaders);
+    upRes.pipe(res);
+    upRes.on('error', () => { try { res.destroy(); } catch (_) {} });
+  });
+
+  upstream.on('timeout', () => {
+    upstream.destroy(new Error('upstream timeout'));
+  });
+  upstream.on('error', (err) => {
+    if (res.headersSent) {
+      try { res.destroy(); } catch (_) {}
+      return;
+    }
+    res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'proxy_error', message: String(err && err.message || err) }));
+  });
+
+  req.on('error', () => { try { upstream.destroy(); } catch (_) {} });
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    upstream.end();
+  } else {
+    req.pipe(upstream);
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
@@ -369,6 +449,11 @@ const server = http.createServer((req, res) => {
     });
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(body);
+    return;
+  }
+  const pathOnly = String(req.url || '/').split('?')[0];
+  if (shouldProxyPath(pathOnly)) {
+    proxyToEdge(req, res);
     return;
   }
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

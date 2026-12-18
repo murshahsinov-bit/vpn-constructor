@@ -3,20 +3,21 @@
   try { if (tg) { tg.ready(); tg.expand?.(); } } catch (_) {}
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
-  // Собственный домен Cloudflare для доступа из РФ, когда *.workers.dev недоступен.
-  // Когда домен куплен/привязан, укажите его здесь (например "https://taskovpn.pp.ua").
+  // Собственный РФ-доступный API-домен (Alwaysdata проксирует /api/* и /sub/* на Cloudflare Worker).
   // Это единственное место для Mini App: при смене домена обновите только эту константу (или window.__TASKO_CUSTOM_API_DOMAIN__).
-  const CUSTOM_API_DOMAIN = "";
+  const CUSTOM_API_DOMAIN = "https://tasko.alwaysdata.net";
 
   const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
+  const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
   const BOT_URL = "https://t.me/taskovpnbot";
 
   // API base cascade for RF blocking of *.workers.dev:
-  // 1) CUSTOM_API_DOMAIN (own free domain attached to Cloudflare Custom Domains)
+  // 1) CUSTOM_API_DOMAIN (RF-accessible Alwaysdata proxy)
   // 2) workers.dev (default)
   // 3) static fallback via cdn.jsdelivr.net (read-only/static mappings where possible)
+  // 4) static fallback via independent GitHub Pages mirror repo (no third-party domain)
   function normalizeBaseUrl(v) {
     const s = String(v || "").trim().replace(/\/+$/, "");
     if (!s) return "";
@@ -38,6 +39,8 @@
     push(WORKER_BASE);
     // 3) static fallback via jsdelivr (only for GET-mappable static resources; POST will fail over to previous)
     push(JSDELIVR_STATIC_BASE);
+    // 4) independent GitHub Pages mirror (static-only reserve, no third-party domain registration)
+    push(GITHUB_PAGES_MIRROR_BASE);
     return out;
   }
   const API_BASE_URLS = buildApiBaseUrls();
@@ -96,9 +99,10 @@
       } finally { clearTimeout(timer); }
     }
 
-    // Static jsdelivr fallback can only serve GET static files; skip it for mutating/API calls that won't exist there.
+    // Static fallbacks (jsdelivr / GitHub Pages mirror) can only serve GET static files; skip for mutating/API calls.
     const filteredBases = bases.filter((b) => {
-      if (b.includes("cdn.jsdelivr.net") && method !== "GET") return false;
+      const isStaticOnly = b.includes("cdn.jsdelivr.net") || b.includes("github.io/taskovpn-mirror");
+      if (isStaticOnly && method !== "GET") return false;
       return true;
     });
 

@@ -53,6 +53,10 @@ ShieldVPN/app/src/main/assets/*.dat
 # local deploy secrets
 .secrets/
 
+# Node
+node_modules/
+**/node_modules/
+
 # Генерируемые/локальные артефакты
 web/subscriptions/
 bot-art-preview.html

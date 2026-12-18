@@ -479,3 +479,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - Deploy: worker taskovpn-edge version 77f1c373-915f-402b-8bb8-b658b5b80ea1; pages https://45e6618d.taskovpn-sub.pages.dev.
 - Browser: opened pp.ua registration (nic.ua) and Cloudflare Dashboard (workers-and-pages/custom domains area) for user.
 - Safety: 4 VIP family m12 (3650d) untouched; sub/ files not deleted; no secrets committed.
+
+## 2026-12-18 RF autonomy: Alwaysdata as RF-accessible API domain + second GitHub Pages mirror (this session)
+- `alwaysdata/vless-ws.js`: added transparent HTTP/HTTPS proxy for all `/api/*` and `/sub/*` to `https://taskovpn-edge.tabasaranbusinessman.workers.dev` (method/headers/body forwarded; hop-by-hop headers stripped; `X-Forwarded-*` set; /health and /stats preserved). `node --check` OK.
+- Primary `CUSTOM_API_DOMAIN` set to `https://tasko.alwaysdata.net` (workers.dev + cdn.jsdelivr.net remain as fallbacks): `site/webapp/app.js`, `site/app.js`, `ShieldVPN/.../ShieldConfig.kt`.
+- Second independent mirror repo created: `murshahsinov-bit/taskovpn-mirror` (public). Contents: minimal `index.html`, `sub/` copy (14 files), `.github/workflows/sync-sub.yml` (syncs sub/ from main repo), `.github/workflows/pages.yml` (GitHub Pages deploy). Pages enabled (workflow build): `https://murshahsinov-bit.github.io/taskovpn-mirror/`.
+- Code reserve wired: webapp API cascade includes `https://murshahsinov-bit.github.io/taskovpn-mirror` as static GET fallback; ShieldConfig adds `GITHUB_PAGES_MIRROR2_BASE` and includes mirror sub/incy URLs in subscription fallback cascade.
+- Alwaysdata admin (`https://admin.alwaysdata.com/`) opened in OpenCode browser: login form shown, no authorized session in managed browser. File upload/restart NOT performed from this session (manual action required). Live check (current server): `curl https://tasko.alwaysdata.net/health` => `ok`; `curl https://tasko.alwaysdata.net/stats` => `{"ok":true,"activeConnections":0,"totalBandwidthMbps":20,"perClientMbps":20}`. The new /api/*,/sub/* proxy code is in repo but needs upload+restart on Alwaysdata to become live.
+- Checks: `node --check alwaysdata/vless-ws.js`, `site/webapp/app.js`, `site/app.js` all exit 0.
+- Deploy: worker `taskovpn-edge` version `a74f5d21-24e4-44e1-97a2-99d84f50777e` (`https://taskovpn-edge.tabasaranbusinessman.workers.dev`). Pages `taskovpn-sub` => `https://3e355705.taskovpn-sub.pages.dev`.
+- Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650 days) in D1 untouched; no files deleted from `sub/`.

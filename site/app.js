@@ -2,9 +2,9 @@
 (function () {
   'use strict';
 
-  // Собственный домен Cloudflare для доступа из РФ, когда *.workers.dev недоступен.
-  // Когда домен куплен/привязан, укажите его здесь (например "https://taskovpn.pp.ua") или через window.__TASKO_CUSTOM_API_DOMAIN__.
-  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || '').trim().replace(/\/+$/, '');
+  // Собственный РФ-доступный API-домен (Alwaysdata проксирует /api/* и /sub/* на Cloudflare Worker).
+  // Можно переопределить через window.__TASKO_CUSTOM_API_DOMAIN__ или TASKO_CONFIG.customApiDomain.
+  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || 'https://tasko.alwaysdata.net').trim().replace(/\/+$/, '');
   if (CUSTOM_API_DOMAIN && !/^https?:\/\//i.test(CUSTOM_API_DOMAIN)) CUSTOM_API_DOMAIN = 'https://' + CUSTOM_API_DOMAIN.replace(/^\/+/, '');
 
   var BOT_URL = 'https://t.me/taskovpnbot';

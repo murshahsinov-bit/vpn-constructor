@@ -16,12 +16,13 @@ object ShieldConfig {
     const val JSDELIVR_MIRROR_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated"
     const val GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/generated"
     const val JSDELIVR_STATIC_FALLBACK_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main"
+    const val GITHUB_PAGES_MIRROR2_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror"
 
     /**
-     * Own free domain attached to Cloudflare Custom Domains (for RF where *.workers.dev is blocked).
-     * Set to full URL like "https://api.example.pp.ua" (or leave empty to disable).
+     * Own RF-accessible API domain (Alwaysdata proxies /api/* and /sub/* to Cloudflare Worker).
+     * Set to full URL like "https://tasko.alwaysdata.net" (or leave empty to disable).
      */
-    const val CUSTOM_API_DOMAIN: String = ""
+    const val CUSTOM_API_DOMAIN: String = "https://tasko.alwaysdata.net"
 
     /** Public Cloudflare endpoints used by the app. */
     val PANEL_FALLBACK_HOSTS = listOf(
@@ -107,6 +108,11 @@ object ShieldConfig {
             urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/$subId")
         }
         urls.add("https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt")
+        // 1b) Independent GitHub Pages mirror repo (second domain reserve, no third-party domain registration)
+        if (subId.isNotEmpty()) {
+            urls.add("$GITHUB_PAGES_MIRROR2_BASE/sub/$subId")
+        }
+        urls.add("$GITHUB_PAGES_MIRROR2_BASE/sub/incy.txt")
         // 2) GitHub Raw
         if (subId.isNotEmpty()) {
             urls.add("https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/$subId")
