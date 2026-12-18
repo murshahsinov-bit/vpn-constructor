@@ -30,10 +30,25 @@ function pickInvoiceUrl(data: any): string {
   ).trim();
 }
 
-async function rubToUsdt(amountRub: number): Promise<{ usdt: number; rateRubPerUsdt: number; source: string }> {
-  const rub = Math.max(0, Number(amountRub) || 0);
-  const fallbackRate = 95;
-  let rate = fallbackRate;
+const RUB_USDT_RATE_CACHE_URL = "https://cache.taskovpn.internal/rates/rub-usdt";
+const RUB_USDT_FALLBACK = 95;
+
+async function getRubPerUsdtRate(): Promise<{ rate: number; source: string }> {
+  const fallback = RUB_USDT_FALLBACK;
+  const cache = (globalThis as any).caches?.default;
+  const cacheKey = new Request(RUB_USDT_RATE_CACHE_URL, { method: "GET" });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const j: any = await hit.json().catch(() => ({}));
+        const r = Number(j?.rate || 0);
+        if (Number.isFinite(r) && r >= 50 && r <= 300) return { rate: r, source: String(j?.source || "cache") };
+      }
+    } catch {}
+  }
+
+  let rate = fallback;
   let source = "fallback";
   try {
     const resp = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=rub", {
@@ -49,9 +64,23 @@ async function rubToUsdt(amountRub: number): Promise<{ usdt: number; rateRubPerU
   } catch {
     // fallback
   }
+
+  if (cache) {
+    try {
+      const body = JSON.stringify({ rate, source, ts: Date.now() });
+      await cache.put(cacheKey, new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600" } }));
+    } catch {}
+  }
+  return { rate, source };
+}
+
+async function rubToUsdt(amountRub: number): Promise<{ usdt: number; rateRubPerUsdt: number; source: string }> {
+  const rub = Math.max(0, Number(amountRub) || 0);
+  const { rate, source } = await getRubPerUsdtRate();
+  const safeRate = (Number.isFinite(rate) && rate >= 50 && rate <= 300) ? rate : RUB_USDT_FALLBACK;
   // minimum 0.5 USDT, round to 2 decimals (safe for invoice)
-  const usdt = Math.max(0.5, Math.round((rub / rate) * 100) / 100);
-  return { usdt, rateRubPerUsdt: rate, source };
+  const usdt = Math.max(0.5, Math.round((rub / safeRate) * 100) / 100);
+  return { usdt, rateRubPerUsdt: safeRate, source };
 }
 
 export async function createXrocketInvoice(input: ProviderCreateInput): Promise<ProviderCreateResult> {

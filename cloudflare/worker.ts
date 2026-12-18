@@ -4,7 +4,7 @@
  * Uses D1, Cache API and GitHub snapshot.
  */
 import { createTaskoPayPayment, buildOrderId, parseMethod, parseCryptoSubProvider, parseCardSubProvider } from "./src/payments/router.ts";
-import { verifySnapexWebhook } from "./src/payments/snapex.ts";
+import { verifySnapexWebhook, confirmSnapexInvoicePaid } from "./src/payments/snapex.ts";
 import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
 import { createSnapexPayment } from "./src/payments/snapex.ts";
 import { verifyCrystalPayWebhook, crystalPayPaid, crystalPayAmountRub } from "./src/payments/crystalpay.ts";
@@ -1881,22 +1881,32 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     ? hardenVless(applyEmergencyCleanIp(normalizeEmergencyVless(priorityNodeRaw), env), 0, rotateFp, operatorFragment)
     : "";
 
-  // Fastest verified (generate_204-passed) node first; if nothing passed the real HTTP
-  // test, prefer the configured priority/Cloudflare bridge over a TLS-only node.
-  // When a priority pool is configured, the per-user selected node is the primary Auto choice.
-  const fastestVerified =
-    priorityNode ||
-    (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim() ||
-    emergencyNorm ||
-    regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
-  const fastNode = fastestVerified || pool[0] || "";
+  // Best verified free node from snapshot (generate_204-passed), then other free pool nodes.
+  const bestFreeVerified = (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim();
+  const bestFreeAny = bestFreeVerified || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
+  const freePoolEmpty = !bestFreeAny && ownFree.length === 0 && snapshotPreferredFiltered.length === 0;
+
+  // Pool split:
+  // - Paid subscribers: dedicated priority/Alwaysdata pool is guaranteed 1st.
+  // - Trial/free: best verified free nodes from free_snapshot.json are 1st in Auto;
+  //   priority/Alwaysdata is used only when free pool is empty, or for Direct (RU+AI) profile.
+  const autoPrimary = isPaid
+    ? (priorityNode || bestFreeVerified || emergencyNorm || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "")
+    : (bestFreeVerified || (freePoolEmpty ? priorityNode : "") || emergencyNorm || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "");
+  const fastNode = autoPrimary || pool[0] || "";
 
   // Confirmed-live nodes: generate_204-passed (not tlsFallback) and not demoted by crowdsourced score.
   const confirmedLivePool = snapshotTcp.filter((x) => !x.tlsFallback && !isDemotedNode(x.link)).map((x) => x.link);
   const hasConfirmedLive = confirmedLivePool.length > 0 || ownFree.some((l) => !isDemotedNode(l)) || !!priorityNode;
-  // Working gateway base (Alwaysdata/priority). Emergency CF bridge is paid-only.
-  const workingGatewayAll = priorityNode || fastNode || regular[0] || pool[0] || "";
-  const workingGateway = priorityNode || (isPaid ? emergencyNorm : "") || workingGatewayAll || "";
+  // Working gateway base. For paid it's priority/Alwaysdata; for trial it's free-first (priority only when free pool empty).
+  const workingGatewayAll = isPaid
+    ? (priorityNode || fastNode || regular[0] || pool[0] || "")
+    : (bestFreeAny || (freePoolEmpty ? priorityNode : "") || fastNode || regular[0] || pool[0] || "");
+  const workingGateway = isPaid
+    ? (priorityNode || emergencyNorm || workingGatewayAll || "")
+    : (bestFreeAny || (freePoolEmpty ? priorityNode : "") || (freePoolEmpty ? emergencyNorm : "") || workingGatewayAll || "");
+  // Direct (RU+AI) profile may use priority/Alwaysdata even for trial (per pool policy).
+  const directGateway = priorityNode || (isPaid ? emergencyNorm : "") || bestFreeAny || emergencyNorm || workingGatewayAll || "";
 
   const makeVlessVariant = (base: string, name: string, extra: Record<string, string>): string => {
     try {
@@ -2200,7 +2210,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // 5) Direct mode (RU + AI): Telegram via working proxy; rest RU direct + Smart-DNS
-  const antiDpiJson = buildAntiDpiRuDirectConfig((isPaid ? emergencyNorm : "") || fastNode || best || "");
+  // Trial users may use priority/Alwaysdata here (allowed exception); paid always preferred.
+  const antiDpiJson = buildAntiDpiRuDirectConfig(directGateway || fastNode || "");
   pushUnique(antiDpiJson + "#🚀 Прямой доступ (RU + ИИ)");
 
   const ordered: string[] = [];
@@ -2222,7 +2233,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
       })) continue;
       if (name.includes("Прямой доступ")) {
-        ordered.push(buildAntiDpiRuDirectConfig((isPaid ? emergencyNorm : "") || fastNode || bypassBase || fallbackLink || "") + "#" + name);
+        ordered.push(buildAntiDpiRuDirectConfig(directGateway || fallbackLink || "") + "#" + name);
       } else if (name.includes("Только Telegram")) {
         const tgProxy = fallbackLink ? buildVlessOutboundFromLink(fallbackLink, "tg-proxy") : null;
         if (tgProxy) {
@@ -2985,8 +2996,35 @@ async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContex
   try {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
     const verified = await verifySnapexWebhook(req, env);
-    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
-    const body: any = verified.body || {};
+    let body: any = verified.body || {};
+    let apiConfirmed = false;
+    if (!verified.ok) {
+      if ((verified as any).needsApiConfirmation) {
+        // Secret not configured: fail-closed by requiring API status confirmation.
+        const data0 = body?.data && typeof body.data === "object" ? body.data : body;
+        const invoiceId = String(data0?.invoice_id || data0?.id || data0?.payment_id || body?.invoice_id || body?.id || body?.payment_id || "").trim();
+        const confirmed = await confirmSnapexInvoicePaid(env, invoiceId);
+        if (!confirmed.ok || !confirmed.paid) {
+          console.warn("[snapex] webhook rejected: secret missing and API confirmation failed/not paid", JSON.stringify({ invoiceId, ok: confirmed.ok, paid: confirmed.paid, status: confirmed.status || "", err: confirmed.error || "" }).slice(0, 500));
+          return json(403, { error: "unverified_webhook" }, origin);
+        }
+        const confirmedRaw = confirmed.raw?.data && typeof confirmed.raw.data === "object" ? confirmed.raw.data : (confirmed.raw || {});
+        body = {
+          ...(body || {}),
+          data: {
+            ...(body?.data || {}),
+            ...confirmedRaw,
+            status: confirmed.status || "paid",
+            invoice_id: String(confirmedRaw?.invoice_id || confirmedRaw?.id || invoiceId || ""),
+            external_id: confirmed.externalId || String(confirmedRaw?.external_id || data0?.external_id || data0?.order_id || ""),
+            price_amount: confirmed.amountRub || Number(confirmedRaw?.price_amount ?? confirmedRaw?.amount ?? data0?.price_amount ?? data0?.amount ?? 0) || 0,
+          },
+        };
+        apiConfirmed = true;
+      } else {
+        return json(403, { error: verified.error || "invalid_signature" }, origin);
+      }
+    }
     const data = body?.data && typeof body.data === "object" ? body.data : body;
     const webhookId = String((verified as any)?.webhookId || "").trim();
     const txId = String(data?.invoice_id || data?.id || data?.payment_id || data?.transaction_id || body?.invoice_id || body?.id || body?.payment_id || body?.transaction_id || webhookId || "");
@@ -5529,12 +5567,15 @@ async function flushNodeReportBuffer(env: Env, force = false): Promise<{flushed:
 async function cleanupD1Retention(env: Env): Promise<void> {
   if (!env.DB) return;
   const now = Math.floor(Date.now() / 1000);
-  const cutoffUnix = now - 14 * 86400;
-  const cutoffDate = new Date(cutoffUnix * 1000).toISOString().slice(0, 10);
+  const cutoffUnix14 = now - 14 * 86400;
+  const cutoffUnix30 = now - 30 * 86400;
+  const cutoffDate14 = new Date(cutoffUnix14 * 1000).toISOString().slice(0, 10);
   // #11: keep free D1 under 500MB by deleting stale telemetry/usage rows.
-  await env.DB.prepare(`DELETE FROM node_reports WHERE created_at < ?1`).bind(cutoffUnix).run().catch(() => null);
-  await env.DB.prepare(`DELETE FROM hwid_daily WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
-  await env.DB.prepare(`DELETE FROM ai_daily_usage WHERE date < ?1`).bind(cutoffDate).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM node_reports WHERE created_at < ?1`).bind(cutoffUnix30).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM hwid_daily WHERE date < ?1`).bind(cutoffDate14).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM ai_daily_usage WHERE date < ?1`).bind(cutoffDate14).run().catch(() => null);
+  // Payments/log noise older than 30 days (keep recent history for support/debug).
+  await env.DB.prepare(`DELETE FROM payments_log WHERE created_at < ?1`).bind(cutoffUnix30).run().catch(() => null);
 }
 
 async function ensureNodeScoresTable(env: Env): Promise<void> {

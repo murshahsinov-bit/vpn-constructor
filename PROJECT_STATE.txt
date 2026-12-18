@@ -497,3 +497,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - No per-user sub commit spam: `cloudflare/worker.ts` `publishPersonalSub()` no longer commits `sub/<SUB_ID>` to GitHub. Personal sub primary URL is dynamic RF gateway `https://tasko.alwaysdata.net/sub/<TOKEN>` (Alwaysdata proxies to Worker; Worker serves via Cache API, max-age=600). General template `sub/incy.txt` publish throttled to once per 6h (`publishGeneralIncyTemplate`). Existing files in `sub/` not deleted.
 - Checks/deploy: `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK; `python -m py_compile scripts/doctor_mirror_rotator.py scripts/build_free_snapshot.py scripts/xray_http_validate.py shared/node_filter.py` OK. Worker deployed `taskovpn-edge` version `458487ce-f491-47ec-bc37-3dd323a750fc`. Pages deployed `https://09274fdf.taskovpn-sub.pages.dev`.
 - Safety: 4 VIP family m12 (3650 days) in D1 untouched; no secrets/.env/vendor/node_modules committed; old sub/ files not deleted.
+
+## 2026-12-18 Hardening: pool split + SnapEX fail-closed + rate cache + D1 retention (this session)
+- Pool split (`cloudflare/worker.ts`): trial/free users get best verified `free_snapshot.json` nodes first in Auto/Priority; `PRIORITY_VLESS_POOL`/Alwaysdata is used only when free pool is empty, or for the Direct (RU+AI) profile. Paid subscribers keep `PRIORITY_VLESS_POOL`/Alwaysdata as guaranteed 1st.
+- SnapEX webhook fail-closed (`cloudflare/src/payments/snapex.ts` + `cloudflare/worker.ts`): when `SNAPEX_WEBHOOK_SECRET` is set, missing/invalid signatures are rejected (403). When secret is not set, webhook payload is not trusted; handler confirms invoice status via SnapEX API `GET /api/v1/merchant/invoices/<id>` before crediting; unconfirmed/unpaid => 403.
+- RUB/USDT rate cached in Cache API for 1 hour in `cloudflare/src/payments/xrocket.ts` with static fallback `95` RUB/USDT (CoinGecko timeout no longer breaks pricing path).
+- D1 scheduled retention cleanup (`cloudflare/worker.ts` `cleanupD1Retention`): deletes `node_reports` and `payments_log` rows older than 30 days (cron/scheduled path).
+- Checks: `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK.
+- Deploy: worker `taskovpn-edge` version `c0334c1d-62f7-42fb-b151-d5f5b20a4a8d`; pages `https://5e5463d8.taskovpn-sub.pages.dev`.
+- Browser: opened `https://admin.alwaysdata.com/` and `https://huggingface.co/new-space` in OpenCode browser; both login-gated (no active session). Manual actions required.
+- Safety: 4 VIP family m12 (3650 days) untouched; `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.

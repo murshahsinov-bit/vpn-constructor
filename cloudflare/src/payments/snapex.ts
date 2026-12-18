@@ -184,8 +184,10 @@ export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok:
   const ts = Number(tsHeader || "0") || 0;
 
   if (!secret) {
-    // Secret is optional per deployment config; accept payload when not configured.
-    return { ok: true, body, raw, webhookId, timestamp: ts };
+    // Fail-closed: secret is not configured => do not trust webhook payload.
+    // Handler must confirm invoice status via SnapEX API before crediting.
+    console.warn("[snapex] SNAPEX_WEBHOOK_SECRET is not set; unsigned webhook requires API status confirmation");
+    return { ok: false, error: "secret_not_configured", body, raw, webhookId, timestamp: ts, needsApiConfirmation: true } as any;
   }
 
   const sig = String(
@@ -225,4 +227,28 @@ export async function verifySnapexWebhook(req: Request, env: any): Promise<{ ok:
     return { ok: false, error: "signature_check_failed", body, raw, webhookId, timestamp: ts };
   }
   return { ok: true, body, raw, webhookId, timestamp: ts };
+}
+
+export async function confirmSnapexInvoicePaid(env: any, invoiceId: string): Promise<{ ok: boolean; paid: boolean; status?: string; amountRub?: number; externalId?: string; raw?: any; error?: string }> {
+  const apiKey = getApiKey(env);
+  const id = String(invoiceId || "").trim();
+  if (!apiKey) return { ok: false, paid: false, error: "missing_api_key" };
+  if (!id) return { ok: false, paid: false, error: "missing_invoice_id" };
+  try {
+    const resp = await fetch(`${SNAPEX_BASE}/invoices/${encodeURIComponent(id)}`, {
+      method: "GET",
+      headers: { "accept": "application/json", "authorization": `Bearer ${apiKey}`, "x-api-key": apiKey },
+      signal: AbortSignal.timeout(10000),
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { ok: false, paid: false, error: extractSnapexError(data, resp.status), raw: data };
+    const d = data?.data && typeof data.data === "object" ? data.data : data;
+    const status = String(d?.status || data?.status || "").toLowerCase();
+    const paid = status === "paid" || status === "success" || status === "succeeded" || status === "confirmed" || status === "completed";
+    const amountRub = Math.round(Number(d?.price_amount ?? d?.amount ?? d?.amount_rub ?? data?.price_amount ?? data?.amount ?? 0) || 0);
+    const externalId = String(d?.external_id || d?.order_id || data?.external_id || data?.order_id || "").trim();
+    return { ok: true, paid, status, amountRub, externalId, raw: data };
+  } catch (e: any) {
+    return { ok: false, paid: false, error: String(e?.message || e).slice(0, 200) };
+  }
 }

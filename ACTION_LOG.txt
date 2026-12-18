@@ -91,3 +91,10 @@
 2026-12-18 17:29:33 | change | cloudflare/worker.ts: publishPersonalSub no longer commits per-user sub/<id> to GitHub; primary sub URL switched to https://tasko.alwaysdata.net/sub/<TOKEN> (dynamic, Cache API 10min); general sub/incy.txt publish throttled to once/6h
 2026-12-18 17:29:33 | test | node --check site/webapp/app.js OK; node --check alwaysdata/vless-ws.js OK; python -m py_compile scripts/doctor_mirror_rotator.py scripts/build_free_snapshot.py scripts/xray_http_validate.py shared/node_filter.py OK
 2026-12-18 17:29:33 | config | deployed worker taskovpn-edge version 458487ce-f491-47ec-bc37-3dd323a750fc and pages https://09274fdf.taskovpn-sub.pages.dev (wrangler)
+2026-12-18 18:18:57 +03:00 | change | Split pools in cloudflare/worker.ts: trial/free Auto uses best verified free_snapshot nodes first; PRIORITY_VLESS_POOL/Alwaysdata used only when free pool empty or Direct RU+AI profile; paid keeps priority pool first.
+2026-12-18 18:18:57 +03:00 | fix | SnapEX webhook fail-closed: missing SNAPEX_WEBHOOK_SECRET now requires API invoice status confirmation (GET /invoices/<id>); signed requests still verified (missing/invalid sig rejected 403).
+2026-12-18 18:18:57 +03:00 | change | xrocket RUB/USDT rate cached in Cache API for 1h with static fallback 95 RUB/USDT.
+2026-12-18 18:18:57 +03:00 | change | D1 cron cleanup: node_reports and payments_log rows older than 30 days deleted in scheduled retention.
+2026-12-18 18:18:57 +03:00 | test | node --check site/webapp/app.js OK; node --check alwaysdata/vless-ws.js OK.
+2026-12-18 18:18:57 +03:00 | config | Deployed worker taskovpn-edge version c0334c1d-62f7-42fb-b151-d5f5b20a4a8d; pages https://5e5463d8.taskovpn-sub.pages.dev.
+2026-12-18 18:18:57 +03:00 | note | Opened admin.alwaysdata.com and huggingface.co/new-space in OpenCode browser (both login-gated, no active session) - manual Alwaysdata upload/restart and HF Space creation required.
