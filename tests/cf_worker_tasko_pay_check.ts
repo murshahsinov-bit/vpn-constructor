@@ -92,7 +92,7 @@ async function main() {
     "handleSnapexWebhook",
     "handleXrocketWebhook",
     "handleCrystalPayWebhook",
-    'provider_brand: "TASKO PAY"',
+    'provider_brand: "TASKO VPN"',
     "tasko_pay_unavailable",
     "CryptoPay",
     "sub_provider",
@@ -110,7 +110,7 @@ async function main() {
   assert(!workerSrc.includes("Оплатить CryptoBot"), "worker.ts still contains user-facing CryptoBot label");
   assert(!workerSrc.includes("callback_data: \"pay_crypto\"") || workerSrc.includes("CryptoPay"), "crypto button should be CryptoPay");
   // no raw crystalpay_not_configured leak to users
-  assert(!workerSrc.includes("TASKO PAY: ${reason}"), "worker.ts leaks raw provider reason to user");
+  assert(!workerSrc.includes("TASKO VPN: ${reason}"), "worker.ts leaks raw provider reason to user");
 
   const router: any = await import("../cloudflare/src/payments/router.ts");
   const cryptoMod: any = await import("../cloudflare/src/payments/crypto.ts");
@@ -129,13 +129,13 @@ async function main() {
   const basePlan = { id: "m1", title: "1 месяц", days: 30, price_rub: 199, price_stars: 199, yoomoney_target: "t" };
   const noCfg = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "sbp", userId: "1", orderId: "taskopay|m1|1|1|x", origin: "https://example.test" });
   assert.equal(noCfg.ok, false);
-  assert.equal(noCfg.provider_brand, "TASKO PAY");
+  assert.equal(noCfg.provider_brand, "TASKO VPN");
   assert.equal(noCfg.error, "tasko_pay_unavailable");
   assert.match(String(noCfg.detail || ""), /CryptoPay|Stars/);
 
   const noCrypto = await router.createTaskoPayPayment({ env: {}, plan: basePlan, method: "crypto", userId: "1", orderId: "taskopay|m1|1|1|x" });
   assert.equal(noCrypto.ok, false);
-  assert.equal(noCrypto.provider_brand, "TASKO PAY");
+  assert.equal(noCrypto.provider_brand, "TASKO VPN");
 
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url: any, _init?: any) => {
@@ -148,7 +148,7 @@ async function main() {
   try {
     const stars = await router.createTaskoPayPayment({ env: { BOT_TOKEN: "TEST" }, plan: basePlan, method: "stars", userId: "42", orderId: "taskopay|m1|42|1|x" });
     assert.equal(stars.ok, true);
-    assert.equal(stars.provider_brand, "TASKO PAY");
+    assert.equal(stars.provider_brand, "TASKO VPN");
     assert.match(String(stars.payment_url || ""), /t\.me\/\$invoice/);
   } finally {
     globalThis.fetch = origFetch;
@@ -190,7 +190,7 @@ async function main() {
   const res = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "sbp", user_id: "123" }) }), env);
   assert.equal(res.status, 200);
   const body: any = await res.json();
-  assert.equal(body.provider_brand, "TASKO PAY");
+  assert.equal(body.provider_brand, "TASKO VPN");
   assert.equal(body.ok, false);
   assert.match(String(body.detail || ""), /CryptoPay|Stars/);
   assert.doesNotMatch(String(body.detail || ""), /crystalpay_not_configured/i);
@@ -199,7 +199,7 @@ async function main() {
   const badMethodRes = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "paypal", user_id: "123" }) }), env);
   assert.equal(badMethodRes.status, 400);
   const badMethodBody: any = await badMethodRes.json();
-  assert.equal(badMethodBody.provider_brand, "TASKO PAY");
+  assert.equal(badMethodBody.provider_brand, "TASKO VPN");
 
   const db = makeFakeD1();
   const ins1 = await db.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,?2,?3,?4,?5)").bind("evt_1", "snapex", 123, 199, 1).run();
@@ -316,7 +316,7 @@ async function main() {
       const routed = await router.createTaskoPayPayment({ env: { CRYSTALPAY_LOGIN: "tasko", CRYSTALPAY_SECRET: "secret", CRYSTALPAY_SALT: "salt" }, plan: basePlan, method: "card", userId: "42", orderId: "taskopay|m1|42|2|y", origin: "https://example.test" });
       assert.equal(routed.ok, true);
       assert.equal(routed.provider, "crystalpay");
-      assert.equal(routed.provider_brand, "TASKO PAY");
+      assert.equal(routed.provider_brand, "TASKO VPN");
     } finally {
       globalThis.fetch = orig;
     }

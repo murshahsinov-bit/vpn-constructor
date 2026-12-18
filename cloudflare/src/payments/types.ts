@@ -12,7 +12,7 @@ export type PayCreateResult = {
   ok: boolean;
   payment_url?: string;
   qr_data?: string;
-  provider_brand: "TASKO PAY";
+  provider_brand: "TASKO VPN";
   provider?: string;
   transaction_id?: string;
   error?: string;

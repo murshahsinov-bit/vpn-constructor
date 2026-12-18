@@ -131,7 +131,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     ok: !!result.ok,
     payment_url: result.paymentUrl,
     qr_data: result.qrData,
-    provider_brand: "TASKO PAY",
+    provider_brand: "TASKO VPN",
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,

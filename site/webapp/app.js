@@ -3,6 +3,11 @@
   try { if (tg) { tg.ready(); tg.expand?.(); } } catch (_) {}
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
+  // Собственный домен Cloudflare для доступа из РФ, когда *.workers.dev недоступен.
+  // Когда домен куплен/привязан, укажите его здесь (например "https://taskovpn.pp.ua").
+  // Это единственное место для Mini App: при смене домена обновите только эту константу (или window.__TASKO_CUSTOM_API_DOMAIN__).
+  const CUSTOM_API_DOMAIN = "";
+
   const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
@@ -27,8 +32,8 @@
       if (!out.includes(b)) out.push(b);
     };
     const cfg = (window.TASKO_CONFIG && typeof window.TASKO_CONFIG === "object") ? window.TASKO_CONFIG : {};
-    // 1) custom domain (can be set via TASKO_CONFIG.customApiDomain / CUSTOM_API_DOMAIN or window globals)
-    push(window.__TASKO_CUSTOM_API_DOMAIN__ || cfg.customApiDomain || cfg.CUSTOM_API_DOMAIN || window.CUSTOM_API_DOMAIN || "");
+    // 1) custom domain (explicit constant above, or runtime override)
+    push(CUSTOM_API_DOMAIN || window.__TASKO_CUSTOM_API_DOMAIN__ || cfg.customApiDomain || cfg.CUSTOM_API_DOMAIN || window.CUSTOM_API_DOMAIN || "");
     // 2) workers.dev default
     push(WORKER_BASE);
     // 3) static fallback via jsdelivr (only for GET-mappable static resources; POST will fail over to previous)
@@ -181,6 +186,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const sld=$("#subLinkDevices"); if(sld) sld.textContent=state.subUrl;
       const rLink = $("#reserveLink"); if (rLink) rLink.textContent = state.reserveSubUrl || "—";
       const rBtn = $("#copyReserveBtn"); if (rBtn) rBtn.disabled = !state.reserveSubUrl;
+      const reserveMeta = document.getElementById("subscription-url-reserve"); if (reserveMeta) reserveMeta.setAttribute("content", state.reserveSubUrl || "");
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=false;
       $("#qrToggleBtn").disabled=false;
@@ -334,7 +340,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const linkEl = $("#payOpenLink");
     if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "Оплата";
     if (statusEl) statusEl.textContent = status || "Подготовка платежа…";
-    if (hintEl) hintEl.textContent = "Платёж обрабатывается через TASKO PAY.";
+    if (hintEl) hintEl.textContent = "После оплаты доступ активируется автоматически.";
     if (qrEl) qrEl.innerHTML = "";
     if (qrWrap) qrWrap.classList.add("hidden");
     if (linkEl) { linkEl.style.display = "none"; linkEl.classList.add("hidden"); linkEl.href = "#"; }

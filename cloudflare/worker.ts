@@ -53,6 +53,11 @@ interface Env {
   SNAPSHOT_TTL_SECONDS?: string;
   PUBLIC_BASE_URL?: string;
   SUBSCRIPTION_BASE_URL?: string;
+  /**
+   * Own free domain attached to Cloudflare Custom Domains (e.g. https://taskovpn.pp.ua).
+   * When set, it becomes the preferred public/API base for links and webhooks.
+   */
+  CUSTOM_API_DOMAIN?: string;
   GRAMADS_TOKEN?: string;
   SUBGRAM_API_KEY?: string;
   FLYER_API_KEY?: string;
@@ -93,8 +98,16 @@ function corsHeaders(origin: string | null): Record<string, string> {
   return h;
 }
 
+function customApiDomain(env: Env): string {
+  const raw = String(env.CUSTOM_API_DOMAIN || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `https://${raw.replace(/^\/+/, "")}`;
+}
+
 function publicBase(env: Env, req: Request): string {
-  const configured = (env.SUBSCRIPTION_BASE_URL || env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+  const custom = customApiDomain(env);
+  const configured = (env.SUBSCRIPTION_BASE_URL || env.PUBLIC_BASE_URL || custom || "").trim().replace(/\/+$/, "");
   if (configured) return configured;
   return new URL(req.url).origin;
 }
@@ -3152,12 +3165,12 @@ async function notifyPaidUser(env: Env, userId: string, plan: string, days: numb
   let reserve = primary;
   try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
   const direct = buildDirectVlessQuickStartLink(env, token);
-  const directBlock = direct ? `\n\n📋 <b>Быстрый ключ (если подписка не грузится)</b>\nНажмите на ключ, чтобы скопировать, затем вставьте в INCY/TASKO VPN через «+» → «Импорт из буфера обмена»:\n<code>${escapeHtml(direct)}</code>` : "";
-  const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nСсылка подписки (основная, GitHub Pages):\n<code>${escapeHtml(primary)}</code>\n\nРезервное зеркало (jsDelivr):\n<code>${escapeHtml(reserve)}</code>${directBlock}`;
+  const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+  const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`;
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: userId, text: msg, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "📋 Быстрый ключ (если подписка не грузится)", callback_data: "quickkey" }]] } }),
+    body: JSON.stringify({ chat_id: userId, text: msg, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "⚡ Подключить", url: connectUrl }], [{ text: "🚀 Открыть Mini App", web_app: { url: TG_WEBAPP_URL } }]] } }),
   }).catch(() => null);
 }
 
@@ -4487,8 +4500,8 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   let body: any = {};
   try {
-    if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed", provider_brand: "TASKO PAY" }, origin);
-    try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json", provider_brand: "TASKO PAY" }, origin); }
+    if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed", provider_brand: "TASKO VPN" }, origin);
+    try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json", provider_brand: "TASKO VPN" }, origin); }
 
     const planId = String(body?.plan_id || body?.planId || "").trim();
     const method = parseMethod(body?.method);
@@ -4498,24 +4511,24 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
     const initData = String(body?.initData || body?.init_data || "").trim();
     let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
 
-    if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
-    if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO PAY" }, origin);
+    if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO VPN" }, origin);
+    if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO VPN" }, origin);
     if (method === "crypto" && rawSubProvider && !cryptoSubProvider) {
-      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO PAY" }, origin);
+      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO VPN" }, origin);
     }
     if ((method === "card" || method === "sbp") && rawSubProvider && !cardSubProvider) {
-      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO PAY" }, origin);
+      return json(400, { ok: false, error: "invalid_sub_provider", provider_brand: "TASKO VPN" }, origin);
     }
 
     const plan = PLANS.find((p) => p.id === planId);
-    if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO PAY" }, origin);
+    if (!plan) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO VPN" }, origin);
 
     const botToken = (env.BOT_TOKEN || "").trim();
     if (initData && botToken) {
       const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
       if (v.ok && v.user?.id) userId = String(v.user.id);
     }
-    if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO PAY" }, origin);
+    if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO VPN" }, origin);
 
     const orderId = buildOrderId(plan.id, userId);
     const selectedSubProvider = method === "crypto" ? cryptoSubProvider : ((method === "card" || method === "sbp") ? cardSubProvider : null);
@@ -4544,7 +4557,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
           method === "crypto" ? "RUB" : (method === "stars" ? "XTR" : "RUB"),
           userId,
           plan.id,
-          JSON.stringify({ source: "taskopay", orderId, method, sub_provider: selectedSubProvider || undefined, provider_brand: "TASKO PAY" }).slice(0, 20000),
+          JSON.stringify({ source: "taskopay", orderId, method, sub_provider: selectedSubProvider || undefined, provider_brand: "TASKO VPN" }).slice(0, 20000),
           now,
         ).run();
       } catch { /* non-blocking */ }
@@ -4555,7 +4568,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       ok: created.ok,
       payment_url: created.payment_url || "",
       qr_data: created.qr_data || "",
-      provider_brand: "TASKO PAY",
+      provider_brand: "TASKO VPN",
       provider: created.provider || "",
       transaction_id: created.transaction_id || "",
       ...(created.ok ? {} : {
@@ -4567,7 +4580,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       }),
     }, origin);
   } catch (e: any) {
-    return json(200, { ok: false, error: "payment_create_failed", detail: String(e?.message || e), provider_brand: "TASKO PAY" }, origin);
+    return json(200, { ok: false, error: "payment_create_failed", detail: String(e?.message || e), provider_brand: "TASKO VPN" }, origin);
   }
 }
 
@@ -5147,7 +5160,7 @@ async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method
     try {
       const now = Math.floor(Date.now()/1000);
       await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,?2,?3,?4,'RUB',?5,?6,?7,?8,?8) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"TASKO PAY",sub_provider:subProvider||undefined}).slice(0,20000), now).run();
+        .bind(String(created.transaction_id), String(created.provider || "tasko_pay"), "pending", amount, String(userId), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method,promo:promoCode,provider_brand:"TASKO VPN",sub_provider:subProvider||undefined}).slice(0,20000), now).run();
     } catch {}
   }
   return { url: created.payment_url };
@@ -5253,10 +5266,8 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
           let primary = sub;
           let reserve = sub;
           try { const sid = await subFileIdForToken(String(lic.token || "")); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch {}
-          const direct = buildDirectVlessQuickStartLink(env, String(lic.token || ""));
-          const directBlock = direct ? `\n\n📋 Быстрый ключ (если подписка не грузится):\n${direct}` : "";
-          const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nСсылка подписки (основная, GitHub Pages):\n${primary}\n\nРезервное зеркало (jsDelivr):\n${reserve}${directBlock}`;
-          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false }) });
+          const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n${primary}`;
+          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false, reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}]] } }) });
         }
       } catch {}
     } else {
@@ -5786,16 +5797,15 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
           const direct = buildDirectVlessQuickStartLink(env, token);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
-          const directBlock = direct ? `\n\n📋 <b>Быстрый ключ (если подписка не грузится)</b>\nНажмите на ключ, чтобы скопировать, затем вставьте в INCY/TASKO VPN через «+» → «Импорт из буфера обмена» (без VPN):\n<code>${escapeHtml(direct)}</code>` : "";
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `🔗 <b>Моя подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"-"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, GitHub Pages):\n<code>${escapeHtml(primary)}</code>\n\nРезервное зеркало (jsDelivr):\n<code>${escapeHtml(reserve)}</code>${directBlock}`, { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"📋 Быстрый ключ (если подписка не грузится)", callback_data:"quickkey"}],[{text:"💳 Продлить", callback_data:"buy"}]] } });
+          const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `🔗 <b>Моя подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"-"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\n<b>Универсальная ссылка</b> (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:connectUrl}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"💳 Продлить", callback_data:"buy"}]] } });
         } else {
           const expired = !!(lic?.license_key) && !isActive;
           const direct = buildDirectVlessQuickStartLink(env, uid);
-          const directLine = direct ? `\n\n📋 Быстрый ключ (если подписка не грузится):\n<code>${escapeHtml(direct)}</code>` : "";
           const msg = expired
-            ? `Срок доступа истёк.\n\nПробный период окончен · Оформите подписку, чтобы получить ссылку.${directLine}`
-            : `Доступ не активирован.\n\nАктивируйте бесплатный пробный период на 3 дня или выберите тариф.${directLine}`;
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), msg, { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"📋 Быстрый ключ (если подписка не грузится)", callback_data:"quickkey"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}]] } });
+            ? `Срок доступа истёк.\n\nОформите подписку, чтобы получить универсальную ссылку для всех устройств.`
+            : `Доступ не активирован.\n\nАктивируйте бесплатный пробный период на 3 дня или выберите тариф, чтобы получить универсальную ссылку для iPhone, Android, Windows и macOS.`;
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), msg, { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}]] } });
         }
         return json(200, { ok: true });
       }
@@ -5819,12 +5829,8 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
             const direct = buildDirectVlessQuickStartLink(env, token);
             subLine = `
-Ссылка подписки (основная, GitHub Pages):
-<code>${escapeHtml(primary)}</code>
-Резервное зеркало (jsDelivr):
-<code>${escapeHtml(reserve)}</code>${direct ? `
-Быстрый ключ (если подписка не грузится):
-<code>${escapeHtml(direct)}</code>` : ""}`;
+Универсальная ссылка (iPhone, Android, Windows, macOS):
+<code>${escapeHtml(primary)}</code>`;
           } else {
             subStatus = "Срок подписки истёк";
           }
@@ -5841,7 +5847,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           `Реферальная ссылка: ${ref.link}`,
           subLine
         ].join("\n");
-        await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), text, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"🔑 Быстрый ключ (без VPN)", callback_data:"quickkey"}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]] } });
+        const profileConnect = (lic?.license_key && String(lic.status||"active")==="active" && Number(lic.expires_at||0) > Math.floor(Date.now()/1000)) ? (()=>{
+          try { return `incy://import-subscription?url=${encodeURIComponent(universalSubLink(String(lic.license_key||""), env))}`; } catch { return ""; }
+        })() : "";
+        const profileKb = profileConnect
+          ? [[{text:"⚡ Подключить", url: profileConnect}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]]
+          : [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]];
+        await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), text, { reply_markup: { inline_keyboard: profileKb } });
         return json(200, { ok: true });
       }
       if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u041e\u0444\u0435\u0440\u0442\u0430/\u0432\u043e\u0437\u0432\u0440\u0430\u0442: \u0432\u043e\u0437\u0432\u0440\u0430\u0442 Telegram Stars \u2014 \u0442\u043e\u043b\u044c\u043a\u043e \u0437\u0432\u0451\u0437\u0434\u0430\u043c\u0438; \u0434\u043b\u044f CryptoPay/\u0421\u0411\u041f/\u043a\u0430\u0440\u0442 \u2014 \u043f\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u0412\u043e\u043f\u0440\u043e\u0441\u044b: " + TG_SUPPORT_URL + "\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:webAppUrl}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
@@ -5868,8 +5880,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
             direct = buildDirectVlessQuickStartLink(env, token);
           }
-          const directBlock = direct ? `\n\n📋 Быстрый ключ (если подписка не грузится):\n<code>${escapeHtml(direct)}</code>` : "";
-          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nСсылка подписки (основная, GitHub Pages):\n<code>${escapeHtml(primary)}</code>\n\nРезервное зеркало (jsDelivr):\n<code>${escapeHtml(reserve)}</code>${directBlock}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"📋 Быстрый ключ (если подписка не грузится)", callback_data:"quickkey"}],[{text:"Моя подписка", callback_data:"mine"}],[{text:"Назад", callback_data:"menu"}]] } });
+          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
         }
@@ -5885,18 +5896,15 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (isFaqCmd) { await tgSend(env, chatId, "❓ <b>Вопросы и ответы</b>\n\nВыберите раздел — отвечу быстро и по делу.", { reply_markup: tgFaqKeyboard() }); return json(200, { ok: true }); }
       if (isFaq) { await tgSend(env, chatId, "💬 <b>Поддержка TASKO VPN</b>\n\nНапишите нам: @taskovpn_help\nСайт: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"Написать в поддержку", url:TG_SUPPORT_URL}],[{text:"⬅️ В главное меню", callback_data:"menu"}]] } }); return json(200, { ok: true }); }
       if (isQuickKey) {
-        const q = await fetchQuickVlessKey(env);
-        if (q?.key) {
-          const msg = `🔑 <b>Быстрый ключ (без установки VPN)</b>
-
-Скопируйте ключ и вставьте его в приложение INCY (Android/iOS) как VLESS-ссылку:
-
-<code>${escapeHtml(q.key)}</code>
-
-Как подключить: откройте INCY → нажмите «+» → «Импорт из буфера/по ссылке». Если нужен удобный вариант с автообновлением — откройте мини-приложение TASKO VPN.`;
-          await tgSend(env, chatId, msg, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
+        const uid = String(from.id);
+        const lic = await tgGetUserLicense(env, uid);
+        if (lic?.license_key && String(lic.status||"active") === "active") {
+          const token = String(lic.license_key || "");
+          let primary = universalSubLink(token, env);
+          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); } catch {}
+          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
-          await tgSend(env, chatId, "Не удалось получить быстрый ключ сейчас. Откройте мини-приложение для получения ключа.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
+          await tgSend(env, chatId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
         return json(200, { ok: true });
       }
@@ -5929,174 +5937,17 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       if (data === "menu") {
         await tgHandleStart(env, chatId, from);
       } else if (data === "quickkey") {
-        const seed = String(from?.id || chatId || "anon");
-        const direct = buildDirectVlessQuickStartLink(env, seed);
-        const q = direct ? { key: direct, source: "priority_gateway" } : await fetchQuickVlessKey(env);
-        if (q?.key) {
-          await tgEdit(env, chatId, msgId, `📋 <b>Быстрый ключ (если подписка не грузится)</b>\n\nНажмите на ключ ниже, чтобы скопировать его, затем вставьте в INCY или TASKO VPN через «+» → «Импорт из буфера обмена» (без VPN, за пару секунд):\n\n<code>${escapeHtml(q.key)}</code>\n\nЕсли и этот ключ не сработает — откройте Mini App и попробуйте подключение оттуда.`, { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔗 Моя подписка", callback_data:"mine"}]] } });
-        } else {
-          await tgEdit(env, chatId, msgId, "Не удалось получить быстрый ключ сейчас. Попробуйте позже или откройте Mini App.", { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"В меню", callback_data:"menu"}]] } });
-        }
-      } else if (data === "buy") {
-        await tgEdit(env, chatId, msgId, "Выберите тариф:\n\n59 / 149 / 249 / 399 ₽", { reply_markup: tgPlansKeyboard() });
-      } else if (data.startsWith("plan:")) {
-        const planId = data.split(":")[1] || "";
-        const plan = PLANS.find(p => p.id === planId);
-        if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); }
-        else {
-          const pending = await getPendingPromo(env, String(from.id));
-          const discount = pending?.discount_percent || 0;
-          const rub = discountedRub(plan.price_rub, discount);
-          const stars = discountedStars(plan.price_stars, discount);
-          const promoLine = discount > 0 ? `\nПромокод ${escapeHtml(pending!.code)}: скидка ${discount}%` : "";
-          await tgEdit(env, chatId, msgId, `Тариф: <b>${escapeHtml(plan.title)}</b>\nЦена: ${rub} ₽ / ${stars} Stars\nСрок: ${plan.days} дней${promoLine}\n\nВыберите способ оплаты:`, { reply_markup: tgPayKeyboard(planId) });
-        }
-      } else if (data.startsWith("paycheck:crypto:")) {
-        const invoiceId = data.split(":").slice(2).join(":").trim();
-        if (!invoiceId) {
-          await tgAnswer(env, qid, "Нет invoice_id");
-        } else {
-          try {
-            let paid = false;
-            let status = "unknown";
-            try {
-              const result: any = await cryptoPayApi(env, "getInvoices", { invoice_ids: invoiceId });
-              const item = Array.isArray(result?.items) ? result.items[0] : null;
-              status = String(item?.status || "unknown").toLowerCase();
-              paid = status === "paid";
-              if (paid) await processCryptoBotPaidUpdate(env, { update_type: "invoice_paid", payload: item }, JSON.stringify(item || {}), null);
-            } catch {
-              if (env.DB) {
-                const row = await env.DB.prepare("SELECT status, payload_json FROM payments WHERE tx_id=?1 AND provider='cryptobot' LIMIT 1").bind(invoiceId).first<any>();
-                status = String(row?.status || "unknown").toLowerCase();
-                paid = status === "paid" || /license_issued/.test(String(row?.payload_json || ""));
-              }
-            }
-            if (paid) {
-              const lic = env.DB ? await tgGetUserLicense(env, String(from.id)) : null;
-              const sub = lic?.license_key ? universalSubLink(String(lic.license_key), env) : TG_SITE_URL;
-              await tgEdit(env, chatId, msgId, `Оплата подтверждена.\n\nВаша ссылка доступа:\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Меню", callback_data:"menu"}]] } });
-            } else {
-              await tgAnswer(env, qid, `Статус: ${status}. Если оплатили только что — подождите немного.`, true);
-            }
-          } catch {
-            await tgAnswer(env, qid, "Не удалось проверить оплату. Попробуйте ещё раз.", true);
-          }
-        }
-      } else if (data.startsWith("paymenu:crypto:")) {
-        const planId = data.split(":")[2] || "";
-        const plan = PLANS.find(p => p.id === planId);
-        if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); return json(200,{ok:true}); }
-        await tgEdit(env, chatId, msgId, `💎 <b>Криптооплата</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽\n\nВыберите способ оплаты:`, { reply_markup: tgCryptoPayKeyboard(planId) });
-      } else if (data.startsWith("pay:")) {
-        const [, method, planId] = data.split(":");
-        const plan = PLANS.find(p => p.id === planId);
-        if (!plan) { await tgEdit(env, chatId, msgId, "Тариф не найден.", { reply_markup: tgPlansKeyboard() }); return json(200,{ok:true}); }
-        const pending = await getPendingPromo(env, String(from.id));
-        const discount = pending?.discount_percent || 0;
-        const promoCode = pending?.code || "";
-        if (method === "stars") {
-          const link = await tgCreateStarsInvoice(env, planId, Number(from.id), discount, promoCode);
-          if (link) await tgEdit(env, chatId, msgId, `Оплата Stars: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedStars(plan.price_stars, discount)} Stars\n\nНажмите кнопку ниже для оплаты.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить Stars", url: link}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт Stars. Попробуйте позже или выберите другой способ.", { reply_markup: tgPayKeyboard(planId) });
-        } else if (method === "card" || method === "sbp" || method === "card_snapex" || method === "card_crystalpay") {
-          const isCrystal = method === "card_crystalpay";
-          const isSnap = method === "card_snapex";
-          const payMethod: "card" | "sbp" = (method === "sbp") ? "sbp" : "card";
-          const subProvider = isCrystal ? "crystalpay" : (isSnap ? "snapex" : null);
-          const providerLabel = isCrystal ? "CrystalPay" : (isSnap ? "SnapEX Pay" : "СБП/карта");
-          const pay = await tgCreateTaskoPay(env, planId, Number(from.id), payMethod, discount, promoCode, subProvider);
-          if (pay?.url) {
-            await tgEdit(env, chatId, msgId, `Оплата ${providerLabel}: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Перейти к оплате", url: pay.url}], [{text:"Назад", callback_data:`plan:${planId}` }]] } });
-          } else {
-            const reason = String(pay?.error || "Неизвестная ошибка").slice(0, 180);
-            await tgEdit(env, chatId, msgId, `Не удалось создать платёж (${providerLabel}).\nПричина: ${escapeHtml(reason)}\n\nПопробуйте ещё раз или выберите другой способ оплаты.`, { reply_markup: tgPayKeyboard(planId) });
-          }
-        } else if (method === "crypto") {
-          // Backward compat: open crypto submenu
-          await tgEdit(env, chatId, msgId, `💎 <b>Криптооплата</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽\n\nВыберите способ оплаты:`, { reply_markup: tgCryptoPayKeyboard(planId) });
-        } else if (method === "snapex") {
-          const orderId = buildOrderId(plan.id, String(from.id));
-          const snap = await createSnapexPayment({ env, plan: { ...plan, price_rub: discountedRub(plan.price_rub, discount) } as any, method: "crypto", userId: String(from.id), orderId, amountRub: discountedRub(plan.price_rub, discount), description: `TASKO VPN - ${plan.title}`, origin: publicBase(env) });
-          if (snap.ok && snap.paymentUrl) {
-            if (env.DB && snap.transactionId) {
-              try { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'snapex','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(String(snap.transactionId), discountedRub(plan.price_rub, discount), String(from.id), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method:"crypto",sub_provider:"snapex",provider_brand:"TASKO PAY"}).slice(0,20000), now).run(); } catch {}
-            }
-            await tgEdit(env, chatId, msgId, `⚡ <b>SnapEX Pay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в SnapEX", url: snap.paymentUrl}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
-          } else {
-            const reason = String(snap.detail || snap.error || "Ошибка создания счёта").slice(0, 180);
-            await tgEdit(env, chatId, msgId, `Не удалось создать счёт SnapEX Pay.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте другой способ оплаты.`, { reply_markup: tgCryptoPayKeyboard(planId) });
-          }
-        } else if (method === "cryptopay") {
-          const inv = await tgCreateCryptoInvoice(env, planId, Number(from.id), discount, promoCode);
-          if (inv?.url) await tgEdit(env, chatId, msgId, `💠 <b>Счёт CryptoPay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты нажмите «Проверить оплату».`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в CryptoPay", url: inv.url}], [{text:"Проверить оплату", callback_data:`paycheck:crypto:${inv.invoiceId || ''}`}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
-          else await tgEdit(env, chatId, msgId, "Не удалось создать счёт CryptoPay. Попробуйте другой способ оплаты.", { reply_markup: tgCryptoPayKeyboard(planId) });
-        } else if (method === "xrocket") {
-          const orderId = buildOrderId(plan.id, String(from.id));
-          const xr = await createXrocketInvoice({ env, plan: { ...plan, price_rub: discountedRub(plan.price_rub, discount) } as any, method: "crypto", userId: String(from.id), orderId, amountRub: discountedRub(plan.price_rub, discount), description: `TASKO VPN - ${plan.title}`, origin: publicBase(env) });
-          if (xr.ok && xr.paymentUrl) {
-            if (env.DB && xr.transactionId) {
-              try { const now = Math.floor(Date.now()/1000); await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'xrocket','pending',?2,'RUB',?3,?4,?5,?6,?6) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, payload_json=excluded.payload_json").bind(String(xr.transactionId), discountedRub(plan.price_rub, discount), String(from.id), plan.id, JSON.stringify({source:"telegram_webhook",orderId,method:"crypto",sub_provider:"xrocket",provider_brand:"TASKO PAY"}).slice(0,20000), now).run(); } catch {}
-            }
-            await tgEdit(env, chatId, msgId, `🚀 <b>xRocket Pay</b>\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${discountedRub(plan.price_rub, discount)} ₽\n\nПосле оплаты доступ откроется автоматически.`, { reply_markup: { inline_keyboard: [[{text:"Оплатить в xRocket", url: xr.paymentUrl}], [{text:"‹ Назад", callback_data:`paymenu:crypto:${planId}` }]] } });
-          } else {
-            const reason = String(xr.detail || xr.error || "Ошибка создания счёта").slice(0, 180);
-            await tgEdit(env, chatId, msgId, `Не удалось создать счёт xRocket Pay.\nПричина: ${escapeHtml(reason)}\n\nПопробуйте другой способ оплаты.`, { reply_markup: tgCryptoPayKeyboard(planId) });
-          }
-        }
-      } else if (data === "promo") {
-        await setPromoWaiting(env, String(from.id));
-        await tgEdit(env, chatId, msgId, "Отправьте промокод одним сообщением. Скидка применится к следующей покупке, бонусные дни начислятся сразу.", { reply_markup: { inline_keyboard: [[{text:"Назад", callback_data:"menu"}]] } });
-      } else if (data === "trial") {
-        // #8 Anti-abuse: bot/mini-app trial must be bound to tg_id + ANDROID_ID (1 trial forever).
-        // Telegram callback has no ANDROID_ID, so do not issue unbound trial here.
-        try {
-          const uid = String(from.id);
-          let existing: any = null;
-          if (env.DB) {
-            await ensureTrialAbuseTables(env.DB);
-            existing = await env.DB.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind='trial_tg' LIMIT 1").bind(uid).first<any>();
-            if (!existing) {
-              existing = await env.DB.prepare("SELECT license_key, expires_at FROM bot_licenses WHERE user_id=?1 AND plan='trial' ORDER BY updated_at DESC LIMIT 1").bind(uid).first<any>();
-            }
-          }
-          if (existing) {
-            const lic = await tgGetUserLicense(env, uid);
-            let sub = TG_SITE_URL;
-            if (lic?.license_key) {
-              const token = String(lic.license_key);
-              sub = universalSubLink(token, env);
-              try { const sid = await subFileIdForToken(token); sub = jsdelivrSubUrl(sid); } catch { sub = universalSubLink(token, env); }
-            }
-            await tgEdit(env, chatId, msgId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nВаша ссылка (работает в РФ):\n${sub}`, { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
-          } else {
-            await tgEdit(env, chatId, msgId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
-          }
-        } catch (e:any) {
-          await tgEdit(env, chatId, msgId, "Не удалось проверить пробный период. Попробуйте через мини-приложение или приложение TASKO VPN.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Назад", callback_data:"menu"}]] } });
-        }
-      } else       if (data === "mine") {
-        const uidMine = String(from.id);
-        const lic = await tgGetUserLicense(env, uidMine);
-        if (lic && lic.license_key) {
-          const token = String(lic.license_key);
-          await publishPersonalSub(env, token, "").catch(()=>null);
-          const exp = lic.expires_at ? new Date(Number(lic.expires_at)*1000).toISOString().slice(0,10) : "—";
+        await tgAnswer(env, cq.id);
+        const uid = String(from.id);
+        const lic = await tgGetUserLicense(env, uid);
+        if (lic?.license_key && String(lic.status||"active") === "active") {
+          const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
-          let reserve = primary;
-          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
-          const direct = buildDirectVlessQuickStartLink(env, token);
-          const directBlock = direct ? `\n\n📋 <b>Быстрый ключ (если подписка не грузится)</b>\n<code>${escapeHtml(direct)}</code>` : "";
-          await tgEdit(env, chatId, msgId, `🔗 <b>Ваша подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"—"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\nСсылка подписки (основная, GitHub Pages):\n<code>${escapeHtml(primary)}</code>\n\nРезервное зеркало (jsDelivr):\n<code>${escapeHtml(reserve)}</code>${directBlock}`, { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"📋 Быстрый ключ (если подписка не грузится)", callback_data:"quickkey"}],[{text:"⬅️ В главное меню", callback_data:"menu"}]] } });
-          await maybeGramAds(env, uidMine);
+          try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); } catch {}
+          await tgEdit(env, chatId, msgId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — все 5 режимов внутри):\n<code>${escapeHtml(primary)}</code>\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔗 Моя подписка", callback_data:"mine"}]] } });
         } else {
-          await tgEdit(env, chatId, msgId, "Активной подписки нет. Активируйте пробный период или выберите тариф.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
+          await tgEdit(env, chatId, msgId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка для подключения.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"В меню", callback_data:"menu"}]] } });
         }
-      } else if (data === "faq") {
-        await setAiDialogMode(env, String(from.id||''), false).catch(() => undefined);
-        await tgEdit(env, chatId, msgId, "❓ <b>Вопросы и ответы</b>\n\nВыберите раздел:\n• Как подключиться\n• Скачать клиент\n• ИИ-помощник\n• Поддержка @taskovpn_help", { reply_markup: tgFaqKeyboard() });
-      } else if (data === "help") {
-        await tgEdit(env, chatId, msgId, "📖 <b>Как подключиться</b>\n\n1) Откройте Mini App и активируйте пробный период или купите тариф.\n2) Нажмите «Моя подписка» и скопируйте ссылку подписки (основная — GitHub Pages, резерв — jsDelivr).\n3) В INCY (iPhone/Android) импортируйте ссылку — подключение произойдёт автоматически.\n\nЕсли подписка не грузится вообще — нажмите «📋 Быстрый ключ» и вставьте прямой vless:// ключ в INCY/TASKO VPN через «Импорт из буфера обмена» (без VPN).", { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔗 Моя подписка", callback_data:"mine"}],[{text:"📋 Быстрый ключ (если подписка не грузится)", callback_data:"quickkey"}],[{text:"⬅️ К вопросам", callback_data:"faq"}]] } });
       } else if (data === "downloads") {
         await tgSendApk(env, chatId);
       } else if (data === "ai") {

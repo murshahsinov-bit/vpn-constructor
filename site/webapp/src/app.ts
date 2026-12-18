@@ -227,9 +227,9 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const qrWrap = $("#payQrWrap");
     const qrEl = $("#payQr");
     const linkEl = $("#payOpenLink") as HTMLAnchorElement | null;
-    if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "TASKO PAY";
+    if ($("#payModalTitle")) $("#payModalTitle").textContent = title || "Оплата";
     if (statusEl) statusEl.textContent = status || "Подготовка платежа…";
-    if (hintEl) hintEl.textContent = "Платёж обрабатывается через TASKO PAY.";
+    if (hintEl) hintEl.textContent = "После оплаты доступ активируется автоматически.";
     if (qrEl) qrEl.innerHTML = "";
     if (qrWrap) qrWrap.classList.add("hidden");
     if (linkEl) { linkEl.style.display = "none"; linkEl.classList.add("hidden"); linkEl.href = "#"; }
@@ -285,7 +285,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       return;
     }
     try{
-      showPayModal({ title: "TASKO PAY", status: "Создаём платёж…", url: "", qrData: "" });
+      showPayModal({ title: "Оплата", status: "Создаём платёж…", url: "", qrData: "" });
       const tgId = String((tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""));
       const payload: any = { initData: state.initData, plan_id: planId, method: m, user_id: tgId };
       if (m === "crypto" && sp) payload.sub_provider = sp;
@@ -319,7 +319,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       }
 
       showPayModal({
-        title: "TASKO PAY",
+        title: "Оплата",
         status: qrData ? "Отсканируйте QR-код или нажмите кнопку ниже." : "Нажмите кнопку ниже, чтобы перейти к оплате.",
         url,
         qrData,

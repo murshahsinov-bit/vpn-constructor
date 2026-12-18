@@ -15,7 +15,7 @@ Docker Desktop на машине отсутствует, а прод-стек TA
 |---|---|
 | User / client | `bot_users`, `site_users` |
 | Subscription / license | `bot_licenses` (SVS1 token), `/api/license`, `/api/activate` |
-| Plan / billing | `cloudflare/src/plans.ts`, `/api/plans`, TASKO PAY (`/api/pay/create`, webhooks) |
+| Plan / billing | `cloudflare/src/plans.ts`, `/api/plans`, TASKO VPN (`/api/pay/create`, webhooks) |
 | Node / health | `dynamic_nodes`, `node_reports`, snapshot builder `scripts/build_free_snapshot.py` |
 | Subscription feed (INCY) | `/sub/incy.txt?token=...`, `/sub/auto_happ.txt?token=...`, static `sub/incy.txt` |
 | Reseller / tenant | `reseller_tenants`, `reseller_issues` (migration 0013) |
