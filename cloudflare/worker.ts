@@ -199,6 +199,83 @@ async function cacheJsonResponse(req: Request, cacheKeyUrl: string, ttlSeconds: 
   return resp;
 }
 
+function ipToSubnet24(ip: string): string {
+  const raw = String(ip || "").trim();
+  if (!raw) return "unknown";
+  const m = raw.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) return `${m[1]}.${m[2]}.${m[3]}.0/24`;
+  if (raw.includes(":")) {
+    const parts = raw.toLowerCase().split(":").filter(Boolean);
+    return (parts.slice(0, 4).join(":") || raw) + "::/64";
+  }
+  return raw.slice(0, 64);
+}
+
+async function checkWebappAbuseLimit(env: Env, req: Request, uid: string, action: string, limit: number, windowSec: number): Promise<{ ok: boolean; retryAfterSec?: number }> {
+  try {
+    const cache = getCache();
+    if (!cache) return { ok: true };
+    const now = Math.floor(Date.now() / 1000);
+    const ip = getTrustedClientIp(req);
+    const subnet = ipToSubnet24(ip);
+    const buckets = [
+      `uid:${action}:${String(uid || "").trim() || "anon"}`,
+      `ip:${action}:${subnet}`,
+    ];
+    for (const bucket of buckets) {
+      const key = new Request(`https://taskovpn.internal/rl/${encodeURIComponent(bucket)}`, { method: "GET" });
+      let count = 0;
+      let resetAt = now + windowSec;
+      const hit = await cache.match(key);
+      if (hit) {
+        try {
+          const data = await hit.json<any>();
+          count = Number(data?.count || 0) || 0;
+          resetAt = Number(data?.resetAt || resetAt) || resetAt;
+          if (resetAt <= now) { count = 0; resetAt = now + windowSec; }
+        } catch { count = 0; resetAt = now + windowSec; }
+      }
+      count += 1;
+      const body = JSON.stringify({ count, resetAt });
+      const headers = new Headers({ "content-type": "application/json", "cache-control": `max-age=${Math.max(60, windowSec + 30)}` });
+      try { await cache.put(key, new Response(body, { status: 200, headers })); } catch {}
+      if (count > limit) {
+        return { ok: false, retryAfterSec: Math.max(1, resetAt - now) };
+      }
+    }
+    return { ok: true };
+  } catch {
+    return { ok: true };
+  }
+}
+
+async function notifyAdminWebhookError(env: Env, path: string, status: number, detail: string): Promise<void> {
+  try {
+    const botToken = String(env.BOT_TOKEN || "").trim();
+    const adminId = String(env.ADMIN_TG_ID || env.ADMIN_TELEGRAM_ID || env.ADMIN_IDS || "").split(/[\,\s]+/).map((s) => s.trim()).filter(Boolean)[0] || "";
+    if (!botToken || !adminId) return;
+    const cache = getCache();
+    const key = new Request("https://taskovpn.internal/alert/webhook-error", { method: "GET" });
+    const now = Date.now();
+    if (cache) {
+      const hit = await cache.match(key);
+      if (hit) {
+        const ts = Number(await hit.text().catch(() => "0")) || 0;
+        if (ts > 0 && (now - ts) < 10 * 60 * 1000) return;
+      }
+    }
+    const msg = `⚠️ TASKO webhook error\npath: ${path}\nstatus: ${status}\n${String(detail || "").slice(0, 300)}`.slice(0, 1000);
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: adminId, text: msg, disable_web_page_preview: true }),
+    }).catch(() => null);
+    if (cache) {
+      try { await cache.put(key, new Response(String(now), { status: 200, headers: { "cache-control": "max-age=700" } })); } catch {}
+    }
+  } catch {}
+}
+
 function b64urlEncode(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let s = "";
@@ -1969,13 +2046,35 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   if (vlessOnly) {
     const base = workingGateway || fastNode || "";
     const names = ["⚡ Auto · Приоритет", "✈️ Только Telegram", "🛡️ Режим строгой сети", "🐢 Резервный путь", "🚀 Прямой доступ (RU + ИИ)"];
+    const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
+    const applyCdnBridge = (link: string): string => {
+      if (!cdnBridgeHost) return link;
+      try {
+        const u = new URL(link.trim());
+        if (u.protocol.toLowerCase() !== "vless:") return link;
+        const q = parseQuery(u.search);
+        u.hostname = cdnBridgeHost;
+        u.port = "443";
+        q.set("security", "tls");
+        q.set("type", "ws");
+        q.set("host", cdnBridgeHost);
+        q.set("sni", cdnBridgeHost);
+        q.set("encryption", "none");
+        q.set("fp", "ios");
+        q.set("alpn", "http/1.1");
+        u.search = buildQuery(q);
+        return u.toString();
+      } catch { return link; }
+    };
     if (base) {
-      const v1 = makeVlessVariant(base, names[0], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
-      const v2 = makeVlessVariant(base, names[1], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=tg") });
-      const v3 = makeVlessVariant(base, names[2], { fp: "chrome", alpn: "http/1.1", path: qPath(base, "/ws?mode=strict") });
-      const v4 = makeVlessVariant(base, names[3], { fp: "ios", alpn: "h2,http/1.1", path: qPath(base, "/ws?mode=reserve") });
-      const v5 = makeVlessVariant(base, names[4], { fp: "randomized", alpn: "http/1.1", path: qPath(base, "/ws?mode=direct") });
-      return [v1, v2, v3, v4, v5].join("\n") + "\n";
+      // Mobile RF (MTS/MegaFon/T2): prefer fp=ios + alpn=http/1.1 for iOS/INCY profiles.
+      const v1 = makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
+      const v2 = makeVlessVariant(base, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=tg") });
+      const v3 = makeVlessVariant(base, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=strict") });
+      const v4 = makeVlessVariant(base, names[3], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=reserve") });
+      const v5 = makeVlessVariant(base, names[4], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=direct") });
+      const out = [v1, v2, v3, v4, v5].map(applyCdnBridge);
+      return out.join("\n") + "\n";
     }
     return "";
   }
@@ -4256,6 +4355,8 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
   if (!taskId) return json(400, { ok: false, error: "task_id_required" }, origin);
   const uid = String(v.user.id);
+  const rl = await checkWebappAbuseLimit(env, req, uid, "tasks_check", 20, 60);
+  if (!rl.ok) return json(429, { ok: false, error: "rate_limited", retry_after_sec: rl.retryAfterSec || 60 }, origin);
   await ensureMonetizationTables(env);
 
   if (await hasTaskClaim(env, uid, taskId)) {
@@ -4369,6 +4470,8 @@ async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Respon
   // Server postback mode from AdsGram: /api/adsgram/reward?userid=[userId]
   const postbackUserId = String(url.searchParams.get("userid") || url.searchParams.get("user_id") || "").trim();
   if (postbackUserId) {
+    const rl = await checkWebappAbuseLimit(env, req, postbackUserId, "ad_reward", 30, 3600);
+    if (!rl.ok) return json(429, { ok: false, error: "rate_limited", retry_after_sec: rl.retryAfterSec || 3600 }, origin);
     const slotHint = String(url.searchParams.get("id") || url.searchParams.get("event_id") || url.searchParams.get("transaction_id") || Date.now());
     const r = await grantAdsgramReward(env, postbackUserId, slotHint);
     return json(r.status, r.body, origin);
@@ -4382,6 +4485,8 @@ async function handleWebappAdsgramReward(req: Request, env: Env): Promise<Respon
   const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
   if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
   const uid = String(v.user.id);
+  const rl = await checkWebappAbuseLimit(env, req, uid, "ad_reward", 30, 3600);
+  if (!rl.ok) return json(429, { ok: false, error: "rate_limited", retry_after_sec: rl.retryAfterSec || 3600 }, origin);
   const slotHint = String(body?.slot || body?.event_id || body?.transaction_id || Date.now());
   const r = await grantAdsgramReward(env, uid, slotHint);
   return json(r.status, r.body, origin);
@@ -6475,11 +6580,26 @@ export default {
       if (path === "/api/reseller/tenants") return handleResellerTenants(req, env);
       if (path.startsWith("/api/reseller/tenants/") && path.endsWith("/issue")) return handleResellerTenantIssue(req, env, path);
 
-      if (path === "/api/webhook/snapex" || path === "/webhook/snapex") return handleSnapexWebhook(req, env, ctx);
-      if (path === "/api/webhook/xrocket" || path === "/webhook/xrocket") return handleXrocketWebhook(req, env, ctx);
-      if (path === "/api/webhook/crystalpay" || path === "/webhook/crystalpay") return handleCrystalPayWebhook(req, env, ctx);
-      if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") return handleCryptoBotWebhook(req, env, ctx);
-      if (path === "/api/webhook/stars" || path === "/webhook/stars") return handleStarsWebhook(req, env, ctx);
+      const isPaymentWebhookPath = path.startsWith("/api/webhook/") || path.startsWith("/webhook/");
+      if (isPaymentWebhookPath) {
+        try {
+          let resp: Response;
+          if (path === "/api/webhook/snapex" || path === "/webhook/snapex") resp = await handleSnapexWebhook(req, env, ctx);
+          else if (path === "/api/webhook/xrocket" || path === "/webhook/xrocket") resp = await handleXrocketWebhook(req, env, ctx);
+          else if (path === "/api/webhook/crystalpay" || path === "/webhook/crystalpay") resp = await handleCrystalPayWebhook(req, env, ctx);
+          else if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") resp = await handleCryptoBotWebhook(req, env, ctx);
+          else if (path === "/api/webhook/stars" || path === "/webhook/stars") resp = await handleStarsWebhook(req, env, ctx);
+          else resp = json(404, { error: "not_found" }, origin);
+          if (resp.status === 403 || resp.status >= 500) {
+            const detail = await resp.clone().text().catch(() => "");
+            try { ctx?.waitUntil?.(notifyAdminWebhookError(env, path, resp.status, detail)); } catch { /* ignore */ }
+          }
+          return resp;
+        } catch (e: any) {
+          try { ctx?.waitUntil?.(notifyAdminWebhookError(env, path, 500, String(e?.message || e || "exception"))); } catch { /* ignore */ }
+          return json(500, { error: "internal_error" }, origin);
+        }
+      }
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 

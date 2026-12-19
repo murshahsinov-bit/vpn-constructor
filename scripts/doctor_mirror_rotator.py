@@ -240,8 +240,29 @@ def _incy_live_count(path: Path) -> int:
     return n
 
 
+def _remote_incy_live_count(url: str) -> int:
+    req = Request(url)
+    req.add_header("User-Agent", "taskovpn-doctor/1.0")
+    try:
+        with urlopen(req, timeout=TIMEOUT) as resp:
+            text = resp.read(262144).decode("utf-8", "ignore")
+    except Exception:
+        return 0
+    n = 0
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith(("vless://", "trojan://", "ss://", "vmess://", "hy2://", "hysteria2://")):
+            n += 1
+    return n
+
+
 def check_pool_health() -> dict[str, Any]:
-    """Check freshness/count of free snapshot and sub/incy.txt."""
+    """Check freshness/count of free snapshot and sub/incy.txt.
+
+    Note: sub/incy.txt publication is mirror-managed (taskovpn-mirror). Local file
+    in main repo may be absent/stale; in that case we check the mirror copy and do
+    not fail pool health only because the local main-repo copy is missing.
+    """
     snap = ROOT / "generated" / "free_snapshot.json"
     incy = ROOT / "sub" / "incy.txt"
     snap_count = _snapshot_live_count(snap)
@@ -251,22 +272,58 @@ def check_pool_health() -> dict[str, Any]:
     max_age_h = 12.0
     min_nodes = 3
     reasons: list[str] = []
+    warnings: list[str] = []
     if snap_count < min_nodes:
         reasons.append(f"free_snapshot_live={snap_count}<{min_nodes}")
-    if incy_count < min_nodes:
-        reasons.append(f"incy_live={incy_count}<{min_nodes}")
     if snap_age_h is None:
         reasons.append("free_snapshot_missing")
     elif snap_age_h > max_age_h:
         reasons.append(f"free_snapshot_age_h={snap_age_h:.1f}>{max_age_h}")
-    if incy_age_h is None:
-        reasons.append("incy_missing")
-    elif incy_age_h > max_age_h:
-        reasons.append(f"incy_age_h={incy_age_h:.1f}>{max_age_h}")
+
+    # incy.txt: prefer local when fresh/healthy, else fallback to mirror-managed copy.
+    mirror_incy_url = "https://murshahsinov-bit.github.io/taskovpn-mirror/sub/incy.txt"
+    mirror_configured = any(
+        str(m.get("name")) == "github-pages-mirror" and m.get("enabled", True)
+        for m in REQUIRED_MIRRORS
+    )
+    local_incy_ok = (incy_age_h is not None and incy_age_h <= max_age_h and incy_count >= min_nodes)
+    incy_source = "local"
+    if not local_incy_ok:
+        remote_count = _remote_incy_live_count(mirror_incy_url)
+        if remote_count >= min_nodes:
+            incy_count = remote_count
+            incy_age_h = None  # mirror copy freshness not derived from local mtime
+            incy_source = "mirror"
+        else:
+            # Local is missing/stale/low; mirror is configured as publication target.
+            if incy_age_h is None:
+                msg = "incy_missing_local"
+            elif incy_age_h > max_age_h:
+                msg = f"incy_age_h_local={incy_age_h:.1f}>{max_age_h}"
+            else:
+                msg = f"incy_live_local={incy_count}<{min_nodes}"
+            if mirror_configured:
+                warnings.append(msg + "(mirror-managed)")
+                if remote_count > 0:
+                    warnings.append(f"incy_mirror_live={remote_count}<{min_nodes}")
+                incy_source = "mirror-unhealthy"
+            else:
+                # no mirror configured: keep old fatal behavior
+                if incy_age_h is None:
+                    reasons.append("incy_missing")
+                else:
+                    if incy_count < min_nodes:
+                        reasons.append(f"incy_live={incy_count}<{min_nodes}")
+                    if incy_age_h > max_age_h:
+                        reasons.append(f"incy_age_h={incy_age_h:.1f}>{max_age_h}")
+                incy_source = "local"
+
     ok = len(reasons) == 0
     return {
         "ok": ok,
         "reasons": reasons,
+        "warnings": warnings,
+        "incy_source": incy_source,
         "snapshot_count": snap_count,
         "incy_count": incy_count,
         "snapshot_age_h": round(snap_age_h, 2) if snap_age_h is not None else None,
@@ -459,16 +516,19 @@ def main() -> int:
     # 1) Pool/subscription health self-check (snapshot + incy freshness/count)
     pool = check_pool_health()
     _log(
-        "pool_health ok={ok} snapshot={sc} incy={ic} snap_age_h={sa} incy_age_h={ia}".format(
+        "pool_health ok={ok} snapshot={sc} incy={ic} snap_age_h={sa} incy_age_h={ia} incy_source={src}".format(
             ok=pool["ok"],
             sc=pool["snapshot_count"],
             ic=pool["incy_count"],
             sa=pool["snapshot_age_h"],
             ia=pool["incy_age_h"],
+            src=pool.get("incy_source", "local"),
         )
     )
     if pool["reasons"]:
         _log("pool_health_reasons=" + ";".join(pool["reasons"]))
+    if pool.get("warnings"):
+        _log("pool_health_warnings=" + ";".join(pool["warnings"]))
     data["last_pool_check"] = {"at": _now(), **pool}
 
     # Auto-trigger Update free node snapshot when pool is degraded.

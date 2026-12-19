@@ -56,6 +56,11 @@ jobs:
       - name: Fetch prebuilt native libraries
         run: bash scripts/fetch-libs.sh
 
+      - name: Run ShieldVPN unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"
+
       - name: Build release APK
         run: |
           chmod +x gradlew

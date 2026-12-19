@@ -553,3 +553,16 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python -m py_compile scripts/doctor_mirror_rotator.py scripts/xray_http_validate.py scripts/build_free_snapshot.py scripts/build_static_incy_feed.py` OK; `node --check site/webapp/app.js` OK; `python scripts/check_text_hygiene.py` OK.
 - Deploy: Worker already deployed `7add7539...`; Pages deployed `https://8417e09e.taskovpn-sub.pages.dev`.
 - Pending at log time: manual dispatch of `Update free node snapshot` and `Uptime monitor (24/7)` after push, then confirm green + refreshed artifacts.
+
+## 2026-12-19 (Audit closure: anti-abuse + webhook alerts + CDN bridge + mirror publish + terms)
+
+- `cloudflare/worker.ts`: added `checkWebappAbuseLimit()` (Cache API best-effort) rate-limiting by `tg_id` and IP `/24` (`CF-Connecting-IP`) for `/api/webapp/tasks/check` (`tasks_check`, 20/min) and `/api/webapp/ad-reward` (`ad_reward`, 30/hour, both postback and signed POST paths). Signed Telegram `initData` validation remains required for webapp grant flows. Added `notifyAdminWebhookError()` (BOT_TOKEN + ADMIN_TG_ID, throttled once/10 min via Cache API) and wrapped `/api/webhook/*` (+ `/webhook/*`) payment webhook routes to alert on 403/5xx or handler exception. iOS/INCY vlessOnly feed now supports optional `CF_CDN_BRIDGE_HOST` (rewrites VLESS+WS to bridge host:443 with clean SNI/host, tls+ws) and uses mobile RF params `fp=ios`/`alpn=http/1.1` for all 5 iOS/INCY profiles.
+- `scripts/build_static_incy_feed.py`: added optional `CF_CDN_BRIDGE_HOST` (WS-only clean-SNI bridge helper) and mobile RF `fp=ios`/`alpn=http/1.1` for profiles 1-4; reserve profile switched to `http/1.1`; profile 5 JSON preserved.
+- `.github/workflows/update-nodes.yml`: `sub/incy.txt` is no longer committed to main repo; generated `sub/incy.txt` is published to mirror repo `murshahsinov-bit/taskovpn-mirror` (token `MIRROR_REPO_TOKEN||GITHUB_TOKEN`, continue-on-error). Snapshot/generated files still committed to main.
+- `scripts/doctor_mirror_rotator.py`: incy health falls back to mirror `sub/incy.txt`; missing local incy becomes warning (mirror-managed) when github-pages-mirror is configured, not fatal pool failure.
+- `site/terms.html`: compact terms/support page (4 bullets: digital service, no auto-charges, refund/support within 24h via @taskovpn_help, support contact). `site/index.html`: footer link to `./terms.html`.
+- `.github/workflows/build-android.yml`: added ShieldVPN unit test step `./gradlew --no-daemon --stacktrace :app:testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*"`.
+- `cloudflare/src/**/*.ts`: no `// @ts-nocheck` present; `npx tsc --noEmit` (cloudflare/) passes.
+- Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0; relevant pytest 20 passed (subagent).
+- Deploy: worker `taskovpn-edge` version `0b355863-d933-441e-9ba2-8c0b1a899b53`.
+- Safety: 4 VIP family m12 (3650 days) untouched; existing `sub/` files not deleted; local regenerated `sub/incy.txt` not committed; no secrets/.env/vendor/node_modules committed.

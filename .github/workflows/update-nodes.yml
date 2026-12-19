@@ -100,13 +100,38 @@ jobs:
         run: |
           python scripts/build_static_incy_feed.py
 
+      - name: Publish sub/incy.txt to mirror repo
+        continue-on-error: true
+        env:
+          MIRROR_PUSH_TOKEN: ${{ secrets.MIRROR_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -f sub/incy.txt ]; then
+            echo "WARN: sub/incy.txt not found, skip mirror publish"
+            exit 0
+          fi
+          workdir="$(mktemp -d)"
+          git clone --depth 1 "https://x-access-token:${MIRROR_PUSH_TOKEN}@github.com/murshahsinov-bit/taskovpn-mirror.git" "$workdir/mirror"
+          mkdir -p "$workdir/mirror/sub"
+          cp -f sub/incy.txt "$workdir/mirror/sub/incy.txt"
+          cd "$workdir/mirror"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sub/incy.txt
+          if git diff --cached --quiet; then
+            echo "Mirror incy.txt unchanged"
+          else
+            git commit -m "[skip ci] update incy feed"
+            git push origin HEAD:main || git push origin HEAD:master
+          fi
+
       - name: Commit generated files
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json generated/incy_feed_template.meta.json shared/free_sources.txt sub/incy.txt
+          git add generated/free_snapshot.json generated/bundle.json generated/host_banlist.json generated/incy_feed_template.meta.json shared/free_sources.txt
           git rm -f --ignore-unmatch generated/nodes_backup.txt generated/nodes_backup_*.txt generated/incy_backup.txt generated/subscription_auto_happ.txt generated/subscription_incy.txt || true
           if git diff --cached --quiet; then
             echo "Snapshot unchanged"

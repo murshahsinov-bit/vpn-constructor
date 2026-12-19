@@ -175,6 +175,53 @@ def make_vless_variant(base: str, name: str, extra: dict[str, str]) -> str:
         return rename(base, name)
 
 
+def pick_cdn_bridge_host() -> str:
+    # Optional Cloudflare CDN bridge host (clean SNI). Never log the value.
+    raw = str(os.environ.get("CF_CDN_BRIDGE_HOST") or "").strip()
+    if not raw:
+        return ""
+    # Accept bare host, host:port, or URL-ish value; keep only hostname.
+    try:
+        if "://" in raw:
+            p = urlsplit(raw)
+            host = (p.hostname or "").strip()
+        else:
+            host = raw.split("/")[0].split(":")[0].strip()
+    except Exception:
+        host = raw.split("/")[0].split(":")[0].strip()
+    if not host or any(c.isspace() for c in host):
+        return ""
+    return host
+
+
+def apply_cdn_bridge(link: str, bridge_host: str) -> str:
+    """Proxy a VLESS+WS link through Cloudflare CDN bridge (clean SNI)."""
+    bridge_host = (bridge_host or "").strip()
+    if not bridge_host:
+        return link
+    try:
+        p = urlsplit(link.strip())
+        if p.scheme.lower() != "vless":
+            return link
+        q = dict(parse_qsl(p.query, keep_blank_values=True))
+        net = (q.get("type") or q.get("net") or "ws").lower()
+        if net != "ws":
+            return link
+        q["encryption"] = "none"
+        q["security"] = "tls"
+        q["type"] = "ws"
+        q["host"] = bridge_host
+        q["sni"] = bridge_host
+        q["fp"] = "ios"
+        q["alpn"] = "http/1.1"
+        if not q.get("path"):
+            q["path"] = "/"
+        netloc = f"{p.username}@{bridge_host}:443" if p.username else f"{bridge_host}:443"
+        return urlunsplit((p.scheme, netloc, p.path or "", urlencode(q, doseq=True), p.fragment))
+    except Exception:
+        return link
+
+
 def has_confirmed_live_links(links: list[str]) -> bool:
     # Heuristic: any non-placeholder vless link present from snapshot/pool is considered a candidate.
     # Real positive-score check is done by worker; static build uses env priority as guaranteed base.
@@ -308,22 +355,32 @@ def main():
     allow_warp_in_static = (os.getenv("STATIC_INCLUDE_WARP_SECRET") or "").strip() == "1"
     reserve_warp = warp_link if (warp_link and allow_warp_in_static) else ""
 
+    # Optional CDN bridge: proxy VLESS+WS through Cloudflare CDN with clean SNI.
+    bridge_host = pick_cdn_bridge_host()
+
     # Emit 5 profiles. Profile 5 is a JSON config with explicit routing rules
     # (AI+TG via proxy tunnel; RU/geoip/default direct) to satisfy routing requirements.
-    direct_ru_json = build_direct_ru_ai_profile(base, NAMES[4])
+    direct_proxy_base = apply_cdn_bridge(base, bridge_host) if bridge_host else base
+    direct_ru_json = build_direct_ru_ai_profile(direct_proxy_base, NAMES[4])
     reserve_link = reserve_warp or reserve_base
     if reserve_warp:
         # WARP is a WireGuard link; emit as-is (private/local build only).
         reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[3], safe="")
     else:
-        reserve_entry = make_vless_variant(reserve_link, NAMES[3], {"fp": "ios", "alpn": "h2,http/1.1", "_mode": "reserve"})
+        reserve_entry = make_vless_variant(reserve_link, NAMES[3], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
+        if bridge_host:
+            reserve_entry = apply_cdn_bridge(reserve_entry, bridge_host)
+
     out = [
-        make_vless_variant(base, NAMES[0], {"fp": "chrome", "alpn": "http/1.1", "_mode": "auto"}),
-        make_vless_variant(base, NAMES[1], {"fp": "chrome", "alpn": "http/1.1", "_mode": "tg"}),
-        make_vless_variant(strict_base, NAMES[2], {"fp": "chrome", "alpn": "http/1.1", "_mode": "strict"}),
+        make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),
+        make_vless_variant(base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"}),
+        make_vless_variant(strict_base, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "strict"}),
         reserve_entry,
         direct_ru_json,
     ]
+    if bridge_host:
+        # Ensure VLESS+WS profiles 1-3 use CDN bridge (clean SNI) for mobile RF networks.
+        out = [apply_cdn_bridge(out[0], bridge_host), apply_cdn_bridge(out[1], bridge_host), apply_cdn_bridge(out[2], bridge_host), out[3], out[4]]
 
     # Safety: unique keys (avoid INCY dedupe issues) - keep as-is since params differ.
     OUT.parent.mkdir(parents=True, exist_ok=True)
