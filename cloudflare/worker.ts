@@ -7,7 +7,6 @@ import { createTaskoPayPayment, buildOrderId, parseMethod, parseCryptoSubProvide
 import { verifySnapexWebhook, confirmSnapexInvoicePaid } from "./src/payments/snapex.ts";
 import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
 import { createSnapexPayment } from "./src/payments/snapex.ts";
-import { verifyCrystalPayWebhook, crystalPayPaid, crystalPayAmountRub } from "./src/payments/crystalpay.ts";
 import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
 
 interface D1Database {
@@ -36,9 +35,6 @@ interface Env {
   SNAPEX_WEBHOOK_SECRET?: string;
   XROCKET_API_KEY?: string;
   XROCKET_WEBHOOK_SECRET?: string;
-  CRYSTALPAY_LOGIN?: string;
-  CRYSTALPAY_SECRET?: string;
-  CRYSTALPAY_SALT?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
   CF_VLESS_EMERGENCY_LINKS?: string;
   CF_WARP_WIREGUARD_LINK?: string;
@@ -3263,7 +3259,7 @@ async function hmacSha256Hex(secret: string, data: string): Promise<string> {
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
   return Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,"0")).join("");
 }
-// оплата: SnapEX (primary) + CrystalPay (reserve).
+// Оплата: SnapEX / CryptoPay / xRocket / Stars.
 
 async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
@@ -3426,60 +3422,6 @@ async function handleXrocketWebhook(req: Request, env: Env, ctx?: ExecutionConte
   }
 }
 
-async function handleCrystalPayWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-  const origin = req.headers.get("origin");
-  try {
-    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
-    const verified = await verifyCrystalPayWebhook(req, env);
-    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
-    const body: any = verified.body || {};
-    const txId = String(body?.id || "").trim();
-    const paid = crystalPayPaid(body); // V3: final paid state is "payed"
-    let userId = "";
-    let plan = normalizePlan(String(body?.metadata?.plan_id || body?.plan || "m1"));
-    const orderId = String(body?.extra || body?.order_id || body?.metadata?.order_id || "");
-    const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
-    if (pm) { if (pm[1]) plan = normalizePlan(pm[1]); if (pm[2]) userId = String(pm[2]); }
-    if (!userId) userId = String(body?.payer_details?.telegram_id || body?.metadata?.user_id || "").trim();
-    const planDef = PLANS.find((p) => p.id === plan);
-    const amount = Math.round(Number(crystalPayAmountRub(body) || 0));
-    const expectedRub = Math.round(Number(planDef?.price_rub || 0));
-    const now = Math.floor(Date.now() / 1000);
-    if (env.DB && txId) {
-      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
-        .bind(txId, String(body?.state || "unknown"), amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
-    }
-    if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
-    if (!planDef || !amount || amount !== expectedRub) {
-      await env.DB.prepare("INSERT INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB','amount_mismatch',NULL,?4,?4)")
-        .bind(parseInt(userId) || 0, txId, amount || 0, now).run().catch(() => null);
-      return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
-    }
-    try {
-      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'crystalpay',?2,?3,?4)")
-        .bind(txId, parseInt(userId) || 0, amount, now).run();
-      if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true });
-    } catch {}
-    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
-    let alreadyIssued = false;
-    try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
-    if (!alreadyIssued) {
-      const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
-      await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
-        .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
-      await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB','paid',?4,?5,?5)")
-        .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
-      try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
-      try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
-      try { await consumePendingPromo(env, userId); } catch {}
-      try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
-    }
-    return json(200, { ok: true }, origin);
-  } catch {
-    return json(200, { ok: true, warning: "processed_with_error" }, origin);
-  }
-}
 
 async function handleStarsWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   // Telegram Stars payments are delivered to /telegram/webhook as successful_payment updates.
@@ -4724,6 +4666,80 @@ async function handleWebappPayout(req: Request, env: Env): Promise<Response> {
   return json(200, { ok: true, request_id: reqId, amount_rub: amount, status: "pending" }, origin);
 }
 
+function handleConnectRedirect(req: Request, env: Env): Response {
+  const u = new URL(req.url);
+  const os = String(u.searchParams.get("os") || "").toLowerCase();
+  const subRaw = String(u.searchParams.get("sub") || u.searchParams.get("token") || "").trim();
+
+  let subUrl = "";
+  if (/^https?:\/\//i.test(subRaw)) {
+    try {
+      const parsed = new URL(subRaw);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") subUrl = parsed.toString();
+    } catch {}
+  } else if (/^[A-Za-z0-9._~-]{6,256}$/.test(subRaw)) {
+    subUrl = `${publicBase(env, req)}/api/sub/${encodeURIComponent(subRaw)}`;
+  }
+
+  const isAndroid = os === "android";
+  const appName = isAndroid ? "TASKO VPN / v2rayNG" : "INCY";
+  const deepLink = subUrl
+    ? (isAndroid
+      ? `v2rayng://install-config?url=${encodeURIComponent(subUrl)}`
+      : `incy://import-subscription?url=${encodeURIComponent(subUrl)}`)
+    : "";
+  const storeUrl = isAndroid
+    ? "https://t.me/taskovpnbot?start=download_apk"
+    : "https://apps.apple.com/ru/app/incy-vpn/id6757875743";
+  const safeDeepLink = escapeHtml(deepLink);
+  const safeStoreUrl = escapeHtml(storeUrl);
+  const safeSubUrl = escapeHtml(subUrl);
+  const safeAppName = escapeHtml(appName);
+
+  const html = `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>TASKO VPN — Подключение</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:24px}
+    .card{max-width:520px;margin:40px auto;background:#121a2b;border:1px solid #22314f;border-radius:16px;padding:20px}
+    h1{font-size:20px;margin:0 0 10px}p{line-height:1.5;color:#b9c7e6}
+    a.btn{display:block;text-align:center;margin-top:12px;padding:12px 14px;border-radius:12px;text-decoration:none;font-weight:700}
+    .primary{background:#1ee07a;color:#062012}.secondary{background:#1a2640;color:#e8eefc;border:1px solid #2a3a5f}
+    .muted{font-size:13px;color:#8ea2c8;margin-top:14px;word-break:break-all}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Подключение TASKO VPN</h1>
+    ${subUrl ? `<p>Открываем ${safeAppName}… Если приложение не открылось, нажмите кнопку ниже.</p>
+    <a class="btn primary" id="openLink" href="${safeDeepLink}">Открыть в ${safeAppName}</a>
+    <a class="btn secondary" href="${safeStoreUrl}" target="_blank" rel="noopener">Скачать приложение</a>
+    <p class="muted">Ссылка подписки уже скопирована в мини-приложении. При необходимости вставьте её вручную:<br><span>${safeSubUrl}</span></p>
+    <script>
+      (function(){
+        var link = ${JSON.stringify(deepLink)};
+        if(!link) return;
+        setTimeout(function(){ try { window.location.href = link; } catch(e) {} }, 250);
+      })();
+    </script>` : `<p>Ссылка подписки не найдена. Вернитесь в бот и откройте подключение заново.</p>
+    <a class="btn secondary" href="https://t.me/taskovpnbot" target="_blank" rel="noopener">Открыть @taskovpnbot</a>`}
+  </div>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 async function handleWebappAuth(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
@@ -5133,7 +5149,6 @@ function tgPlansKeyboard() {
 function tgPayKeyboard(planId: string) {
   return { inline_keyboard: [
     [{ text: "⚡ Карта / СБП (SnapEX)", callback_data: `pay:card_snapex:${planId}` }],
-    [{ text: "💠 Карта / СБП (CrystalPay)", callback_data: `pay:card_crystalpay:${planId}` }],
     [{ text: "💎 Криптовалюта", callback_data: `paymenu:crypto:${planId}` }, { text: "⭐ Stars", callback_data: `pay:stars:${planId}` }],
     [{ text: "Назад", callback_data: "buy" }],
   ]};
@@ -5467,7 +5482,7 @@ async function tgCreateStarsInvoice(env: Env, planId: string, userId: number, di
   return null;
 }
 
-async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "", subProvider: "snapex" | "crystalpay" | null = null): Promise<{ url: string | null; error?: string }> {
+async function tgCreateTaskoPay(env: Env, planId: string, userId: number, method: "card"|"sbp", discountPercent = 0, promoCode = "", subProvider: "snapex" | null = null): Promise<{ url: string | null; error?: string }> {
   const plan = PLANS.find(p => p.id === planId);
   if (!plan) return { url: null, error: "Тариф не найден" };
   const amount = Math.max(1, Math.round(plan.price_rub * (100 - Math.max(0, Math.min(100, Math.floor(Number(discountPercent) || 0)))) / 100));
@@ -6319,9 +6334,8 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             } catch {
               await safeEdit("Не удалось создать счёт Stars. Попробуйте другой способ.", { reply_markup: tgPayKeyboard(planId) });
             }
-          } else if (method === "card_snapex" || method === "card_crystalpay") {
-            const subProvider = method === "card_crystalpay" ? "crystalpay" : "snapex";
-            const created = await tgCreateTaskoPay(env, planId, parseInt(uid,10) || 0, "card", 0, "", subProvider as any).catch(() => ({ url: null as string | null, error: "create_failed" }));
+          } else if (method === "card_snapex") {
+            const created = await tgCreateTaskoPay(env, planId, parseInt(uid,10) || 0, "card", 0, "", "snapex").catch(() => ({ url: null as string | null, error: "create_failed" }));
             if (created?.url) {
               await safeEdit(`Оплата картой/СБП\n\nТариф: <b>${escapeHtml(plan.title)}</b>\nСумма: ${plan.price_rub} ₽`, { reply_markup: { inline_keyboard: [[{text:"💳 Оплатить", url: created.url}], [{text:"⬅️ Назад", callback_data:`plan:${planId}`}]] } });
             } else {
@@ -6702,6 +6716,7 @@ export default {
         return json(200, { ok:true, key:q.key, direct_vless_link:q.key, source:q.source, import_url:`incy://import?url=${encodeURIComponent(q.key)}` }, origin);
       }
       if (path === "/api/ai/ask") return handleAiAsk(req, env);
+      if (path === "/connect") return handleConnectRedirect(req, env);
       if (path === "/api/webapp/auth") return handleWebappAuth(req, env);
       if (path === "/api/webapp/profile" || path === "/api/me" || path === "/api/bootstrap") return handleWebappProfile(req, env);
       if (path === "/api/webapp/tasks") return handleWebappTasks(req, env);
@@ -6736,7 +6751,6 @@ export default {
           let resp: Response;
           if (path === "/api/webhook/snapex" || path === "/webhook/snapex") resp = await handleSnapexWebhook(req, env, ctx);
           else if (path === "/api/webhook/xrocket" || path === "/webhook/xrocket") resp = await handleXrocketWebhook(req, env, ctx);
-          else if (path === "/api/webhook/crystalpay" || path === "/webhook/crystalpay") resp = await handleCrystalPayWebhook(req, env, ctx);
           else if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") resp = await handleCryptoBotWebhook(req, env, ctx);
           else if (path === "/api/webhook/stars" || path === "/webhook/stars") resp = await handleStarsWebhook(req, env, ctx);
           else resp = json(404, { error: "not_found" }, origin);

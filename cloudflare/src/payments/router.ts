@@ -3,10 +3,9 @@ import { createSnapexPayment } from "./snapex.ts";
 import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
 import { createXrocketInvoice } from "./xrocket.ts";
-import { createCrystalPayPayment } from "./crystalpay.ts";
 
 export type CryptoSubProvider = "snapex" | "cryptopay" | "xrocket";
-export type CardSubProvider = "snapex" | "crystalpay";
+export type CardSubProvider = "snapex";
 
 export type CreatePaymentDeps = {
   env: any;
@@ -37,7 +36,6 @@ export function parseCryptoSubProvider(raw: unknown): CryptoSubProvider | null {
 export function parseCardSubProvider(raw: unknown): CardSubProvider | null {
   const v = String(raw || "").trim().toLowerCase();
   if (v === "snapex" || v === "snapex_pay" || v === "snapex-pay") return "snapex";
-  if (v === "crystalpay" || v === "crystal" || v === "crystal_pay") return "crystalpay";
   return null;
 }
 
@@ -73,7 +71,6 @@ async function createCardByProvider(input: CreatePaymentDeps, provider: CardSubP
     description: `TASKO VPN - ${input.plan.title}`,
     origin: input.origin,
   };
-  if (provider === "crystalpay") return await createCrystalPayPayment(base);
   return await createSnapexPayment(base);
 }
 
@@ -107,24 +104,8 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       }
     }
   } else {
-    // card/sbp: SnapEX primary, CrystalPay second (automatic reserve) unless explicit provider chosen.
-    const sub = parseCardSubProvider(input.subProvider);
-    if (sub) {
-      result = await createCardByProvider(input, sub);
-    } else {
-      const snap = await createCardByProvider(input, "snapex");
-      if (snap.ok) {
-        result = snap;
-      } else {
-        const crystal = await createCardByProvider(input, "crystalpay");
-        if (crystal.ok) {
-          result = crystal;
-        } else {
-          const friendly = "СБП/карта временно недоступны. Попробуйте оплату криптой (CryptoPay) или Stars.";
-          result = { ...snap, error: snap.error || crystal.error, detail: friendly };
-        }
-      }
-    }
+    // card/sbp: SnapEX only.
+    result = await createCardByProvider(input, "snapex");
   }
 
   return {
@@ -135,7 +116,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,
-    detail: result.ok ? undefined : (result.detail || "Оплата временно недоступна. Попробуйте другой способ."),
+    detail: result.ok ? undefined : (result.detail || "Платёж временно недоступен. Попробуйте другой способ."),
   };
 }
 

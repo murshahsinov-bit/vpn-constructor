@@ -63,15 +63,6 @@
           <div class="sub-link-box">
             <div class="sub-link-label">Универсальная ссылка подписки</div>
             <div class="sub-link mono" id="subLink">Появится после активации.</div>
-            <div class="sub-link-note">Одна ссылка для iPhone, Android, Windows и macOS (4 режима): ⚡ Auto · Приоритет (РФ напрямую + ИИ и мир через шлюз), ✈️ Только Telegram (только мессенджер), 🛡️ Режим строгой сети, 🐢 Резервный путь.</div>
-          </div>
-          <div class="inline-actions">
-            <button class="text-btn" id="qrToggleBtn" type="button">Показать QR</button>
-            <span class="dot-sep"></span>
-            <span class="hint-inline" id="operatorHint">Оператор определится автоматически.</span>
-          </div>
-          <div class="qr-wrap" id="qrWrap" hidden>
-            <div id="qrBox" class="qr-box" aria-label="QR-код подписки"></div>
           </div>
         </div></section>
 
@@ -112,16 +103,14 @@
         <div class="section-head">
           <div>
             <div class="eyebrow">Бесплатный доступ</div>
-            <h2>Получите дни без оплаты</h2>
+            <h2>Задания спонсоров</h2>
           </div>
-          <div class="badge-soft" style="background:rgba(47,107,255,.16); color:#9ec1ff;">+1 день</div>
+          <div class="badge-soft" style="background:rgba(47,107,255,.16); color:#9ec1ff;">+2 дня</div>
         </div>
-        <p class="muted">Посмотрите короткий ролик или выполните задание спонсоров — дни начислятся автоматически.</p>
+        <p class="muted">Выполните задания спонсоров SubGram — дни начислятся автоматически.</p>
         <div class="action-grid mt-16" style="grid-template-columns:1fr;">
-          <button class="primary-btn" id="watchAdBtn" type="button" style="min-height:52px;font-size:16px;font-weight:700;">🎁 Получить +1 день за просмотр</button>
           <button class="secondary-btn" id="openTasksBtn" type="button" style="min-height:48px;">✅ Задания спонсоров (+2 дня)</button>
         </div>
-        <p class="hint" id="adsHint">Доступно до 2 роликов в сутки. Награда начисляется сразу после просмотра.</p>
       </section>
 
     </main>
@@ -268,10 +257,9 @@
         <button class="primary-btn" id="aiOpenBtn" type="button">Открыть TASKO AI</button>
       </section>
 
-<section class="card">
-        <div class="eyebrow">Правила</div>
+      <section class="card">
+        <div class="eyebrow">Поддержка</div>
         <div class="doc-links">
-          <p class="muted" style="margin:0; line-height:1.6">Сервис предоставляется как есть. Не передавайте ключи третьим лицам. Возврат по запросу в поддержку.</p>
           <a class="doc-link" href="https://t.me/taskovpn_help" target="_blank" rel="noopener"><span>Поддержка @taskovpn_help</span><span class="chev">›</span></a>
         </div>
       </section>
@@ -359,8 +347,7 @@
       </div>
       <div class="modal-body">
         <div class="pay-methods" id="cardProviderButtons">
-          <button class="pay-method" data-card-provider="snapex" type="button"><span class="pay-name">⚡ SnapEX Pay</span><span class="pay-sub">Основной</span></button>
-          <button class="pay-method" data-card-provider="crystalpay" type="button"><span class="pay-name">💠 CrystalPay</span><span class="pay-sub">Резерв / альтернативный</span></button>
+          <button class="pay-method" data-card-provider="snapex" type="button"><span class="pay-name">⚡ SnapEX Pay</span><span class="pay-sub">Оплата картой / СБП</span></button>
         </div>
       </div>
     </div>
@@ -407,7 +394,6 @@
 
   <div class="toast" id="toast" aria-live="polite"></div>
   <script src="./vendor/qrcode.min.js"></script>
-  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <script src="./app.js"></script>
 
 </body>

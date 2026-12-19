@@ -148,7 +148,7 @@
     sig: String(qs.get("sig") || "").trim(),
     user: null, profile: null, plans: [], device: /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android",
     operator: null, subUrl: "", token: localStorage.getItem("tasko_token") || "",
-    adsgramBlockId: "", monetagZoneId: "", payoutMethod: "card", quickKey: "", directVlessLink: "",
+    payoutMethod: "card", quickKey: "", directVlessLink: "",
   };
   function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   toast._t = null;
@@ -279,7 +279,7 @@ function buildReserveSubUrl(token){
 }
 function buildUniversalSubUrl(token){ return buildPrimarySubUrl(token); }
 async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
-  function renderQr(text){ const box=$("#qrBox"); if(!box) return; box.innerHTML=""; try{ if(window.qrcode){ const qr=window.qrcode(0,"M"); qr.addData(String(text)); qr.make(); const count=qr.getModuleCount(); const size=180; const cell=size/count; const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); svg.setAttribute("viewBox",`0 0 ${size} ${size}`); svg.setAttribute("width",String(size)); svg.setAttribute("height",String(size)); svg.setAttribute("role","img"); const bg=document.createElementNS(svgNS,"rect"); bg.setAttribute("width",String(size)); bg.setAttribute("height",String(size)); bg.setAttribute("fill","#ffffff"); svg.appendChild(bg); let path=""; for(let r=0;r<count;r++){ for(let c=0;c<count;c++){ if(qr.isDark(r,c)){ const x=(c*cell).toFixed(2); const y=(r*cell).toFixed(2); const w=(cell+0.35).toFixed(2); path+=`M${x},${y}h${w}v${w}h-${w}z`; } } } const p=document.createElementNS(svgNS,"path"); p.setAttribute("d",path); p.setAttribute("fill","#090D16"); svg.appendChild(p); box.appendChild(svg); return; } }catch(e){ console.error("QR render failed",e); } box.innerHTML='<div class="qr-fallback">Не удалось сгенерировать QR. Скопируйте ссылку вручную.</div>'; }
+
   async function _updateConnectUICore(){
     const lic=getActiveLicense();
     const token=state.token||lic?.license_key||"";
@@ -297,7 +297,6 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const reserveMeta = document.getElementById("subscription-url-reserve"); if (reserveMeta) reserveMeta.setAttribute("content", state.reserveSubUrl || "");
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=false;
-      $("#qrToggleBtn").disabled=false;
     } else {
       state.subUrl="";
       state.reserveSubUrl="";
@@ -311,8 +310,6 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const mBtn=$("#copyMirrorBtn"); if(mBtn){ mBtn.style.display="none"; }
       $("#connectBtn").disabled=false;
       $("#copyBtn").disabled=true;
-      $("#qrToggleBtn").disabled=true;
-      const wrap=$("#qrWrap"); if(wrap){wrap.hidden=true;} $("#qrToggleBtn").textContent="Показать QR";
     }
   }
   async function updateConnectUI(){ await _updateConnectUICore(); try{gateAccessUI();}catch(_){} }
@@ -335,9 +332,9 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       root.appendChild(el);
     });
   }
-  async function loadOperator(){ try{ const op=await api("/api/operator", {timeoutMs:4000}); state.operator=op; $("#operatorHint").textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ $("#operatorHint").textContent="Оператор определится автоматически при подключении."; } }
+  async function loadOperator(){ try{ const op=await api("/api/operator", {timeoutMs:4000}); state.operator=op; const hint = $("#operatorHint"); if (hint) hint.textContent = op?.operator ? `Оператор: ${op.operator}. Ссылка подбирается автоматически.` : "Оператор определится автоматически при подключении."; }catch{ const hint = $("#operatorHint"); if (hint) hint.textContent="Оператор определится автоматически при подключении."; } }
   function renderReferral(){ const uid=state.user?.id||state.profile?.user?.id; const ref=state.profile?.referral||{}; const link=ref.link||(uid?`${BOT_URL}?start=ref_${uid}`:"Откройте мини-приложение в Telegram, чтобы получить ссылку."); $("#refLink").textContent=link; $("#refInvited").textContent=String(ref.invited??0); $("#refPaid").textContent=String(ref.paid??0); $("#refBonus").textContent=String(ref.bonus_days??0); renderPartner(); }
-  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } const ab=$("#adsgramBlockId"); state.adsgramBlockId = String(p.adsgram_block_id || p.ads_block_id || ""); state.monetagZoneId = String(p.monetag_zone_id || ""); }
+  function renderPartner(){ const p=state.profile||{}; const bal=Number(p.balance_rub||0); const total=Number(p.total_earned_rub||0); const minP=Number(p.min_payout_rub||500); const pct=Math.max(0, Math.min(100, (bal/minP)*100)); const b=$("#refBalanceRub"); if(b) b.textContent=String(bal); const t=$("#refTotalRub"); if(t) t.textContent=String(total); const bar=$("#payoutProgressBar"); if(bar) bar.style.width=pct+"%"; const lbl=$("#payoutProgressLabel"); if(lbl) lbl.textContent=`${Math.min(bal,minP)} / ${minP} ₽`; const ph=$("#payoutHint"); if(ph) ph.textContent = bal>=minP ? "Доступен вывод средств." : `Минимум для вывода: ${minP} ₽.`; const hist=$("#payoutHistory"); if(hist){ const items=Array.isArray(p.payout_requests)?p.payout_requests:[]; hist.innerHTML = items.length ? items.map(r=>`<div class="payout-item"><div><div>${Number(r.amount_rub||0)} ₽ · ${String(r.method||"").toUpperCase()}</div><div class="payout-item-status">${String(r.created_at||"").slice(0,10)}</div></div><div class="payout-item-status">${escapeHtml(String(r.status||"pending"))}</div></div>`).join("") : '<div class="hint">Заявок на вывод пока нет.</div>'; } }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
   function renderProfile(){ const u = tg?.initDataUnsafe?.user || state.user || state.profile?.user || null; const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь"; const uname=u?.username?`@${u.username}`:"@user"; const id=u?.id?String(u.id):"—"; const an=$("#accountName"); if(an) an.textContent=name; const au=$("#accountUser"); if(au) au.textContent=uname; const ai=$("#accountId"); if(ai) ai.textContent=id; setUserLabel(u); const pill=$("#accountPill"); const lic=getActiveLicense(); if(pill){ if(lic){ const exp=Number(lic.expires_at||0); const active=!exp || exp>Math.floor(Date.now()/1000); pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; } else { pill.textContent="Нет подписки"; pill.className="status-pill"; } } }
@@ -590,11 +587,29 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     $$(".tab").forEach(b=>b.addEventListener("click",()=>setScreen(b.dataset.screen)));
     $$(".seg").forEach(b=>b.addEventListener("click",()=>{ $$(".seg").forEach(x=>x.classList.remove("active")); b.classList.add("active"); state.device=b.dataset.device; if(state.token||getActiveLicense()?.license_key) updateConnectUI(); }));
     $("#refreshBtn").addEventListener("click", async ()=>{ toast("Обновляю..."); try{ await loadProfile(); }catch{ toast("Не удалось обновить"); } });
-    $("#connectBtn").addEventListener("click", ()=>{ if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; } const url=`incy://import-subscription?url=${encodeURIComponent(state.subUrl)}`; window.location.href=url; });
+    $("#connectBtn").addEventListener("click", async ()=>{
+      if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; }
+      try { await navigator.clipboard.writeText(state.subUrl); } catch {
+        try { const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } catch {}
+      }
+      const ua = String(navigator.userAgent || "");
+      const tgPlatform = String(tg?.platform || "").toLowerCase();
+      const isAndroid = tgPlatform === "android" || /android/i.test(ua);
+      const os = isAndroid ? "android" : "ios";
+      const token = String(state.token || getActiveLicense()?.license_key || "").trim();
+      const subParam = token || state.subUrl;
+      const connectUrl = `https://tasko.alwaysdata.net/connect?sub=${encodeURIComponent(subParam)}&os=${encodeURIComponent(os)}`;
+      try {
+        if (tg?.openLink) { tg.openLink(connectUrl); }
+        else { window.open(connectUrl, "_blank", "noopener"); }
+      } catch {
+        window.location.href = connectUrl;
+      }
+      toast("Ссылка скопирована. Открываю подключение…");
+    });
     $("#copyBtn").addEventListener("click", async ()=>{ if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ссылка скопирована"); } });
     const copyReserveBtn=$("#copyReserveBtn"); if(copyReserveBtn) copyReserveBtn.addEventListener("click", async ()=>{ const v=String(state.reserveSubUrl||"").trim(); if(!v) return; try{ await navigator.clipboard.writeText(v); toast("Резервная ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервная ссылка скопирована"); } });
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
-    $("#qrToggleBtn").addEventListener("click", ()=>{ const wrap=$("#qrWrap"); if(wrap.hidden){ if(!state.subUrl) return; renderQr(state.subUrl); wrap.hidden=false; $("#qrToggleBtn").textContent="Скрыть QR"; } else { wrap.hidden=true; $("#qrToggleBtn").textContent="Показать QR"; } });
     const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);
     const trialInline=$("#trialBtnInline"); if(trialInline) trialInline.addEventListener("click", activateTrial);
     const choosePlanBtn=$("#choosePlanBtn"); if(choosePlanBtn) choosePlanBtn.addEventListener("click", ()=>setScreen("plans"));
@@ -693,7 +708,6 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const tasksModal=$("#tasksModal"); if(tasksModal) tasksModal.addEventListener("click", (e)=>{ if(e.target.id==="tasksModal") closeTasksModal(); });
     const tasksOpen=$("#tasksOpenBtn") || $("#openTasksBtn"); if(tasksOpen) tasksOpen.addEventListener("click", openTasksModal);
     const tasksOpenRef=$("#openTasksBtnRef"); if(tasksOpenRef) tasksOpenRef.addEventListener("click", openTasksModal);
-    const watchAdBtn=$("#watchAdBtn"); if(watchAdBtn) watchAdBtn.addEventListener("click", watchRewardedAd);
     const autoRefreshTasks = async () => {
       const modal = $("#tasksModal");
       if (!modal || modal.classList.contains("hidden")) return;
@@ -723,7 +737,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const tasks = Array.isArray(res.tasks)?res.tasks:[];
       state.claimedTaskIds = Array.isArray(res.claimed_task_ids) ? res.claimed_task_ids.map(String) : [];
       if(!tasks.length){
-        body.innerHTML='<div class="muted">Сейчас новых заданий нет. Подписанные каналы скрыты. Попробуйте позже или посмотрите рекламу за +1 день.</div>';
+        body.innerHTML='<div class="muted">Сейчас новых заданий нет. Подписанные каналы скрыты. Попробуйте позже.</div>';
         return;
       }
       body.innerHTML = '<div class="task-list">' + tasks.map(t=>{
@@ -830,51 +844,8 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     body.querySelectorAll('[data-task-check]').forEach(b=>b.addEventListener('click', ()=>checkTask(String(b.dataset.taskProvider||'subgram'), String(b.dataset.taskCheck||'subgram:check'), b)));
   }
 
-  async function watchRewardedAd(){
-    if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
-    const blockId = String(state.profile?.adsgram_block_id || state.adsgramBlockId || "").trim();
-    if(!blockId){
-      toast("Видеореклама временно недоступна. Выполните задания спонсоров или пригласите друга.");
-      try { await openTasksModal(); } catch {}
-      return;
-    }
-    const btn = $("#watchAdBtn");
-    const old = btn ? btn.textContent : "";
-    if(btn){ btn.disabled=true; btn.textContent="Загружаем рекламу..."; }
-    try {
-      if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
-        throw new Error("adsgram_sdk_not_loaded");
-      }
-      if (!state._adsgramController || state._adsgramControllerBlockId !== blockId) {
-        state._adsgramController = window.Adsgram.init({ blockId, debug: false });
-        state._adsgramControllerBlockId = blockId;
-      }
-      const result = await state._adsgramController.show();
-      if (result && result.done === false) {
-        toast("Досмотрите рекламу до конца, чтобы получить +1 день.");
-        return;
-      }
-      const slot = `adsgram:${Date.now()}`;
-      const res = await api("/api/webapp/ad-reward", {method:"POST", body:{initData:state.initData, provider:"adsgram", slot, event_id: slot}});
-      if (res?.ok) {
-        const days = Number(res.days_added || 1);
-        toast(res.already_claimed ? "Награда уже была начислена." : `Спасибо! Начислено +${days} дн.`);
-        try { await loadProfile(); } catch {}
-      } else {
-        toast(res?.message || "Не удалось начислить награду.");
-      }
-    } catch (e) {
-      const msg = String(e?.message || e || "");
-      if (/adsgram_sdk_not_loaded/i.test(msg)) {
-        toast("Рекламный модуль не загрузился. Попробуйте позже или выполните задания.");
-        try { await openTasksModal(); } catch {}
-      } else {
-        toast("Реклама недоступна сейчас. Попробуйте позже или выполните задания спонсоров.");
-      }
-    } finally {
-      if(btn){ btn.disabled=false; btn.textContent=old || "Смотреть рекламу"; }
-    }
-  }
+
+
 
   async function requestPayout(){
     if(!state.initData){ toast("Откройте мини-приложение в Telegram"); return; }
@@ -944,9 +915,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     if(!ok){
       state.subUrl="";
       const sl=document.getElementById('subLink'); if(sl) sl.textContent='Ссылка появится после активации.';
-      const qr=document.getElementById('qrWrap'); if(qr) qr.hidden=true;
       const copyBtn=document.getElementById('copyBtn'); if(copyBtn) copyBtn.disabled=true;
-      const qrBtn=document.getElementById('qrToggleBtn'); if(qrBtn){ qrBtn.disabled=true; qrBtn.textContent='Показать QR'; }
     }
   }
   function init(){

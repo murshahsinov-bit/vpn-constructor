@@ -580,3 +580,11 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0; `npx tsx tests/cf_worker_stage2_check.ts` OK; `python -m pytest tests/test_free_snapshot.py tests/test_free_snapshot_rf_filter.py tests/test_xray_http_validate.py tests/test_node_filter.py -q` => 20 passed.
 - Deploy: worker `taskovpn-edge` version `2cb06df6-ce94-4572-a595-86c197733360`.
 - Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-19 (UI cleanup + connect redirect fix)
+
+- Removed CrystalPay from bot/Mini App/site payment UI and from worker routing/handlers: bot keyboard no longer shows CrystalPay; `card_crystalpay` callback removed; worker CrystalPay webhook/import/env fields removed; `cloudflare/src/payments/router.ts` now supports SnapEX-only for card/sbp (crypto/stars unchanged).
+- Mini App cleaned: removed video-ad UI/script/handler (`watchAdBtn`, Adsgram SDK load, reward-ad flow) and left only SubGram sponsor tasks; removed subscription QR button/block/generator and long explanatory text under subscription link; Account tab "Правила" card removed, compact support link `@taskovpn_help` kept.
+- Connect fix for Telegram WebView: webapp `⚡ Подключить` now copies subscription URL to clipboard and opens `https://tasko.alwaysdata.net/connect?sub=...&os=...` via `tg.openLink()` (external browser). Worker serves lightweight `/connect` HTML redirect that opens `incy://import-subscription?url=...` on iOS or `v2rayng://install-config?url=...` on Android.
+- Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0.
+- Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
