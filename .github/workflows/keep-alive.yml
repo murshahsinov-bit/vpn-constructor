@@ -27,7 +27,6 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          ALERTS=""
 
           send_alert() {
             local msg="$1"
@@ -62,16 +61,13 @@ jobs:
           # Problem 9: alert if free_snapshot.json has fewer than 10 live nodes.
           snap_body=$(curl -sS --max-time 20 --retry 2 --retry-delay 2 "$SNAPSHOT_URL" || true)
           node_count=$(printf '%s' "$snap_body" | python3 -c 'import sys,json
-try:
-  d=json.load(sys.stdin)
-  links=d.get("links") or d.get("nodes") or []
-  if isinstance(links, list):
-    print(len(links))
-  else:
-    print(int(d.get("count") or 0))
-except Exception:
-  print(-1)
-' 2>/dev/null || echo -1)
+          try:
+              d=json.load(sys.stdin)
+              links=d.get("links") or d.get("nodes") or []
+              print(len(links) if isinstance(links, list) else int(d.get("count") or 0))
+          except Exception:
+              print(-1)
+          ' 2>/dev/null || echo -1)
           echo "Snapshot nodes: ${node_count}" >> "$GITHUB_STEP_SUMMARY"
           if [ "$node_count" -lt 10 ]; then
             send_alert "free_snapshot.json has too few live nodes: ${node_count} (<10). URL: ${SNAPSHOT_URL}"
