@@ -21,6 +21,16 @@
         "type": "local",
         "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
         "enabled": true
+      },
+      "pollinations": {
+        "type": "local",
+        "command": ["npx", "-y", "@pollinations/model-context-protocol"],
+        "enabled": true
+      },
+      "ffmpeg": {
+        "type": "local",
+        "command": ["npx", "-y", "ffmpeg-mcp"],
+        "enabled": true
       }
     }
   }

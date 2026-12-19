@@ -596,3 +596,14 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0.
 - Deploy: worker `taskovpn-edge` version `295081d7-3777-4522-9a4b-307b68a36d51`.
 - Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-19 (Promo media + OpenCode MCP media connectors)
+
+- `opencode.json` (project) and `~/.config/opencode/opencode.json` (global): added MCP servers `pollinations` (`npx -y @pollinations/model-context-protocol`, enabled) and `ffmpeg` (`npx -y ffmpeg-mcp`, enabled) without breaking existing MCP entries. npm package names verified.
+- Installed media deps: `python -m pip install pillow numpy imageio-ffmpeg edge-tts` (Python 3.14).
+- Added `scripts/generate_promo_media.py`:
+  - Generates `promo/contest_cover.png` (1280x720, dark emerald TASKO VPN style).
+  - Generates 4s `720x1280@30fps` banner: TTS via edge-tts `ru-RU-DmitryNeural` (+15% rate, +10% volume) with strict 8s timeout and Windows SAPI/synth fallback; mixes with numpy swoosh+chime SFX (44100Hz stereo).
+  - Outputs `promo/taskovpn_banner_overlay.mp4` (H.264 yuv420p + AAC 192k) and `promo/taskovpn_banner_alpha.webm` (VP9 + Opus). ffprobe verified both have video+audio streams.
+- Generated artifacts present in `promo/`: `contest_cover.png` (1,408,892 B), `taskovpn_banner_overlay.mp4` (636,729 B), `taskovpn_banner_alpha.webm` (486,869 B).
+- Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted.

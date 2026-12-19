@@ -139,3 +139,8 @@
 2026-12-19 17:05:00 +03:00 | change | WebApp: fixed SubGram tasks UX — persist pending-check state in localStorage, preserve modal scroll on refresh, restore "Ожидает проверки — нажмите Проверить" after visibilitychange/activated; added Telegram HapticFeedback on connect/copy/check/tabs; added OS auto-detection hint + recommended client highlight (iOS->INCY, Android->TASKO VPN APK).
 2026-12-19 17:05:00 +03:00 | test | python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; npx tsc --noEmit (cloudflare/) exit 0.
 2026-12-19 17:05:00 +03:00 | config | Deployed worker taskovpn-edge version 295081d7-3777-4522-9a4b-307b68a36d51 (wrangler deploy --config cloudflare/wrangler.toml). No secrets logged. 4 VIP family m12 (3650d) untouched; existing sub/ files not deleted.
+2026-12-19 17:56:24 +03:00 | config | Added pollinations (@pollinations/model-context-protocol) and ffmpeg (ffmpeg-mcp) MCP servers to project opencode.json and global ~/.config/opencode/opencode.json; npm names verified.
+2026-12-19 17:56:24 +03:00 | install | python -m pip install pillow numpy imageio-ffmpeg edge-tts (ok).
+2026-12-19 17:56:24 +03:00 | add | Created scripts/generate_promo_media.py (Pillow+numpy+edge-tts+ffmpeg) to generate promo cover and 4s 720x1280@30fps banner videos with TTS/SFX mix.
+2026-12-19 17:56:24 +03:00 | test | Generated promo/contest_cover.png (1408892B) and promo/taskovpn_banner_overlay.mp4 (636729B, h264 yuv420p + aac 44100 stereo) and promo/taskovpn_banner_alpha.webm (486869B, vp9 + opus). ffprobe confirms video+audio streams.
+2026-12-19 17:56:24 +03:00 | note | edge-tts ru-RU-DmitryNeural used with 8s timeout + SAPI/synth fallback; alpha webm encoded as VP9+Opus (local libvpx build reported yuv420p pix_fmt). No secrets logged.
