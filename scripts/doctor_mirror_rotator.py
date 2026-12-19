@@ -138,6 +138,187 @@ def _gh_api(method: str, path: str, payload: dict[str, Any] | None = None) -> tu
         return 0, {"error": type(e).__name__}
 
 
+REQUIRED_MIRRORS = [
+    {
+        "name": "alwaysdata",
+        "url": "https://tasko.alwaysdata.net",
+        "health": "https://tasko.alwaysdata.net/health",
+        "type": "proxy",
+        "enabled": True,
+    },
+    {
+        "name": "github-pages-main",
+        "url": "https://murshahsinov-bit.github.io/vpn-constructor",
+        "health": "https://murshahsinov-bit.github.io/vpn-constructor/shared/active_mirrors.json",
+        "type": "github-pages",
+        "enabled": True,
+    },
+    {
+        "name": "github-pages-mirror",
+        "url": "https://murshahsinov-bit.github.io/taskovpn-mirror",
+        "health": "https://murshahsinov-bit.github.io/taskovpn-mirror/index.html",
+        "type": "github-pages",
+        "enabled": True,
+    },
+    {
+        "name": "jsdelivr",
+        "url": "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main",
+        "health": "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/shared/active_mirrors.json",
+        "type": "cdn",
+        "enabled": True,
+    },
+]
+
+
+def _ensure_required_mirrors(data: dict[str, Any]) -> dict[str, Any]:
+    mirrors = [m for m in (data.get("mirrors") or []) if isinstance(m, dict)]
+    by_url = {str(m.get("url") or "").rstrip("/"): m for m in mirrors}
+    changed = False
+    for req in REQUIRED_MIRRORS:
+        url = req["url"].rstrip("/")
+        if url in by_url:
+            # keep enabled/health fresh
+            m = by_url[url]
+            for k in ("name", "health", "type"):
+                if not m.get(k):
+                    m[k] = req[k]
+                    changed = True
+            if m.get("enabled") is False:
+                m["enabled"] = True
+                changed = True
+        else:
+            mirrors.append(dict(req))
+            by_url[url] = mirrors[-1]
+            changed = True
+    if changed:
+        data["mirrors"] = mirrors
+    return data
+
+
+def _age_hours(path: Path) -> float | None:
+    try:
+        mtime = path.stat().st_mtime
+    except Exception:
+        return None
+    return max(0.0, (time.time() - mtime) / 3600.0)
+
+
+def _snapshot_live_count(path: Path) -> int:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    links = data.get("links")
+    if isinstance(links, list):
+        # count non-empty vless/trojan/ss links
+        n = 0
+        for x in links:
+            s = str(x or "").strip()
+            if s.startswith(("vless://", "trojan://", "ss://", "vmess://")):
+                n += 1
+        if n > 0:
+            return n
+    count = data.get("count")
+    try:
+        return max(0, int(count))
+    except Exception:
+        return 0
+
+
+def _incy_live_count(path: Path) -> int:
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return 0
+    n = 0
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith(("vless://", "trojan://", "ss://", "vmess://", "hy2://", "hysteria2://")):
+            n += 1
+    return n
+
+
+def check_pool_health() -> dict[str, Any]:
+    """Check freshness/count of free snapshot and sub/incy.txt."""
+    snap = ROOT / "generated" / "free_snapshot.json"
+    incy = ROOT / "sub" / "incy.txt"
+    snap_count = _snapshot_live_count(snap)
+    incy_count = _incy_live_count(incy)
+    snap_age_h = _age_hours(snap)
+    incy_age_h = _age_hours(incy)
+    max_age_h = 12.0
+    min_nodes = 3
+    reasons: list[str] = []
+    if snap_count < min_nodes:
+        reasons.append(f"free_snapshot_live={snap_count}<{min_nodes}")
+    if incy_count < min_nodes:
+        reasons.append(f"incy_live={incy_count}<{min_nodes}")
+    if snap_age_h is None:
+        reasons.append("free_snapshot_missing")
+    elif snap_age_h > max_age_h:
+        reasons.append(f"free_snapshot_age_h={snap_age_h:.1f}>{max_age_h}")
+    if incy_age_h is None:
+        reasons.append("incy_missing")
+    elif incy_age_h > max_age_h:
+        reasons.append(f"incy_age_h={incy_age_h:.1f}>{max_age_h}")
+    ok = len(reasons) == 0
+    return {
+        "ok": ok,
+        "reasons": reasons,
+        "snapshot_count": snap_count,
+        "incy_count": incy_count,
+        "snapshot_age_h": round(snap_age_h, 2) if snap_age_h is not None else None,
+        "incy_age_h": round(incy_age_h, 2) if incy_age_h is not None else None,
+    }
+
+
+def trigger_update_nodes_workflow() -> bool:
+    """Trigger 'Update free node snapshot' workflow via GitHub API (GITHUB_TOKEN)."""
+    token = _token()
+    if not token:
+        _log("skip workflow trigger: no GITHUB_TOKEN")
+        return False
+    # workflow_dispatch endpoint
+    path = f"/repos/{OWNER}/{REPO}/actions/workflows/update-nodes.yml/dispatches"
+    status, data = _gh_api("POST", path, {"ref": os.getenv("GITHUB_REF_NAME") or "main"})
+    if status in (201, 204):
+        _log("triggered workflow Update free node snapshot (update-nodes.yml)")
+        return True
+    _log(f"workflow trigger failed status={status}")
+    # best-effort: do not leak token/response body details
+    return False
+
+
+def _cf_update_active_mirror(active_url: str) -> bool:
+    """Best-effort: update Cloudflare Worker ACTIVE_MIRROR_URL variable if CF API creds exist."""
+    token = (os.getenv("CLOUDFLARE_API_TOKEN") or os.getenv("CF_API_TOKEN") or "").strip()
+    account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("CF_ACCOUNT_ID") or "").strip()
+    worker_name = (os.getenv("CLOUDFLARE_WORKER_NAME") or os.getenv("CF_WORKER_NAME") or "taskovpn-edge").strip()
+    if not token or not account_id:
+        _log("skip CF worker mirror update: no CF API token/account")
+        return False
+    # Use Cloudflare API to patch worker settings/vars (best-effort; API shape may vary).
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{worker_name}/settings"
+    payload = {"variables": {"ACTIVE_MIRROR_URL": active_url}}
+    body = json.dumps(payload).encode("utf-8")
+    req = Request(url, data=body, method="PATCH", headers={
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    })
+    try:
+        with urlopen(req, timeout=TIMEOUT) as resp:
+            _ = resp.read(256)
+            ok = 200 <= int(getattr(resp, "status", 200) or 200) < 300
+            _log(f"cf worker mirror update status={getattr(resp, 'status', 200)} ok={ok}")
+            return ok
+    except Exception as e:
+        _log(f"cf worker mirror update failed ({type(e).__name__})")
+        return False
+
+
 def _run_git(args: list[str], *, cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=str(cwd or ROOT), text=True, capture_output=True, check=check)
 
@@ -269,11 +450,33 @@ def _create_pages_repo() -> str | None:
 
 def main() -> int:
     data = _load()
+    data = _ensure_required_mirrors(data)
     mirrors = [m for m in (data.get("mirrors") or []) if isinstance(m, dict)]
     if not mirrors:
         _log("no mirrors configured")
         return 1
 
+    # 1) Pool/subscription health self-check (snapshot + incy freshness/count)
+    pool = check_pool_health()
+    _log(
+        "pool_health ok={ok} snapshot={sc} incy={ic} snap_age_h={sa} incy_age_h={ia}".format(
+            ok=pool["ok"],
+            sc=pool["snapshot_count"],
+            ic=pool["incy_count"],
+            sa=pool["snapshot_age_h"],
+            ia=pool["incy_age_h"],
+        )
+    )
+    if pool["reasons"]:
+        _log("pool_health_reasons=" + ";".join(pool["reasons"]))
+    data["last_pool_check"] = {"at": _now(), **pool}
+
+    # Auto-trigger Update free node snapshot when pool is degraded.
+    if not pool["ok"]:
+        triggered = trigger_update_nodes_workflow()
+        data["last_snapshot_trigger"] = {"at": _now(), "triggered": triggered, "reasons": pool["reasons"]}
+
+    # 2) Mirror availability checks (all active mirrors)
     statuses: list[tuple[dict[str, Any], bool]] = []
     for m in mirrors:
         statuses.append((m, check_mirror(m)))
@@ -310,6 +513,7 @@ def main() -> int:
             new_url = new_url.rstrip("/")
             # refresh list in data (may have been updated inside creator)
             data = _load()
+            data = _ensure_required_mirrors(data)
             mirrors = [m for m in (data.get("mirrors") or []) if isinstance(m, dict)]
             if not any(str(m.get("url") or "").rstrip("/") == new_url for m in mirrors):
                 mirrors.insert(0, {
@@ -325,14 +529,19 @@ def main() -> int:
                 chosen = new_url
             _log(f"new github pages mirror ready: {new_url}")
 
+    prev_active = str(data.get("active") or "").strip().rstrip("/")
     if chosen:
         data["active"] = chosen
+        # On active mirror change/failover, best-effort update Cloudflare Worker mirror var.
+        if chosen.rstrip("/") != prev_active:
+            _cf_update_active_mirror(chosen)
+
     # Mark statuses
     status_map = {str(m.get("name") or m.get("url")): ok for m, ok in statuses}
     data["last_check"] = {"at": _now(), "status": status_map}
     _save(data)
-    _log(f"active={data.get('active')} healthy={len(healthy)}/{len(mirrors)}")
-    return 0 if healthy or data.get("active") else 2
+    _log(f"active={data.get('active')} healthy={len(healthy)}/{len(mirrors)} pool_ok={pool['ok']}")
+    return 0 if (healthy or data.get("active")) else 2
 
 
 if __name__ == "__main__":

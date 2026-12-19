@@ -544,3 +544,12 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python -m py_compile scripts/xray_http_validate.py scripts/build_free_snapshot.py scripts/build_static_incy_feed.py` OK; `node --check site/webapp/app.js` OK.
 - Deploy: worker `taskovpn-edge` version `7add7539-9e1e-4651-a85f-919ac18bd589` (wrangler deploy).
 - Safety: 4 VIP family m12 (3650 days) in D1 untouched; `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-19 (Auto-Doctor hardening + workflow audit/fixes)
+
+- `scripts/doctor_mirror_rotator.py`: added pool/subscription self-check (`generated/free_snapshot.json` + `sub/incy.txt` freshness/count; threshold <3 live or >12h age) with auto-trigger of `Update free node snapshot` workflow via GitHub API (`GITHUB_TOKEN`, workflow_dispatch on `update-nodes.yml`). Ensures required mirrors are present/checked (`tasko.alwaysdata.net`, `murshahsinov-bit.github.io/vpn-constructor`, `murshahsinov-bit.github.io/taskovpn-mirror`, `cdn.jsdelivr.net`). On active mirror failover switches `shared/active_mirrors.json` and attempts best-effort CF Worker mirror var update (`ACTIVE_MIRROR_URL`) when CF API creds are available.
+- `.github/workflows/uptime-monitor.yml`: added `actions: write` permission so doctor can dispatch `update-nodes` workflow.
+- Audit fixes: removed banned `Throttle` comment in `cloudflare/worker.ts` and removed legacy `h1cloud` entry from `generated/host_banlist.json` (text hygiene gate).
+- Checks: `python -m py_compile scripts/doctor_mirror_rotator.py scripts/xray_http_validate.py scripts/build_free_snapshot.py scripts/build_static_incy_feed.py` OK; `node --check site/webapp/app.js` OK; `python scripts/check_text_hygiene.py` OK.
+- Deploy: Worker already deployed `7add7539...`; Pages deployed `https://8417e09e.taskovpn-sub.pages.dev`.
+- Pending at log time: manual dispatch of `Update free node snapshot` and `Uptime monitor (24/7)` after push, then confirm green + refreshed artifacts.

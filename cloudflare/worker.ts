@@ -460,7 +460,7 @@ async function githubUpsertFile(env: Env, path: string, contentText: string, mes
 }
 
 async function publishGeneralIncyTemplate(env: Env, content: string): Promise<void> {
-  // Throttle: commit general template at most once per 6 hours.
+  // Limit frequency: commit general template at most once per 6 hours.
   try {
     const cache = getCache();
     const markerUrl = "https://internal.tasko.local/cache/incy-template-published-v1";
