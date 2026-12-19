@@ -12,7 +12,6 @@ NAMES = [
     "✈️ Только Telegram",
     "🛡️ Режим строгой сети",
     "🐢 Резервный путь",
-    "🚀 Прямой доступ (RU + ИИ)",
 ]
 
 PLACEHOLDER_HOSTS = {"0.0.0.0", "127.0.0.1", "localhost", "::", "::1"}
@@ -128,6 +127,33 @@ def pick_emergency(data):
     return out
 
 
+def pick_tg_socks5(data) -> str:
+    """Fresh SOCKS5 proxy for Telegram-only profile (no Alwaysdata)."""
+    arr = data.get("tg_socks5") if isinstance(data, dict) else None
+    if not isinstance(arr, list):
+        arr = (data.get("telegram_nodes") if isinstance(data, dict) else None) or []
+    best = None
+    for it in arr:
+        if not isinstance(it, dict):
+            continue
+        link = str(it.get("link") or it.get("uri") or "").strip()
+        if not (link.startswith("socks5://") or link.startswith("socks://")):
+            continue
+        try:
+            ms = float(it.get("latency_ms") or 99999)
+        except Exception:
+            ms = 99999
+        if best is None or ms < best[0]:
+            best = (ms, link)
+    if not best:
+        return ""
+    link = best[1]
+    # Normalize to socks:// for iOS/INCY import compatibility.
+    if link.startswith("socks5://"):
+        link = "socks://" + link[len("socks5://"):]
+    return link.split("#", 1)[0] + "#" + quote("✈️ Только Telegram", safe="")
+
+
 def rename(link: str, name: str) -> str:
     try:
         p = urlsplit(link)
@@ -139,7 +165,7 @@ def rename(link: str, name: str) -> str:
 
 
 def make_vless_variant(base: str, name: str, extra: dict[str, str]) -> str:
-    """Clone a vless:// link with distinct params so INCY shows 5 separate profiles."""
+    """Clone a vless:// link with distinct params so INCY shows 4 separate profiles."""
     try:
         p = urlsplit(base.strip())
         if p.scheme.lower() != "vless":
@@ -228,99 +254,6 @@ def has_confirmed_live_links(links: list[str]) -> bool:
     return len(links) > 0
 
 
-def _parse_vless_proxy(link: str) -> dict | None:
-    try:
-        p = urlsplit(link.strip())
-        if p.scheme.lower() != "vless":
-            return None
-        q = dict(parse_qsl(p.query, keep_blank_values=True))
-        host = p.hostname or ""
-        port = p.port or 443
-        uuid = p.username or ""
-        security = (q.get("security") or "tls").lower()
-        net = (q.get("type") or q.get("net") or "ws").lower()
-        ws_path = q.get("path") or "/"
-        sni = q.get("sni") or q.get("host") or host
-        fp = q.get("fp") or "chrome"
-        alpn = [x for x in (q.get("alpn") or "").split(",") if x]
-        pbk = q.get("pbk") or ""
-        sid = q.get("sid") or q.get("shortId") or ""
-        spx = q.get("spx") or q.get("spiderX") or "/"
-        flow = q.get("flow") or ""
-        out: dict = {
-            "tag": "tasko-proxy",
-            "protocol": "vless",
-            "settings": {"vnext": [{"address": host, "port": port, "users": [{"id": uuid, "encryption": "none", **({"flow": flow} if flow else {})}]}]},
-            "streamSettings": {"network": net, "security": security},
-        }
-        if net == "ws":
-            out["streamSettings"]["wsSettings"] = {"path": ws_path, "headers": {"Host": q.get("host") or host}}
-        if security == "tls":
-            tls: dict = {"serverName": sni, "fingerprint": fp, "allowInsecure": False}
-            if alpn:
-                tls["alpn"] = alpn
-            out["streamSettings"]["tlsSettings"] = tls
-        elif security == "reality":
-            reality: dict = {"serverName": sni, "fingerprint": fp or "chrome", "publicKey": pbk, "shortId": sid, "spiderX": spx}
-            out["streamSettings"]["realitySettings"] = reality
-        return out
-    except Exception:
-        return None
-
-
-def build_direct_ru_ai_profile(proxy_link: str, name: str) -> str:
-    """Profile 5: AI+TG via proxy tunnel; RU/geoip/default direct (Russian IP preserved)."""
-    ai_domains = [
-        "domain:chatgpt.com", "domain:openai.com", "domain:oaistatic.com", "domain:oaiusercontent.com",
-        "domain:gemini.google.com", "domain:generativelanguage.googleapis.com", "domain:aistudio.google.com",
-        "domain:claude.ai", "domain:anthropic.com", "domain:grok.com", "domain:x.ai",
-        "domain:copilot.microsoft.com", "domain:perplexity.ai",
-    ]
-    tg_domains = [
-        "domain:telegram.org", "domain:t.me", "domain:tdesktop.com", "domain:telegra.ph",
-        "domain:telegram.me", "domain:telesco.pe", "domain:tg.dev", "domain:cdn-telegram.org",
-    ]
-    tg_ips = ["91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24"]
-    ru_domains = [
-        "domain:ru", "domain:xn--p1ai", "domain:su", "domain:gosuslugi.ru", "domain:sberbank.ru",
-        "domain:tinkoff.ru", "domain:tbank.ru", "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:vk.com",
-    ]
-    dns = {
-        "servers": [
-            {"address": "https://77.88.8.8/dns-query", "domains": ru_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
-            {"address": "https://dns.dns-ai.ru/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
-            {"address": "https://xbox-dns.ru/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
-            {"address": "https://dns.comms.one/dns-query", "domains": ai_domains, "skipFallback": True, "queryStrategy": "UseIPv4"},
-            {"address": "https://1.1.1.1/dns-query", "queryStrategy": "UseIPv4"},
-            {"address": "localhost"},
-        ]
-    }
-    direct = {"tag": "direct", "protocol": "freedom", "settings": {}}
-    proxy = _parse_vless_proxy(proxy_link)
-    outbounds = ([proxy] if proxy else []) + [direct]
-    rules = []
-    subject = ["direct"]
-    if proxy:
-        rules.append({"type": "field", "ip": tg_ips, "outboundTag": "tasko-proxy"})
-        rules.append({"type": "field", "domain": tg_domains, "outboundTag": "tasko-proxy"})
-        rules.append({"type": "field", "domain": ai_domains, "outboundTag": "tasko-proxy"})
-        subject = ["tasko-proxy", "direct"]
-    rules.append({"type": "field", "ip": ["geoip:ru", "geoip:private"], "outboundTag": "direct"})
-    rules.append({"type": "field", "domain": ru_domains, "outboundTag": "direct"})
-    rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "direct"})
-    cfg = {
-        "remarks": name,
-        "ps": name,
-        "log": {"loglevel": "warning"},
-        "inbounds": [],
-        "dns": dns,
-        "outbounds": outbounds,
-        "observatory": {"subjectSelector": subject, "probeURL": "https://cp.cloudflare.com/generate_204", "probeInterval": "1m"},
-        "routing": {"domainStrategy": "AsIs", "rules": rules},
-    }
-    return json.dumps(cfg, ensure_ascii=False, separators=(",", ":")) + "#" + quote(name, safe="")
-
-
 def main():
     data = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     links = pick_links(data)
@@ -358,10 +291,22 @@ def main():
     # Optional CDN bridge: proxy VLESS+WS through Cloudflare CDN with clean SNI.
     bridge_host = pick_cdn_bridge_host()
 
-    # Emit 5 profiles. Profile 5 is a JSON config with explicit routing rules
-    # (AI+TG via proxy tunnel; RU/geoip/default direct) to satisfy routing requirements.
-    direct_proxy_base = apply_cdn_bridge(base, bridge_host) if bridge_host else base
-    direct_ru_json = build_direct_ru_ai_profile(direct_proxy_base, NAMES[4])
+    # Profile 2 (Telegram-only): fresh SOCKS5 from snapshot, else WARP, else best free node. Never Alwaysdata.
+    tg_socks = pick_tg_socks5(data)
+    free_base = (links[0] if links else "") or (emergency[0] if emergency else "") or ""
+    if tg_socks:
+        tg_entry = tg_socks
+    elif reserve_warp:
+        tg_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[1], safe="")
+    elif free_base:
+        tg_entry = make_vless_variant(free_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"})
+        if bridge_host:
+            tg_entry = apply_cdn_bridge(tg_entry, bridge_host)
+    else:
+        tg_entry = make_vless_variant(base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"})
+        if bridge_host:
+            tg_entry = apply_cdn_bridge(tg_entry, bridge_host)
+
     reserve_link = reserve_warp or reserve_base
     if reserve_warp:
         # WARP is a WireGuard link; emit as-is (private/local build only).
@@ -373,30 +318,36 @@ def main():
 
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),
-        make_vless_variant(base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"}),
+        tg_entry,
         make_vless_variant(strict_base, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "strict"}),
         reserve_entry,
-        direct_ru_json,
     ]
     if bridge_host:
-        # Ensure VLESS+WS profiles 1-3 use CDN bridge (clean SNI) for mobile RF networks.
-        out = [apply_cdn_bridge(out[0], bridge_host), apply_cdn_bridge(out[1], bridge_host), apply_cdn_bridge(out[2], bridge_host), out[3], out[4]]
+        # Ensure VLESS+WS profiles 1,3 use CDN bridge (clean SNI) for mobile RF networks.
+        # Profile 2 may be socks:// (do not bridge). Profile 4 may be wireguard (do not bridge).
+        bridged = []
+        for i, item in enumerate(out[:4]):
+            if item.startswith("socks://") or item.startswith("socks5://") or item.startswith("wireguard://"):
+                bridged.append(item)
+            else:
+                bridged.append(apply_cdn_bridge(item, bridge_host))
+        out = bridged
 
     # Safety: unique keys (avoid INCY dedupe issues) - keep as-is since params differ.
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(out[:5]) + ("\n" if out else "")
+    body = "\n".join(out[:4]) + ("\n" if out else "")
     OUT.write_text(body, encoding="utf-8")
     meta = {
-        "profiles": len(out[:5]),
+        "profiles": len(out[:4]),
         "source": "scripts/build_static_incy_feed.py",
         "out": str(OUT.relative_to(ROOT)).replace("\\", "/"),
-        "format": "vless+json-profile5",
-        "notes": "5 profiles for static jsDelivr fallback. Profiles 1-4 vless:// URI; profile 5 JSON with routing (AI+TG via proxy, RU/default direct). Base prefers Alwaysdata priority gateway.",
+        "format": "vless+socks+wireguard",
+        "notes": "4 profiles for static jsDelivr fallback. Profile 1 vless (Auto). Profile 2 socks5/WARP/free (Telegram-only, no Alwaysdata). Profile 3 strict vless. Profile 4 reserve. Base prefers Alwaysdata priority gateway for non-TG profiles.",
     }
     (ROOT / "generated" / "incy_feed_template.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"profiles={len(out[:5])} out={OUT}")
+    print(f"profiles={len(out[:4])} out={OUT}")
 
 
 if __name__ == "__main__":

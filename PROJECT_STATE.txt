@@ -566,3 +566,17 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0; relevant pytest 20 passed (subagent).
 - Deploy: worker `taskovpn-edge` version `0b355863-d933-441e-9ba2-8c0b1a899b53`.
 - Safety: 4 VIP family m12 (3650 days) untouched; existing `sub/` files not deleted; local regenerated `sub/incy.txt` not committed; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-19 (4-profile merge: Auto all-in-one + Telegram isolated free channel)
+
+- `cloudflare/worker.ts`: profile `#⚡ Auto · Приоритет` (Android JSON) is now all-in-one: Smart-DNS (`dns.dns-ai.ru`, `xbox-dns.ru`, `dns.comms.one` for AI domains + Yandex RU DNS) + routing rules where RU traffic (`geoip:ru`, `geoip:private`, `geosite:category-ru`, `.ru/.рф/.su`, gosuslugi/banks/yandex/vk/rutube domains) goes `direct`, and everything else (Telegram/AI/foreign) goes via priority gateway proxy with tlshello fragmentation (`zapret-desync`). iOS/INCY vlessOnly profile 1 remains `#⚡ Auto · Приоритет` with `fp=ios`, `alpn=http/1.1`.
+- Removed 5th profile `🚀 Прямой доступ (RU + ИИ)` from subscription generation (worker + static feed). Subscription now emits exactly 4 profiles.
+- `✈️ Только Telegram` isolated: no Alwaysdata/`PRIORITY_VLESS_POOL` for this profile. Uses fresh `tg_socks5` from snapshot (socks5 outbound in Android JSON; `socks://...#✈️ Только Telegram` in iOS/INCY), fallback WARP then best free node (never priority). Routing allows only Telegram (`geosite:telegram`, `geoip:telegram`, TG domains + official TG CIDRs) to proxy; all other traffic is `block`.
+- `buildTelegramOnlyXrayConfig`/expired TG feed also blocks non-TG traffic and avoids priority/Alwaysdata.
+- `scripts/build_free_snapshot.py`: collects 5-10 SOCKS5 proxies (open lists, TCP connect check to Telegram DC `149.154.167.50:443`) and stores them as `tg_socks5` (+ legacy `telegram_nodes`) in `generated/free_snapshot.json`.
+- `scripts/build_static_incy_feed.py`: emits 4 profiles; profile 1 vless `fp=ios/alpn=http/1.1`; profile 2 socks5/WARP/free (no Alwaysdata); profiles 3/4 vless reserve logic preserved.
+- Bot/webapp/site text updated for 4 modes; removed "Прямой доступ (RU + ИИ)" mention from bot/webapp/site surfaces.
+- Tests updated: `tests/cf_worker_stage2_check.ts` expects 4 profiles and asserts Auto all-in-one routing + Smart-DNS, Telegram-only block-default and no Alwaysdata.
+- Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0; `npx tsx tests/cf_worker_stage2_check.ts` OK; `python -m pytest tests/test_free_snapshot.py tests/test_free_snapshot_rf_filter.py tests/test_xray_http_validate.py tests/test_node_filter.py -q` => 20 passed.
+- Deploy: worker `taskovpn-edge` version `2cb06df6-ce94-4572-a595-86c197733360`.
+- Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.

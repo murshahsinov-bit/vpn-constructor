@@ -1625,11 +1625,13 @@ def _socks5_connect_latency(host: str, port: int, target_host: str = "149.154.16
         except Exception: pass
 
 
-def collect_telegram_nodes(limit: int = 5, timeout_ms: int = 450) -> list[dict[str, Any]]:
+def collect_telegram_nodes(limit: int = 10, timeout_ms: int = 450) -> list[dict[str, Any]]:
     sources = [
         "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt",
         "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt",
         "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt",
+        "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt",
+        "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt",
     ]
     candidates: list[tuple[str, int]] = []
     seen: set[str] = set()
@@ -1827,12 +1829,14 @@ def write_outputs(
     incy = [link for link in links if _incy_compatible(link)] or list(links)
     tls_fb = [str(x).strip() for x in (tls_fallback_links or []) if str(x).strip()]
     tls_fb_set = set(tls_fb)
+    tg_socks5 = telegram_nodes or []
     snapshot: dict[str, Any] = {
         "updated_at": stamp,
         "count": len(links),
         "links": links,
         "emergency_bridges": emergency_bridges,
-        "telegram_nodes": telegram_nodes or [],
+        "telegram_nodes": tg_socks5,
+        "tg_socks5": tg_socks5,
         "ru_relay_links": [str(x).strip() for x in (ru_relay_links or []) if str(x).strip()],
         "ru_relay_items": [x for x in (ru_relay_items or []) if isinstance(x, dict) and str(x.get("uri") or x.get("link") or "").strip()],
     }
@@ -2050,8 +2054,8 @@ def build_snapshot(
     status["updated_at"] = stamp_now
     telegram_nodes: list[dict[str, Any]] = []
     try:
-        telegram_nodes = collect_telegram_nodes(limit=5, timeout_ms=450)
-        print(f"[telegram] collected {len(telegram_nodes)} nodes", flush=True)
+        telegram_nodes = collect_telegram_nodes(limit=10, timeout_ms=450)
+        print(f"[telegram] collected {len(telegram_nodes)} socks5 nodes (TG DC 149.154.167.50:443)", flush=True)
         _PARTIAL_TELEGRAM = list(telegram_nodes)
     except Exception as e:
         print(f"[telegram] collect failed: {e}", flush=True)
