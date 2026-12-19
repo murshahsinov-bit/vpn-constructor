@@ -144,3 +144,6 @@
 2026-12-19 17:56:24 +03:00 | add | Created scripts/generate_promo_media.py (Pillow+numpy+edge-tts+ffmpeg) to generate promo cover and 4s 720x1280@30fps banner videos with TTS/SFX mix.
 2026-12-19 17:56:24 +03:00 | test | Generated promo/contest_cover.png (1408892B) and promo/taskovpn_banner_overlay.mp4 (636729B, h264 yuv420p + aac 44100 stereo) and promo/taskovpn_banner_alpha.webm (486869B, vp9 + opus). ffprobe confirms video+audio streams.
 2026-12-19 17:56:24 +03:00 | note | edge-tts ru-RU-DmitryNeural used with 8s timeout + SAPI/synth fallback; alpha webm encoded as VP9+Opus (local libvpx build reported yuv420p pix_fmt). No secrets logged.
+2026-12-19 18:09:59 +03:00 | config | Synced C:/F: vpn-constructor (F pulled to 8604b0b); added sequential-thinking MCP to F opencode.json and global ~/.config/opencode/opencode.json; npm name verified.
+2026-12-19 18:09:59 +03:00 | change | Updated scripts/generate_promo_media.py: Pollinations Flux AI bg fetch (20s timeout+fallback), 5s/720x1280/30fps/150 frames, 3D zoom/parallax, glass glare, pulsing CTA, voice mix.
+2026-12-19 18:09:59 +03:00 | test | Regenerated promo/contest_cover.png and promo/taskovpn_banner_overlay.mp4 (5.0s, 720x1280, h264 yuv420p + aac 44100 stereo, Video+Audio). AI bg video=Pollinations Flux OK; cover=procedural fallback (402/503). Voice=SAPI fallback (edge-tts timeout). ffprobe verified.

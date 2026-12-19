@@ -607,3 +607,12 @@ ode --check alwaysdata/vless-ws.js OK.
   - Outputs `promo/taskovpn_banner_overlay.mp4` (H.264 yuv420p + AAC 192k) and `promo/taskovpn_banner_alpha.webm` (VP9 + Opus). ffprobe verified both have video+audio streams.
 - Generated artifacts present in `promo/`: `contest_cover.png` (1,408,892 B), `taskovpn_banner_overlay.mp4` (636,729 B), `taskovpn_banner_alpha.webm` (486,869 B).
 - Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted.
+
+## 2026-12-19 (C:/F: sync + hybrid AI promo regen)
+
+- Synced `C:\Users\el\Desktop\vpn-constructor` and `F:\Desktop\vpn-constructor`: `F:` pulled to `8604b0b` (origin/main). Further work done in `F:\Desktop\vpn-constructor`.
+- OpenCode MCP (project `F:\Desktop\vpn-constructor\opencode.json` + global `~/.config/opencode/opencode.json`): verified/kept `pollinations` (`@pollinations/model-context-protocol`) and `ffmpeg` (`ffmpeg-mcp`), added `sequential-thinking` (`@modelcontextprotocol/server-sequential-thinking`, npm verified). No paid keys.
+- `scripts/generate_promo_media.py` updated (hybrid AI mode): Pollinations Flux background fetch (`https://image.pollinations.ai/prompt/...`, `model=flux`, `nologo=true`, timeout 20s, procedural 3D fallback) for no-text 3D emerald shield/waves art; glassmorphism Cyrillic overlay for cover; 5.0s/720x1280/30fps/150-frame overlay video with 3D zoom/parallax, light glare on glass card, pulsing `⚡ @taskovpnbot`, neon swoosh/chime + voice mix (edge-tts `ru-RU-DmitryNeural` attempted with 8s timeout, SAPI fallback used on timeout).
+- Regenerated artifacts: `promo/contest_cover.png` (1280x720, Cyrillic rates/badge intact) and `promo/taskovpn_banner_overlay.mp4` (5.000s, 720x1280, h264 yuv420p + aac 44100 stereo, Video+Audio). ffprobe verified.
+- AI/bg result this run: video bg = Pollinations Flux OK (720x1280); cover bg = procedural fallback after Pollinations 402/503.
+- Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted.

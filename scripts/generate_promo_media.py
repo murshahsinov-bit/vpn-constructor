@@ -1,12 +1,15 @@
 import asyncio
+import io
 import math
 import os
 import subprocess
+import urllib.parse
+import urllib.request
 import wave
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMO = ROOT / "promo"
@@ -16,25 +19,30 @@ BG = (11, 18, 21, 255)           # #0B1215
 EMERALD = (16, 185, 129, 255)    # #10B981
 EMERALD_SOFT = (52, 211, 153, 255)
 WHITE = (245, 250, 250, 255)
-MUTED = (170, 200, 195, 255)
+MUTED = (180, 210, 205, 255)
 
 VOICE = "ru-RU-DmitryNeural"
-VOICE_RATE = "+15%"
+VOICE_RATE = "+10%"
 VOICE_VOLUME = "+10%"
 VOICE_TEXT = "ТАСКО ВПН — быстрый интернет без границ. Ссылка в описании!"
 
 W, H = 720, 1280
 FPS = 30
-DURATION = 4.0
-FRAMES = int(FPS * DURATION)
+DURATION = 5.0
+FRAMES = int(FPS * DURATION)  # 150
 SR = 44100
+
+AI_PROMPT = (
+    "dark emerald obsidian glass 3d shield, glowing neon mint energy waves, "
+    "volumetric lighting, cinema 4d octane render, futuristic cyber security, "
+    "premium product background, no text, no letters, no logo, no watermark"
+)
+
+_FONT_CACHE = {}
 
 
 def ffmpeg_bin():
     return "ffmpeg"
-
-
-_FONT_CACHE = {}
 
 
 def font(size, bold=True):
@@ -135,87 +143,194 @@ def measure_text(draw, text, fnt):
     return bb[2] - bb[0], bb[3] - bb[1]
 
 
+# ---------------------- AI BACKGROUND ----------------------
+
+def fetch_ai_background(prompt: str, width: int, height: int, timeout: int = 20, seed: int = 42):
+    encoded = urllib.parse.quote(prompt, safe="")
+    url = (
+        f"https://image.pollinations.ai/prompt/{encoded}"
+        f"?model=flux&width={width}&height={height}&nologo=true&seed={seed}&enhance=false"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (TaskoVPN promo generator)"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read()
+        img = Image.open(io.BytesIO(data)).convert("RGBA")
+        if img.size != (width, height):
+            img = img.resize((width, height), Image.LANCZOS)
+        # basic sanity: non-trivial size
+        if len(data) < 20_000:
+            raise ValueError("image too small")
+        print(f"AI_BG_OK {width}x{height} bytes={len(data)}")
+        return img
+    except Exception as e:
+        print(f"AI_BG_FALLBACK {width}x{height} reason={e}")
+        return None
+
+
+def make_procedural_bg(width: int, height: int, seed: int = 7):
+    """Fallback 3D-ish procedural background (no text)."""
+    img = make_vertical_gradient((width, height), (6, 14, 18, 255), (4, 34, 30, 255))
+    cx, cy = width // 2, int(height * 0.45)
+    add_radial_glow(img, (cx, cy), int(min(width, height) * 0.55), (16, 185, 129), alpha=150)
+    add_radial_glow(img, (int(width * 0.25), int(height * 0.25)), int(min(width, height) * 0.28), (40, 220, 180), alpha=90)
+    add_radial_glow(img, (int(width * 0.78), int(height * 0.72)), int(min(width, height) * 0.30), (0, 140, 110), alpha=90)
+
+    # geometric shield-like shape
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    # outer shield
+    sw, sh = int(width * 0.34), int(height * 0.28)
+    top = cy - int(sh * 0.65)
+    shield = [
+        (cx, top),
+        (cx + sw, top + int(sh * 0.28)),
+        (cx + int(sw * 0.82), top + int(sh * 0.95)),
+        (cx, top + int(sh * 1.25)),
+        (cx - int(sw * 0.82), top + int(sh * 0.95)),
+        (cx - sw, top + int(sh * 0.28)),
+    ]
+    d.polygon(shield, fill=(18, 60, 55, 120), outline=(52, 211, 153, 170))
+    d.line(shield + [shield[0]], fill=(120, 255, 220, 120), width=3)
+    # inner shield
+    shrink = 0.72
+    inner = [(cx + int((x - cx) * shrink), cy - int(sh * 0.05) + int((y - (cy - int(sh * 0.05))) * shrink)) for x, y in shield]
+    d.polygon(inner, fill=(10, 45, 42, 90), outline=(16, 185, 129, 120))
+    # energy rings
+    for i, r in enumerate([int(min(width, height) * k) for k in (0.18, 0.26, 0.36, 0.48)]):
+        a = 70 - i * 10
+        bbox = (cx - r, cy - r, cx + r, cy + r)
+        d.ellipse(bbox, outline=(52, 211, 153, max(20, a)), width=2)
+    # light streaks
+    rng = np.random.default_rng(seed)
+    for _ in range(18):
+        x0 = int(rng.integers(0, width))
+        y0 = int(rng.integers(0, height))
+        length = int(rng.integers(int(width * 0.15), int(width * 0.45)))
+        ang = rng.uniform(-0.5, 0.5)
+        x1 = x0 + int(length * math.cos(ang))
+        y1 = y0 + int(length * math.sin(ang))
+        alpha = int(rng.integers(20, 60))
+        d.line([(x0, y0), (x1, y1)], fill=(120, 255, 210, alpha), width=2)
+    layer = layer.filter(ImageFilter.GaussianBlur(1))
+    img.alpha_composite(layer)
+
+    # subtle vignette
+    yy, xx = np.ogrid[:height, :width]
+    cxn, cyn = width / 2, height / 2
+    dist = np.sqrt(((xx - cxn) / (width * 0.65)) ** 2 + ((yy - cyn) / (height * 0.60)) ** 2)
+    mask = np.clip((dist - 0.55) / 0.6, 0, 1)
+    mask = (mask * 170).astype(np.uint8)
+    arr = np.zeros((height, width, 4), dtype=np.uint8)
+    arr[..., 3] = mask
+    img.alpha_composite(Image.fromarray(arr, mode="RGBA"))
+    img = add_noise_texture(img, strength=4, seed=seed)
+    return img
+
+
+def get_background(width: int, height: int, seed: int = 42):
+    ai = fetch_ai_background(AI_PROMPT, width, height, timeout=20, seed=seed)
+    if ai is not None:
+        # darken/tint slightly for text readability while keeping AI art
+        dark = Image.new("RGBA", ai.size, (8, 16, 18, 70))
+        ai.alpha_composite(dark)
+        # slight contrast/saturation boost
+        rgb = ai.convert("RGB")
+        rgb = ImageEnhance.Contrast(rgb).enhance(1.08)
+        rgb = ImageEnhance.Color(rgb).enhance(1.05)
+        out = rgb.convert("RGBA")
+        return out, "ai"
+    return make_procedural_bg(width, height, seed=seed), "procedural"
+
+
 # ---------------------- COVER ----------------------
 
 def make_cover():
     Wc, Hc = 1280, 720
-    img = make_vertical_gradient((Wc, Hc), BG, (8, 28, 28, 255))
-    add_radial_glow(img, (int(Wc * 0.72), int(Hc * 0.35)), 420, EMERALD, alpha=120)
-    add_radial_glow(img, (int(Wc * 0.20), int(Hc * 0.75)), 320, (0, 180, 140), alpha=70)
-    add_radial_glow(img, (int(Wc * 0.5), int(Hc * 0.1)), 260, (16, 185, 129), alpha=40)
+    bg, bg_kind = get_background(Wc, Hc, seed=42)
 
-    grid = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(grid)
-    for x in range(0, Wc, 80):
-        gd.line([(x, 0), (x, Hc)], fill=(16, 185, 129, 16), width=1)
-    for y in range(0, Hc, 80):
-        gd.line([(0, y), (Wc, y)], fill=(16, 185, 129, 16), width=1)
-    img.alpha_composite(grid)
+    # darken edges for legibility
+    overlay = Image.new("RGBA", (Wc, Hc), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rectangle((0, 0, Wc, Hc), fill=(5, 12, 14, 55))
+    yy, xx = np.ogrid[:Hc, :Wc]
+    dist = np.sqrt(((xx - Wc/2)/(Wc*0.62))**2 + ((yy - Hc/2)/(Hc*0.62))**2)
+    mask = np.clip((dist - 0.45) / 0.7, 0, 1)
+    arr = np.zeros((Hc, Wc, 4), dtype=np.uint8)
+    arr[..., 3] = (mask * 150).astype(np.uint8)
+    overlay.alpha_composite(Image.fromarray(arr, mode="RGBA"))
+    bg.alpha_composite(overlay)
+    img = bg
 
+    # frame
     frame = Image.new("RGBA", img.size, (0, 0, 0, 0))
     fd = ImageDraw.Draw(frame)
-    fd.rounded_rectangle((24, 24, Wc - 24, Hc - 24), radius=28, outline=(16, 185, 129, 150), width=2)
-    fd.rounded_rectangle((30, 30, Wc - 30, Hc - 30), radius=24, outline=(16, 185, 129, 55), width=1)
+    fd.rounded_rectangle((20, 20, Wc - 20, Hc - 20), radius=30, outline=(16, 185, 129, 150), width=2)
+    fd.rounded_rectangle((26, 26, Wc - 26, Hc - 26), radius=26, outline=(16, 185, 129, 55), width=1)
     img.alpha_composite(frame)
 
     d = ImageDraw.Draw(img)
+
+    # top label
     label_f = font(28, True)
     label = "TASKO VPN  •  ПАРТНЁРСКАЯ ПРОГРАММА"
     lw, lh = measure_text(d, label, label_f)
-    pill_w = lw + 70
-    pill_h = 58
+    pill_w, pill_h = lw + 70, 58
     pill_x0 = (Wc - pill_w) // 2
-    pill_y0 = 58
+    pill_y0 = 52
     draw_glossy_card(img, (pill_x0, pill_y0, pill_x0 + pill_w, pill_y0 + pill_h), radius=29,
-                     fill=(10, 50, 45, 175), outline=(16, 185, 129, 170), width=2)
+                     fill=(10, 35, 34, 175), outline=(16, 185, 129, 180), width=2)
     d = ImageDraw.Draw(img)
     dot_x = pill_x0 + 28
     dot_y = pill_y0 + pill_h // 2
     d.ellipse((dot_x - 6, dot_y - 6, dot_x + 6, dot_y + 6), fill=EMERALD_SOFT)
     d.text(((Wc - lw) / 2 + 10, pill_y0 + (pill_h - lh) / 2 - 2), label, font=label_f, fill=EMERALD_SOFT)
 
+    # main title
     title = "ОПЛАТА ЗА ПРОСМОТРЫ"
     title_f = font(84, True)
-    glow_text(img, (Wc // 2, 210), title, title_f, WHITE, (16, 185, 129, 130), blur=18, anchor="mt")
+    glow_text(img, (Wc // 2, 205), title, title_f, WHITE, (16, 185, 129, 140), blur=18, anchor="mt")
     d = ImageDraw.Draw(img)
 
+    # subtitle
     sub = "Снимай Shorts / Reels / TikTok про TASKO VPN"
     sub_f = font(38, False)
-    d.text((Wc // 2, 325), sub, font=sub_f, fill=MUTED, anchor="mt")
+    d.text((Wc // 2, 322), sub, font=sub_f, fill=(225, 240, 236, 245), anchor="mt")
 
+    # glassmorphism rate cards
     rates = [("YouTube", "90 ₽"), ("Reels", "80 ₽"), ("TikTok", "60 ₽"), ("VK", "45 ₽")]
-    card_w, card_h, gap = 250, 112, 22
+    card_w, card_h, gap = 250, 114, 22
     total_w = len(rates) * card_w + (len(rates) - 1) * gap
     start_x = (Wc - total_w) // 2
     y0 = 400
     for i, (name, price) in enumerate(rates):
         x0 = start_x + i * (card_w + gap)
         box = (x0, y0, x0 + card_w, y0 + card_h)
-        draw_glossy_card(img, box, radius=24, fill=(18, 50, 48, 185), outline=(16, 185, 129, 170), width=2)
+        draw_glossy_card(img, box, radius=24, fill=(18, 45, 44, 155), outline=(16, 185, 129, 180), width=2)
         d = ImageDraw.Draw(img)
-        d.text((x0 + card_w / 2, y0 + 22), name, font=font(30, False), fill=MUTED, anchor="mt")
+        d.text((x0 + card_w / 2, y0 + 22), name, font=font(30, False), fill=(200, 225, 220, 235), anchor="mt")
         d.text((x0 + card_w / 2, y0 + 58), price, font=font(44, True), fill=EMERALD_SOFT, anchor="mt")
 
-    d.line([(Wc // 2 - 220, 555), (Wc // 2 + 220, 555)], fill=(16, 185, 129, 130), width=2)
+    d.line([(Wc // 2 - 220, 555), (Wc // 2 + 220, 555)], fill=(16, 185, 129, 140), width=2)
     d.ellipse((Wc // 2 - 5, 550, Wc // 2 + 5, 560), fill=EMERALD)
 
+    # bottom badge
     badge = "@taskovpnbot • #taskovpn"
     bf = font(36, True)
     bw, bh = measure_text(d, badge, bf)
     bx0 = (Wc - (bw + 84)) // 2
     by0 = 590
     draw_glossy_card(img, (bx0, by0, bx0 + bw + 84, by0 + 74), radius=37,
-                     fill=(10, 55, 48, 205), outline=(52, 211, 153, 190), width=2)
+                     fill=(10, 48, 44, 190), outline=(52, 211, 153, 200), width=2)
     d = ImageDraw.Draw(img)
     d.text((Wc // 2, by0 + (74 - bh) / 2 - 2), badge, font=bf, fill=WHITE, anchor="mt")
-    d.text((Wc // 2, 682), "Быстрый VPN без границ  •  Подключение за минуту", font=font(22, False), fill=(130, 170, 160, 220), anchor="mt")
+    d.text((Wc // 2, 682), "Быстрый VPN без границ  •  Подключение за минуту", font=font(22, False), fill=(170, 210, 200, 230), anchor="mt")
 
-    img = add_noise_texture(img, strength=4, seed=7)
     out = PROMO / "contest_cover.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img.convert("RGB").save(out, format="PNG", optimize=True)
-    print(f"COVER_OK {out} {out.stat().st_size}")
-    return out
+    print(f"COVER_OK {out} {out.stat().st_size} bg={bg_kind}")
+    return out, bg_kind
 
 
 # ---------------------- AUDIO ----------------------
@@ -240,9 +355,9 @@ def synth_sfx_wav(path: Path, duration: float = DURATION, sr: int = SR):
     stereo[:swoosh_len, 1] += swoosh * 0.95
 
     chime_start = int(0.40 * sr)
-    chime_len = int(1.6 * sr)
+    chime_len = int(1.8 * sr)
     tc = np.arange(chime_len, dtype=np.float32) / sr
-    for f, a, d in [(1046.5, 0.16, 3.5), (1568.0, 0.10, 4.2), (2093.0, 0.07, 5.0), (2637.0, 0.04, 5.8)]:
+    for f, a, d in [(1046.5, 0.16, 3.2), (1568.0, 0.10, 3.8), (2093.0, 0.07, 4.5), (2637.0, 0.04, 5.2)]:
         chime = a * np.sin(2 * np.pi * f * tc) * np.exp(-d * tc)
         attack = np.clip(tc / 0.01, 0, 1)
         chime *= attack
@@ -262,14 +377,14 @@ def synth_sfx_wav(path: Path, duration: float = DURATION, sr: int = SR):
 
     shimmer_start = int(0.45 * sr)
     ts = np.arange(n - shimmer_start, dtype=np.float32) / sr
-    shimmer = (np.sin(2 * np.pi * 2093.0 * ts) * 0.015 + np.sin(2 * np.pi * 2637.0 * ts) * 0.008) * np.exp(-1.8 * ts)
+    shimmer = (np.sin(2 * np.pi * 2093.0 * ts) * 0.012 + np.sin(2 * np.pi * 2637.0 * ts) * 0.007) * np.exp(-1.2 * ts)
     stereo[shimmer_start:, 0] += shimmer
     stereo[shimmer_start:, 1] += shimmer * 0.9
 
     peak = np.max(np.abs(stereo))
     if peak > 0:
         stereo = stereo / peak * 0.55
-    fade_len = int(0.15 * sr)
+    fade_len = int(0.20 * sr)
     fade = np.linspace(1.0, 0.0, fade_len, dtype=np.float32)[:, None]
     stereo[-fade_len:] *= fade
 
@@ -285,17 +400,13 @@ def synth_sfx_wav(path: Path, duration: float = DURATION, sr: int = SR):
 
 
 def _synth_voice_fallback_wav(path: Path, duration: float = DURATION, sr: int = SR):
-    """Beautiful neon jingle fallback when TTS is unavailable (no silence)."""
     n = int(duration * sr)
     t = np.arange(n, dtype=np.float32) / sr
     stereo = np.zeros((n, 2), dtype=np.float32)
     notes = [
-        (0.10, 523.25, 0.22),
-        (0.28, 659.25, 0.22),
-        (0.46, 783.99, 0.24),
-        (0.72, 1046.5, 0.45),
-        (1.10, 783.99, 0.20),
-        (1.30, 1046.5, 0.60),
+        (0.10, 523.25, 0.22), (0.28, 659.25, 0.22), (0.46, 783.99, 0.24),
+        (0.72, 1046.5, 0.45), (1.10, 783.99, 0.20), (1.30, 1046.5, 0.70),
+        (2.10, 1318.5, 0.35),
     ]
     for start, freq, dur in notes:
         s0 = int(start * sr)
@@ -305,28 +416,20 @@ def _synth_voice_fallback_wav(path: Path, duration: float = DURATION, sr: int = 
         end = min(n, s0 + ln)
         ln = end - s0
         tt = np.arange(ln, dtype=np.float32) / sr
-        env = np.exp(-3.2 * tt) * np.clip(tt / 0.01, 0, 1)
+        env = np.exp(-3.0 * tt) * np.clip(tt / 0.01, 0, 1)
         sig = (0.55 * np.sin(2 * np.pi * freq * tt)
                + 0.20 * np.sin(2 * np.pi * freq * 2 * tt)
                + 0.08 * np.sin(2 * np.pi * freq * 3 * tt)) * env * 0.22
         stereo[s0:end, 0] += sig
         stereo[s0:end, 1] += sig * 0.96
-    pad = (0.04 * np.sin(2 * np.pi * 261.63 * t) + 0.03 * np.sin(2 * np.pi * 392.00 * t)) * np.exp(-0.5 * t)
+    pad = (0.04 * np.sin(2 * np.pi * 261.63 * t) + 0.03 * np.sin(2 * np.pi * 392.00 * t)) * np.exp(-0.4 * t)
     pad *= np.clip(t / 0.2, 0, 1)
     stereo[:, 0] += pad
     stereo[:, 1] += pad
-    s0 = int(0.02 * sr)
-    ln = int(0.5 * sr)
-    tt = np.arange(ln, dtype=np.float32) / sr
-    noise = np.random.default_rng(99).standard_normal(ln).astype(np.float32)
-    kernel = np.ones(60, dtype=np.float32) / 60.0
-    whoosh = np.convolve(noise, kernel, mode="same") * np.sin(np.pi * tt / tt[-1]) * 0.10
-    stereo[s0:s0+ln, 0] += whoosh
-    stereo[s0:s0+ln, 1] += whoosh
     peak = np.max(np.abs(stereo))
     if peak > 0:
         stereo = stereo / peak * 0.7
-    fade_len = int(0.2 * sr)
+    fade_len = int(0.25 * sr)
     stereo[-fade_len:] *= np.linspace(1.0, 0.0, fade_len, dtype=np.float32)[:, None]
     audio_int16 = np.clip(stereo * 32767, -32768, 32767).astype(np.int16)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -347,16 +450,24 @@ async def _generate_tts_edge_async(out_path: Path):
 
 def _generate_tts_sapi(out_path: Path) -> bool:
     wav_path = out_path.with_suffix(".wav")
-    ps = (
+    # write a tiny ps1 to avoid quoting issues
+    ps1 = PROMO / "_tts.ps1"
+    ps1.write_text(
         "Add-Type -AssemblyName System.Speech; "
         "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        "$s.Rate=2; $s.Volume=100; "
+        "$s.Rate=1; $s.Volume=100; "
         f"$s.SetOutputToWaveFile('{str(wav_path)}'); "
-        f"$s.Speak('{VOICE_TEXT}'); "
-        "$s.Dispose();"
+        "$s.Speak([Console]::In.ReadToEnd()); "
+        "$s.Dispose();",
+        encoding="utf-8",
     )
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=12)
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                           input=VOICE_TEXT, capture_output=True, text=True, timeout=15)
+        try:
+            ps1.unlink()
+        except Exception:
+            pass
         if r.returncode == 0 and wav_path.exists() and wav_path.stat().st_size > 1000:
             cmd = [ffmpeg_bin(), "-y", "-i", str(wav_path), "-ar", "44100", "-ac", "2", str(out_path)]
             rr = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
@@ -369,6 +480,11 @@ def _generate_tts_sapi(out_path: Path) -> bool:
                 return True
     except Exception as e:
         print(f"TTS_SAPI_FAIL {e}")
+        try:
+            if ps1.exists():
+                ps1.unlink()
+        except Exception:
+            pass
     return False
 
 
@@ -392,11 +508,11 @@ def generate_tts(out_path: Path):
 def mix_audio(voice_path: Path | None, sfx_path: Path, out_path: Path, duration: float = DURATION):
     if voice_path and voice_path.exists():
         filter_complex = (
-            "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=0.55[sfx];"
-            "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,adelay=200|200,volume=1.0[vox];"
+            "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=0.50[sfx];"
+            "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,adelay=150|150,volume=1.0[vox];"
             "[sfx][vox]amix=inputs=2:duration=first:dropout_transition=2,apad,atrim=0:{dur},"
-            "afade=t=out:st={fade_start}:d=0.25[aout]"
-        ).format(dur=duration, fade_start=duration - 0.25)
+            "afade=t=in:st=0:d=0.05,afade=t=out:st={fade_start}:d=0.30[aout]"
+        ).format(dur=duration, fade_start=duration - 0.30)
         cmd = [ffmpeg_bin(), "-y", "-i", str(sfx_path), "-i", str(voice_path), "-filter_complex", filter_complex,
                "-map", "[aout]", "-ar", "44100", "-ac", "2", "-c:a", "aac", "-b:a", "192k", str(out_path)]
     else:
@@ -416,6 +532,26 @@ def mix_audio(voice_path: Path | None, sfx_path: Path, out_path: Path, duration:
 
 
 # ---------------------- VIDEO ----------------------
+
+def _zoom_crop(bg: Image.Image, t: float, out_size=(W, H)):
+    # Smooth 3D-like zoom/parallax
+    ow, oh = out_size
+    # zoom 1.03 -> 1.10 over duration
+    z = 1.03 + 0.07 * (t / DURATION)
+    # gentle pan
+    px = 0.5 + 0.03 * math.sin(t * 0.7)
+    py = 0.48 + 0.02 * math.cos(t * 0.5)
+    sw = int(ow / z)
+    sh = int(oh / z)
+    sw = max(1, min(bg.size[0], sw))
+    sh = max(1, min(bg.size[1], sh))
+    cx = int(px * bg.size[0])
+    cy = int(py * bg.size[1])
+    x0 = max(0, min(bg.size[0] - sw, cx - sw // 2))
+    y0 = max(0, min(bg.size[1] - sh, cy - sh // 2))
+    crop = bg.crop((x0, y0, x0 + sw, y0 + sh))
+    return crop.resize((ow, oh), Image.LANCZOS)
+
 
 def draw_status_indicator(img, cx, cy, t, alpha_scale=1.0):
     d = ImageDraw.Draw(img)
@@ -439,11 +575,11 @@ def draw_status_indicator(img, cx, cy, t, alpha_scale=1.0):
 
 def draw_pulsing_button(img, center_x, center_y, t, alpha_scale=1.0):
     label = "⚡ @taskovpnbot"
-    f = font(36, True)
+    f = font(38, True)
     d = ImageDraw.Draw(img)
     bb = d.textbbox((0, 0), label, font=f)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    pad_x, pad_y = 44, 22
+    pad_x, pad_y = 48, 24
     bw, bh = tw + pad_x * 2, th + pad_y * 2
     pulse = 0.5 + 0.5 * math.sin(t * 3.2)
     scale = 1.0 + 0.035 * pulse
@@ -454,14 +590,14 @@ def draw_pulsing_button(img, center_x, center_y, t, alpha_scale=1.0):
 
     glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    ga = int((60 + 70 * pulse) * alpha_scale)
-    gd.rounded_rectangle((x0 - 10, y0 - 10, x1 + 10, y1 + 10), radius=bh2 // 2 + 10, fill=(16, 185, 129, ga))
-    glow = glow.filter(ImageFilter.GaussianBlur(14))
+    ga = int((60 + 80 * pulse) * alpha_scale)
+    gd.rounded_rectangle((x0 - 12, y0 - 12, x1 + 12, y1 + 12), radius=bh2 // 2 + 12, fill=(16, 185, 129, ga))
+    glow = glow.filter(ImageFilter.GaussianBlur(16))
     img.alpha_composite(glow)
 
     btn = Image.new("RGBA", img.size, (0, 0, 0, 0))
     bd = ImageDraw.Draw(btn)
-    bd.rounded_rectangle((x0, y0, x1, y1), radius=bh2 // 2, fill=(10, 90, 72, int(230 * alpha_scale)),
+    bd.rounded_rectangle((x0, y0, x1, y1), radius=bh2 // 2, fill=(10, 90, 72, int(235 * alpha_scale)),
                          outline=(52, 211, 153, int((180 + 60 * pulse) * alpha_scale)), width=3)
     bd.rounded_rectangle((x0 + 3, y0 + 3, x1 - 3, y0 + bh2 // 2), radius=max(10, bh2 // 2 - 3), fill=(255, 255, 255, int(28 * alpha_scale)))
     img.alpha_composite(btn)
@@ -469,115 +605,104 @@ def draw_pulsing_button(img, center_x, center_y, t, alpha_scale=1.0):
     d.text((center_x - tw / 2 - bb[0], center_y - th / 2 - bb[1]), label, font=f, fill=(245, 255, 250, int(255 * alpha_scale)))
 
 
-def draw_neon_frame_glare(img, rect, t, alpha_scale=1.0):
+def draw_card_glare(img, rect, t, alpha_scale=1.0):
+    # Moving light glare across the glass card
     x0, y0, x1, y1 = rect
-    w = x1 - x0
-    h = y1 - y0
-    radius = 36
-    perim = 2 * (w + h)
-    pos = (t / DURATION) * perim
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ld = ImageDraw.Draw(layer)
-    ld.rounded_rectangle((x0, y0, x1, y1), radius=radius, outline=(16, 185, 129, int(90 * alpha_scale)), width=3)
-    ld.rounded_rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), radius=radius + 2, outline=(16, 185, 129, int(35 * alpha_scale)), width=5)
-
-    def point_at(s):
-        s = s % perim
-        if s < w:
-            return (x0 + s, y0)
-        s -= w
-        if s < h:
-            return (x1, y0 + s)
-        s -= h
-        if s < w:
-            return (x1 - s, y1)
-        s -= w
-        return (x0, y1 - s)
-
-    seg_len = 220
-    for i in range(40):
-        p = (pos - i * (seg_len / 40)) % perim
-        x, y = point_at(p)
-        fade = 1.0 - (i / 40.0)
-        a = int(220 * fade * alpha_scale)
-        r = 3 + int(4 * fade)
-        ld.ellipse((x - r, y - r, x + r, y + r), fill=(120, 255, 210, a))
-    layer = layer.filter(ImageFilter.GaussianBlur(3))
-    img.alpha_composite(layer)
-
-    head = point_at(pos)
-    hl = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    hd = ImageDraw.Draw(hl)
-    for r, a in [(16, 90), (9, 160), (4, 240)]:
-        hd.ellipse((head[0] - r, head[1] - r, head[0] + r, head[1] + r), fill=(180, 255, 230, int(a * alpha_scale)))
-    hl = hl.filter(ImageFilter.GaussianBlur(2))
-    img.alpha_composite(hl)
+    cw = x1 - x0
+    # glare position sweeps left->right over the 5s
+    gx = x0 - int(cw * 0.3) + int((cw * 1.6) * ((t % DURATION) / DURATION))
+    glare = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glare)
+    # diagonal stripe
+    stripe_w = int(cw * 0.18)
+    points = [(gx, y0), (gx + stripe_w, y0), (gx + stripe_w - 120, y1), (gx - 120, y1)]
+    gd.polygon(points, fill=(180, 255, 230, int(28 * alpha_scale)))
+    points2 = [(gx + stripe_w*0.35, y0), (gx + stripe_w*0.65, y0), (gx + stripe_w*0.65 - 120, y1), (gx + stripe_w*0.35 - 120, y1)]
+    gd.polygon(points2, fill=(220, 255, 245, int(22 * alpha_scale)))
+    glare = glare.filter(ImageFilter.GaussianBlur(6))
+    # clip to card area by masking
+    mask = Image.new("L", img.size, 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle(rect, radius=36, fill=255)
+    masked = Image.composite(glare, Image.new("RGBA", img.size, (0, 0, 0, 0)), mask)
+    img.alpha_composite(masked)
 
 
-def render_banner_frame(t: float, alpha_mode: bool = False, bg_base: Image.Image | None = None):
-    if alpha_mode:
-        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    else:
-        img = bg_base.copy() if bg_base is not None else make_vertical_gradient((W, H), BG, (6, 24, 24, 255))
+def render_frame(t: float, bg_source: Image.Image):
+    frame = _zoom_crop(bg_source, t, (W, H)).convert("RGBA")
+
+    # darken for text readability
+    dark = Image.new("RGBA", (W, H), (5, 12, 14, 85))
+    frame.alpha_composite(dark)
+
+    # vignette
+    yy, xx = np.ogrid[:H, :W]
+    dist = np.sqrt(((xx - W/2)/(W*0.62))**2 + ((yy - H/2)/(H*0.60))**2)
+    mask = np.clip((dist - 0.45) / 0.7, 0, 1)
+    arr = np.zeros((H, W, 4), dtype=np.uint8)
+    arr[..., 3] = (mask * 160).astype(np.uint8)
+    frame.alpha_composite(Image.fromarray(arr, mode="RGBA"))
 
     card_p = ease_out_cubic((t - 0.05) / 0.7)
     title_p = ease_out_cubic((t - 0.25) / 0.7)
     sub_p = ease_out_cubic((t - 0.45) / 0.7)
-    status_p = ease_out_cubic((t - 0.8) / 0.6)
-    btn_p = ease_out_back((t - 1.0) / 0.8)
-    foot_p = ease_out_cubic((t - 1.2) / 0.6)
+    status_p = ease_out_cubic((t - 0.9) / 0.6)
+    btn_p = ease_out_back((t - 1.1) / 0.8)
+    foot_p = ease_out_cubic((t - 1.3) / 0.6)
 
-    card_margin_x = 46
-    card_top = 200
-    card_bottom = 1080
-    card = (card_margin_x, card_top, W - card_margin_x, card_bottom)
-    card_dy = int((1 - card_p) * 100)
+    card = (46, 210, W - 46, 1090)
+    card_dy = int((1 - card_p) * 90)
     card_draw = (card[0], card[1] + card_dy, card[2], card[3] + card_dy)
     card_alpha = clamp01(card_p)
 
-    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    # shadow
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle((card_draw[0] + 8, card_draw[1] + 12, card_draw[2] + 8, card_draw[3] + 12), radius=36, fill=(0, 0, 0, int(90 * card_alpha)))
+    sd.rounded_rectangle((card_draw[0] + 8, card_draw[1] + 14, card_draw[2] + 8, card_draw[3] + 14), radius=36, fill=(0, 0, 0, int(100 * card_alpha)))
     shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-    img.alpha_composite(shadow)
+    frame.alpha_composite(shadow)
 
-    card_layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    # glass card
+    card_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     cd = ImageDraw.Draw(card_layer)
-    cd.rounded_rectangle(card_draw, radius=36, fill=(16, 36, 36, int(235 * card_alpha)), outline=(16, 185, 129, int(160 * card_alpha)), width=2)
+    cd.rounded_rectangle(card_draw, radius=36, fill=(14, 34, 34, int(155 * card_alpha)), outline=(16, 185, 129, int(175 * card_alpha)), width=2)
     gx0, gy0, gx1, gy1 = card_draw
-    cd.rounded_rectangle((gx0 + 3, gy0 + 3, gx1 - 3, gy0 + int((gy1 - gy0) * 0.35)), radius=32, fill=(255, 255, 255, int(18 * card_alpha)))
-    cd.rounded_rectangle((gx0 + 3, gy1 - int((gy1 - gy0) * 0.25), gx1 - 3, gy1 - 3), radius=32, fill=(16, 185, 129, int(10 * card_alpha)))
-    img.alpha_composite(card_layer)
+    cd.rounded_rectangle((gx0 + 3, gy0 + 3, gx1 - 3, gy0 + int((gy1 - gy0) * 0.35)), radius=32, fill=(255, 255, 255, int(20 * card_alpha)))
+    cd.rounded_rectangle((gx0 + 3, gy1 - int((gy1 - gy0) * 0.22), gx1 - 3, gy1 - 3), radius=32, fill=(16, 185, 129, int(12 * card_alpha)))
+    frame.alpha_composite(card_layer)
 
+    # light glare on glass card
     if card_alpha > 0.05:
-        draw_neon_frame_glare(img, card_draw, t, alpha_scale=card_alpha)
+        draw_card_glare(frame, card_draw, t, alpha_scale=card_alpha)
 
     cx = W // 2
+    # badge
     badge_p = ease_out_cubic((t - 0.15) / 0.6)
-    badge_y = 110 + int((1 - badge_p) * 30)
+    badge_y = 118 + int((1 - badge_p) * 30)
     badge_text = "TASKO VPN"
     bf = font(26, True)
-    dtmp = ImageDraw.Draw(img)
+    dtmp = ImageDraw.Draw(frame)
     bw, bh = measure_text(dtmp, badge_text, bf)
     pill = (cx - bw // 2 - 34, badge_y - 14, cx + bw // 2 + 34, badge_y + bh + 14)
-    draw_glossy_card(img, pill, radius=26, fill=(10, 50, 45, int(180 * badge_p)), outline=(16, 185, 129, int(170 * badge_p)), width=2)
-    d = ImageDraw.Draw(img)
+    draw_glossy_card(frame, pill, radius=26, fill=(10, 45, 43, int(185 * badge_p)), outline=(16, 185, 129, int(180 * badge_p)), width=2)
+    d = ImageDraw.Draw(frame)
     d.ellipse((pill[0] + 18, badge_y + bh // 2 - 4, pill[0] + 28, badge_y + bh // 2 + 6), fill=(52, 211, 153, int(255 * badge_p)))
     d.text((cx - bw / 2 + 8, badge_y), badge_text, font=bf, fill=(52, 211, 153, int(255 * badge_p)))
 
+    # title
     title_y = 360 + card_dy + int((1 - title_p) * 50)
     t1, t2, t3 = "БЫСТРЫЙ", "ИНТЕРНЕТ", "БЕЗ ГРАНИЦ"
     f_big = font(86, True)
     f_mid = font(74, True)
-    glow_layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    glow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow_layer)
     for txt, yy, ff in [(t1, title_y, f_big), (t2, title_y + 98, f_big), (t3, title_y + 200, f_mid)]:
         bb = gd.textbbox((0, 0), txt, font=ff)
         tw = bb[2] - bb[0]
-        gd.text((cx - tw / 2, yy), txt, font=ff, fill=(16, 185, 129, int(90 * title_p)))
+        gd.text((cx - tw / 2, yy), txt, font=ff, fill=(16, 185, 129, int(95 * title_p)))
     glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(12))
-    img.alpha_composite(glow_layer)
-    d = ImageDraw.Draw(img)
+    frame.alpha_composite(glow_layer)
+    d = ImageDraw.Draw(frame)
     for txt, yy, ff, col in [(t1, title_y, f_big, (245, 250, 250, int(255 * title_p))),
                              (t2, title_y + 98, f_big, (52, 211, 153, int(255 * title_p))),
                              (t3, title_y + 200, f_mid, (245, 250, 250, int(255 * title_p)))]:
@@ -585,46 +710,52 @@ def render_banner_frame(t: float, alpha_mode: bool = False, bg_base: Image.Image
         tw = bb[2] - bb[0]
         d.text((cx - tw / 2, yy), txt, font=ff, fill=col)
 
+    # subtitle
     sub_y = title_y + 305 + int((1 - sub_p) * 30)
     sf = font(30, False)
     sub_text = "Защищённое подключение за минуту"
     bb = d.textbbox((0, 0), sub_text, font=sf)
     tw = bb[2] - bb[0]
-    d.text((cx - tw / 2, sub_y), sub_text, font=sf, fill=(170, 205, 198, int(230 * sub_p)))
+    d.text((cx - tw / 2, sub_y), sub_text, font=sf, fill=(185, 220, 212, int(235 * sub_p)))
 
-    line_a = int(140 * sub_p)
+    line_a = int(150 * sub_p)
     d.line([(cx - 140, sub_y + 56), (cx + 140, sub_y + 56)], fill=(16, 185, 129, line_a), width=2)
     d.ellipse((cx - 5, sub_y + 51, cx + 5, sub_y + 61), fill=(16, 185, 129, line_a))
 
+    # status
     status_cx = cx - 130
     status_y = sub_y + 118 + int((1 - status_p) * 20)
     if status_p > 0.01:
-        draw_status_indicator(img, status_cx, status_y, t, alpha_scale=status_p)
+        draw_status_indicator(frame, status_cx, status_y, t, alpha_scale=status_p)
 
-    btn_y = 870 + card_dy + int((1 - min(1.0, btn_p)) * 40)
+    # button
+    btn_y = 875 + card_dy + int((1 - min(1.0, btn_p)) * 40)
     if btn_p > 0.01:
-        draw_pulsing_button(img, cx, btn_y, t, alpha_scale=clamp01(btn_p))
+        draw_pulsing_button(frame, cx, btn_y, t, alpha_scale=clamp01(btn_p))
 
-    foot_y = 970 + card_dy
+    # footer
+    foot_y = 975 + card_dy
     foot_f = font(24, False)
     foot_text = "Ссылка в описании  •  @taskovpnbot"
     bb = d.textbbox((0, 0), foot_text, font=foot_f)
     tw = bb[2] - bb[0]
-    d.text((cx - tw / 2, foot_y + int((1 - foot_p) * 16)), foot_text, font=foot_f, fill=(140, 185, 175, int(220 * foot_p)))
+    d.text((cx - tw / 2, foot_y + int((1 - foot_p) * 16)), foot_text, font=foot_f, fill=(155, 195, 185, int(225 * foot_p)))
 
+    # floating sparkles
     rng = np.random.default_rng(77)
-    spark_layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    spark_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd2 = ImageDraw.Draw(spark_layer)
-    for i in range(14):
+    for i in range(16):
         sx = int(rng.integers(90, W - 90))
         base_y = int(rng.integers(260, 1040))
         phase = rng.random() * math.pi * 2
         sy = int(base_y - 24 * math.sin(t * 1.5 + phase))
         sr = 2 + int(2 * (0.5 + 0.5 * math.sin(t * 2 + phase)))
-        sa = int((40 + 50 * (0.5 + 0.5 * math.sin(t * 2.2 + phase))) * card_alpha)
+        sa = int((35 + 55 * (0.5 + 0.5 * math.sin(t * 2.2 + phase))) * card_alpha)
         sd2.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=(120, 255, 210, sa))
-    img.alpha_composite(spark_layer)
-    return img
+    frame.alpha_composite(spark_layer)
+
+    return frame.convert("RGB")
 
 
 def _start_ffmpeg_overlay(out_path: Path, audio_path: Path):
@@ -650,113 +781,56 @@ def _start_ffmpeg_overlay(out_path: Path, audio_path: Path):
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _start_ffmpeg_alpha(out_path: Path, audio_path: Path):
-    cmd = [
-        ffmpeg_bin(), "-y",
-        "-f", "rawvideo", "-vcodec", "rawvideo",
-        "-pix_fmt", "rgba",
-        "-s", f"{W}x{H}",
-        "-r", str(FPS),
-        "-i", "-",
-        "-i", str(audio_path),
-        "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "libvpx-vp9",
-        "-b:v", "0",
-        "-crf", "34",
-        "-deadline", "realtime",
-        "-cpu-used", "8",
-        "-row-mt", "1",
-        "-pix_fmt", "yuva420p",
-        "-auto-alt-ref", "0",
-        "-c:a", "libopus",
-        "-b:a", "96k",
-        "-t", str(DURATION),
-        str(out_path),
-    ]
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def build_bg_base():
-    img = make_vertical_gradient((W, H), BG, (6, 24, 24, 255))
-    add_radial_glow(img, (W // 2, int(H * 0.42)), 360, EMERALD, alpha=95)
-    add_radial_glow(img, (W // 2, int(H * 0.78)), 260, (0, 160, 120), alpha=55)
-    return img
-
-
-def _render_sequence(pipe_proc, mode: str, bg_base: Image.Image | None = None):
-    for i in range(FRAMES):
-        t = i / FPS
-        frame_rgba = render_banner_frame(t, alpha_mode=True)
-        if mode == "alpha":
-            payload = frame_rgba.tobytes()
-        else:
-            bg = bg_base.copy()
-            bg.alpha_composite(frame_rgba)
-            payload = bg.convert("RGB").tobytes()
-        try:
-            pipe_proc.stdin.write(payload)
-        except BrokenPipeError:
-            err = ""
-            try:
-                if pipe_proc.stderr:
-                    err = pipe_proc.stderr.read().decode("utf-8", errors="ignore")[-2000:]
-            except Exception:
-                pass
-            raise RuntimeError(f"ffmpeg {mode} pipe broke: {err}")
-        if i % 30 == 0 or i == FRAMES - 1:
-            print(f"FRAME_{mode.upper()} {i+1}/{FRAMES}")
-
-
-def render_videos(audio_path: Path):
+def render_overlay_video(audio_path: Path, bg_source: Image.Image):
     overlay_path = PROMO / "taskovpn_banner_overlay.mp4"
-    alpha_path = PROMO / "taskovpn_banner_alpha.webm"
-    bg_base = build_bg_base()
-
-    # Sequential encoding to avoid dual-pipe deadlock.
-    p_overlay = _start_ffmpeg_overlay(overlay_path, audio_path)
+    proc = _start_ffmpeg_overlay(overlay_path, audio_path)
     try:
-        _render_sequence(p_overlay, "overlay", bg_base=bg_base)
+        for i in range(FRAMES):
+            t = i / FPS
+            frame = render_frame(t, bg_source)
+            try:
+                proc.stdin.write(frame.tobytes())
+            except BrokenPipeError:
+                raise RuntimeError("ffmpeg overlay pipe broke")
+            if i % 30 == 0 or i == FRAMES - 1:
+                print(f"FRAME_OVERLAY {i+1}/{FRAMES}")
     finally:
         try:
-            if p_overlay.stdin:
-                p_overlay.stdin.close()
+            if proc.stdin:
+                proc.stdin.close()
         except Exception:
             pass
-    p_overlay.communicate()
-    if p_overlay.returncode != 0:
-        raise RuntimeError(f"overlay ffmpeg failed: {p_overlay.returncode}")
+    proc.communicate()
+    if proc.returncode != 0:
+        raise RuntimeError(f"overlay ffmpeg failed: {proc.returncode}")
     print(f"OVERLAY_OK {overlay_path} {overlay_path.stat().st_size}")
-
-    p_alpha = _start_ffmpeg_alpha(alpha_path, audio_path)
-    try:
-        _render_sequence(p_alpha, "alpha", bg_base=None)
-    finally:
-        try:
-            if p_alpha.stdin:
-                p_alpha.stdin.close()
-        except Exception:
-            pass
-    p_alpha.communicate()
-    if p_alpha.returncode != 0:
-        raise RuntimeError(f"alpha ffmpeg failed: {p_alpha.returncode}")
-    print(f"ALPHA_OK {alpha_path} {alpha_path.stat().st_size}")
-    return overlay_path, alpha_path
+    return overlay_path
 
 
 def main():
     PROMO.mkdir(parents=True, exist_ok=True)
-    make_cover()
 
+    # 1) Cover (AI background + glassmorphism Cyrillic overlay)
+    cover_path, cover_bg_kind = make_cover()
+
+    # 2) Audio: SFX + TTS (full voice, no cut) mixed to 5s
     sfx_path = PROMO / "_sfx.wav"
     voice_path = PROMO / "_voice.mp3"
     audio_path = PROMO / "_banner_audio.m4a"
-
     synth_sfx_wav(sfx_path, duration=DURATION, sr=SR)
     voice = generate_tts(voice_path)
     mix_audio(voice, sfx_path, audio_path, duration=DURATION)
-    render_videos(audio_path)
 
-    for p in [sfx_path, voice_path, audio_path, PROMO / "_voice_fallback.wav"]:
+    # 3) Video: AI vertical background + parallax/zoom + glass card + glare + pulsing button
+    bg_vertical, bg_kind = get_background(W, H, seed=77)
+    # make it slightly larger for zoom/parallax headroom
+    bg_vertical_big = bg_vertical.resize((int(W * 1.12), int(H * 1.12)), Image.LANCZOS)
+    print(f"VIDEO_BG_KIND={bg_kind}")
+
+    render_overlay_video(audio_path, bg_vertical_big)
+
+    # cleanup temps
+    for p in [sfx_path, voice_path, audio_path, PROMO / "_voice_fallback.wav", PROMO / "_tts.ps1"]:
         try:
             if p.exists():
                 p.unlink()
