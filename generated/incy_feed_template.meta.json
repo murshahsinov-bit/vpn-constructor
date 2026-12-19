@@ -1,7 +1,7 @@
 {
-  "profiles": 5,
+  "profiles": 4,
   "source": "scripts/build_static_incy_feed.py",
   "out": "sub/incy.txt",
-  "format": "vless+json-profile5",
-  "notes": "5 profiles for static jsDelivr fallback. Profiles 1-4 vless:// URI; profile 5 JSON with routing (AI+TG via proxy, RU/default direct). Base prefers Alwaysdata priority gateway."
+  "format": "vless+socks+wireguard",
+  "notes": "4 profiles for static jsDelivr fallback. Profile 1 vless (Auto). Profile 2 socks5/WARP/free (Telegram-only, no Alwaysdata). Profile 3 strict vless. Profile 4 reserve. Base prefers Alwaysdata priority gateway for non-TG profiles."
 }
