@@ -20,7 +20,7 @@ object ShieldConfig {
     const val GITHUB_PAGES_MIRROR2_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror"
 
     /**
-     * Own RF-accessible API domain (Alwaysdata proxies /api/* and /sub/* to Cloudflare Worker).
+     * Own RF-accessible API domain (Alwaysdata proxies /api/ and /sub/ to Cloudflare Worker).
      * Set to full URL like "https://tasko.alwaysdata.net" (or leave empty to disable).
      */
     const val CUSTOM_API_DOMAIN: String = "https://tasko.alwaysdata.net"
