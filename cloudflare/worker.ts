@@ -301,7 +301,7 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     reserveUrl = getReserveSubUrl(subId);
   } catch {}
   // Primary subscription URL for RF: GitHub Pages (jsDelivr remains reserve mirror).
-  const webUrl = primaryUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskovpn-sub.pages.dev/";
+  const webUrl = primaryUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
   const lines: string[] = [
     "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
     "#profile-description: " + b64MetaUtf8("Адаптивная маскировка · Автовыбор лучшего сервера"),
@@ -1151,7 +1151,7 @@ function isIncyClient(req: Request): boolean {
 // Everything else (browsers, third-party clients) receives a short friendly explanation instead of the config.
 export const SUB_IMPORT_RESTRICTED_TEXT =
   "Импорт этой подписки поддерживается только в официальных приложениях TASKO VPN (Android) и INCY (iOS).\n" +
-  "Скачать приложение: https://taskovpn-sub.pages.dev/#download\n";
+  "Скачать приложение: https://murshahsinov-bit.github.io/vpn-constructor/site/#download\n";
 
 const OFFICIAL_SUB_UA_MARKERS = ["incy", "taskovpn", "shieldvpn", "tasko/", "v2rayng"];
 
@@ -1735,7 +1735,7 @@ async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
   const mirrors = [
     "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt",
     "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt",
-    "https://taskovpn-sub.pages.dev/sub/incy.txt",
+    "https://murshahsinov-bit.github.io/vpn-constructor/sub/incy.txt",
   ];
   for (const u of mirrors) {
     try {
@@ -2425,7 +2425,7 @@ async function getTelegramWebhookInfo(env: Env): Promise<any> {
 }
 
 function resolveWebhookFailoverOrigin(env: Env, currentOrigin: string): string {
-  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://taskovpn-sub.pages.dev").trim().replace(/\/+$/, "");
+  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim().replace(/\/+$/, "");
   const primary = String((env as any).WEBHOOK_PRIMARY_ORIGIN || currentOrigin || "").trim().replace(/\/+$/, "");
   // If we are already on fallback, keep it; otherwise prefer explicit pages.dev fallback.
   if (currentOrigin.replace(/\/+$/, "") === explicit) return explicit;
@@ -3794,7 +3794,7 @@ async function verifyMiniAppSig(env: Env, userId: string, sig: string): Promise<
 }
 
 async function signedMiniAppUrl(env: Env, userId: string): Promise<string> {
-  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12").trim();
+  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/").trim();
   const uid = String(userId || "").trim();
   if (!uid) return base;
   const sig = await miniAppSig(env, uid);
@@ -4808,8 +4808,8 @@ async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Respo
   }
 }
 
-const TG_WEBAPP_URL = "https://taskovpn-sub.pages.dev/webapp/?v=12";
-const TG_SITE_URL = "https://taskovpn-sub.pages.dev/";
+const TG_WEBAPP_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/";
+const TG_SITE_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/";
 const TG_SUPPORT_URL = "https://t.me/taskovpn_help";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
 
@@ -5640,7 +5640,7 @@ async function handleScheduledRetention(env: Env): Promise<void> {
       if (await retentionAlreadySent(env, uid, "before_expiry_2d", periodKey)) continue;
       const daysLeft = Math.max(1, Math.ceil((Number((r as any).expires_at || 0) - now) / day));
       const text = `Подписка TASKO VPN скоро закончится.\n\nДо окончания доступа осталось: <b>${daysLeft} дн.</b>\nПродлите доступ заранее, чтобы защищённое подключение продолжило работать без пауз.`;
-      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Продлить доступ", url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12") }], [{ text: "Тарифы", callback_data: "buy" }]] } });
+      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Продлить доступ", url: await signedMiniAppUrl(env, uid) }], [{ text: "Тарифы", callback_data: "buy" }]] } });
       await markRetentionSent(env, uid, "before_expiry_2d", periodKey);
     }
   } catch {}
@@ -5661,7 +5661,7 @@ async function handleScheduledRetention(env: Env): Promise<void> {
         await env.DB.prepare("INSERT INTO promos(code,discount_percent,bonus_days,max_uses,used_count,active) VALUES(?1,?2,?3,?4,0,1) ON CONFLICT(code) DO UPDATE SET discount_percent=excluded.discount_percent, bonus_days=excluded.bonus_days, active=1").bind(code, 20, 0, 1).run();
       } catch {}
       const text = `Возвращайтесь в TASKO VPN\n\nВаша подписка закончилась. Для вас доступен персональный промокод: <code>${code}</code>\nСкидка 20% на следующий платёж (одно использование).`;
-      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Открыть тарифы", callback_data: "buy" }], [{ text: "Открыть мини-приложение", web_app: { url: (env.TG_WEBAPP_URL || "https://taskovpn-sub.pages.dev/webapp/?v=12") } }]] } });
+      await tgSend(env, uid, text, { reply_markup: { inline_keyboard: [[{ text: "Открыть тарифы", callback_data: "buy" }], [{ text: "Открыть мини-приложение", web_app: { url: await signedMiniAppUrl(env, uid) } }]] } });
       await markRetentionSent(env, uid, "after_expiry_3d", periodKey);
     }
   } catch {}
@@ -6054,10 +6054,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
                 const created = await tgCreateTaskoPay(env, planId, parseInt(uid,10) || 0, "crypto", 0, "", "snapex" as any);
                 url = created?.url || null;
               } else if (method === "cryptopay") {
-                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskovpn-sub.pages.dev").trim() } as any);
+                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               } else if (method === "xrocket") {
-                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskovpn-sub.pages.dev").trim() } as any);
+                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               }
             } catch {}
@@ -6608,7 +6608,7 @@ export default {
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["profile-update-interval"] = "1";
           headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpnbot";
-          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/";
+          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
           headers["announce"] = b64u(expiredMsg);
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           const resp = new Response(expiredBody, { status: 200, headers });
@@ -6633,7 +6633,7 @@ export default {
           "#profile-update-interval: 1",
           `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
           "#support-url: " + (env.SUPPORT_URL || "https://t.me/taskovpn_help"),
-          "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/"),
+          "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/"),
           "#announce: TASKO GhostStream — адаптивная маскировка и автовыбор лучшего сервера.",
         ].join("\n");
         const feedWithProfile = profileLines + "\n" + feed;
@@ -6645,7 +6645,7 @@ export default {
         headers["profile-description"] = b64u("Адаптивная маскировка · Автовыбор лучшего сервера");
         headers["profile-update-interval"] = "1";
         headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpn_help";
-        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskovpn-sub.pages.dev/";
+        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
         headers["announce"] = b64u("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера. Обновляйте подписку при изменении сети.");
         // Masking/autorouting hints for INCY (free HTTP headers; no premium API)
         headers["fragmentation-packets"] = "1-3";

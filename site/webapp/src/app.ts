@@ -2,10 +2,10 @@
   const tg = window.Telegram?.WebApp;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
-  const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
+  const CANONICAL_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/site";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const BOT_URL = "https://t.me/taskovpnbot";
-  function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev")) return WORKER_BASE; return ""; }
+  function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev") || h.endsWith(".github.io")) return WORKER_BASE; return ""; }
   const RAW_API_BASE = String(window.__TASKO_API_BASE__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.apiBase) || "").replace(/\/+$/, "");
   const API_BASE = RAW_API_BASE || apiBase();
   const state = {
@@ -34,7 +34,7 @@
     const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
     try {
       const host = String(location.hostname || "").toLowerCase();
-      const base = (host.endsWith(".pages.dev")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : (API_BASE || "");
+      const base = (host.endsWith(".pages.dev") || host.endsWith(".github.io")) ? "https://taskovpn-edge.tabasaranbusinessman.workers.dev" : (API_BASE || "");
       const url = (typeof path === "string" && path.startsWith("/")) ? (base + path) : path;
       const res = await fetch(url, { method: opts.method||"GET", headers: {"Content-Type":"application/json", ...(opts.headers||{})}, body: opts.body?JSON.stringify(opts.body):undefined, signal: ctrl.signal });
       const text = await res.text();

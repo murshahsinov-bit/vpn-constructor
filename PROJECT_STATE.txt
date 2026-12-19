@@ -523,3 +523,14 @@ ode --check alwaysdata/vless-ws.js OK.
 - Step 3 (pool/health): No new working nodes, so `PRIORITY_VLESS_POOL` was NOT changed/uploaded (avoids overwriting unknown existing secret). Existing Alwaysdata gateway health confirmed: `https://tasko.alwaysdata.net/health` => HTTP 200 `ok`. Worker health endpoint local curl returned 000 (local network), but worker deploy succeeded.
 - Step 4: `.github/workflows/uptime-monitor.yml` already supports pool health pings via `PRIORITY_POOL_HEALTH_URLS` and host extraction from `PRIORITY_VLESS_POOL` (no code change needed). Deployed worker `taskovpn-edge` version `eb47cc04-e387-4c03-9e4b-f8ea83a678cd` and Pages `https://870ef81a.taskovpn-sub.pages.dev`.
 - Safety: no VLESS UUID / pool values / tokens printed or logged; temp xray config containing UUID removed; 4 VIP m12 (3650d) untouched; `sub/` untouched.
+
+## 2026-12-19 (single canonical GitHub Pages URL migration)
+
+- Canonical public URLs set to GitHub Pages (RF/worldwide, no VPN): site `https://murshahsinov-bit.github.io/vpn-constructor/site/`, webapp `https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/`, portal `https://murshahsinov-bit.github.io/vpn-constructor/site/portal/`.
+- Removed `taskovpn-sub.pages.dev` mentions from active project surfaces: `cloudflare/wrangler.toml`, `cloudflare/worker.ts` (TG_WEBAPP_URL/TG_SITE_URL defaults, signed mini-app URL fallback, bot/profile/subscription fallback strings), `site/index.html` canonical/OG/schema, `site/sitemap.xml`, `site/robots.txt`, `site/app.js`, `site/webapp/app.js`, `site/webapp/src/app.ts`, `README.md`, `.env.example`, `ShieldVPN/*` config/tests/readme, scripts/tests fixtures.
+- Deleted `site/mirror.html` and removed sitemap/reference to it (single site, no separate mirror page).
+- Mini App still uses RF gateway API cascade with `https://tasko.alwaysdata.net` primary (`site/webapp/app.js`); static-host handling updated for github.io/pages.dev.
+- Checks: `node --check site/webapp/app.js` OK; `node --check site/app.js` OK.
+- Deploy: worker `taskovpn-edge` version `284ba4fc-8ede-41dd-85cb-651a66087600`.
+- BotFather menu button NOT updated via Bot API because `BOT_TOKEN` is not present in local env (secret must not be logged). Manual BotFather Menu Button / Configure Mini App update still required (see final note).
+- Safety: no secrets/tokens/UUIDs logged; 4 VIP m12 (3650d) untouched; `sub/` untouched.

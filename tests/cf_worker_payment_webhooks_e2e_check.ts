@@ -138,8 +138,8 @@ async function main() {
     CRYSTALPAY_LOGIN: "tasko",
     CRYSTALPAY_SECRET: "crystal_secret_test",
     CRYSTALPAY_SALT: "crystal_salt_test",
-    PAGES_ORIGIN: "https://taskovpn-sub.pages.dev",
-    PUBLIC_BASE_URL: "https://taskovpn-sub.pages.dev",
+    PAGES_ORIGIN: "https://murshahsinov-bit.github.io/vpn-constructor/site",
+    PUBLIC_BASE_URL: "https://murshahsinov-bit.github.io/vpn-constructor/site",
     DB: makeFakeD1(),
   };
 

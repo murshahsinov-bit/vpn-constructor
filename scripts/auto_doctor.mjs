@@ -19,7 +19,7 @@ const SNAPSHOT_FILE = path.join(ROOT, 'generated', 'free_snapshot.json')
 const ENDPOINTS = [
   'https://taskovpn-edge.tabasaranbusinessman.workers.dev/healthz',
   'https://taskovpn-edge.tabasaranbusinessman.workers.dev/api/plans',
-  'https://taskovpn-sub.pages.dev/sub/healthz',
+  'https://tasko.alwaysdata.net/health',
 ]
 
 const CANDIDATE_SOURCES = [

@@ -186,7 +186,7 @@ async function main() {
 
   const mod: any = await import("../cloudflare/worker.ts");
   const worker = mod.default || mod;
-  const env: any = { LICENSE_SECRET: "test-secret", BOT_TOKEN: "", DB: makeFakeD1(), PAGES_ORIGIN: "https://taskovpn-sub.pages.dev" };
+  const env: any = { LICENSE_SECRET: "test-secret", BOT_TOKEN: "", DB: makeFakeD1(), PAGES_ORIGIN: "https://murshahsinov-bit.github.io/vpn-constructor/site" };
   const res = await worker.fetch(new Request("https://edge.test/api/pay/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan_id: "m1", method: "sbp", user_id: "123" }) }), env);
   assert.equal(res.status, 200);
   const body: any = await res.json();

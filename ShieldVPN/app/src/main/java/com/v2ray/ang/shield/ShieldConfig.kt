@@ -12,7 +12,8 @@ import java.net.URLEncoder
 object ShieldConfig {
 
     const val SUBSCRIPTION_HOST = "taskovpn-edge.tabasaranbusinessman.workers.dev"
-    const val PAGES_HOST = "taskovpn-sub.pages.dev"
+    const val PAGES_HOST = "murshahsinov-bit.github.io"
+    const val SITE_BASE_PATH = "/vpn-constructor/site"
     const val JSDELIVR_MIRROR_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/generated"
     const val GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/generated"
     const val JSDELIVR_STATIC_FALLBACK_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main"
@@ -24,10 +25,11 @@ object ShieldConfig {
      */
     const val CUSTOM_API_DOMAIN: String = "https://tasko.alwaysdata.net"
 
-    /** Public Cloudflare endpoints used by the app. */
+    /** Public endpoints used by the app. */
     val PANEL_FALLBACK_HOSTS = listOf(
-        PAGES_HOST,
+        "tasko.alwaysdata.net",
         SUBSCRIPTION_HOST,
+        PAGES_HOST,
     )
 
     /**
@@ -35,7 +37,7 @@ object ShieldConfig {
      * talks to a local worker instead (adb reverse + emulator/device tests).
      */
     private val panelBase: String =
-        BuildConfig.PANEL_URL.trim().ifBlank { "https://$PAGES_HOST" }
+        BuildConfig.PANEL_URL.trim().ifBlank { CUSTOM_API_DOMAIN.ifBlank { "https://$SUBSCRIPTION_HOST" } }
 
     /** Panel API root: licences, trial and pricing. */
     val PANEL_API_BASE_URL: String get() = panelBase

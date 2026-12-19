@@ -10,11 +10,13 @@ TASKO VPN — сервис доступа к интернету с быстро�
 | --- | --- |
 | Cloudflare Worker `taskovpn-edge` | API, лицензии, подписки, Telegram-бот, платёжный вебхук |
 | Cloudflare D1 `taskovpn-edge` | Пользователи, лицензии, платежи, промокоды, рефералы, аналитика |
-| Cloudflare Pages `taskovpn-sub` | Сайт, Mini App и статическая раздача подписок |
+| Cloudflare Pages (legacy) / GitHub Pages | Сайт, Mini App и статическая раздача |
 
 Публичные адреса:
 
-- Сайт и Mini App: `https://taskovpn-sub.pages.dev`
+- Сайт: `https://murshahsinov-bit.github.io/vpn-constructor/site/`
+- Mini App: `https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/`
+- Веб-кабинет: `https://murshahsinov-bit.github.io/vpn-constructor/site/portal/`
 - API и подписки: `https://taskovpn-edge.tabasaranbusinessman.workers.dev`
 
 Протоколы:

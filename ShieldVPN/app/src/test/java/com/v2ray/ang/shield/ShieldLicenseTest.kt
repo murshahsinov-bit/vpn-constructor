@@ -11,7 +11,7 @@ class ShieldLicenseTest {
 
     @Test
     fun extractsTokenFromEveryLinkShape() {
-        val link = "https://taskovpn-sub.pages.dev/activate/$token"
+        val link = "https://murshahsinov-bit.github.io/vpn-constructor/site/activate/$token"
         val deepLink = "taskovpn://activate?token=$token"
         val legacyDeepLink = "shieldvpn://activate?token=$token"
         val message = "Ваша ссылка: $link — откройте её"

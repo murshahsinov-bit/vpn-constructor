@@ -12,7 +12,6 @@
   var API_FALLBACK_BASES = [
     CUSTOM_API_DOMAIN,
     window.location.origin,
-    "https://taskovpn-sub.pages.dev",
     "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
   ].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
   var params = new URLSearchParams(window.location.search);

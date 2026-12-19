@@ -7,7 +7,7 @@
   // Это единственное место для Mini App: при смене домена обновите только эту константу (или window.__TASKO_CUSTOM_API_DOMAIN__).
   const CUSTOM_API_DOMAIN = "https://tasko.alwaysdata.net";
 
-  const CANONICAL_BASE = "https://taskovpn-sub.pages.dev";
+  const CANONICAL_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/site";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
   const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
@@ -186,8 +186,8 @@
     } else {
       for (const b of API_BASE_URLS) pushBase(b);
     }
-    // If running on pages.dev and no explicit base, prefer worker/custom cascade; same-origin not used for /api.
-    if (!bases.length && host.endsWith(".pages.dev")) pushBase(WORKER_BASE);
+    // If running on static hosting (GitHub Pages / pages.dev) and no explicit base, prefer worker/custom cascade; same-origin has no /api.
+    if (!bases.length && (host.endsWith(".github.io") || host.endsWith(".pages.dev"))) pushBase(WORKER_BASE);
     if (!bases.length) pushBase("");
 
     // For non-API absolute URLs, just fetch once.

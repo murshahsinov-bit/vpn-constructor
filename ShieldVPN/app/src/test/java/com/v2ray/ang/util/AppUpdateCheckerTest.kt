@@ -45,7 +45,7 @@ class AppUpdateCheckerTest {
         assertTrue(
             AppUpdateChecker.isTrustedApkUrl(
                 "https://objects.githubusercontent.com/some/path",
-            ).not() || AppUpdateChecker.isTrustedApkUrl("https://taskovpn-sub.pages.dev/TaskoVPN.apk")
+            ).not() || AppUpdateChecker.isTrustedApkUrl("https://murshahsinov-bit.github.io/vpn-constructor/site/TaskoVPN.apk")
         )
         assertTrue(AppUpdateChecker.isTrustedApkUrl("https://taskovpn-edge.tabasaranbusinessman.workers.dev/app.apk"))
         assertFalse(AppUpdateChecker.isTrustedApkUrl("http://github.com/murshahsinov-bit/tasko-vpn-releases/releases/download/v1/a.apk"))
