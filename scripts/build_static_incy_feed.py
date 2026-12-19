@@ -62,19 +62,43 @@ def pick_priority_link() -> str:
     return candidates[0] if candidates else ""
 
 
+def _snapshot_items_map(data: dict) -> dict[str, dict]:
+    items = data.get("items")
+    out: dict[str, dict] = {}
+    if not isinstance(items, list):
+        return out
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        uri = str(it.get("uri") or it.get("link") or "").strip()
+        if uri:
+            out.setdefault(uri, it)
+    return out
+
+
 def pick_links(data):
-    links = [str(x).strip() for x in (data.get("links") or []) if str(x).strip().startswith("vless://")]
-    out = []
+    raw = [str(x).strip() for x in (data.get("links") or []) if str(x).strip().startswith("vless://")]
+    meta = _snapshot_items_map(data if isinstance(data, dict) else {})
+    decorated = []
     seen = set()
-    for l in links:
+    for idx, l in enumerate(raw):
         if is_placeholder(l):
             continue
         k = l.split("#", 1)[0]
         if k in seen:
             continue
         seen.add(k)
-        out.append(l)
-    return out
+        it = meta.get(l) or {}
+        rf = bool(it.get("rf_verified") is True)
+        lat = it.get("latency_ms")
+        try:
+            lat_n = float(lat)
+        except Exception:
+            lat_n = 10**9
+        # rf_verified=true first, then lowest latency
+        decorated.append((0 if rf else 1, lat_n, idx, l))
+    decorated.sort(key=lambda t: (t[0], t[1], t[2]))
+    return [l for _, _, _, l in decorated]
 
 
 def pick_warp_link() -> str:

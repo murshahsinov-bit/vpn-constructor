@@ -1368,11 +1368,12 @@ def _build_xray_config(node: dict[str, Any], socks_port: int) -> dict[str, Any] 
             "settings": {"vnext": [{"address": node["host"], "port": int(node["port"]), "users": [user]}]},
             "streamSettings": stream,
         }
+    # Standard TASKO VPN / INCY masking: dialerProxy->fragment, tlshello fragmentation 1-3, 10-20ms.
     fragment_out = {
         "protocol": "freedom", "tag": "fragment",
         "settings": {
-            "fragment": {"packets": frag_packets, "length": "10-30", "interval": "5-15", "maxSplit": "100"},
-            "noises": [{"type": "rand", "packet": "10-20", "delay": "5-15"}],
+            "fragment": {"packets": frag_packets, "length": "1-3", "interval": "10-20", "maxSplit": "100"},
+            "noises": [{"type": "rand", "packet": "10-20", "delay": "10-20"}],
         },
     }
     return {
@@ -1817,6 +1818,7 @@ def write_outputs(
     tls_fallback_links: list[str] | None = None,
     ru_relay_links: list[str] | None = None,
     ru_relay_items: list[dict[str, Any]] | None = None,
+    items: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1837,6 +1839,27 @@ def write_outputs(
     # Problem #3: mark TLS-fallback nodes so clients can deprioritize them.
     if tls_fb:
         snapshot["tls_fallback_links"] = tls_fb
+
+    if items is not None:
+        # Caller provides per-link metadata (e.g. latency_ms, rf_verified). Normalize + align to links.
+        by_uri: dict[str, dict[str, Any]] = {}
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            uri = str(it.get("uri") or it.get("link") or "").strip()
+            if not uri:
+                continue
+            by_uri.setdefault(uri, dict(it))
+        norm_items: list[dict[str, Any]] = []
+        for link in links:
+            base = dict(by_uri.get(link) or {"uri": link})
+            base.setdefault("uri", link)
+            base["tls_fallback"] = link in tls_fb_set
+            if "g204_ok" not in base:
+                base["g204_ok"] = link not in tls_fb_set
+            norm_items.append(base)
+        snapshot["items"] = norm_items
+    elif tls_fb:
         snapshot["items"] = [
             {"uri": link, "latency_ms": None, "tls_fallback": link in tls_fb_set, "g204_ok": link not in tls_fb_set}
             for link in links

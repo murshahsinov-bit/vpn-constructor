@@ -534,3 +534,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - Deploy: worker `taskovpn-edge` version `284ba4fc-8ede-41dd-85cb-651a66087600`.
 - BotFather menu button NOT updated via Bot API because `BOT_TOKEN` is not present in local env (secret must not be logged). Manual BotFather Menu Button / Configure Mini App update still required (see final note).
 - Safety: no secrets/tokens/UUIDs logged; 4 VIP m12 (3650d) untouched; `sub/` untouched.
+
+## 2026-12-19 (free-node validator: foreign + RU reachability + rf_verified priority)
+
+- `scripts/xray_http_validate.py`: Stage 1 = real `xray-core` generate_204 via YouTube/gstatic through tunnel with standard TASKO VPN/INCY masking (`sockopt.dialerProxy -> fragment`, tlshello fragmentation `length 1-3`, `interval 10-20ms`, matching client). Stage 2 = RU-side reachability check for Stage-1 survivors: fetch public RU proxy candidates (ProxyScrape country=RU http/socks5 + public proxy lists, 4s timeout/probe), pick up to 3 live RU proxies, verify TCP+TLS ClientHello handshake to node IP:port/SNI through RU proxies (HTTP CONNECT tunnel for http proxies; curl+resolve for socks). Nodes passing both stages marked `rf_verified: true` and placed at top of `generated/free_snapshot.json` (sorted by rf_verified desc, latency_ms asc). If no live RU proxy responds, pool is NOT zeroed: Stage-1-passed nodes kept with `rf_verified: false`.
+- `scripts/build_free_snapshot.py`: `write_outputs` accepts per-node `items` metadata (preserves `rf_verified`/`latency_ms`/`tls_fallback`/`g204_ok`); fragment config aligned to requested masking (`length 1-3`, `interval 10-20`).
+- `scripts/build_static_incy_feed.py`: sorts snapshot links by `rf_verified` first, then lowest `latency_ms` before building static feed.
+- `cloudflare/worker.ts`: `fetchSnapshot()` sorts snapshot links by `rf_verified` first, then lowest `latency_ms` (uses `items` metadata when present; falls back to original order).
+- Checks: `python -m py_compile scripts/xray_http_validate.py scripts/build_free_snapshot.py scripts/build_static_incy_feed.py` OK; `node --check site/webapp/app.js` OK.
+- Deploy: worker `taskovpn-edge` version `7add7539-9e1e-4651-a85f-919ac18bd589` (wrangler deploy).
+- Safety: 4 VIP family m12 (3650 days) in D1 untouched; `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.

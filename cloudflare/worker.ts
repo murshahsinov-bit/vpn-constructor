@@ -539,7 +539,32 @@ async function fetchQuickVlessKey(env: Env): Promise<{key:string, source:string}
 async function fetchSnapshot(env: Env): Promise<string[]> {
   const data = await fetchSnapshotData(env);
   const links: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.links) ? data.links : [];
-  return links.filter((x): x is string => typeof x === "string" && x.trim().includes("://")).map(x => x.trim());
+  const cleaned = links.filter((x): x is string => typeof x === "string" && x.trim().includes("://")).map(x => x.trim());
+
+  // Prioritize RF-verified nodes (passed RU-side check) by lowest latency.
+  const items = Array.isArray((data as any)?.items) ? (data as any).items : [];
+  if (!items.length) return cleaned;
+  const meta = new Map<string, { rf: boolean; lat: number }>();
+  for (const it of items) {
+    const uri = String((it as any)?.uri || (it as any)?.link || "").trim();
+    if (!uri) continue;
+    const rf = (it as any)?.rf_verified === true;
+    const latRaw = Number((it as any)?.latency_ms);
+    const lat = Number.isFinite(latRaw) ? latRaw : 1e9;
+    if (!meta.has(uri)) meta.set(uri, { rf, lat });
+  }
+  const decorated = cleaned.map((link, idx) => {
+    const m = meta.get(link);
+    const rf = m?.rf ?? false;
+    const lat = m?.lat ?? 1e9;
+    return { link, idx, rf, lat };
+  });
+  decorated.sort((a, b) => {
+    if (a.rf !== b.rf) return a.rf ? -1 : 1;
+    if (a.lat !== b.lat) return a.lat - b.lat;
+    return a.idx - b.idx;
+  });
+  return decorated.map((x) => x.link);
 }
 
 function parseQuery(q: string): Map<string, string> {
