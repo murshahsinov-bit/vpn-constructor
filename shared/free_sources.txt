@@ -14,4 +14,3 @@ telegram/s/vlessconfig	https://t.me/s/vlessconfig
 telegram/s/DirectVPN	https://t.me/s/DirectVPN
 telegram/s/PrivateVPNs	https://t.me/s/PrivateVPNs
 
-gh:mrvcoder/V2rayCollector-mixed	https://raw.githubusercontent.com/mrvcoder/V2rayCollector/main/mixed_iran.txt
