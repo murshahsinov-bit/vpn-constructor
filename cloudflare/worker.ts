@@ -4312,6 +4312,13 @@ function offerwallTasksFallback(env: Env) {
 
 type SubgramSponsor = { id: string; link: string; button_text: string; status: string; available_now: boolean; raw: any };
 
+function tgSubgramShortId(taskId: string): string {
+  let h = 2166136261;
+  const s = String(taskId || "");
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+
 function normalizeSubgramSponsors(data: any): SubgramSponsor[] {
   const root = data?.additional?.sponsors ?? data?.sponsors ?? data?.links ?? data?.data ?? [];
   const arr = Array.isArray(root) ? root : [];
@@ -6150,14 +6157,14 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const direct = buildDirectVlessQuickStartLink(env, token);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
           const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `🔗 <b>Моя подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"-"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\n<b>Универсальная ссылка</b> (iPhone, Android, Windows, macOS — 4 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:connectUrl}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"💳 Продлить", callback_data:"buy"}]] } });
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `🔗 <b>Моя подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"-"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\n<b>Универсальная ссылка</b> (iPhone, Android, Windows, macOS — 4 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:connectUrl}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}],[{text:"💳 Продлить", callback_data:"buy"}]] } });
         } else {
           const expired = !!(lic?.license_key) && !isActive;
           const direct = buildDirectVlessQuickStartLink(env, uid);
           const msg = expired
             ? `Срок доступа истёк.\n\nОформите подписку, чтобы получить универсальную ссылку для всех устройств.`
             : `Доступ не активирован.\n\nАктивируйте бесплатный пробный период на 3 дня или выберите тариф, чтобы получить универсальную ссылку для iPhone, Android, Windows и macOS.`;
-          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), msg, { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}]] } });
+          await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), msg, { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}]] } });
         }
         return json(200, { ok: true });
       }
@@ -6375,9 +6382,9 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
           const daysLeft = Math.max(1, Math.ceil((Number(lic.expires_at||0)*1000 - Date.now()) / 86400000));
           const textMsg = `🔑 <b>Моя подписка</b>\n\nСтатус: <b>Активна</b>${lic?.plan ? ` (${escapeHtml(String(lic.plan))})` : ""}\nОсталось: <b>${daysLeft} дн.</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\nРефералы: приглашено ${ref.invited}, оплатили ${ref.paid}, бонус ${ref.bonus_days} дн.`;
-          await safeEdit(textMsg, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url: connectUrl}], [{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}], [{text:"👥 Рефералы", callback_data:"ref"}], [{text:"⬅️ В меню", callback_data:"menu"}]] } });
+          await safeEdit(textMsg, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url: connectUrl}], [{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}], [{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}], [{text:"👥 Рефералы", callback_data:"ref"}], [{text:"⬅️ В меню", callback_data:"menu"}]] } });
         } else {
-          await safeEdit("У вас пока нет активной подписки.\n\nАктивируйте пробный период или оформите подписку.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
+          await safeEdit("У вас пока нет активной подписки.\n\nАктивируйте пробный период или оформите подписку.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
         }
       } else if (data === "trial") {
         const uidTrial = String(from.id);
@@ -6425,6 +6432,61 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       } else if (data === "ai") {
         await setAiDialogMode(env, String(from.id||''), true);
         await safeEdit("🤖 <b>ИИ-помощник TASKO VPN</b>\n\nЗадайте вопрос по подключению, тарифам, оплате, пробному периоду или установке. Напишите сообщение в чат — я отвечу здесь.", { reply_markup: { inline_keyboard: [[{text:"⬅️ К вопросам", callback_data:"faq"}]] } });
+      } else if (data === "subgram_tasks") {
+        const uid = String(from.id);
+        const user = { id: uid, first_name: from?.first_name || "", username: from?.username || "", language_code: from?.language_code || "ru", is_premium: !!from?.is_premium };
+        const sg = await subgramGetSponsors(env, user);
+        if (!sg.ok) {
+          await safeEdit("🎁 <b>Бесплатные дни</b>\n\nЗадания спонсоров сейчас недоступны. Попробуйте позже или откройте Mini App.", { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+        } else {
+          const pending = (sg.sponsors || []).filter((x: any) => x.status === "unsubscribed" && x.available_now === true && x.link);
+          if (!pending.length) {
+            await safeEdit("🎁 <b>Бесплатные дни</b>\n\nНовых заданий сейчас нет. Подписанные каналы скрыты. Попробуйте позже.", { reply_markup: { inline_keyboard: [[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+          } else {
+            const lines = pending.slice(0, 6).map((x: any, i: number) => `${i + 1}. Канал спонсора (+2 дня)`).join("\n");
+            const kb: any[] = [];
+            for (const x of pending.slice(0, 6)) {
+              const fullId = `subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`;
+              const short = tgSubgramShortId(fullId);
+              kb.push([{ text: "📢 Подписаться", url: x.link }, { text: "✅ Проверить (+2 дня)", callback_data: `sgc:${short}` }]);
+            }
+            kb.push([{ text: "🔄 Обновить список", callback_data: "subgram_tasks" }]);
+            kb.push([{ text: "🔑 Моя подписка", callback_data: "mine" }]);
+            await safeEdit(`🎁 <b>Бесплатные дни за подписки</b>\n\nПодпишитесь на канал спонсора, затем нажмите «Проверить» — начислим <b>+2 дня</b>.\n\n${lines}`, { reply_markup: { inline_keyboard: kb } });
+          }
+        }
+      } else if (typeof data === "string" && data.startsWith("sgc:")) {
+        const uid = String(from.id);
+        const short = String(data.slice(4) || "").trim();
+        await ensureMonetizationTables(env);
+        const user = { id: uid, first_name: from?.first_name || "", username: from?.username || "", language_code: from?.language_code || "ru", is_premium: !!from?.is_premium };
+        const sg = await subgramGetSponsors(env, user);
+        if (!sg.ok) {
+          await safeAnswer("Задания временно недоступны. Попробуйте позже.");
+        } else {
+          const pending = (sg.sponsors || []).filter((x: any) => x.status === "unsubscribed" && x.available_now === true && x.link);
+          const all = (sg.sponsors || []).filter((x: any) => x.link);
+          const match = all.find((x: any) => tgSubgramShortId(`subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`) === short);
+          const taskId = match ? `subgram:${String(match.raw?.id || match.raw?.channel_id || match.id || match.link)}` : "";
+          if (!taskId) {
+            await safeAnswer("Задание не найдено. Обновите список.");
+          } else if (await hasTaskClaim(env, uid, taskId)) {
+            await safeAnswer("За это задание уже начислено.");
+          } else {
+            const stillPending = pending.some((x: any) => tgSubgramShortId(`subgram:${String(x.raw?.id || x.raw?.channel_id || x.id || x.link)}`) === short);
+            if (stillPending) {
+              await safeAnswer("Подписка пока не найдена. Подпишитесь и нажмите ещё раз.");
+            } else if (!(await canGrantBonusDays(env, uid, 2, 2))) {
+              await safeAnswer("Лимит бонусных дней на сегодня исчерпан.");
+            } else {
+              const ext = await extendUserLicenseDays(env, uid, 2, "subgram");
+              await recordTaskClaim(env, uid, "subgram", taskId, 2);
+              await safeAnswer("Готово! +2 дня начислено.");
+              const daysLeft = ext?.expires_at ? Math.max(1, Math.ceil((Number(ext.expires_at) * 1000 - Date.now()) / 86400000)) : null;
+              await safeEdit(`✅ <b>Задание выполнено</b>\n\nНачислено: <b>+2 дня</b>${daysLeft ? `\nДоступ активен ещё: <b>${daysLeft} дн.</b>` : ""}\n\nМожно открыть следующий канал и получить ещё дни.`, { reply_markup: { inline_keyboard: [[{text:"🎁 Ещё задания", callback_data:"subgram_tasks"}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+            }
+          }
+        }
       } else if (data === "ref") {
         const uid = String(from.id);
         const ref = await getReferralStats(env, uid);

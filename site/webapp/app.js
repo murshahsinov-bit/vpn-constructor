@@ -583,14 +583,40 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
   }
   function closeDoc(){ const m=$("#docModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
 
+  function detectClientOs(){
+    const ua = String(navigator.userAgent || "");
+    const p = String(tg?.platform || "").toLowerCase();
+    if (p === "ios" || /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
+    if (p === "android" || /android/i.test(ua)) return "android";
+    return "other";
+  }
+  function applyDeviceRecommendation(){
+    const os = detectClientOs();
+    const hint = $("#deviceHint");
+    const iosRow = $("#installIosRow");
+    const androidRow = $("#installAndroidRow");
+    [iosRow, androidRow].forEach((el)=>{ if(el) el.classList.remove("recommended"); });
+    if (os === "ios") {
+      if (iosRow) iosRow.classList.add("recommended");
+      if (hint) hint.textContent = "Ваше устройство: iPhone/iPad — рекомендуем установить INCY.";
+    } else if (os === "android") {
+      if (androidRow) androidRow.classList.add("recommended");
+      if (hint) hint.textContent = "Ваше устройство: Android — рекомендуем установить TASKO VPN (APK).";
+    } else {
+      if (hint) hint.textContent = "Выберите клиент под ваше устройство: Android — TASKO VPN, iPhone/iPad — INCY.";
+    }
+  }
+
   function bindUI(){
-    $$(".tab").forEach(b=>b.addEventListener("click",()=>setScreen(b.dataset.screen)));
+    applyDeviceRecommendation();
+    $$(".tab").forEach(b=>b.addEventListener("click",()=>{ hapticImpact("light"); setScreen(b.dataset.screen); }));
     $$(".seg").forEach(b=>b.addEventListener("click",()=>{ $$(".seg").forEach(x=>x.classList.remove("active")); b.classList.add("active"); state.device=b.dataset.device; if(state.token||getActiveLicense()?.license_key) updateConnectUI(); }));
     $("#refreshBtn").addEventListener("click", async ()=>{ toast("Обновляю..."); try{ await loadProfile(); }catch{ toast("Не удалось обновить"); } });
     $("#connectBtn").addEventListener("click", async ()=>{
+      hapticImpact("light");
       if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; }
-      try { await navigator.clipboard.writeText(state.subUrl); } catch {
-        try { const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } catch {}
+      try { await navigator.clipboard.writeText(state.subUrl); hapticNotify("success"); } catch {
+        try { const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); hapticNotify("success"); } catch {}
       }
       const ua = String(navigator.userAgent || "");
       const tgPlatform = String(tg?.platform || "").toLowerCase();
@@ -607,7 +633,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       }
       toast("Ссылка скопирована. Открываю подключение…");
     });
-    $("#copyBtn").addEventListener("click", async ()=>{ if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Ссылка скопирована"); } });
+    $("#copyBtn").addEventListener("click", async ()=>{ hapticImpact("light"); if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); hapticNotify("success"); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); hapticNotify("success"); toast("Ссылка скопирована"); } });
     const copyReserveBtn=$("#copyReserveBtn"); if(copyReserveBtn) copyReserveBtn.addEventListener("click", async ()=>{ const v=String(state.reserveSubUrl||"").trim(); if(!v) return; try{ await navigator.clipboard.writeText(v); toast("Резервная ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервная ссылка скопирована"); } });
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);
@@ -729,9 +755,41 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     await loadTasks();
   }
 
+  function taskPendingKey(taskId){ return `tasko_task_pending:${String(taskId||"")}`; }
+  function setTaskPending(taskId){ try{ localStorage.setItem(taskPendingKey(taskId), String(Date.now())); }catch{} }
+  function clearTaskPending(taskId){ try{ localStorage.removeItem(taskPendingKey(taskId)); }catch{} }
+  function isTaskPending(taskId){
+    try{
+      const v = Number(localStorage.getItem(taskPendingKey(taskId)) || 0);
+      if(!v) return false;
+      if((Date.now() - v) > 24*60*60*1000){ localStorage.removeItem(taskPendingKey(taskId)); return false; }
+      return true;
+    }catch{ return false; }
+  }
+  function applyTaskPendingUi(root){
+    if(!root) return;
+    root.querySelectorAll("[data-task-row]").forEach((row)=>{
+      const id = String(row.getAttribute("data-task-row") || "");
+      const status = row.querySelector("[data-task-status]");
+      const checkBtn = row.querySelector("[data-task-check]");
+      if (isTaskPending(id)) {
+        row.classList.add("is-pending");
+        if (status) status.textContent = "Ожидает проверки — нажмите «Проверить»";
+        if (checkBtn) { checkBtn.textContent = "Проверить"; }
+      } else {
+        row.classList.remove("is-pending");
+        if (status) status.textContent = "";
+      }
+    });
+  }
+  function hapticImpact(style="light"){ try{ tg?.HapticFeedback?.impactOccurred?.(style); }catch{} }
+  function hapticNotify(type="success"){ try{ tg?.HapticFeedback?.notificationOccurred?.(type); }catch{} }
+
   async function loadTasks(){
     const body=$("#tasksModalBody"); if(!body) return;
-    body.innerHTML='<div class="muted">Загружаем задания...</div>';
+    const prevScroll = body.scrollTop || 0;
+    const hadList = !!body.querySelector(".task-list");
+    if (!hadList) body.innerHTML='<div class="muted">Загружаем задания...</div>';
     try{
       const res = await api("/api/webapp/tasks", {method:"POST", body:{initData: state.initData}});
       const tasks = Array.isArray(res.tasks)?res.tasks:[];
@@ -741,22 +799,39 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
         return;
       }
       body.innerHTML = '<div class="task-list">' + tasks.map(t=>{
-        const id=escapeHtml(String(t.id||"")); const prov=escapeHtml(String(t.provider||"manual"));
+        const rawId = String(t.id||"");
+        const id=escapeHtml(rawId); const prov=escapeHtml(String(t.provider||"manual"));
         const title=escapeHtml(String(t.title||"Задание")); const desc=escapeHtml(String(t.description||""));
         const url=String(t.action_url||"");
         const reward=Number(t.reward_days||2);
-        const openBtn = url ? `<button class="task-btn" data-task-open="${escapeHtml(url)}">Подписаться</button>` : "";
-        return `<div class="task-item" data-task-row="${id}"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">Проверить и забрать дни</button></div></div><div class="task-reward">+${reward} дн.</div></div>`;
+        const pending = isTaskPending(rawId);
+        const statusText = pending ? "Ожидает проверки — нажмите «Проверить»" : "";
+        const openBtn = url ? `<button class="task-btn" data-task-open="${escapeHtml(url)}" data-task-id="${id}">Подписаться</button>` : "";
+        const checkLabel = pending ? "Проверить" : "Проверить и забрать дни";
+        return `<div class="task-item ${pending ? "is-pending" : ""}" data-task-row="${id}"><div style="min-width:0;flex:1"><div class="task-title">${title}</div><div class="task-desc">${desc}</div><div class="task-status" data-task-status>${escapeHtml(statusText)}</div><div class="task-actions">${openBtn}<button class="task-btn primary" data-task-check="${id}" data-task-provider="${prov}">${checkLabel}</button></div></div><div class="task-reward">+${reward} дн.</div></div>`;
       }).join("") + '</div>';
       body.querySelectorAll("[data-task-open]").forEach(btn=>btn.addEventListener("click", ()=>{
         const url = String(btn.dataset.taskOpen || "");
+        const taskId = String(btn.dataset.taskId || "");
         if (!url) return;
+        hapticImpact("light");
+        if (taskId) {
+          setTaskPending(taskId);
+          const row = body.querySelector(`[data-task-row="${CSS.escape(taskId)}"]`);
+          if (row) {
+            row.classList.add("is-pending");
+            const st = row.querySelector("[data-task-status]"); if (st) st.textContent = "Ожидает проверки — нажмите «Проверить»";
+            const cb = row.querySelector("[data-task-check]"); if (cb) cb.textContent = "Проверить";
+          }
+        }
         try { if (tg?.openTelegramLink && /^https?:\/\/t\.me\//i.test(url)) { tg.openTelegramLink(url); return; } } catch {}
         window.open(url, "_blank", "noopener");
       }));
       body.querySelectorAll("[data-task-check]").forEach(btn=>btn.addEventListener("click", ()=>checkTask(btn.dataset.taskProvider, btn.dataset.taskCheck, btn)));
+      applyTaskPendingUi(body);
+      if (hadList) body.scrollTop = prevScroll;
     }catch(e){
-      body.innerHTML='<div class="muted">Не удалось загрузить задания. Попробуйте ещё раз или откройте бота @taskovpnbot.</div>';
+      if (!hadList) body.innerHTML='<div class="muted">Не удалось загрузить задания. Попробуйте ещё раз или откройте бота @taskovpnbot.</div>';
     }
   }
   function closeTasksModal(){ const m=$("#tasksModal"); if(!m) return; m.classList.add("hidden"); m.setAttribute("aria-hidden","true"); }
@@ -799,12 +874,15 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
   }
   async function checkTask(provider, taskId, btn){
     if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
+    hapticImpact("light");
     const old=btn.textContent; btn.disabled=true; btn.textContent="Проверяем...";
     try{
       const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId}});
       if(res.ok){
         const days = Number(res.days_added||0);
         const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} дн.` : "Готово");
+        clearTaskPending(String(taskId||""));
+        hapticNotify("success");
         toast(msg);
         btn.textContent = res.already_claimed ? "Уже получено" : "Получено";
         try{ await loadProfile(); }catch{}
@@ -816,32 +894,51 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
           toast(res.message||"Задание ещё не выполнено");
         }
         btn.disabled=false; btn.textContent=old;
+        applyTaskPendingUi($("#tasksModalBody"));
       }
     }catch(e){
       const d = e?.data;
       if (d && Array.isArray(d.sponsors) && d.sponsors.length) renderSubgramSponsors(d.sponsors, d.message || "Подпишитесь на каналы и вернитесь для проверки.");
       toast(d?.message||"Ошибка проверки");
       btn.disabled=false; btn.textContent=old;
+      applyTaskPendingUi($("#tasksModalBody"));
     }
   }
 
   function renderSubgramSponsors(sponsors, message){
     const body=$("#tasksModalBody"); if(!body) return;
+    const prevScroll = body.scrollTop || 0;
     const items = (sponsors||[]).filter(s=>s && s.link).slice(0, 10);
     if(!items.length) return;
     const safeMsg = escapeHtml(String(message||"Подпишитесь на каналы и вернитесь для проверки."));
     body.innerHTML = `<div class="muted" style="margin-bottom:10px;">${safeMsg}</div><div class="task-list">` + items.map(s=>{
       const url = String(s.link||"");
       const txt = escapeHtml(String(s.button_text||"Подписаться"));
-      const id = escapeHtml(String(s.id||"subgram:check"));
-      return `<div class="task-item"><div style="min-width:0;flex:1"><div class="task-title">Спонсорский канал</div><div class="task-desc">Подпишитесь и нажмите проверку.</div><div class="task-actions"><button class="task-btn" data-task-open="${escapeHtml(url)}">${txt}</button><button class="task-btn primary" data-task-check="${id}" data-task-provider="subgram">Проверить и забрать дни</button></div></div><div class="task-reward">+2 дн.</div></div>`;
+      const rawId = String(s.id||"subgram:check");
+      const id = escapeHtml(rawId);
+      const pending = isTaskPending(rawId);
+      const statusText = pending ? "Ожидает проверки — нажмите «Проверить»" : "Подпишитесь и нажмите проверку.";
+      const checkLabel = pending ? "Проверить" : "Проверить и забрать дни";
+      return `<div class="task-item ${pending ? "is-pending" : ""}" data-task-row="${id}"><div style="min-width:0;flex:1"><div class="task-title">Спонсорский канал</div><div class="task-desc">Подпишитесь и нажмите проверку.</div><div class="task-status" data-task-status>${escapeHtml(statusText)}</div><div class="task-actions"><button class="task-btn" data-task-open="${escapeHtml(url)}" data-task-id="${id}">${txt}</button><button class="task-btn primary" data-task-check="${id}" data-task-provider="subgram">${checkLabel}</button></div></div><div class="task-reward">+2 дн.</div></div>`;
     }).join("") + `</div>`;
     body.querySelectorAll("[data-task-open]").forEach(btn=>btn.addEventListener("click", ()=>{
       const url = String(btn.dataset.taskOpen || ""); if(!url) return;
+      const taskId = String(btn.dataset.taskId || "");
+      hapticImpact("light");
+      if (taskId) {
+        setTaskPending(taskId);
+        const row = body.querySelector(`[data-task-row="${CSS.escape(taskId)}"]`);
+        if (row) {
+          row.classList.add("is-pending");
+          const st = row.querySelector("[data-task-status]"); if (st) st.textContent = "Ожидает проверки — нажмите «Проверить»";
+          const cb = row.querySelector("[data-task-check]"); if (cb) cb.textContent = "Проверить";
+        }
+      }
       try { if (tg?.openTelegramLink && /^https?:\/\/t\.me\//i.test(url)) { tg.openTelegramLink(url); return; } } catch {}
       window.open(url, "_blank", "noopener");
     }));
     body.querySelectorAll('[data-task-check]').forEach(b=>b.addEventListener('click', ()=>checkTask(String(b.dataset.taskProvider||'subgram'), String(b.dataset.taskCheck||'subgram:check'), b)));
+    body.scrollTop = prevScroll;
   }
 
 

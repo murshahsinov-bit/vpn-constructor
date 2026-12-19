@@ -588,3 +588,11 @@ ode --check alwaysdata/vless-ws.js OK.
 - Connect fix for Telegram WebView: webapp `⚡ Подключить` now copies subscription URL to clipboard and opens `https://tasko.alwaysdata.net/connect?sub=...&os=...` via `tg.openLink()` (external browser). Worker serves lightweight `/connect` HTML redirect that opens `incy://import-subscription?url=...` on iOS or `v2rayng://install-config?url=...` on Android.
 - Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0.
 - Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.
+
+## 2026-12-19 (Bot SubGram tasks + WebApp UX/haptics)
+
+- `cloudflare/worker.ts`: в разделе «🔑 Моя подписка» (текстовый и callback-путь) добавлена кнопка `🎁 Получить бесплатные дни`. Добавлен callback `subgram_tasks` (загрузка спонсоров SubGram и показ в чате) и `sgc:<short>` (проверка конкретного задания + начисление `+2 дня` через существующую D1-логику bonus/task claims). Для каждого канала показываются inline-кнопки `📢 Подписаться` (URL) и `✅ Проверить (+2 дня)`.
+- `site/webapp/app.js`, `site/webapp/index.html`, `site/webapp/styles.css`: состояние задания «ожидает проверки» сохраняется в `localStorage`, при ререндере/возврате (`visibilitychange`/`activated`) восстанавливается; прокрутка списка задач сохраняется при обновлении. Добавлен Telegram HapticFeedback (`impactOccurred('light')`, `notificationOccurred('success')`) на «Подключить», «Скопировать ссылку», «Проверить задание», переключение вкладок. Добавлено автоопределение ОС и подсказка/подсветка рекомендованного клиента (iOS -> INCY, Android -> TASKO VPN APK).
+- Checks: `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare/) exit 0.
+- Deploy: worker `taskovpn-edge` version `295081d7-3777-4522-9a4b-307b68a36d51`.
+- Safety: 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted; no secrets/.env/vendor/node_modules committed.

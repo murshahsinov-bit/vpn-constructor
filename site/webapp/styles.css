@@ -277,3 +277,10 @@ h2 { margin: 8px 0 0; font-size: 20px; line-height: 1.25; font-weight: 750; lett
 .ai-chat-row .input{flex:1;min-width:0;}
 .ai-send{min-width:112px;padding:12px 14px;}
 @media (max-width:520px){.ai-chat-row{flex-direction:column;align-items:stretch;}.ai-send{width:100%;}}
+
+/* Task status + OS highlight */
+.task-status{margin-top:6px;font-size:12px;line-height:1.4;color:var(--muted);min-height:1.2em;}
+.task-item.is-pending{border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.06);}
+.task-item.is-pending .task-status{color:#93C5FD;}
+.install-row.recommended{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.08);box-shadow:0 0 0 1px rgba(16,185,129,.18) inset;}
+.install-row.recommended .install-sub{color:#A7F3D0;font-weight:700;}
