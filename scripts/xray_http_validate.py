@@ -580,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-latency-ms", type=float, default=700.0)
     parser.add_argument("--top", type=int, default=20, help="keep top-N nodes by real latency")
     parser.add_argument("--real-xray", action="store_true", help="force real xray-core validation path")
+    parser.add_argument("--ru-check", action="store_true", help="force RU reachability stage (default: on for real-xray)")
+    parser.add_argument("--skip-ru-check", action="store_true", help="skip RU reachability stage")
     args = parser.parse_args(argv)
 
     data, links = load_links(args.snapshot)
@@ -621,7 +623,11 @@ def main(argv: list[str] | None = None) -> int:
             ok = True
             mode = "xray-knife"
 
-    # Stage 2: RU reachability check for nodes that passed Stage 1 (real-xray/knife).
+    # Stage 2: RU reachability check for nodes that passed Stage 1.
+    # Default: enabled for real-xray path (CI objective). Can be forced/skipped explicitly.
+    do_ru = (not args.skip_ru_check) and (args.ru_check or mode == "real-xray")
+    if os.getenv("XRAY_SKIP_RU_CHECK", "").strip().lower() in {"1", "true", "yes"}:
+        do_ru = False
     ru_meta: dict[str, Any] = {"ru_proxy_candidates": 0, "ru_live_proxies": 0, "rf_verified": 0, "rf_checked": 0}
     final_items: list[dict[str, Any]] = []
     if ok and passed_links:
@@ -639,11 +645,15 @@ def main(argv: list[str] | None = None) -> int:
             for link in passed_links[: max(1, int(args.top or 20))]:
                 base_items.append({"uri": link, "link": link, "latency_ms": None, "source": mode})
 
-        annotated, ru_meta = run_ru_stage(base_items, timeout_s=4.0)
-        # Sort: rf_verified=true first, then by latency asc (None last), stable by link.
-        annotated.sort(key=lambda r: (0 if r.get("rf_verified") else 1, float(r["latency_ms"]) if isinstance(r.get("latency_ms"), (int, float)) else 10**9, str(r.get("uri") or r.get("link") or "")))
-        final_items = annotated[: max(1, int(args.top or 20))]
-        passed_links = [str(x.get("uri") or x.get("link")) for x in final_items if str(x.get("uri") or x.get("link") or "").strip()]
+        if do_ru:
+            annotated, ru_meta = run_ru_stage(base_items, timeout_s=4.0)
+            # Sort: rf_verified=true first, then by latency asc (None last), stable by link.
+            annotated.sort(key=lambda r: (0 if r.get("rf_verified") else 1, float(r["latency_ms"]) if isinstance(r.get("latency_ms"), (int, float)) else 10**9, str(r.get("uri") or r.get("link") or "")))
+            final_items = annotated[: max(1, int(args.top or 20))]
+            passed_links = [str(x.get("uri") or x.get("link")) for x in final_items if str(x.get("uri") or x.get("link") or "").strip()]
+        else:
+            final_items = base_items[: max(1, int(args.top or 20))]
+            passed_links = [str(x.get("uri") or x.get("link")) for x in final_items if str(x.get("uri") or x.get("link") or "").strip()]
 
     # If validation was inconclusive, keep existing snapshot unchanged.
     report = {
@@ -682,18 +692,20 @@ def main(argv: list[str] | None = None) -> int:
             if lats:
                 status["avg_latency_ms"] = round(sum(lats) / len(lats), 1)
             status["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-            status["source"] = "xray_http_validate(real-xray+ru)" if mode == "real-xray" else f"xray_http_validate({mode}+ru)"
-            status["rf_verified_count"] = int(ru_meta.get("rf_verified", 0))
-            status["ru_live_proxies"] = int(ru_meta.get("ru_live_proxies", 0))
-        else:
+            status["source"] = "xray_http_validate(real-xray+ru)" if (mode == "real-xray" and do_ru) else (f"xray_http_validate({mode}+ru)" if do_ru else f"xray_http_validate({mode})")
+            if do_ru:
+                status["rf_verified_count"] = int(ru_meta.get("rf_verified", 0))
+                status["ru_live_proxies"] = int(ru_meta.get("ru_live_proxies", 0))
+        elif do_ru or lats:
             status = {
                 "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                "source": "xray_http_validate(real-xray+ru)" if mode == "real-xray" else f"xray_http_validate({mode}+ru)",
-                "rf_verified_count": int(ru_meta.get("rf_verified", 0)),
-                "ru_live_proxies": int(ru_meta.get("ru_live_proxies", 0)),
+                "source": "xray_http_validate(real-xray+ru)" if (mode == "real-xray" and do_ru) else (f"xray_http_validate({mode}+ru)" if do_ru else f"xray_http_validate({mode})"),
             }
             if lats:
                 status["avg_latency_ms"] = round(sum(lats) / len(lats), 1)
+            if do_ru:
+                status["rf_verified_count"] = int(ru_meta.get("rf_verified", 0))
+                status["ru_live_proxies"] = int(ru_meta.get("ru_live_proxies", 0))
 
         kwargs = dict(
             updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
