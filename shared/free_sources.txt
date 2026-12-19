@@ -1,9 +1,6 @@
 barry-far/V2ray-Config/Sub1	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub1.txt
-barry-far/V2ray-Config/Sub2	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub2.txt
-barry-far/V2ray-Config/Sub3	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub3.txt
 barry-far/V2ray-Config/vless	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt
 barry-far/V2ray-Config/trojan	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/trojan.txt
-peasoft/NoMoreWalls/list	https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt
 peasoft/NoMoreWalls/list_raw	https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt
 MatinGhanbari/v2ray-configs/all	https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt
 liketolivefree/kobabi/sub_all	https://raw.githubusercontent.com/liketolivefree/kobabi/main/sub_all.txt
@@ -11,10 +8,10 @@ Hidashimora/free-vpn-anti-rkn/latest	https://raw.githubusercontent.com/Hidashimo
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt
 zieng2/wl/vless	https://raw.githubusercontent.com/zieng2/wl/main/vless.txt
-ALIILAPRO/v2rayNG-Config/main	https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt
 jsDelivr/barry-far/Sub1	https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub1.txt
-jsDelivr/peasoft/NoMoreWalls	https://cdn.jsdelivr.net/gh/peasoft/NoMoreWalls@master/list.txt
 telegram/s/V2ray_Alpha	https://t.me/s/V2ray_Alpha
 telegram/s/vlessconfig	https://t.me/s/vlessconfig
 telegram/s/DirectVPN	https://t.me/s/DirectVPN
 telegram/s/PrivateVPNs	https://t.me/s/PrivateVPNs
+
+gh:mrvcoder/V2rayCollector-mixed	https://raw.githubusercontent.com/mrvcoder/V2rayCollector/main/mixed_iran.txt
