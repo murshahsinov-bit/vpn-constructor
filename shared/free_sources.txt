@@ -13,7 +13,6 @@ igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile	https://raw.githubusercont
 zieng2/wl/vless	https://raw.githubusercontent.com/zieng2/wl/main/vless.txt
 ALIILAPRO/v2rayNG-Config/main	https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt
 jsDelivr/barry-far/Sub1	https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub1.txt
-jsDelivr/MatinGhanbari/all	https://cdn.jsdelivr.net/gh/MatinGhanbari/v2ray-configs@main/subscriptions/v2ray/all_sub.txt
 jsDelivr/peasoft/NoMoreWalls	https://cdn.jsdelivr.net/gh/peasoft/NoMoreWalls@master/list.txt
 telegram/s/V2ray_Alpha	https://t.me/s/V2ray_Alpha
 telegram/s/vlessconfig	https://t.me/s/vlessconfig
