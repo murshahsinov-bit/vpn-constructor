@@ -616,3 +616,10 @@ ode --check alwaysdata/vless-ws.js OK.
 - Regenerated artifacts: `promo/contest_cover.png` (1280x720, Cyrillic rates/badge intact) and `promo/taskovpn_banner_overlay.mp4` (5.000s, 720x1280, h264 yuv420p + aac 44100 stereo, Video+Audio). ffprobe verified.
 - AI/bg result this run: video bg = Pollinations Flux OK (720x1280); cover bg = procedural fallback after Pollinations 402/503.
 - Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing `sub/` files not deleted.
+
+
+## 2026-12-19 (Promo video TTS/button fix)
+- scripts/generate_promo_media.py: fixed Russian voiceover path (edge-tts ru-RU-DmitryNeural, timeout 20s, validates non-empty MP3/audio via ffprobe duration > 1.5s; optional local SOCKS proxy candidates). SAPI fallback now reads phrase from UTF-8 BOM temp text file (Get-Content -Raw -Encoding UTF8) to prevent CP1251/UTF-8 mojibake. Voice phrase: ТАСКО ВПН — быстрый интернет без границ. Ссылка в описании!.
+- Replaced unsupported lightning emoji on CTA button with plain @taskovpnbot (font-safe glyph).
+- Rebuilt only promo/taskovpn_banner_overlay.mp4 (5.0s, 720x1280, 30fps, 150 frames, h264 yuv420p + aac 44100 stereo, ffprobe verified). promo/contest_cover.png kept unchanged.
+- Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing sub/ files not deleted.

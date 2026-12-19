@@ -442,60 +442,108 @@ def _synth_voice_fallback_wav(path: Path, duration: float = DURATION, sr: int = 
     return path
 
 
-async def _generate_tts_edge_async(out_path: Path):
+async def _generate_tts_edge_async(out_path: Path, proxy: str | None = None):
     import edge_tts
-    communicate = edge_tts.Communicate(VOICE_TEXT, VOICE, rate=VOICE_RATE, volume=VOICE_VOLUME)
+    kwargs = {"rate": VOICE_RATE, "volume": VOICE_VOLUME}
+    if proxy:
+        kwargs["proxy"] = proxy
+    communicate = edge_tts.Communicate(VOICE_TEXT, VOICE, **kwargs)
     await communicate.save(str(out_path))
+
+
+def _ffprobe_duration_seconds(path: Path) -> float:
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(path),
+    ]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if r.returncode == 0:
+            return float((r.stdout or "0").strip() or 0)
+    except Exception:
+        pass
+    return 0.0
+
+
+def _is_valid_tts_audio(path: Path, min_seconds: float = 1.5, min_bytes: int = 2000) -> bool:
+    if not path.exists() or path.stat().st_size < min_bytes:
+        return False
+    dur = _ffprobe_duration_seconds(path)
+    if dur < min_seconds:
+        print(f"TTS_INVALID duration={dur:.3f}s bytes={path.stat().st_size} path={path}")
+        return False
+    return True
 
 
 def _generate_tts_sapi(out_path: Path) -> bool:
     wav_path = out_path.with_suffix(".wav")
-    # write a tiny ps1 to avoid quoting issues
+    txt_path = PROMO / "_tts_text.txt"
     ps1 = PROMO / "_tts.ps1"
-    ps1.write_text(
-        "Add-Type -AssemblyName System.Speech; "
-        "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        "$s.Rate=1; $s.Volume=100; "
-        f"$s.SetOutputToWaveFile('{str(wav_path)}'); "
-        "$s.Speak([Console]::In.ReadToEnd()); "
-        "$s.Dispose();",
-        encoding="utf-8",
-    )
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
-                           input=VOICE_TEXT, capture_output=True, text=True, timeout=15)
-        try:
-            ps1.unlink()
-        except Exception:
-            pass
+        # UTF-8 with BOM to avoid Windows codepage misread of Cyrillic
+        txt_path.write_text(VOICE_TEXT, encoding="utf-8-sig")
+        ps1.write_text(
+            "Add-Type -AssemblyName System.Speech; "
+            "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$s.Rate=1; $s.Volume=100; "
+            f"$text = Get-Content -Raw -Encoding UTF8 '{str(txt_path)}'; "
+            f"$s.SetOutputToWaveFile('{str(wav_path)}'); "
+            "$s.Speak($text); "
+            "$s.Dispose();",
+            encoding="utf-8",
+        )
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+            capture_output=True, text=True, timeout=30,
+        )
         if r.returncode == 0 and wav_path.exists() and wav_path.stat().st_size > 1000:
             cmd = [ffmpeg_bin(), "-y", "-i", str(wav_path), "-ar", "44100", "-ac", "2", str(out_path)]
-            rr = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            try:
-                wav_path.unlink()
-            except Exception:
-                pass
-            if rr.returncode == 0 and out_path.exists() and out_path.stat().st_size > 1000:
-                print(f"TTS_SAPI_OK {out_path} {out_path.stat().st_size}")
+            rr = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            if rr.returncode == 0 and _is_valid_tts_audio(out_path, min_seconds=1.5):
+                print(f"TTS_SAPI_OK {out_path} {out_path.stat().st_size} dur={_ffprobe_duration_seconds(out_path):.2f}s")
                 return True
+            print(f"TTS_SAPI_CONVERT_FAIL rc={rr.returncode} stderr={(rr.stderr or '')[-400:]}")
+        else:
+            print(f"TTS_SAPI_PS_FAIL rc={r.returncode} stderr={(r.stderr or '')[-400:]}")
     except Exception as e:
         print(f"TTS_SAPI_FAIL {e}")
-        try:
-            if ps1.exists():
-                ps1.unlink()
-        except Exception:
-            pass
+    finally:
+        for tmp in (ps1, txt_path, wav_path):
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except Exception:
+                pass
     return False
 
 
 def generate_tts(out_path: Path):
-    try:
-        asyncio.run(asyncio.wait_for(_generate_tts_edge_async(out_path), timeout=8))
-        if out_path.exists() and out_path.stat().st_size > 1000:
-            print(f"TTS_EDGE_OK {out_path} {out_path.stat().st_size}")
-            return out_path
-    except Exception as e:
-        print(f"TTS_EDGE_TIMEOUT_OR_FAIL {e}")
+    # Try edge-tts with 20s timeout (optionally via local SOCKS proxy if present).
+    proxy_candidates = [None]
+    for env_name in ("TASKO_SOCKS_PROXY", "ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"):
+        val = os.environ.get(env_name)
+        if val and val not in proxy_candidates:
+            proxy_candidates.append(val)
+    for local in ("socks5://127.0.0.1:10808", "socks5://127.0.0.1:1080"):
+        if local not in proxy_candidates:
+            proxy_candidates.append(local)
+
+    for proxy in proxy_candidates:
+        try:
+            if out_path.exists():
+                out_path.unlink()
+        except Exception:
+            pass
+        try:
+            asyncio.run(asyncio.wait_for(_generate_tts_edge_async(out_path, proxy=proxy), timeout=20))
+            if _is_valid_tts_audio(out_path, min_seconds=1.5):
+                print(f"TTS_EDGE_OK {out_path} {out_path.stat().st_size} dur={_ffprobe_duration_seconds(out_path):.2f}s proxy={proxy}")
+                return out_path
+            print(f"TTS_EDGE_BAD_OUTPUT proxy={proxy}")
+        except Exception as e:
+            print(f"TTS_EDGE_TIMEOUT_OR_FAIL proxy={proxy} err={e}")
 
     if os.name == "nt" and _generate_tts_sapi(out_path):
         return out_path
@@ -574,7 +622,7 @@ def draw_status_indicator(img, cx, cy, t, alpha_scale=1.0):
 
 
 def draw_pulsing_button(img, center_x, center_y, t, alpha_scale=1.0):
-    label = "⚡ @taskovpnbot"
+    label = "@taskovpnbot"
     f = font(38, True)
     d = ImageDraw.Draw(img)
     bb = d.textbbox((0, 0), label, font=f)
@@ -810,8 +858,13 @@ def render_overlay_video(audio_path: Path, bg_source: Image.Image):
 def main():
     PROMO.mkdir(parents=True, exist_ok=True)
 
-    # 1) Cover (AI background + glassmorphism Cyrillic overlay)
-    cover_path, cover_bg_kind = make_cover()
+    # 1) Cover: keep existing AI cover, do not overwrite.
+    cover_path = PROMO / "contest_cover.png"
+    if cover_path.exists():
+        print(f"COVER_KEEP {cover_path} {cover_path.stat().st_size}")
+    else:
+        cover_path, cover_bg_kind = make_cover()
+        print(f"COVER_GENERATED {cover_path}")
 
     # 2) Audio: SFX + TTS (full voice, no cut) mixed to 5s
     sfx_path = PROMO / "_sfx.wav"
@@ -830,10 +883,10 @@ def main():
     render_overlay_video(audio_path, bg_vertical_big)
 
     # cleanup temps
-    for p in [sfx_path, voice_path, audio_path, PROMO / "_voice_fallback.wav", PROMO / "_tts.ps1"]:
+    for tmp in [sfx_path, voice_path, audio_path, PROMO / "_voice_fallback.wav", PROMO / "_tts.ps1", PROMO / "_tts_text.txt"]:
         try:
-            if p.exists():
-                p.unlink()
+            if tmp.exists():
+                tmp.unlink()
         except Exception:
             pass
 
