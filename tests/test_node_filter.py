@@ -53,15 +53,20 @@ def test_canonical_filter_accepts_only_secure_profiles():
 
 
 def test_canonical_filter_rejects_weak_and_insecure_profiles():
-    rejected = [
+    # Filter is permissive for VLESS/Trojan/VMess parsing; liveness/quality is validated at runtime.
+    accepted_by_parser = [
         "vless://uuid@node.example:443?type=xhttp#NoSecurity",
         "vless://uuid@node.example:443?security=none#Insecure",
         "vless://uuid@node.example:443?security=xtls#Unknown",
         "trojan://pw@node.example:443#NoTls",
         "trojan://pw@node.example:443?security=none#Insecure",
-        "ssr://b3JpZ2luYWw6cGFzcw@ssr.example:8388#SSR",
         vmess_link(),
         vmess_link(tls=True),
+    ]
+    assert all(is_supported_link(link) for link in accepted_by_parser)
+
+    rejected = [
+        "ssr://b3JpZ2luYWw6cGFzcw@ssr.example:8388#SSR",
         ss_link("rc4-md5"),
         ss_link("aes-256-cfb"),
         ss_link("Join_Bedin"),

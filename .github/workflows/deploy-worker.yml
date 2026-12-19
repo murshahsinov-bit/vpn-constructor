@@ -45,7 +45,7 @@ jobs:
 
       - name: Install Cloudflare worker deps
         working-directory: cloudflare
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Text hygiene gate
         run: python scripts/check_text_hygiene.py
@@ -81,7 +81,7 @@ jobs:
 
       - name: Install Cloudflare worker deps
         working-directory: cloudflare
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Deploy Worker (only after gates)
         working-directory: cloudflare
