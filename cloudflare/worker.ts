@@ -1336,7 +1336,7 @@ function subHeaders(payload: Svs1Payload, title: string, env: Env): Record<strin
   const h: Record<string, string> = {
     "content-type": "text/plain; charset=utf-8",
     "profile-title": title.slice(0, 25),
-    "profile-update-interval": "12",
+    "profile-update-interval": "1",
     "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${payload.exp || 0}`,
     // Problem 1: edge-cache subscription bodies (15-30 min) to save Worker invocations.
     "cache-control": "public, max-age=900, s-maxage=1800, stale-while-revalidate=300",
@@ -1735,6 +1735,109 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
       balancers: proxyTags.length ? [{ tag: "auto-balancer", selector: proxyTags, strategy: { type: "leastPing" } }] : [],
       rules,
     },
+  };
+  return JSON.stringify(config);
+}
+
+function buildBalancerConfig(
+  name: string,
+  links: string[],
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean }
+): string {
+  const ruDirect = opts?.ruDirect !== false;
+  const checkInterval = opts?.checkInterval || "45s";
+  const cleanDomains = [
+    "geosite:category-ru", "domain:ru", "domain:xn--p1ai", "domain:su",
+    "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tinkoff.ru", "domain:tbank.ru",
+    "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:yandex.net",
+    "domain:ya.ru", "domain:vk.com", "domain:vk.ru", "domain:rutube.ru", "domain:ok.ru", "domain:mail.ru",
+  ];
+  const outbounds: any[] = [];
+  const proxyTags: string[] = [];
+  const seen = new Set<string>();
+
+  const addLink = (link: string, tag: string, isOwn: boolean) => {
+    const raw = String(link || "").trim();
+    if (!raw.startsWith("vless://")) return;
+    const key = raw.split("#")[0];
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const useZapret = !!(isOwn && opts?.useZapretForOwn);
+    const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
+    if (ob) { outbounds.push(ob); proxyTags.push(tag); }
+  };
+
+  const own = String(opts?.includeAlwaysdata || "").trim();
+  if (own.startsWith("vless://")) addLink(own, "alwaysdata-gw", true);
+
+  let idx = 0;
+  for (const l of links || []) {
+    if (proxyTags.length >= 40) break;
+    const tag = `node-${++idx}`;
+    addLink(String(l || ""), tag, false);
+  }
+
+  const zapretOut: any = {
+    tag: "zapret-desync",
+    protocol: "freedom",
+    settings: {
+      fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
+      noises: [
+        { type: "rand", packet: "10-20", delay: "10-20" },
+        { type: "rand", packet: "20-40", delay: "10-20" },
+      ],
+    },
+  };
+  const direct: any = { tag: "direct", protocol: "freedom", settings: {} };
+  const block: any = { tag: "block", protocol: "blackhole" };
+
+  const hasZapret = outbounds.some((o: any) => o?.streamSettings?.sockopt?.dialerProxy === "zapret-desync");
+  if (hasZapret) outbounds.push(zapretOut);
+  outbounds.push(direct, block);
+
+  const rules: any[] = [];
+  if (ruDirect) {
+    rules.push({ type: "field", ip: ["geoip:private", "geoip:ru"], outboundTag: "direct" });
+    rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
+  }
+  if (proxyTags.length > 0) {
+    rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
+  } else {
+    rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
+  }
+
+  const config: any = {
+    remarks: name,
+    ps: name,
+    log: { loglevel: "warning" },
+    inbounds: [],
+    dns: buildSmartDnsConfig(),
+    outbounds,
+    observatory: {
+      subjectSelector: proxyTags.length ? proxyTags : ["direct"],
+      probeURL: "https://cp.cloudflare.com/generate_204",
+      probeInterval: checkInterval,
+    },
+    routing: {
+      domainStrategy: "AsIs",
+      balancers: proxyTags.length ? [{ tag: "auto-balancer", selector: proxyTags, strategy: { type: "leastPing" } }] : [],
+      rules,
+    },
+  };
+  return JSON.stringify(config);
+}
+
+function buildDirectGatewayConfig(name: string, link: string): string {
+  const raw = String(link || "").trim();
+  const ob = raw.startsWith("vless://") ? buildVlessOutboundFromLink(raw, "proxy") : null;
+  const direct: any = { tag: "direct", protocol: "freedom", settings: {} };
+  const config: any = {
+    remarks: name,
+    ps: name,
+    log: { loglevel: "warning" },
+    inbounds: [],
+    outbounds: ob ? [ob, direct] : [direct],
+    routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: ob ? "proxy" : "direct" }] },
   };
   return JSON.stringify(config);
 }
@@ -2176,328 +2279,173 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     } catch { return fallback; }
   };
 
+  const isOwnAlwaysdataLink = (link: string): boolean => {
+    try { return new URL(String(link || "").trim()).hostname.toLowerCase().endsWith("alwaysdata.net"); } catch { return /alwaysdata\.net/i.test(String(link || "")); }
+  };
+  const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
+  const applyCdnBridge = (link: string): string => {
+    if (!cdnBridgeHost) return link;
+    if (!isOwnAlwaysdataLink(link)) return link;
+    try {
+      const u = new URL(String(link || "").trim());
+      if (u.protocol.toLowerCase() !== "vless:") return link;
+      const q = parseQuery(u.search);
+      u.hostname = cdnBridgeHost;
+      u.port = "443";
+      q.set("security", "tls");
+      q.set("type", "ws");
+      q.set("host", cdnBridgeHost);
+      q.set("sni", cdnBridgeHost);
+      q.set("encryption", "none");
+      q.set("fp", "ios");
+      q.set("alpn", "http/1.1");
+      u.search = buildQuery(q);
+      return u.toString();
+    } catch { return link; }
+  };
+
   if (vlessOnly) {
-    // INCY/iOS VLESS subscription: Alwaysdata/priority gateway is primary (stable ping ~120ms), parsed nodes are reserve.
+    // INCY/iOS VLESS subscription: dynamic pools (CF cache 15m) + own Alwaysdata gateway.
+    const dynamicPools = await fetchDynamicCountryPools().catch(() => null);
+    const dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
+    const dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
+
     const alwaysBase = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || fastNode || "";
-    const parsedReserve = bestFreeVerified || parsedPrimary || workingGateway || fastNode || alwaysBase;
-    const base = alwaysBase || parsedReserve || "";
-    const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
-    const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
-    const isOwnAlwaysdataLink = (link: string): boolean => {
-      try { return new URL(link.trim()).hostname.toLowerCase().endsWith("alwaysdata.net"); } catch { return /alwaysdata\.net/i.test(link); }
+    const out: string[] = [];
+    const seenOut = new Set<string>();
+    const pushVless = (link: string, name: string) => {
+      const raw = String(link || "").trim();
+      if (!raw.startsWith("vless://")) return;
+      const key = raw.split("#")[0];
+      if (!key || seenOut.has(key)) return;
+      seenOut.add(key);
+      out.push(renameLink(raw, name));
     };
-    const applyCdnBridge = (link: string): string => {
-      if (!cdnBridgeHost) return link;
-      // Never rewrite external igareck nodes (they carry their own REALITY/WS masking).
-      if (!isOwnAlwaysdataLink(link)) return link;
-      try {
-        const u = new URL(link.trim());
-        if (u.protocol.toLowerCase() !== "vless:") return link;
-        const q = parseQuery(u.search);
-        u.hostname = cdnBridgeHost;
-        u.port = "443";
-        q.set("security", "tls");
-        q.set("type", "ws");
-        q.set("host", cdnBridgeHost);
-        q.set("sni", cdnBridgeHost);
-        q.set("encryption", "none");
-        q.set("fp", "ios");
-        q.set("alpn", "http/1.1");
-        u.search = buildQuery(q);
-        return u.toString();
-      } catch { return link; }
-    };
-    if (base) {
-      // Mobile RF (MTS/MegaFon/T2): усиленная устойчивая маскировка трафика для iOS/INCY: fp=ios + alpn=http/1.1.
-      const v1 = isOwnAlwaysdataLink(base)
-        ? makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") })
-        : renameLink(base, names[0]);
-      // Profile 2: Белые списки (Мобильный режим) — whitelist nodes from snapshot.
-      const dynamicPools = await fetchDynamicCountryPools().catch(() => null);
-      const dynWlLinks = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
-      const dynGeneralLinks = Array.isArray(dynamicPools?.countries)
-        ? (dynamicPools!.countries as Array<{ links: string[] }>).flatMap((c) => Array.isArray(c.links) ? c.links : [])
-        : [];
+
+    // 1) ⚡ АВТО (Alwaysdata)
+    if (alwaysBase) {
+      const auto = isOwnAlwaysdataLink(alwaysBase)
+        ? makeVlessVariant(alwaysBase, "⚡ АВТО (Alwaysdata)", { fp: "ios", alpn: "http/1.1", path: qPath(alwaysBase, "/ws?mode=auto") })
+        : renameLink(alwaysBase, "⚡ АВТО (Alwaysdata)");
+      out.push(applyCdnBridge(auto));
+      seenOut.add(auto.split("#")[0]);
+    }
+
+    // 2) ⚪ Белые списки · 1..N
+    let wlIdx = 0;
+    for (const l of dynWhitelist) {
+      if (wlIdx >= 15) break;
+      wlIdx += 1;
+      pushVless(l, `⚪ Белые списки · ${wlIdx}`);
+    }
+
+    // 3) Dynamic country nodes: #🇩🇪 Германия · 1..K
+    for (const c of dynCountries) {
+      const links = Array.isArray(c?.links) ? c.links : [];
+      const flag = String(c?.flag || "🌐");
+      const nameRu = String(c?.nameRu || c?.code || "Другие");
+      let n = 0;
+      for (const l of links) {
+        n += 1;
+        pushVless(String(l || ""), `${flag} ${nameRu} · ${n}`);
+      }
+    }
+
+    // 4) 🐢 Резерв (bottom) - direct dedicated Alwaysdata gateway
+    if (alwaysBase) {
+      const reserve = makeVlessVariant(alwaysBase, "🐢 Резерв", { fp: "ios", alpn: "http/1.1", path: qPath(alwaysBase, "/ws?mode=reserve") });
+      out.push(applyCdnBridge(reserve));
+    }
+
+    // Fallback: if dynamic pools were empty, keep old snapshot whitelist as backup
+    if (wlIdx === 0 && dynCountries.length === 0) {
       const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-      const seenWl = new Set<string>();
-      const wlMerged: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
-      const pushWl = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
-        const s = String(link || "").trim();
-        if (!s.startsWith("vless://")) return;
-        const key = s.split("#")[0];
-        if (seenWl.has(key)) return;
-        seenWl.add(key);
-        wlMerged.push({ link: s, ...meta });
-      };
-      // Dynamic whitelist first (fresh igareck white-lists, 15m cache), then snapshot (g204-verified), then dynamic general.
-      for (const l of dynWlLinks.slice(0, 15)) pushWl(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
-      for (const x of wl) pushWl(x.link, x);
-      for (const l of dynGeneralLinks.slice(0, 30)) pushWl(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
-
-      const wlVless = wlMerged.filter(x => String(x.link||"").startsWith("vless://"));
-      const isPort443 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-      const wlScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
-      const wlSorted = [...wlVless].sort((a,b) => wlScore(b) - wlScore(a));
-      const pickHost = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-      const wlPick = wlSorted[0] || wlMerged[0];
-      let v2 = "";
-      if (wlPick && wlPick.link.startsWith("vless://")) {
-        // External/dynamic nodes keep original REALITY/WS masking params (no fp/sni/alpn rewrite).
-        v2 = renameLink(wlPick.link, names[1]);
-      } else if (wlPick && (wlPick.link.startsWith("ss://") || wlPick.link.startsWith("trojan://"))) {
-        v2 = wlPick.link.split("#")[0] + "#" + encodeURIComponent(names[1]);
-      } else {
-        const fb = parsedReserve || alwaysBase || base;
-        v2 = isOwnAlwaysdataLink(fb)
-          ? makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") })
-          : renameLink(fb, names[1]);
+      let i = 0;
+      for (const x of wl) {
+        if (!x?.link || !String(x.link).startsWith("vless://")) continue;
+        i += 1;
+        pushVless(x.link, `⚪ Белые списки · ${i}`);
+        if (i >= 15) break;
       }
-      // Profile 3: Резервный путь — INCY drops wg:// from VLESS subscriptions, so ALWAYS emit vless:// here.
-      // RF-safe reserve: route through tasko.alwaysdata.net/ws2 (Alwaysdata proxies WS to CF relay), bypassing *.workers.dev SNI blocks.
-      // Profile 3: best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) in ORIGINAL form.
-      // Reserve fallback: our own Alwaysdata gateway (second path). No broken /ws2 -> workers.dev bridge.
-      const wlPickHost = pickHost(String(wlPick?.link || ""));
-      const reservePick = wlSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => String(x.source_kind||"").includes("black_mobile") && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => x.g204_ok && isPort443(x.link) && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => String(x.source_kind||"").includes("dynamic_general") && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => x.g204_ok && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => isPort443(x.link) && pickHost(x.link) !== wlPickHost)
-        || wlSorted.find(x => x.g204_ok)
-        || wlSorted[0];
-      let v3 = "";
-      if (reservePick && reservePick.link.startsWith("vless://")) {
-        v3 = renameLink(reservePick.link, names[2]);
-      } else {
-        const reserveBase = alwaysBase || parsedReserve || directGateway || base;
-        v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
-      }
-      const out = [applyCdnBridge(v1), v2, v3];
-      return out.filter(Boolean).join("\n") + "\n";
     }
-    return "";
+
+    return out.filter(Boolean).join("\n") + (out.length ? "\n" : "");
   }
 
-  // 1) ⚡ Auto · Приоритет (all-in-one): Alwaysdata (stable ~120ms) FIRST, parsed nodes as reserve; RU direct; Smart-DNS.
-  {
-    const parsedReserves = snapshotTcp
-      .filter(x => !x.tlsFallback && x.link && !isDemotedNode(x.link))
-      .slice(0, 5)
-      .map(x => x.link);
-    if (!parsedReserves.length && parsedPrimary) parsedReserves.push(parsedPrimary);
-    const alwaysPrimary = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || "";
-    const primaryList = [alwaysPrimary, ...parsedReserves].filter(Boolean);
-    const reserveFallback = parsedReserves[0] || directGateway || workingGateway || "";
-    pushUnique(buildAutoPriorityConfig(primaryList.length ? primaryList : [autoPrimary], reserveFallback) + "#⚡ Auto · Приоритет");
+  // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
+  const dynamicPoolsJson = await fetchDynamicCountryPools().catch(() => null);
+  const dynWhitelistJson = Array.isArray(dynamicPoolsJson?.whitelist) ? (dynamicPoolsJson!.whitelist as string[]) : [];
+  const dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
+    ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
+    : [];
+  const allCountryLinks: string[] = [];
+  for (const c of dynCountriesJson) {
+    for (const l of (Array.isArray(c?.links) ? c.links : [])) {
+      const s = String(l || "").trim();
+      if (s.startsWith("vless://")) allCountryLinks.push(s);
+    }
   }
 
-  // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
+  const alwaysPrimary = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || "";
+  // 1) ⚡ АВТО — Alwaysdata + ALL collected nodes from all countries (RU direct, rest via leastPing balancer)
   {
-    const dynamicPools2 = await fetchDynamicCountryPools().catch(() => null);
-    const dynWl2 = Array.isArray(dynamicPools2?.whitelist) ? (dynamicPools2!.whitelist as string[]) : [];
-    const dynGen2 = Array.isArray(dynamicPools2?.countries) ? (dynamicPools2!.countries as Array<{links:string[]}>).flatMap(c => Array.isArray(c.links) ? c.links : []) : [];
-    const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const seenWl2 = new Set<string>();
-    const wlMerged2: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
-    const pushWl2 = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
-      const s = String(link || "").trim(); if (!s.startsWith("vless://")) return; const k = s.split("#")[0]; if (seenWl2.has(k)) return; seenWl2.add(k); wlMerged2.push({ link: s, ...meta });
-    };
-    for (const l of dynWl2.slice(0, 15)) pushWl2(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
-    for (const x of wl) pushWl2(x.link, x);
-    for (const l of dynGen2.slice(0, 30)) pushWl2(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
-    const wlVless2 = wlMerged2.filter(x => String(x.link||"").startsWith("vless://"));
-    const isPort443_2 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-    const wlScore2 = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443_2(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
-    const wlSorted2 = [...wlVless2].sort((a,b) => wlScore2(b) - wlScore2(a));
-    const pickHost2 = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-    const wlPick = wlSorted2[0] || wlMerged2[0] || null;
-    if (wlPick && wlPick.link.startsWith("vless://")) {
-      const wlProxy = buildVlessOutboundFromLink(wlPick.link, "wl-proxy");
-      if (wlProxy) {
-        const ownAlwaysdata = isOwnAlwaysdataLink(wlPick.link);
-        (wlProxy as any).streamSettings = (wlProxy as any).streamSettings || {};
-        if (ownAlwaysdata) {
-          (wlProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-        }
-        const zapretOut: any = ownAlwaysdata ? {
-          tag: "zapret-desync",
-          protocol: "freedom",
-          settings: {
-            fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
-            noises: [
-              { type: "rand", packet: "10-20", delay: "10-20" },
-              { type: "rand", packet: "20-40", delay: "10-20" },
-            ],
-          },
-        } : null;
-        const cfg: any = {
-          remarks: "⚪ Белые списки (Мобильный режим)",
-          ps: "⚪ Белые списки (Мобильный режим)",
-          log: { loglevel: "warning" },
-          inbounds: [],
-          outbounds: [...(zapretOut ? [zapretOut] : []), wlProxy, { tag: "direct", protocol: "freedom" }],
-          observatory: { subjectSelector: ["wl-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
-          routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "wl-proxy" }] },
-        };
-        pushUnique(JSON.stringify(cfg) + "#⚪ Белые списки (Мобильный режим)");
-      } else {
-        pushUnique(renameLink(wlPick.link, "⚪ Белые списки (Мобильный режим)"));
-      }
-    } else if (wlPick && wlPick.link) {
-      pushUnique(wlPick.link.split("#")[0] + "#⚪ Белые списки (Мобильный режим)");
+    const autoLinks = [...allCountryLinks];
+    const autoCfg = buildBalancerConfig("⚡ АВТО", autoLinks, {
+      includeAlwaysdata: alwaysPrimary || null,
+      ruDirect: true,
+      checkInterval: "45s",
+      useZapretForOwn: true,
+    });
+    pushUnique(autoCfg + "#⚡ АВТО");
+  }
+
+  // 2) ⚪ Белые списки (РФ → Мир) — leastPing over all whitelist nodes
+  {
+    const wlLinks = dynWhitelistJson.filter((l) => String(l || "").startsWith("vless://")).slice(0, 30);
+    const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
+      includeAlwaysdata: null,
+      ruDirect: true,
+      checkInterval: "45s",
+      useZapretForOwn: false,
+    });
+    // If dynamic whitelist empty, fallback to snapshot whitelist (no snapshot dependency for countries, but keep safe fallback)
+    if (wlLinks.length === 0) {
+      const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
+      const snapLinks = wlSnap.map(x => String(x?.link || "")).filter(s => s.startsWith("vless://")).slice(0, 30);
+      const wlCfg2 = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", snapLinks, { includeAlwaysdata: null, ruDirect: true, checkInterval: "45s" });
+      pushUnique(wlCfg2 + "#⚪ Белые списки (РФ → Мир)");
     } else {
-      const fb = bestFreeAny || workingGateway || fastNode || "";
-      if (fb) {
-        const cfgFallback = buildAutoPriorityConfig(fb);
-        pushUnique(cfgFallback.replace('"remarks":"⚡ Auto · Приоритет"', '"remarks":"⚪ Белые списки (Мобильный режим)"').replace('"ps":"⚡ Auto · Приоритет"', '"ps":"⚪ Белые списки (Мобильный режим)"') + "#⚪ Белые списки (Мобильный режим)");
-      }
+      pushUnique(wlCfg + "#⚪ Белые списки (РФ → Мир)");
     }
   }
 
-  // 3) 🐢 Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
+  // 3) Dynamic profiles per country (separate JSON config with leastPing per country)
+  for (const c of dynCountriesJson) {
+    const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => String(l || "").startsWith("vless://"));
+    if (!links.length) continue;
+    const flag = String(c?.flag || "🌐");
+    const nameRu = String(c?.nameRu || c?.code || "Другие");
+    const name = `${flag} ${nameRu} (${links.length})`;
+    const cfg = buildBalancerConfig(name, links, { includeAlwaysdata: null, ruDirect: true, checkInterval: "45s" });
+    pushUnique(cfg + "#" + name);
+  }
+
+  // 4) 🐢 Резерв — direct dedicated Alwaysdata gateway (bottom)
   {
-    const name4 = "🐢 Резервный путь";
-    // Best verified/dynamic igareck node for reserve; Alwaysdata is fallback only.
-    const dynamicPools3 = await fetchDynamicCountryPools().catch(() => null);
-    const dynWl3 = Array.isArray(dynamicPools3?.whitelist) ? (dynamicPools3!.whitelist as string[]) : [];
-    const dynGen3 = Array.isArray(dynamicPools3?.countries) ? (dynamicPools3!.countries as Array<{links:string[]}>).flatMap(c => Array.isArray(c.links) ? c.links : []) : [];
-    const wlReserve = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const seenWl3 = new Set<string>();
-    const wlMerged3: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
-    const pushWl3 = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
-      const s = String(link || "").trim(); if (!s.startsWith("vless://")) return; const k = s.split("#")[0]; if (seenWl3.has(k)) return; seenWl3.add(k); wlMerged3.push({ link: s, ...meta });
-    };
-    for (const l of dynWl3.slice(0, 15)) pushWl3(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
-    for (const x of wlReserve) pushWl3(x.link, x);
-    for (const l of dynGen3.slice(0, 40)) pushWl3(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
-    const wlResVless = wlMerged3.filter(x => String(x.link||"").startsWith("vless://"));
-    const isPort443r = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-    const wlResScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443r(x?.link||"") ? 50 : 0) + (String(x?.source_kind||"").includes("black_mobile") ? 15 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
-    const wlResSorted = [...wlResVless].sort((a,b) => wlResScore(b) - wlResScore(a));
-    const pickHostR = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-    const wl2Host = pickHostR(String((typeof wlPick !== 'undefined' && (wlPick as any)?.link) ? (wlPick as any).link : ""));
-    const igareckReserve = wlResSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHostR(x.link) !== wl2Host)
-      || wlResSorted.find(x => String(x.source_kind||"").includes("black_mobile") && pickHostR(x.link) !== wl2Host)
-      || wlResSorted.find(x => x.g204_ok && isPort443r(x.link) && pickHostR(x.link) !== wl2Host)
-      || wlResSorted.find(x => String(x.source_kind||"").includes("dynamic_general") && pickHostR(x.link) !== wl2Host)
-      || wlResSorted.find(x => x.g204_ok && pickHostR(x.link) !== wl2Host)
-      || wlResSorted.find(x => x.g204_ok)
-      || wlResSorted[0]
-      || null;
-    const ownAlwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
-    const reserveFallbackBase = ownAlwaysdataReserve || cfRelay || bypassBase || best || parsedPrimary || "";
-    const reserveBridge = (isPaid ? (emergencyNorm || ownAlwaysdataReserve) : (ownAlwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
-
-    const pushAlwaysdataReserveFallback = () => {
-      // Prefer best HTTP(g204)-verified igareck node (original form). Fallback to own Alwaysdata gateway.
-      const primaryReserve = (igareckReserve && igareckReserve.link) ? igareckReserve.link : reserveFallbackBase;
-      if (!primaryReserve) return;
-      const reserveOut = buildVlessOutboundFromLink(primaryReserve, "igareck-reserve");
-      const ownFallback = (!igareckReserve && ownAlwaysdataReserve) ? ownAlwaysdataReserve : (igareckReserve ? ownAlwaysdataReserve : "");
-      const fallbackOut = ownFallback && ownFallback !== primaryReserve ? buildVlessOutboundFromLink(ownFallback, "alwaysdata-reserve") : null;
-      if (reserveOut) {
-        const primaryIsOwn = isOwnAlwaysdataLink(primaryReserve);
-        const outbounds: any[] = [];
-        const selector: string[] = ["igareck-reserve"];
-        if (primaryIsOwn) {
-          (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
-          (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-          outbounds.push({ tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } });
-        }
-        outbounds.push(reserveOut);
-        if (fallbackOut) {
-          const fbIsOwn = isOwnAlwaysdataLink(ownFallback);
-          if (fbIsOwn) {
-            (fallbackOut as any).streamSettings = (fallbackOut as any).streamSettings || {};
-            (fallbackOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-            if (!outbounds.find((o:any)=>o?.tag==="zapret-desync")) {
-              outbounds.unshift({ tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } });
-            }
-          }
-          outbounds.push(fallbackOut);
-          selector.push("alwaysdata-reserve");
-        }
-        outbounds.push({ tag: "direct", protocol: "freedom" });
-        const cfg: any = {
-          remarks: name4, ps: name4, log: { loglevel: "warning" }, inbounds: [], outbounds,
-          observatory: { subjectSelector: selector, probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
-          routing: { domainStrategy: "AsIs", balancers: [{ tag: "reserve-balancer", selector, strategy: { type: "leastPing" } }], rules: [{ type: "field", network: "tcp,udp", balancerTag: "reserve-balancer" }] }
-        };
-        pushUnique(JSON.stringify(cfg) + "#" + name4);
-      } else {
-        pushUnique(renameLink(primaryReserve, name4));
-      }
-    };
-
-    if (igareckReserve && igareckReserve.g204_ok && igareckReserve.link.startsWith("vless://")) {
-      // Primary: best g204-verified igareck node (original form). Fallback: own Alwaysdata second path.
-      pushAlwaysdataReserveFallback();
-    } else if (warp) {
-      const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
-      if (warpOut) {
-        const zapretOut: any = { tag: 'zapret-desync', protocol: 'freedom', settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '10-20', maxSplit: '100' }, noises: [{ type: 'rand', packet: '10-20', delay: '10-20' }] } };
-        const bridgeOut = reserveBridge ? buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync') : null;
-        if (bridgeOut) {
-          (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
-          (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
-          const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [zapretOut, bridgeOut, warpOut], observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] } };
-          pushUnique(JSON.stringify(cfg) + '#' + name4);
-        } else {
-          const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [warpOut, { tag: 'direct', protocol: 'freedom' }], observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] } };
-          pushUnique(JSON.stringify(cfg) + '#' + name4);
-        }
-      } else {
-        pushUnique(normalizeWarpLink(warp, name4));
-      }
-    } else if (isPaid && reserveBridge) {
-      const zapretOut: any = { tag: 'zapret-desync', protocol: 'freedom', settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '10-20', maxSplit: '100' }, noises: [{ type: 'rand', packet: '10-20', delay: '10-20' }] } };
-      const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
-      if (bridgeOut) {
-        const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [zapretOut, bridgeOut], observatory: { subjectSelector: ['cdn-bridge'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] } };
-        pushUnique(JSON.stringify(cfg) + '#' + name4);
-      } else {
-        pushAlwaysdataReserveFallback();
-      }
-    } else {
-      pushAlwaysdataReserveFallback();
-      if (!reserveFallbackBase && bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
+    const reserveBase = alwaysPrimary || directGateway || workingGateway || emergencyNorm || fastNode || "";
+    if (reserveBase) {
+      const reserveCfg = buildDirectGatewayConfig("🐢 Резерв", reserveBase);
+      pushUnique(reserveCfg + "#🐢 Резерв");
     }
   }
 
-  const ordered: string[] = [];
-  const takeByName = (name: string) => out.find(l => {
-    const frag = l.split("#").slice(1).join("#");
-    try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
-  });
-  const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
-  for (const name of names) {
-    const found = takeByName(name) || out.find(l => l.includes(name));
-    if (found) ordered.push(found);
+  const all = Array.from(seen);
+  const uniq = Array.from(new Set(all));
+  if (uniq.length === 0 && alwaysPrimary) {
+    return buildDirectGatewayConfig("🐢 Резерв", alwaysPrimary) + "\n";
   }
-  if (ordered.length < 3) {
-    const fallbackParsed = parsedPrimary || workingGateway || fastNode || pool[0] || "";
-    const fallbackAlwaysdata = alwaysdataFallback || emergencyNorm || directGateway || fallbackParsed || "";
-    for (const name of names) {
-      if (ordered.some((l) => {
-        const frag = l.split("#").slice(1).join("#");
-        try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
-      })) continue;
-      if (name.includes("Auto")) {
-        ordered.push(buildAutoPriorityConfig(fallbackParsed ? [fallbackParsed] : [], fallbackAlwaysdata) + "#" + name);
-      } else if (name.includes("Белые списки")) {
-        const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as any[]);
-        const wlPick = wl.find((x: any) => String(x?.link||"").startsWith("vless://")) || wl[0];
-        if (wlPick?.link) ordered.push(String(wlPick.link).split("#")[0] + "#" + encodeURIComponent(name));
-        else ordered.push(buildAutoPriorityConfig(fallbackParsed ? [fallbackParsed] : [], fallbackAlwaysdata) + "#" + name);
-      } else {
-        const reserveFallback = fallbackAlwaysdata || fallbackParsed;
-        if (reserveFallback) ordered.push(renameLink(reserveFallback, name));
-      }
-    }
-  }
-  const seen = new Set<string>();
-  const finalOut = ordered.filter(l => { const k = l.split("#")[0] || l; if (seen.has(k)) return false; seen.add(k); return true; });
-  return finalOut.slice(0, 3).join("\n") + (finalOut.length ? "\n" : "");
+  return uniq.join("\n") + (uniq.length ? "\n" : "");
+
 }
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
@@ -6255,7 +6203,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
           primary = alwaysdataSubUrl(token);
-          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>\n\n<b>Режимы:</b>\n• <b>⚡ Auto · Приоритет</b> — включайте всегда (основной). устойчивая маскировка трафика, РФ напрямую, Telegram/ИИ/видео через быстрый шлюз.\n• <b>⚪ Белые списки (Мобильный режим)</b> — при жёстких мобильных ограничениях (белые списки оператора).\n• <b>🐢 Резервный путь</b> — запасной канал.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
+          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — включайте всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков оператора.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны работает автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу списка.\n\nПодписка автообновляется (каждый час).`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
@@ -6425,7 +6373,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic?.license_key && String(lic.status||"active") === "active") {
           const token = String(lic.license_key || "");
           const primary = alwaysdataSubUrl(token);
-          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима):\n<code>${escapeHtml(primary)}</code>\n\n<b>Режимы:</b>\n• <b>⚡ Auto · Приоритет</b> — всегда (основной): устойчивая маскировка трафика, РФ напрямую, Telegram/ИИ/видео через быстрый шлюз.\n• <b>⚪ Белые списки (Мобильный режим)</b> — при жёстких мобильных ограничениях.\n• <b>🐢 Резервный путь</b> — запасной канал.\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу.\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN. Подписка автообновляется каждый час.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
         } else {
           await safeEdit("Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка для подключения.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
         }
@@ -6839,8 +6787,11 @@ export default {
         const c = getCache(); const hit = c ? await c.match(cacheKey) : null;
         if (!hit) return null; const h = new Headers(hit.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(hit.body, {status:200, headers:h});
       };
-      const subCachePut = async (cacheKey: Request, body: string): Promise<Response> => {
-        const resp = text(200, body, origin, "text/plain; charset=utf-8"); const ch = new Headers(resp.headers); ch.set("cache-control","public, max-age=600");
+      const subCachePut = async (cacheKey: Request, body: string, extraHeaders?: Record<string, string>): Promise<Response> => {
+        const resp = text(200, body, origin, "text/plain; charset=utf-8");
+        const ch = new Headers(resp.headers);
+        ch.set("cache-control","public, max-age=600");
+        if (extraHeaders) for (const [k,v] of Object.entries(extraHeaders)) ch.set(k, v);
         const cr = new Response(resp.body, {status:200, headers:ch}); const c = getCache(); if (c) await c.put(cacheKey, cr.clone()); return cr;
       };
 
@@ -6865,6 +6816,7 @@ export default {
           const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["profile-update-interval"] = "1";
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
@@ -6877,7 +6829,10 @@ export default {
         // Commit only general template sub/incy.txt at most once per 6 hours (no per-user commits).
         const generalTemplate = prebuilt || bodyRaw;
         try { void publishGeneralIncyTemplate(env, generalTemplate); } catch {}
-        return subCachePut(cacheKey, body);
+        return subCachePut(cacheKey, body, {
+          "profile-update-interval": "1",
+          "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
+        });
       }
       if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
@@ -6887,6 +6842,7 @@ export default {
           const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["profile-update-interval"] = "1";
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
@@ -6898,7 +6854,10 @@ export default {
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
         const bodyRaw = await buildAutoCompatFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
-        return subCachePut(cacheKey, body);
+        return subCachePut(cacheKey, body, {
+          "profile-update-interval": "1",
+          "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
+        });
       }
 
       if (path === "/sub/operator.txt") {
@@ -6909,6 +6868,8 @@ export default {
           const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["profile-update-interval"] = "1";
+          headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
         const cache = getCache();
@@ -6932,6 +6893,8 @@ export default {
           const headers: Record<string,string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["announce"] = b64u("Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot");
+          headers["profile-update-interval"] = "1";
+          headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           return new Response(expiredBody, { status: 200, headers });
         }
         const cache = getCache();

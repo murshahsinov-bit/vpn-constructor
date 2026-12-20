@@ -692,3 +692,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - `cloudflare/worker.ts`: imports dynamic pools and merges dynamic whitelist/general into vlessOnly and JSON profile selection (profile 2 whitelist + profile 3 reserve) as fresh source ahead/alongside snapshot fallback; original external params preserved.
 - Checks: `npx tsc --noEmit` (cloudflare) exit 0; `python scripts/check_text_hygiene.py` OK.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (dynamic country profiles + hourly auto-update headers + deploy)
+- `cloudflare/worker.ts` `buildIncyFeed` refactored to use `fetchDynamicCountryPools()` (CF cache 15m) as primary source for subscription profile generation (snapshot dependency disabled for profile generation; snapshot kept only as empty-pool safety fallback).
+- Android/JSON (`format=json`, Xray JSON): 1) `⚡ АВТО` — balancer `leastPing` (`observatory.probeInterval`/check 45s) combining Alwaysdata + ALL nodes from all countries; RU traffic direct, rest via balancer. 2) `⚪ Белые списки (РФ → Мир)` — balancer `leastPing` over all whitelist nodes (immediately under AUTO). 3) Dynamic per-country profiles auto-created for every country with >=1 node (`<flag> <nameRu> (<count>)`) — separate balancer `leastPing` config per country. 4) `🐢 Резерв` — direct dedicated Alwaysdata gateway at bottom.
+- iOS/INCY (URI `vless://` list): same order — `#⚡ АВТО (Alwaysdata)`, then `#⚪ Белые списки · 1..N`, then all nodes per country (`#🇩🇪 Германия · 1..K` etc., auto), then `#🐢 Резерв` at bottom.
+- `/sub/*` handlers now include `profile-update-interval: 1` and `subscription-userinfo` headers (hourly client auto-update); `subHeaders` default interval changed to 1.
+- Bot connect descriptions updated (worker): country list auto-formed/updated, per-country fastest-server auto-select, white lists right under AUTO.
+- Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` EXIT:0.
+- Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` OK. Worker `taskovpn-edge` Version ID `a8f30ba4-0b06-477a-a622-4527a7844264` (https://taskovpn-edge.tabasaranbusinessman.workers.dev).
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
