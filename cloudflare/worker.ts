@@ -2448,10 +2448,22 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (s.startsWith("{") && s.endsWith("}")) configs.push(s);
   };
 
-  // 1) ⚡ АВТО — Alwaysdata primary (fast ~220ms), external tls/reality nodes as reserve pool (sorted fast->slow)
+  // 1) ⚡ АВТО — ONLY our dedicated Alwaysdata gateway (fast/stable ~200-220ms). No external public nodes.
   {
-    const autoCfg = buildBalancerConfig("⚡ АВТО", [...allCountryLinks], {
-      includeAlwaysdata: alwaysPrimary || null,
+    const ownReserve: string[] = [];
+    for (const l of priorityPool) {
+      const raw = String(l || "").trim();
+      if (!raw.startsWith("vless://")) continue;
+      const k = raw.split("#")[0];
+      if (!k) continue;
+      if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) continue;
+      if (ownReserve.some(x => x.split("#")[0] === k)) continue;
+      ownReserve.push(raw);
+      if (ownReserve.length >= 2) break;
+    }
+    const autoPrimaryLink = alwaysPrimary || emergencyNorm || directGateway || workingGateway || "";
+    const autoCfg = buildBalancerConfig("⚡ Auto · Приоритет", ownReserve, {
+      includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: true,
@@ -3024,13 +3036,26 @@ function normalizeDeviceId(raw: unknown): string {
 
 async function handleTrial(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
-  if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
+  const method = (req.method || "GET").toUpperCase();
+  if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  if (method !== "POST" && method !== "GET") return json(405, { error: "method not allowed" }, origin);
   const secret = (env.LICENSE_SECRET || "").trim();
   if (!secret) return json(503, { error: "license secret not configured" }, origin);
   const db = env.DB;
   if (!db) return json(503, { error: "D1 not configured" }, origin);
   let body:any = {};
-  try { body = await req.json(); } catch { return json(400, { error: "invalid json" }, origin); }
+  if (method === "POST") {
+    try { body = await req.json(); } catch { return json(400, { error: "invalid json" }, origin); }
+  } else {
+    try {
+      const u = new URL(req.url);
+      body = {
+        device_id: u.searchParams.get("device_id") || u.searchParams.get("deviceId") || u.searchParams.get("hwid") || "",
+        device: u.searchParams.get("device") || "any",
+        tg_id: u.searchParams.get("tg_id") || u.searchParams.get("telegram_id") || u.searchParams.get("user_id") || "",
+      };
+    } catch { body = {}; }
+  }
   const deviceId = normalizeDeviceId(body?.device_id || body?.deviceId || body?.hwid || body?.android_id || body?.androidId);
   const plan = "trial";
   const days = Math.max(1, Math.min(14, parseInt(env.TRIAL_TTL_DAYS || "3", 10) || 3));
@@ -6292,18 +6317,27 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       return json(200, { ok: true });
     }
     if (cb) {
-      const data = String(cb.data || "");
+      // Always answer callback first so Telegram button never hangs.
+      await tgAnswer(env, cb.id).catch(() => null);
+      const dataRaw = String(cb.data || "");
+      const data = (dataRaw === "get_trial") ? "trial"
+        : ((dataRaw === "my_sub" || dataRaw === "sub") ? "mine"
+        : dataRaw);
       const chatId = cb.message?.chat?.id;
       const msgId = cb.message?.message_id;
       const from = cb.from || {};
-      await tgAnswer(env, cb.id).catch(() => null);
       if (!chatId || !msgId) return json(200, { ok: true });
       let webAppUrl = TG_WEBAPP_URL;
       try { webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId)); } catch {}
       ensureBotUser(env, from).catch(() => {});
 
       const isPhotoMsg = Array.isArray((cb.message as any)?.photo) && (cb.message as any).photo.length > 0;
+      const photoMenuNoEdit = isPhotoMsg && ["trial", "get_trial", "my_sub", "sub", "buy", "ref", "promo", "faq", "mine"].includes(dataRaw);
       const safeEdit = async (text: string, extra: any = {}) => {
+        // For photo-menu actions Telegram rejects editMessageText; send a new message to guarantee delivery.
+        if (photoMenuNoEdit) {
+          try { return await tgSend(env, chatId, text, extra); } catch { return null; }
+        }
         try {
           const r = await tgEdit(env, chatId, msgId, text, extra, { preferCaption: isPhotoMsg });
           if (r?.ok) return r;
@@ -6786,7 +6820,7 @@ export default {
       if (path === "/api/license") return handleLicense(req, env);
       if (path === "/api/activate") return handleActivate(req, env);
       if (path.startsWith("/activate/")) return handleActivatePage(req, env, decodeURIComponent(path.split("/").pop() || ""));
-      if (path === "/api/trial") return handleTrial(req, env, ctx);
+      if (path === "/api/trial" || path === "/api/webapp/trial") return handleTrial(req, env, ctx);
       if (path === "/api/site/session") return handleSiteSession(req, env);
       if (path === "/api/site/promo") return handleSitePromo(req, env);
       if (path === "/api/telegram/proxies") return json(200, { count: 0, proxies: [] }, origin);

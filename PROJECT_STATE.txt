@@ -753,3 +753,12 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK.
 - Deploy: worker `taskovpn-edge` Version ID `e352f494-d04b-463d-82a6-73508a56aef0`.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (live-test: Auto ping + bot photo-menu buttons + trial 405)
+- Bug 1 (`cloudflare/worker.ts`, `buildIncyFeed`): profile `⚡ Auto · Приоритет` (main Auto) no longer includes external/public pool nodes in balancer/outbounds. It now uses only `proxy-alwaysdata` (Alwaysdata primary) plus optional reserve Alwaysdata/priority gateways from own pool. Keeps RU direct routing (`geoip:ru` + RU domains), tlshello fragmentation (`zapret-desync`), and encrypted Smart-DNS (`buildSmartDnsConfig`) so Auto starts/pings ~200-220ms like reserve.
+- Bug 2 (`cloudflare/worker.ts`, Telegram callback_query): `answerCallbackQuery` is called first. For photo-menu callbacks (`trial`, `get_trial`, `my_sub`, `sub`, `buy`, `ref`, `promo`, `faq`, `mine`) handler does NOT edit text on photo messages; it sends a new `sendMessage` response (prevents Telegram photo-message edit failure). Added `get_trial -> trial`, `my_sub/sub -> mine` aliases.
+- Bug 3 (`cloudflare/worker.ts`, `alwaysdata/vless-ws.js`): `/api/trial` and `/api/webapp/trial` both accept `GET/POST/OPTIONS` (OPTIONS handled globally + in handler; GET reads query params; POST reads JSON). No 405. `alwaysdata/vless-ws.js` proxy forwards original method/headers/body and ends request for GET/HEAD/OPTIONS.
+- Checks: `npx tsc --noEmit` (cloudflare) OK; `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK; `python scripts/check_text_hygiene.py` OK.
+- Deploy: worker `taskovpn-edge` Version ID `d907d8b8-9abf-48ba-a0ca-e9914393cae7` (https://taskovpn-edge.tabasaranbusinessman.workers.dev).
+- Probe evidence: `OPTIONS /api/trial => 204`; `POST /api/trial` returned `400` (not `405`) on live endpoint probe.
+- Safety: no secrets committed/logged; 4 VIP family m12 (3650d) untouched; sub/ untouched.

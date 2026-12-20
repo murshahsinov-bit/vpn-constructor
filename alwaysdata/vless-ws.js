@@ -436,7 +436,8 @@ function proxyToEdge(req, res) {
   });
 
   req.on('error', () => { try { upstream.destroy(); } catch (_) {} });
-  if (req.method === 'GET' || req.method === 'HEAD') {
+  const m = String(req.method || 'GET').toUpperCase();
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') {
     upstream.end();
   } else {
     req.pipe(upstream);
