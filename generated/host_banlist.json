@@ -1147,10 +1147,10 @@
     "last_fail": 1796573663
   },
   "136.148.83.70": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "142.228.52.45": {
     "fail_count": 2,
@@ -1266,10 +1266,10 @@
     "last_ok": 1797731059
   },
   "136.148.83.71": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "167.17.69.171": {
     "fail_count": 2,
@@ -1340,22 +1340,22 @@
     "last_fail": 1797665384
   },
   "oral.angelmh.cv": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "fr-tx.sbrf-cdn342.ru": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "yoshidoshi.shadoww345.ir": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "185.238.191.171": {
     "fail_count": 2,
@@ -1388,10 +1388,10 @@
     "last_fail": 1796573663
   },
   "216.106.185.158": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "216.106.187.170": {
     "fail_count": 2,
@@ -1453,10 +1453,10 @@
     "last_ok": 1797731059
   },
   "93.152.215.176": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "154.31.112.237": {
     "fail_count": 2,
@@ -2717,10 +2717,10 @@
     "last_ok": 1797507007
   },
   "104.16.80.73": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "kclx.eu.org": {
     "fail_count": 1,
@@ -2736,10 +2736,10 @@
     "last_fail": 1796574287
   },
   "104.18.15.19": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "172.66.44.100": {
     "fail_count": 2,
@@ -10331,10 +10331,10 @@
     "last_fail": 1797507215
   },
   "195.110.15.17": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "144.31.172.198": {
     "fail_count": 1,
@@ -10406,10 +10406,10 @@
     "last_fail": 1797443656
   },
   "185.198.247.241": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "104.17.72.206": {
     "fail_count": 2,
@@ -10468,10 +10468,10 @@
     "last_fail": 1797761556
   },
   "nanebaget.dpdns.org": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "ch2-0.00000065.kdns.fr": {
     "fail_count": 1,
@@ -16264,10 +16264,10 @@
     "last_fail": 1797720560
   },
   "92.6.221.155": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243,
     "last_ok": 1797652506
   },
   "177.3.88.104": {
@@ -16298,10 +16298,10 @@
     "last_fail": 1797622372
   },
   "vpnosiris-id-2.avngshop.ir": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243,
     "last_ok": 1797652506
   },
   "151.101.41.242": {
@@ -16375,18 +16375,18 @@
     "last_fail": 1797761556
   },
   "151.101.65.242": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
     "last_ok": 1797652506,
-    "last_fail": 1797761556
+    "last_fail": 1797764243
   },
   "ghosts-spasm.quick-cdn.net": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
     "last_ok": 1797636261,
-    "last_fail": 1797761556
+    "last_fail": 1797764243
   },
   "140.248.149.242": {
     "fail_count": 1,
@@ -16466,11 +16466,11 @@
     "last_fail": 1797761556
   },
   "48.102.8.126": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
     "last_ok": 1797665366,
-    "last_fail": 1797761556
+    "last_fail": 1797764243
   },
   "08027.sdwan.digitaldashcloud.com": {
     "fail_count": 2,
@@ -16526,10 +16526,10 @@
     "last_fail": 1797636261
   },
   "48.102.140.2": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556,
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243,
     "last_ok": 1797652506
   },
   "my001.dw.sh-cloudflare.sbs": {
@@ -18807,10 +18807,10 @@
     "last_fail": 1797731077
   },
   "cloudflare-ech.com": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "dl.online24net.ir": {
     "fail_count": 1,
@@ -18819,64 +18819,65 @@
     "last_fail": 1797761556
   },
   "104.21.219.160": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "104.21.6.186": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "104.24.0.1": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "104.19.49.72": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "v1.x99999999x-i.kdns.fr": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "cli3211.ch2-dlw31.wcloud.su": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "g8.j-9.de5.net": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "vprwnf.vasilej.work": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "rangers-lawyer-intend-journalist.trycloudflare.com": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "13.143.141.142": {
-    "fail_count": 1,
+    "fail_count": 0,
     "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "last_seen": 1797764243,
+    "last_fail": 1797761556,
+    "last_ok": 1797764243
   },
   "173.232.182.7": {
     "fail_count": 1,
@@ -18939,63 +18940,71 @@
     "last_fail": 1797761556
   },
   "5.175.136.248": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "cli3495.de2-vk6.wcloud.su": {
-    "fail_count": 1,
-    "banned_until": 0,
-    "last_seen": 1797761556,
-    "last_fail": 1797761556
+    "fail_count": 2,
+    "banned_until": 1797850643,
+    "last_seen": 1797764243,
+    "last_fail": 1797764243
   },
   "87.228.33.73": {
-    "fail_count": 3,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 6,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
   },
   "185.86.145.118": {
-    "fail_count": 18,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 36,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
   },
   "slimelk.com": {
-    "fail_count": 7,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 14,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
   },
   "79.174.92.101": {
-    "fail_count": 6,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 12,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
   },
   "186.246.48.85": {
-    "fail_count": 3,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 6,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
   },
   "66.90.90.163": {
-    "fail_count": 13,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 1,
+    "banned_until": 0,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259,
+    "last_ok": 1797764259
   },
   "87.242.94.131": {
-    "fail_count": 3,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 0,
+    "banned_until": 0,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259,
+    "last_ok": 1797764259
   },
   "smallyak.com": {
-    "fail_count": 13,
-    "banned_until": 1797847962,
-    "last_seen": 1797761562,
-    "last_fail": 1797761562
+    "fail_count": 26,
+    "banned_until": 1797850659,
+    "last_seen": 1797764259,
+    "last_fail": 1797764259
+  },
+  "176.108.243.97": {
+    "fail_count": 0,
+    "banned_until": 0,
+    "last_seen": 1797764259,
+    "last_ok": 1797764259
   }
 }

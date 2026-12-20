@@ -980,11 +980,11 @@ async function fetchSnapshotTelegramNodes(env: Env): Promise<Array<{link:string;
   }
 }
 
-async function fetchSnapshotWhitelistNodes(env: Env): Promise<Array<{link:string; latency_ms:number; rf_verified:boolean}>> {
+async function fetchSnapshotWhitelistNodes(env: Env): Promise<Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>> {
   try {
     const data = await fetchSnapshotData(env);
     const arr: any[] = Array.isArray((data as any)?.whitelist_nodes) ? (data as any).whitelist_nodes : [];
-    const out: Array<{link:string; latency_ms:number; rf_verified:boolean}> = [];
+    const out: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
     const seen = new Set<string>();
     for (const it of arr) {
       const link = String(it?.link || it?.uri || "").trim();
@@ -993,9 +993,16 @@ async function fetchSnapshotWhitelistNodes(env: Env): Promise<Array<{link:string
       if (seen.has(key)) continue;
       seen.add(key);
       const latency = Number(it?.latency_ms ?? 9999);
-      out.push({ link, latency_ms: Number.isFinite(latency) ? latency : 9999, rf_verified: it?.rf_verified === true });
+      out.push({
+        link,
+        latency_ms: Number.isFinite(latency) ? latency : 9999,
+        rf_verified: it?.rf_verified === true,
+        g204_ok: it?.g204_ok === true,
+        source_kind: String(it?.source_kind || ""),
+      });
     }
-    out.sort((a,b)=> (Number(!a.rf_verified) - Number(!b.rf_verified)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
+    // Prefer real HTTP 204-verified nodes, then rf_verified, then lower latency.
+    out.sort((a,b)=> (Number(!a.g204_ok) - Number(!b.g204_ok)) || (Number(!a.rf_verified) - Number(!b.rf_verified)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
     return out.slice(0, 30);
   } catch {
     return [];
@@ -2175,8 +2182,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const base = alwaysBase || parsedReserve || "";
     const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
     const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
+    const isOwnAlwaysdataLink = (link: string): boolean => {
+      try { return new URL(link.trim()).hostname.toLowerCase().endsWith("alwaysdata.net"); } catch { return /alwaysdata\.net/i.test(link); }
+    };
     const applyCdnBridge = (link: string): string => {
       if (!cdnBridgeHost) return link;
+      // Never rewrite external igareck nodes (they carry their own REALITY/WS masking).
+      if (!isOwnAlwaysdataLink(link)) return link;
       try {
         const u = new URL(link.trim());
         if (u.protocol.toLowerCase() !== "vless:") return link;
@@ -2198,35 +2210,35 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       // Mobile RF (MTS/MegaFon/T2): усиленная устойчивая маскировка трафика для iOS/INCY: fp=ios + alpn=http/1.1.
       const v1 = makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
       // Profile 2: Белые списки (Мобильный режим) — whitelist nodes from snapshot.
-      const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean}>);
-      const wlPick = wl.find(x => x.link.startsWith("vless://")) || wl[0];
+      const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
+      const wlPick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok) || wl.find(x => x.link.startsWith("vless://")) || wl[0];
       let v2 = "";
       if (wlPick && wlPick.link.startsWith("vless://")) {
-        v2 = makeVlessVariant(wlPick.link, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(wlPick.link, "/ws?mode=whitelist") });
-      } else if (wlPick && wlPick.link.startsWith("ss://")) {
+        // igareck nodes keep their original REALITY/WS masking params (no fp/sni/alpn rewrite).
+        v2 = renameLink(wlPick.link, names[1]);
+      } else if (wlPick && (wlPick.link.startsWith("ss://") || wlPick.link.startsWith("trojan://"))) {
         v2 = wlPick.link.split("#")[0] + "#" + encodeURIComponent(names[1]);
       } else {
         const fb = parsedReserve || alwaysBase || base;
-        v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
+        v2 = isOwnAlwaysdataLink(fb)
+          ? makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") })
+          : renameLink(fb, names[1]);
       }
       // Profile 3: Резервный путь — INCY drops wg:// from VLESS subscriptions, so ALWAYS emit vless:// here.
       // RF-safe reserve: route through tasko.alwaysdata.net/ws2 (Alwaysdata proxies WS to CF relay), bypassing *.workers.dev SNI blocks.
-      const reserveUuid = (() => {
-        try {
-          const src = String(alwaysdataFallback || priorityNode || base || "").trim();
-          const m = src.match(/^vless:\/\/([0-9a-fA-F-]{36})@/);
-          return m ? m[1] : "";
-        } catch { return ""; }
-      })();
+      // Profile 3: best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) in ORIGINAL form.
+      // Reserve fallback: our own Alwaysdata gateway (second path). No broken /ws2 -> workers.dev bridge.
+      const reservePick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok && String(x.source_kind||"").includes("black_mobile"))
+        || wl.find(x => x.link.startsWith("vless://") && x.g204_ok)
+        || wl.find(x => x.link.startsWith("vless://"));
       let v3 = "";
-      if (reserveUuid) {
-        v3 = `vless://${reserveUuid}@tasko.alwaysdata.net:443?encryption=none&security=tls&sni=tasko.alwaysdata.net&fp=ios&alpn=http%2F1.1&type=ws&host=tasko.alwaysdata.net&path=%2Fws2#${encodeURIComponent(names[2])}`;
+      if (reservePick && reservePick.link.startsWith("vless://")) {
+        v3 = renameLink(reservePick.link, names[2]);
       } else {
         const reserveBase = alwaysBase || parsedReserve || directGateway || base;
         v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
-        v3 = applyCdnBridge(v3);
       }
-      const out = [applyCdnBridge(v1), v2.startsWith("vless://") ? applyCdnBridge(v2) : v2, v3];
+      const out = [applyCdnBridge(v1), v2, v3];
       return out.filter(Boolean).join("\n") + "\n";
     }
     return "";
@@ -2247,14 +2259,17 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
   {
-    const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean}>);
-    const wlPick = wl.find(x => x.link.startsWith("vless://")) || wl[0] || null;
+    const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
+    const wlPick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok) || wl.find(x => x.link.startsWith("vless://")) || wl[0] || null;
     if (wlPick && wlPick.link.startsWith("vless://")) {
       const wlProxy = buildVlessOutboundFromLink(wlPick.link, "wl-proxy");
       if (wlProxy) {
+        const ownAlwaysdata = isOwnAlwaysdataLink(wlPick.link);
         (wlProxy as any).streamSettings = (wlProxy as any).streamSettings || {};
-        (wlProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-        const zapretOut: any = {
+        if (ownAlwaysdata) {
+          (wlProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        }
+        const zapretOut: any = ownAlwaysdata ? {
           tag: "zapret-desync",
           protocol: "freedom",
           settings: {
@@ -2264,13 +2279,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
               { type: "rand", packet: "20-40", delay: "10-20" },
             ],
           },
-        };
+        } : null;
         const cfg: any = {
           remarks: "⚪ Белые списки (Мобильный режим)",
           ps: "⚪ Белые списки (Мобильный режим)",
           log: { loglevel: "warning" },
           inbounds: [],
-          outbounds: [zapretOut, wlProxy, { tag: "direct", protocol: "freedom" }],
+          outbounds: [...(zapretOut ? [zapretOut] : []), wlProxy, { tag: "direct", protocol: "freedom" }],
           observatory: { subjectSelector: ["wl-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
           routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "wl-proxy" }] },
         };
@@ -2292,31 +2307,45 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 3) 🐢 Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
   {
     const name4 = "🐢 Резервный путь";
-    const reserveUuid = (() => {
-      try { const src = String(alwaysdataFallback || priorityNode || "").trim(); const m = src.match(/^vless:\/\/([0-9a-fA-F-]{36})@/); return m ? m[1] : ""; } catch { return ""; }
-    })();
-    const rfReserveLink = reserveUuid
-      ? `vless://${reserveUuid}@tasko.alwaysdata.net:443?encryption=none&security=tls&sni=tasko.alwaysdata.net&fp=ios&alpn=http%2F1.1&type=ws&host=tasko.alwaysdata.net&path=%2Fws2#${encodeURIComponent(name4)}`
-      : "";
-    const alwaysdataReserve = rfReserveLink || alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
-    const reserveFallbackBase = cfRelay || alwaysdataReserve || bypassBase || best || parsedPrimary || "";
-    const reserveBridge = (isPaid ? (emergencyNorm || alwaysdataReserve) : (alwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
+    // Best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) for reserve; Alwaysdata is fallback only.
+    const wlReserve = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
+    const igareckReserve = wlReserve.find(x => x.link.startsWith("vless://") && x.g204_ok && String(x.source_kind||"").includes("black_mobile"))
+      || wlReserve.find(x => x.link.startsWith("vless://") && x.g204_ok)
+      || wlReserve.find(x => x.link.startsWith("vless://"))
+      || null;
+    const ownAlwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
+    const reserveFallbackBase = ownAlwaysdataReserve || cfRelay || bypassBase || best || parsedPrimary || "";
+    const reserveBridge = (isPaid ? (emergencyNorm || ownAlwaysdataReserve) : (ownAlwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
 
     const pushAlwaysdataReserveFallback = () => {
-      if (!reserveFallbackBase) return;
-      const reserveOut = buildVlessOutboundFromLink(reserveFallbackBase, "tasko-reserve-proxy");
-      const relayOut = cfRelay && cfRelay !== reserveFallbackBase ? buildVlessOutboundFromLink(cfRelay, "cf-relay-3") : null;
+      // Prefer best HTTP(g204)-verified igareck node (original form). Fallback to own Alwaysdata gateway.
+      const primaryReserve = (igareckReserve && igareckReserve.link) ? igareckReserve.link : reserveFallbackBase;
+      if (!primaryReserve) return;
+      const reserveOut = buildVlessOutboundFromLink(primaryReserve, "igareck-reserve");
+      const ownFallback = (!igareckReserve && ownAlwaysdataReserve) ? ownAlwaysdataReserve : (igareckReserve ? ownAlwaysdataReserve : "");
+      const fallbackOut = ownFallback && ownFallback !== primaryReserve ? buildVlessOutboundFromLink(ownFallback, "alwaysdata-reserve") : null;
       if (reserveOut) {
-        (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
-        (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-        if (relayOut) {
-          (relayOut as any).streamSettings = (relayOut as any).streamSettings || {};
-          (relayOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        const primaryIsOwn = isOwnAlwaysdataLink(primaryReserve);
+        const outbounds: any[] = [];
+        const selector: string[] = ["igareck-reserve"];
+        if (primaryIsOwn) {
+          (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
+          (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+          outbounds.push({ tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } });
         }
-        const zapretOut2: any = { tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } };
-        const outbounds: any[] = [zapretOut2, reserveOut];
-        const selector = ["tasko-reserve-proxy"];
-        if (relayOut) { outbounds.push(relayOut); selector.push("cf-relay-3"); }
+        outbounds.push(reserveOut);
+        if (fallbackOut) {
+          const fbIsOwn = isOwnAlwaysdataLink(ownFallback);
+          if (fbIsOwn) {
+            (fallbackOut as any).streamSettings = (fallbackOut as any).streamSettings || {};
+            (fallbackOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+            if (!outbounds.find((o:any)=>o?.tag==="zapret-desync")) {
+              outbounds.unshift({ tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } });
+            }
+          }
+          outbounds.push(fallbackOut);
+          selector.push("alwaysdata-reserve");
+        }
         outbounds.push({ tag: "direct", protocol: "freedom" });
         const cfg: any = {
           remarks: name4, ps: name4, log: { loglevel: "warning" }, inbounds: [], outbounds,
@@ -2325,11 +2354,14 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         };
         pushUnique(JSON.stringify(cfg) + "#" + name4);
       } else {
-        pushUnique(renameLink(reserveFallbackBase, name4));
+        pushUnique(renameLink(primaryReserve, name4));
       }
     };
 
-    if (warp) {
+    if (igareckReserve && igareckReserve.g204_ok && igareckReserve.link.startsWith("vless://")) {
+      // Primary: best g204-verified igareck node (original form). Fallback: own Alwaysdata second path.
+      pushAlwaysdataReserveFallback();
+    } else if (warp) {
       const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
       if (warpOut) {
         const zapretOut: any = { tag: 'zapret-desync', protocol: 'freedom', settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '10-20', maxSplit: '100' }, noises: [{ type: 'rand', packet: '10-20', delay: '10-20' }] } };

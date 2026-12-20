@@ -1,14 +1,41 @@
 {
-  "updated_at": "2026-12-20T10:12:36.478328Z",
-  "total_sources": 24,
+  "updated_at": "2026-12-20T10:57:23.327964Z",
+  "total_sources": 20,
   "sources": [
     {
       "name": "liketolivefree/kobabi/sub_all",
       "url": "https://raw.githubusercontent.com/liketolivefree/kobabi/main/sub_all.txt",
       "kind": "general",
       "candidate_hosts": 232,
-      "tls_passed_count": 103,
+      "tls_passed_count": 104,
       "selected_count": 12,
+      "rf_verified_count": 0
+    },
+    {
+      "name": "aggregator:whitelist.txt",
+      "url": "https://raw.githubusercontent.com/rom5n/whitelist-download/main/whitelist.txt",
+      "kind": "whitelist",
+      "candidate_hosts": 0,
+      "tls_passed_count": 11,
+      "selected_count": 11,
+      "rf_verified_count": 0
+    },
+    {
+      "name": "igareck:Vless-Reality-White-Lists-Rus-Mobile.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
+      "kind": "whitelist",
+      "candidate_hosts": 0,
+      "tls_passed_count": 11,
+      "selected_count": 11,
+      "rf_verified_count": 0
+    },
+    {
+      "name": "igareck:WHITE-CIDR-RU-checked.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
+      "kind": "whitelist",
+      "candidate_hosts": 0,
+      "tls_passed_count": 11,
+      "selected_count": 11,
       "rf_verified_count": 0
     },
     {
@@ -18,33 +45,6 @@
       "candidate_hosts": 127,
       "tls_passed_count": 25,
       "selected_count": 9,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "aggregator:whitelist.txt",
-      "url": "https://raw.githubusercontent.com/rom5n/whitelist-download/main/whitelist.txt",
-      "kind": "whitelist",
-      "candidate_hosts": 0,
-      "tls_passed_count": 8,
-      "selected_count": 8,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "igareck:Vless-Reality-White-Lists-Rus-Mobile.txt",
-      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
-      "kind": "whitelist",
-      "candidate_hosts": 0,
-      "tls_passed_count": 8,
-      "selected_count": 8,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "igareck:WHITE-CIDR-RU-checked.txt",
-      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
-      "kind": "whitelist",
-      "candidate_hosts": 0,
-      "tls_passed_count": 8,
-      "selected_count": 8,
       "rf_verified_count": 0
     },
     {
@@ -63,24 +63,6 @@
       "candidate_hosts": 24,
       "tls_passed_count": 3,
       "selected_count": 2,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "Hidashimora/free-vpn-anti-rkn/latest",
-      "url": "https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/30.txt",
-      "kind": "general",
-      "candidate_hosts": 24,
-      "tls_passed_count": 0,
-      "selected_count": 0,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "MatinGhanbari/v2ray-configs/all",
-      "url": "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt",
-      "kind": "general",
-      "candidate_hosts": 18,
-      "tls_passed_count": 0,
-      "selected_count": 0,
       "rf_verified_count": 0
     },
     {
@@ -120,20 +102,11 @@
       "rf_verified_count": 0
     },
     {
-      "name": "barry-far/V2ray-Config/trojan",
-      "url": "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/trojan.txt",
-      "kind": "general",
-      "candidate_hosts": 103,
-      "tls_passed_count": 0,
-      "selected_count": 0,
-      "rf_verified_count": 0
-    },
-    {
       "name": "igareck/vpn-configs-for-russia/BLACK_VLESS_RUS",
       "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
       "kind": "general",
       "candidate_hosts": 125,
-      "tls_passed_count": 14,
+      "tls_passed_count": 15,
       "selected_count": 0,
       "rf_verified_count": 0
     },
@@ -161,15 +134,6 @@
       "kind": "general",
       "candidate_hosts": 17,
       "tls_passed_count": 3,
-      "selected_count": 0,
-      "rf_verified_count": 0
-    },
-    {
-      "name": "peasoft/NoMoreWalls/list_raw",
-      "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
-      "kind": "general",
-      "candidate_hosts": 72,
-      "tls_passed_count": 0,
       "selected_count": 0,
       "rf_verified_count": 0
     },

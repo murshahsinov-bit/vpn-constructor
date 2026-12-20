@@ -215,10 +215,21 @@ def pick_cdn_bridge_host() -> str:
     return host
 
 
+def is_own_alwaysdata_link(link: str) -> bool:
+    try:
+        host = (urlsplit((link or "").strip()).hostname or "").lower()
+        return host.endswith("alwaysdata.net")
+    except Exception:
+        return "alwaysdata.net" in (link or "").lower()
+
+
 def apply_cdn_bridge(link: str, bridge_host: str) -> str:
     """Proxy a VLESS+WS link through Cloudflare CDN bridge (clean SNI)."""
     bridge_host = (bridge_host or "").strip()
     if not bridge_host:
+        return link
+    # Never rewrite external igareck nodes (they carry their own masking/params).
+    if not is_own_alwaysdata_link(link):
         return link
     try:
         p = urlsplit(link.strip())
@@ -286,14 +297,57 @@ def main():
     wl_link = pick_whitelist_link(data)
     free_base = (links[0] if links else "") or (emergency[0] if emergency else "") or base
     wl_base = wl_link or free_base
-    whitelist_entry = make_vless_variant(wl_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "whitelist"})
+    # External igareck nodes: keep original sni/fp/alpn/path/masking; rename only.
+    if wl_base and not is_own_alwaysdata_link(wl_base):
+        whitelist_entry = rename(wl_base, NAMES[1])
+    else:
+        whitelist_entry = make_vless_variant(wl_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "whitelist"})
 
-    reserve_link = reserve_warp or reserve_base
-    if reserve_warp:
+    # Reserve: best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) in original form.
+    # Fallback: own Alwaysdata second path (stable). No broken /ws2 -> workers.dev bridge.
+    reserve_igareck = ""
+    wl_arr = data.get("whitelist_nodes") if isinstance(data, dict) else None
+    if isinstance(wl_arr, list):
+        # Prefer g204-verified node from BLACK_VLESS_RUS_mobile supplement.
+        for prefer_black_mobile in (True, False):
+            for it in wl_arr:
+                if not isinstance(it, dict):
+                    continue
+                lnk = str(it.get("link") or it.get("uri") or "").strip()
+                if not lnk.startswith("vless://") or is_placeholder(lnk):
+                    continue
+                if it.get("g204_ok") is not True:
+                    continue
+                is_black = "black_mobile" in str(it.get("source_kind") or "").lower()
+                if prefer_black_mobile and not is_black:
+                    continue
+                reserve_igareck = lnk
+                break
+            if reserve_igareck:
+                break
+    if not reserve_igareck:
+        # fallback: first g204-ok vless from snapshot items
+        items = data.get("items") if isinstance(data, dict) else None
+        if isinstance(items, list):
+            for it in items:
+                if not isinstance(it, dict) or it.get("g204_ok") is not True:
+                    continue
+                lnk = str(it.get("uri") or it.get("link") or "").strip()
+                if lnk.startswith("vless://") and not is_placeholder(lnk):
+                    reserve_igareck = lnk
+                    break
+
+    if reserve_igareck:
+        reserve_entry = rename(reserve_igareck, NAMES[2])
+    elif reserve_warp:
         # WARP is a WireGuard link; emit as-is (private/local build only).
         reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[2], safe="")
     else:
-        reserve_entry = make_vless_variant(reserve_link, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
+        reserve_link = reserve_base
+        if is_own_alwaysdata_link(reserve_link):
+            reserve_entry = make_vless_variant(reserve_link, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
+        else:
+            reserve_entry = rename(reserve_link, NAMES[2]) if reserve_link else ""
 
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),

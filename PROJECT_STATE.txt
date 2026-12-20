@@ -651,3 +651,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - Alwaysdata vless-ws.js: /ws2 WS upgrade transparently proxied to CF relay (bypasses RF *.workers.dev SNI block). Requires Alwaysdata Restart to load new vless-ws.js.
 - Worker feed: reserve profile emits RF-safe vless://@tasko.alwaysdata.net:443 ... path=/ws2 (UUID derived from priority link at runtime, not hardcoded). Whitelist profile falls back to live node when whitelist_nodes empty.
 - Local `python scripts/build_free_snapshot.py` started for igareck whitelist refresh (background). Worker deployed (Version ID bbdb28d1-74c6-4e3c-b002-bc05552fe84d).
+
+## Update 2026-12-20 (igareck no-rewrite + g204 reserve/whitelist)
+- build_free_snapshot.py: Xray g204 validation no longer applies sockopt.fragment/tlshello to external igareck nodes; tlshello fragment kept ONLY for own Alwaysdata VLESS+WS+TLS gateway. External nodes validated in original form (no sni/fp/alpn rewrite).
+- build_free_snapshot.py whitelist: when strict CIDR whitelist returns g204=0, supplement with best g204-verified igareck BLACK_VLESS_RUS_mobile nodes (original), placed first.
+- cloudflare/worker.ts: external igareck nodes passed/renamed only (no fp/sni/alpn/path rewrite; no cdn-bridge rewrite). vlessOnly+JSON whitelist uses g204-verified igareck in original form.
+- Reserve profile (`🐢 Резервный путь`) switched to best g204-verified igareck (BLACK_VLESS_RUS_mobile) in original form, with fallback to own Alwaysdata second path. Removed broken /ws2 -> workers.dev reserve bridge.
+- scripts/build_static_incy_feed.py aligned: rename-only for external igareck; reserve prefers g204-verified igareck BLACK_VLESS_RUS_mobile; cdn-bridge skipped for non-Alwaysdata.
+- Local build: `python scripts/build_free_snapshot.py` => 20 links, whitelist 11 (g204=11). Checks: `npx tsc --noEmit` (cloudflare) OK, `python scripts/check_text_hygiene.py` OK, `node --check site/webapp/app.js` OK, `python -m py_compile ...` OK.
+- Deployed: worker taskovpn-edge Version ID a22d346f-bc18-4172-84f2-2c2263f65e5e.
+- Safety: no secrets committed/logged; sub/ not deleted; 4 VIP family m12 (3650d) untouched.

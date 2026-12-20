@@ -1376,7 +1376,14 @@ def _build_xray_config(node: dict[str, Any], socks_port: int) -> dict[str, Any] 
     net = str(node.get("network") or "tcp").lower()
     if sec not in {"tls", "reality"}:
         return None
-    stream: dict[str, Any] = {"network": net, "security": sec, "sockopt": {"dialerProxy": "fragment"}}
+    host_l = str(node.get("host") or "").lower()
+    # Keep tlshello fragmentation ONLY for our own Alwaysdata gateway (VLESS+WS+TLS).
+    # External igareck nodes (REALITY/WS/gRPC) already carry their own masking and must be
+    # validated/passed through in original form (no sockopt.fragment, no sni/fp/alpn rewrites).
+    own_alwaysdata_ws_tls = ("alwaysdata.net" in host_l) and sec == "tls" and net == "ws"
+    stream: dict[str, Any] = {"network": net, "security": sec}
+    if own_alwaysdata_ws_tls:
+        stream["sockopt"] = {"dialerProxy": "fragment"}
     if sec == "reality":
         pbk = str(node.get("pbk") or node.get("publicKey") or "").strip()
         if not pbk:
@@ -1422,18 +1429,21 @@ def _build_xray_config(node: dict[str, Any], socks_port: int) -> dict[str, Any] 
             "settings": {"vnext": [{"address": node["host"], "port": int(node["port"]), "users": [user]}]},
             "streamSettings": stream,
         }
-    # Standard TASKO VPN / INCY masking: dialerProxy->fragment, tlshello fragmentation 1-3, 10-20ms.
-    fragment_out = {
-        "protocol": "freedom", "tag": "fragment",
-        "settings": {
-            "fragment": {"packets": frag_packets, "length": "1-3", "interval": "10-20", "maxSplit": "100"},
-            "noises": [{"type": "rand", "packet": "10-20", "delay": "10-20"}],
-        },
-    }
+    outbounds: list[dict[str, Any]] = [proxy]
+    if own_alwaysdata_ws_tls:
+        # Standard TASKO masking for own Alwaysdata gateway only.
+        outbounds.append({
+            "protocol": "freedom", "tag": "fragment",
+            "settings": {
+                "fragment": {"packets": frag_packets, "length": "1-3", "interval": "10-20", "maxSplit": "100"},
+                "noises": [{"type": "rand", "packet": "10-20", "delay": "10-20"}],
+            },
+        })
+    outbounds.append({"protocol": "freedom", "tag": "direct"})
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [{"listen": "127.0.0.1", "port": socks_port, "protocol": "socks", "settings": {"udp": False}, "tag": "socks-in"}],
-        "outbounds": [proxy, fragment_out, {"protocol": "freedom", "tag": "direct"}],
+        "outbounds": outbounds,
         "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "inboundTag": ["socks-in"], "outboundTag": "proxy"}]},
     }
 
@@ -2189,9 +2199,59 @@ def build_snapshot(
                 except Exception as _e:
                     print(f"[whitelist] g204 failed: {_e}", flush=True)
                     wl_g204 = []
-            wl_final = wl_g204 if wl_g204 else wl_selected
             wl_g204_set = set(wl_g204)
-            for l in wl_final[:60]:
+
+            # If strict CIDR/whitelist nodes returned g204=0 in normal network, supplement with
+            # best g204-verified nodes from igareck:BLACK_VLESS_RUS_mobile.txt (original form).
+            supplement: list[tuple[str, float | None]] = []
+            if not wl_g204:
+                black_mobile_hosts: set[str] = set()
+                for k, hs in source_host_map.items():
+                    if "BLACK_VLESS_RUS_mobile" in str(k):
+                        black_mobile_hosts |= {h for h in hs if h}
+                tls_fb_set = set(tls_fallback_selected)
+                seen_sup: set[str] = set()
+                # Prefer already-g204-verified general-pool nodes from BLACK_VLESS_RUS_mobile.
+                for link in selected:
+                    if link in tls_fb_set:
+                        continue
+                    host, _port, _sni = extract_host_port_sni(link) or ("", 0, "")
+                    if black_mobile_hosts and host not in black_mobile_hosts:
+                        continue
+                    key = link.split("#", 1)[0]
+                    if key in seen_sup:
+                        continue
+                    seen_sup.add(key)
+                    supplement.append((link, latencies.get(link)))
+                # If host-map matching failed (e.g. source_host_map missing), fall back to top g204-verified general nodes.
+                if not supplement:
+                    for link in selected:
+                        if link in tls_fb_set:
+                            continue
+                        key = link.split("#", 1)[0]
+                        if key in seen_sup:
+                            continue
+                        seen_sup.add(key)
+                        supplement.append((link, latencies.get(link)))
+                        if len(supplement) >= 10:
+                            break
+                supplement = supplement[:15]
+                print(f"[whitelist] g204=0 for strict whitelist; supplementing with {len(supplement)} g204-verified igareck BLACK_VLESS_RUS_mobile/general nodes", flush=True)
+
+            wl_final = wl_g204 if wl_g204 else wl_selected
+            # When strict whitelist had no g204, put g204-verified supplement first so clients pick a working node.
+            first_list: list[tuple[str, float | None, bool, str]] = []
+            second_list: list[tuple[str, float | None, bool, str]] = []
+            if supplement:
+                for l, lat in supplement:
+                    first_list.append((l, lat, True, "whitelist_supplement_black_mobile"))
+                for l in wl_final[:60]:
+                    second_list.append((l, wl_lat.get(l), l in wl_g204_set, "whitelist"))
+            else:
+                for l in wl_final[:60]:
+                    first_list.append((l, wl_lat.get(l), l in wl_g204_set, "whitelist"))
+
+            for l, lat, gok, kind in (first_list + second_list):
                 host, port, _sni = extract_host_port_sni(l) or ("", 0, "")
                 cc = geo_country_code(host) if host else ""
                 whitelist_nodes.append({
@@ -2201,12 +2261,12 @@ def build_snapshot(
                     "port": port,
                     "country": cc or "",
                     "country_name": COUNTRY_BY_CODE.get(cc, cc) if cc else "",
-                    "latency_ms": wl_lat.get(l),
-                    "g204_ok": l in wl_g204_set,
+                    "latency_ms": lat,
+                    "g204_ok": gok,
                     "rf_verified": False,
-                    "source_kind": "whitelist",
+                    "source_kind": kind,
                 })
-            print(f"[whitelist] selected={len(whitelist_nodes)} (g204={len(wl_g204)} tls={len(wl_selected)} candidates={len(wl_links)})", flush=True)
+            print(f"[whitelist] selected={len(whitelist_nodes)} (g204={len(wl_g204)} tls={len(wl_selected)} candidates={len(wl_links)} supplement={len(supplement)})", flush=True)
         status["whitelist_candidates"] = len(wl_links)
         status["whitelist_selected"] = len(whitelist_nodes)
     except Exception as e:
