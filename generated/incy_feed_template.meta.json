@@ -1,7 +1,7 @@
 {
-  "profiles": 4,
+  "profiles": 3,
   "source": "scripts/build_static_incy_feed.py",
   "out": "sub/incy.txt",
-  "format": "vless+socks+wireguard",
-  "notes": "4 profiles for static jsDelivr fallback. Profile 1 vless (Auto). Profile 2 socks5/WARP/free (Telegram-only, no Alwaysdata). Profile 3 strict vless. Profile 4 reserve. Base prefers Alwaysdata priority gateway for non-TG profiles."
+  "format": "vless+wireguard",
+  "notes": "3 profiles for static jsDelivr fallback. 1) Auto Priority (DPI masking, all-in-one). 2) White lists (Mobile mode) from whitelist_nodes for strict mobile restrictions. 3) Reserve (WARP/Alwaysdata fallback). Base prefers Alwaysdata priority gateway."
 }
