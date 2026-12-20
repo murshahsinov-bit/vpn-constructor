@@ -642,4 +642,6 @@ ode --check alwaysdata/vless-ws.js OK.
 - 3rd CF account token verified active (token/ID not stored in repo).
 - cloudflare-relay/ created (VLESS-over-WS + /health, UUID from env secret) and deployed as taskovpn-relay-3 on 3rd account workers.dev (subdomain active). /health check from this machine was blocked by local TLS/network, but deploy succeeded.
 - Main worker reserve profile now supports CF_RELAY_VLESS_LINK (double reserve: Alwaysdata + CF Relay 3 when configured). Main worker deployed (Version ID b68832f5-d52a-49a2-8b93-fd55dafd22e6).
-- Blockers left for manual/secret setup: set VLESS_UUID secret on relay (same as Alwaysdata) and set CF_RELAY_VLESS_LINK secret on main worker; do not commit secrets.
+- Alwaysdata: admin login confirmed in browser, VLESS_UUID found in site env (not recorded), site Restart clicked; https://tasko.alwaysdata.net/health => ok.
+- Main worker: CF_RELAY_VLESS_LINK secret set (success). Relay: VLESS_UUID secret NOT set because 3rd-account API token lacks secret-write permission (deploy worked; secret endpoints denied). Relay /health local check from this machine failed due TLS/network; deploy is live.
+- Blocker: set VLESS_UUID secret on taskovpn-relay-3 (same as Alwaysdata) using a token with Workers Scripts secret edit permission / dashboard, then verify /health.
