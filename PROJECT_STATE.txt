@@ -715,3 +715,15 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` EXIT:0.
 - Deploy: worker `taskovpn-edge` Version ID `888f6203-4272-4761-a702-a006583fe3ad`.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (live latency probe 10m cache + all real countries + AUTO fix)
+- `cloudflare/src/dynamic_pools.ts`: added `probeNodesLatency()` — parallel TCP connect probe via `cloudflare:sockets` (`connect({hostname,port})`), per-node timeout 1200ms, `Promise.allSettled`, single parallel wave (total <= ~1.5s). Probed result cached in `caches.default` for 10 minutes (`CACHE_TTL_SEC=600`).
+  - Dead/unresponsive nodes (>1200ms / no connect) are dropped from whitelist and country pools.
+  - Whitelist and each country links sorted by ascending `latencyMs` (fastest first).
+  - `detectCountryFromRemark()` expanded with city/IATA/TLD hints (Frankfurt/FRA, Amsterdam/AMS, Helsinki/HEL, Stockholm/STO, Warsaw/WAW, Paris, London/LON, Istanbul/IST, Almaty, Riga, Tallinn, Vilnius, Vienna/VIE, Zurich/ZRH, Prague/PRG, Sofia, Bucharest, Tokyo, Singapore, Ashburn/New York/Dallas/LA, etc.) to map more nodes to real countries.
+  - `ZZ/Другие` not emitted as a separate country profile; all live links (including ZZ) exposed as `allLiveLinks` for AUTO pool.
+- `cloudflare/worker.ts`: removed top-6 country limit — all real countries with >=1 live node are emitted (one leastPing profile per country). `⚡ АВТО` uses `allLiveLinks` (live sorted) and places `proxy-alwaysdata` first in outbounds + balancer selector; whitelist/countries use fastest-first node order with Alwaysdata fallback last (to avoid `n/a`).
+- Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` EXIT:0.
+- Deploy: worker `taskovpn-edge` Version ID `19ad4c27-98ef-42b8-aafa-19fda1206bff`.
+- Note: live INCY ping UI not verified from this environment (no INCY device here); structural fixes deployed as requested.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.

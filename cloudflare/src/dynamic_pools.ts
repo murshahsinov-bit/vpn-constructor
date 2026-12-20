@@ -2,12 +2,29 @@
  * Dynamic VLESS pool collector (fast, edge-friendly).
  *
  * Fetches fresh ready-to-use vless:// nodes from trusted RF repos via a
- * 4-mirror cascade, caches the result in Cloudflare caches.default for 15 min,
- * and groups nodes by country (auto-detected from remark flag/code/name).
+ * 4-mirror cascade, probes node liveness/latency in parallel (CF sockets,
+ * 1200ms timeout), caches result in Cloudflare caches.default for 10 min,
+ * and groups nodes by country (auto-detected from remark flag/code/name/city).
  *
  * IMPORTANT: never rewrite technical params of external vless:// links
  * (sni, pbk, sid, fp, type, path, security, ...). Only the #remark is renamed.
  */
+
+// cloudflare:sockets is available in Workers runtime (used for fast TCP latency probe)
+type CfSocket = { opened: Promise<unknown>; close: () => Promise<void> };
+type CfConnect = (opts: { hostname: string; port: number }) => CfSocket;
+let _cfConnect: CfConnect | null | undefined;
+async function getCfConnect(): Promise<CfConnect | null> {
+  if (_cfConnect !== undefined) return _cfConnect;
+  try {
+    // @ts-ignore - module exists only in Workers runtime
+    const mod: any = await import("cloudflare:sockets");
+    _cfConnect = typeof mod?.connect === "function" ? (mod.connect as CfConnect) : null;
+  } catch {
+    _cfConnect = null;
+  }
+  return _cfConnect;
+}
 
 export type DynamicCountryPool = {
   code: string; // ISO-like upper-case code (e.g. DE) or "ZZ" for unknown
@@ -20,16 +37,19 @@ export type DynamicPoolsResult = {
   ok: boolean;
   fetchedAt: string;
   cache: "HIT" | "MISS" | "BYPASS";
-  whitelist: string[]; // RF -> world whitelist (vless://), unique
-  countries: DynamicCountryPool[]; // grouped general pool, sorted desc by links count
+  whitelist: string[]; // RF -> world whitelist (vless://), unique, live, sorted by latency
+  countries: DynamicCountryPool[]; // grouped general pool, real countries only (no ZZ group), sorted by best latency
+  allLiveLinks: string[]; // all live general-pool links (including ZZ) sorted by latency, for AUTO pool
   sources: { url: string; ok: boolean; count: number; via?: string }[];
 };
 
 type FetchCtx = { waitUntil?: (p: Promise<unknown>) => void } | ExecutionContext | undefined;
 
-const CACHE_TTL_SEC = 15 * 60; // 15 minutes
-const CACHE_KEY = "https://dynamic-pools.tasko.internal/v1/countries.json";
+const CACHE_TTL_SEC = 10 * 60; // 10 minutes
+const CACHE_KEY = "https://dynamic-pools.tasko.internal/v2/countries.json";
 const FETCH_TIMEOUT_MS = 3500;
+const PROBE_TIMEOUT_MS = 1200;
+const PROBE_BATCH = 25;
 
 const MIRROR_PREFIXES = [
   "https://raw.githubusercontent.com/",
@@ -40,15 +60,15 @@ const MIRROR_PREFIXES = [
 
 // Source files (repo-relative). Each is fetched through the mirror cascade.
 const WHITELIST_FILES: Array<{ repo: string; path: string; limit: number }> = [
-  { repo: "igareck/vpn-configs-for-russia", path: "Vless-Reality-White-Lists-Rus-Mobile.txt", limit: 15 },
-  { repo: "igareck/vpn-configs-for-russia", path: "WHITE-CIDR-RU-checked.txt", limit: 15 },
+  { repo: "igareck/vpn-configs-for-russia", path: "Vless-Reality-White-Lists-Rus-Mobile.txt", limit: 20 },
+  { repo: "igareck/vpn-configs-for-russia", path: "WHITE-CIDR-RU-checked.txt", limit: 20 },
 ];
 
 const GENERAL_FILES: Array<{ repo: string; path: string; limit: number }> = [
-  { repo: "igareck/vpn-configs-for-russia", path: "BLACK_VLESS_RUS_mobile.txt", limit: 60 },
-  { repo: "kort0881/vpn-vless-configs-russia", path: "output/vless.txt", limit: 40 },
-  { repo: "aviamastersgh/vpn-free-russia", path: "verified_configs.txt", limit: 40 },
-  { repo: "aviamastersgh/vpn-free-russia", path: "ru_configs.txt", limit: 20 },
+  { repo: "igareck/vpn-configs-for-russia", path: "BLACK_VLESS_RUS_mobile.txt", limit: 80 },
+  { repo: "kort0881/vpn-vless-configs-russia", path: "output/vless.txt", limit: 60 },
+  { repo: "aviamastersgh/vpn-free-russia", path: "verified_configs.txt", limit: 60 },
+  { repo: "aviamastersgh/vpn-free-russia", path: "ru_configs.txt", limit: 40 },
 ];
 
 const FLAG_RE = /\uD83C[\uDDE6-\uDDFF]\uD83C[\uDDE6-\uDDFF]/u;
@@ -69,111 +89,84 @@ function codeToFlag(code: string): string {
 }
 
 const CODE_TO_NAME_RU: Record<string, string> = {
-  DE: "Германия",
-  NL: "Нидерланды",
-  FI: "Финляндия",
-  US: "США",
-  SE: "Швеция",
-  EE: "Эстония",
-  LV: "Латвия",
-  LT: "Литва",
-  PL: "Польша",
-  TR: "Турция",
-  KZ: "Казахстан",
-  GB: "Великобритания",
-  UK: "Великобритания",
-  FR: "Франция",
-  CH: "Швейцария",
-  AT: "Австрия",
-  CZ: "Чехия",
-  JP: "Япония",
-  SG: "Сингапур",
-  HK: "Гонконг",
-  CA: "Канада",
-  RU: "Россия",
-  UA: "Украина",
-  RO: "Румыния",
-  BG: "Болгария",
-  HU: "Венгрия",
-  ES: "Испания",
-  IT: "Италия",
-  NO: "Норвегия",
-  DK: "Дания",
-  IE: "Ирландия",
-  PT: "Португалия",
-  IN: "Индия",
-  KR: "Корея",
-  AU: "Австралия",
-  BR: "Бразилия",
-  AE: "ОАЭ",
-  IL: "Израиль",
-  AM: "Армения",
-  GE: "Грузия",
-  MD: "Молдова",
-  CY: "Кипр",
-  SK: "Словакия",
-  SI: "Словения",
-  HR: "Хорватия",
-  RS: "Сербия",
-  IS: "Исландия",
-  BE: "Бельгия",
-  LU: "Люксембург",
-  GR: "Греция",
-  TH: "Таиланд",
-  VN: "Вьетнам",
-  ID: "Индонезия",
-  MY: "Малайзия",
-  ZA: "ЮАР",
+  DE: "Германия", NL: "Нидерланды", FI: "Финляндия", US: "США", SE: "Швеция",
+  EE: "Эстония", LV: "Латвия", LT: "Литва", PL: "Польша", TR: "Турция",
+  KZ: "Казахстан", GB: "Великобритания", UK: "Великобритания", FR: "Франция",
+  CH: "Швейцария", AT: "Австрия", CZ: "Чехия", JP: "Япония", SG: "Сингапур",
+  HK: "Гонконг", CA: "Канада", RU: "Россия", UA: "Украина", RO: "Румыния",
+  BG: "Болгария", HU: "Венгрия", ES: "Испания", IT: "Италия", NO: "Норвегия",
+  DK: "Дания", IE: "Ирландия", PT: "Португалия", IN: "Индия", KR: "Корея",
+  AU: "Австралия", BR: "Бразилия", AE: "ОАЭ", IL: "Израиль", AM: "Армения",
+  GE: "Грузия", MD: "Молдова", CY: "Кипр", SK: "Словакия", SI: "Словения",
+  HR: "Хорватия", RS: "Сербия", IS: "Исландия", BE: "Бельгия", LU: "Люксембург",
+  GR: "Греция", TH: "Таиланд", VN: "Вьетнам", ID: "Индонезия", MY: "Малайзия",
+  ZA: "ЮАР", MX: "Мексика", AR: "Аргентина", CL: "Чили", CO: "Колумбия",
+  NZ: "Новая Зеландия", TW: "Тайвань",
 };
 
 // Text hints -> code. Order matters (more specific first).
 const TEXT_HINTS: Array<{ re: RegExp; code: string }> = [
-  { re: /\b(germany|deutschland|германи[яи]|немец)/iu, code: "DE" },
-  { re: /\b(netherlands|holland|нидерланд|голланд|амстердам|amsterdam)/iu, code: "NL" },
-  { re: /\b(finland|финлянди|финск|хельсинк|helsinki)/iu, code: "FI" },
-  { re: /\b(united states|usa\b|u\.s\.a|америк|сша|new york|los angeles|chicago|dallas|miami|seattle)/iu, code: "US" },
-  { re: /\b(sweden|швеци|шведск|stockholm)/iu, code: "SE" },
-  { re: /\b(estonia|эстони|таллин|tallinn)/iu, code: "EE" },
-  { re: /\b(latvia|латви|рига|riga)/iu, code: "LV" },
-  { re: /\b(lithuania|литв|вильнюс|vilnius)/iu, code: "LT" },
-  { re: /\b(poland|польш|польск|warsaw|krakow)/iu, code: "PL" },
-  { re: /\b(turkey|turkiye|турци|турецк|istanbul)/iu, code: "TR" },
-  { re: /\b(kazakhstan|казах|алмат|astana)/iu, code: "KZ" },
-  { re: /\b(united kingdom|\buk\b|britain|england|великобрит|англи|лондон|london)/iu, code: "GB" },
-  { re: /\b(france|франци|француз|paris)/iu, code: "FR" },
-  { re: /\b(switzerland|швейцар|zurich|geneva)/iu, code: "CH" },
-  { re: /\b(austria|австри|vienna|wien)/iu, code: "AT" },
-  { re: /\b(czech|чехи|праг|prague)/iu, code: "CZ" },
-  { re: /\b(japan|япони|токи|tokyo)/iu, code: "JP" },
-  { re: /\b(singapore|сингапур)/iu, code: "SG" },
-  { re: /\b(hong\s*kong|гонконг|\bhk\b)/iu, code: "HK" },
-  { re: /\b(canada|канад|toronto|montreal|vancouver)/iu, code: "CA" },
-  { re: /\b(russia|росси|москв|moscow|petersburg)/iu, code: "RU" },
-  { re: /\b(ukraine|украин|kyiv|kiev)/iu, code: "UA" },
-  { re: /\b(romania|румын|bucharest)/iu, code: "RO" },
-  { re: /\b(bulgaria|болгар|sofia)/iu, code: "BG" },
-  { re: /\b(hungary|венгр|budapest)/iu, code: "HU" },
-  { re: /\b(spain|испан|madrid|barcelona)/iu, code: "ES" },
-  { re: /\b(italy|итали|milan|rome)/iu, code: "IT" },
-  { re: /\b(norway|норвег|oslo)/iu, code: "NO" },
-  { re: /\b(denmark|дани[яи]|датск|copenhagen)/iu, code: "DK" },
-  { re: /\b(ireland|ирланд|dublin)/iu, code: "IE" },
-  { re: /\b(portugal|португал|lisbon)/iu, code: "PT" },
-  { re: /\b(india|инди[яи]|mumbai)/iu, code: "IN" },
-  { re: /\b(korea|коре[яи]|seoul)/iu, code: "KR" },
-  { re: /\b(australia|австрали|sydney)/iu, code: "AU" },
-  { re: /\b(brazil|бразил|sao paulo)/iu, code: "BR" },
-  { re: /\b(emirates|дуба[йи]|араб|dubai|\buae\b)/iu, code: "AE" },
-  { re: /\b(israel|израил|tel aviv)/iu, code: "IL" },
-  { re: /\b(armenia|армени|yerevan)/iu, code: "AM" },
-  { re: /\b(georgia|грузи|tbilisi)/iu, code: "GE" },
-  { re: /\b(moldova|молдав|chisinau)/iu, code: "MD" },
+  { re: /\b(germany|deutschland|германи[яи]|немец|frankfurt|fra\b|berlin|munich|dusseldorf|duesseldorf|nuremberg|falkenstein|hetzner|\.de\b)/iu, code: "DE" },
+  { re: /\b(netherlands|holland|нидерланд|голланд|амстердам|amsterdam|ams\b|dronten|meppel|\.nl\b)/iu, code: "NL" },
+  { re: /\b(finland|финлянди|финск|хельсинк|helsinki|hel\b|\.fi\b)/iu, code: "FI" },
+  { re: /\b(united states|usa\b|u\.s\.a|америк|сша|new york|nyc\b|los angeles|\bla\b|chicago|dallas|miami|seattle|ashburn|silicon|buffalo|atlanta|denver|phoenix|sanjose|san jose|\.us\b)/iu, code: "US" },
+  { re: /\b(sweden|швеци|шведск|stockholm|sto\b|\.se\b)/iu, code: "SE" },
+  { re: /\b(estonia|эстони|таллин|tallinn|tll\b|\.ee\b)/iu, code: "EE" },
+  { re: /\b(latvia|латви|рига|riga|rix\b|\.lv\b)/iu, code: "LV" },
+  { re: /\b(lithuania|литв|вильнюс|vilnius|vno\b|\.lt\b)/iu, code: "LT" },
+  { re: /\b(poland|польш|польск|warsaw|waw\b|krakow|gdansk|poznan|\.pl\b)/iu, code: "PL" },
+  { re: /\b(turkey|turkiye|турци|турецк|istanbul|ist\b|ankara|izmir|\.tr\b)/iu, code: "TR" },
+  { re: /\b(kazakhstan|казах|алмат|almaty|astana|alma-?ata|\.kz\b)/iu, code: "KZ" },
+  { re: /\b(united kingdom|\buk\b|britain|england|великобрит|англи|лондон|london|lon\b|manchester|coventry|\.uk\b|\.gb\b)/iu, code: "GB" },
+  { re: /\b(france|франци|француз|paris|par\b|marseille|roubaix|par\b|sbg\b|rbx\b|gra\b|\.fr\b)/iu, code: "FR" },
+  { re: /\b(switzerland|швейцар|zurich|zrh\b|geneva|bern|basel|\.ch\b)/iu, code: "CH" },
+  { re: /\b(austria|австри|vienna|vie\b|wien|\.at\b)/iu, code: "AT" },
+  { re: /\b(czech|чехи|праг|prague|prg\b|\.cz\b)/iu, code: "CZ" },
+  { re: /\b(japan|япони|токи|tokyo|tyo\b|osaka|\.jp\b)/iu, code: "JP" },
+  { re: /\b(singapore|сингапур|\bsgp\b|sin\b|\.sg\b)/iu, code: "SG" },
+  { re: /\b(hong\s*kong|гонконг|\bhkg\b|\bhk\b)/iu, code: "HK" },
+  { re: /\b(canada|канад|toronto|montreal|vancouver|yul\b|yyz\b|\.ca\b)/iu, code: "CA" },
+  { re: /\b(russia|росси|москв|moscow|mow\b|petersburg|spb\b|led\b|\.ru\b|\.su\b|\.рф\b)/iu, code: "RU" },
+  { re: /\b(ukraine|украин|kyiv|kiev|iev\b|kharkiv|odesa|\.ua\b)/iu, code: "UA" },
+  { re: /\b(romania|румын|bucharest|buh\b|otp\b|\.ro\b)/iu, code: "RO" },
+  { re: /\b(bulgaria|болгар|sofia|sof\b|\.bg\b)/iu, code: "BG" },
+  { re: /\b(hungary|венгр|budapest|bud\b|\.hu\b)/iu, code: "HU" },
+  { re: /\b(spain|испан|madrid|mad\b|barcelona|bcn\b|\.es\b)/iu, code: "ES" },
+  { re: /\b(italy|итали|milan|mil\b|rome|rom\b|\.it\b)/iu, code: "IT" },
+  { re: /\b(norway|норвег|oslo|osl\b|\.no\b)/iu, code: "NO" },
+  { re: /\b(denmark|дани[яи]|датск|copenhagen|cph\b|\.dk\b)/iu, code: "DK" },
+  { re: /\b(ireland|ирланд|dublin|dub\b|\.ie\b)/iu, code: "IE" },
+  { re: /\b(portugal|португал|lisbon|lis\b|porto|\.pt\b)/iu, code: "PT" },
+  { re: /\b(india|инди[яи]|mumbai|bom\b|delhi|blr\b|\.in\b)/iu, code: "IN" },
+  { re: /\b(korea|коре[яи]|seoul|icn\b|\.kr\b)/iu, code: "KR" },
+  { re: /\b(australia|австрали|sydney|syd\b|melbourne|\.au\b)/iu, code: "AU" },
+  { re: /\b(brazil|бразил|sao paulo|gru\b|\.br\b)/iu, code: "BR" },
+  { re: /\b(emirates|дуба[йи]|араб|dubai|dxb\b|\buae\b|abu dhabi|\.ae\b)/iu, code: "AE" },
+  { re: /\b(israel|израил|tel aviv|tlv\b|\.il\b)/iu, code: "IL" },
+  { re: /\b(armenia|армени|yerevan|evn\b|\.am\b)/iu, code: "AM" },
+  { re: /\b(georgia|грузи|tbilisi|tbs\b|\.ge\b)/iu, code: "GE" },
+  { re: /\b(moldova|молдав|chisinau|kiv\b|\.md\b)/iu, code: "MD" },
+  { re: /\b(cyprus|кипр|nicosia|lca\b|\.cy\b)/iu, code: "CY" },
+  { re: /\b(slovakia|словаки|bratislava|bts\b|\.sk\b)/iu, code: "SK" },
+  { re: /\b(slovenia|словени|ljubljana|lju\b|\.si\b)/iu, code: "SI" },
+  { re: /\b(croatia|хорват|zagreb|zag\b|\.hr\b)/iu, code: "HR" },
+  { re: /\b(serbia|серби|belgrade|beg\b|\.rs\b)/iu, code: "RS" },
+  { re: /\b(greece|греци|athens|ath\b|\.gr\b)/iu, code: "GR" },
+  { re: /\b(belgium|бельги|brussels|bru\b|\.be\b)/iu, code: "BE" },
+  { re: /\b(luxembourg|люксембург|lux\b|\.lu\b)/iu, code: "LU" },
+  { re: /\b(iceland|исланд|reykjavik|kef\b|\.is\b)/iu, code: "IS" },
+  { re: /\b(mexico|мексик|queretaro|mexico city|\.mx\b)/iu, code: "MX" },
+  { re: /\b(thailand|таиланд|bangkok|bkk\b|\.th\b)/iu, code: "TH" },
+  { re: /\b(vietnam|вьетнам|hanoi|sgn\b|\.vn\b)/iu, code: "VN" },
+  { re: /\b(indonesia|индонез|jakarta|cgk\b|\.id\b)/iu, code: "ID" },
+  { re: /\b(malaysia|малайз|kuala lumpur|kul\b|\.my\b)/iu, code: "MY" },
+  { re: /\b(south africa|юар|johannesburg|jnb\b|\.za\b)/iu, code: "ZA" },
+  { re: /\b(taiwan|тайван|taipei|tpe\b|\.tw\b)/iu, code: "TW" },
 ];
 
 function normalizeRemark(raw: string): string {
   let s = (raw || "").trim();
   if (!s) return "";
-  // decode percent-encoding safely (may be double-encoded in some lists)
   for (let i = 0; i < 2; i++) {
     try {
       const dec = decodeURIComponent(s.replace(/\+/g, "%20"));
@@ -204,7 +197,7 @@ export function detectCountryFromRemark(remark: string): { code: string; flag: s
     }
   }
 
-  // 2) Explicit text hints / names
+  // 2) Explicit text hints / names / cities / TLDs
   for (const hint of TEXT_HINTS) {
     if (hint.re.test(text)) {
       const code = hint.code === "UK" ? "GB" : hint.code;
@@ -226,7 +219,6 @@ export function detectCountryFromRemark(remark: string): { code: string; flag: s
 }
 
 function mirrorUrlsFor(repo: string, path: string): string[] {
-  // repo like "owner/name", path like "dir/file.txt"
   const cleanPath = path.replace(/^\/+/, "");
   const [owner, name] = repo.split("/", 2);
   if (!owner || !name) return [];
@@ -242,20 +234,17 @@ function extractVlessLinks(text: string, limit: number): string[] {
   if (!text) return [];
   const out: string[] = [];
   const seen = new Set<string>();
-  // Match vless://... until whitespace or end
   const re = /vless:\/\/[^\s"'<>]+/giu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     let link = m[0].trim();
-    // strip trailing punctuation that sometimes sticks to URLs in markdown
     link = link.replace(/[),.;\]]+$/g, "");
     if (!link.toLowerCase().startsWith("vless://")) continue;
-    // basic sanity: must have @ and host:port
     const at = link.indexOf("@");
     if (at < 0) continue;
     const afterAt = link.slice(at + 1);
     if (!/^[^\s/?#]+/.test(afterAt)) continue;
-    const key = link.split("#")[0]; // dedupe by technical identity (ignore remark)
+    const key = link.split("#")[0];
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(link);
@@ -276,7 +265,6 @@ async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<str
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
   if (!text || text.length < 16) throw new Error("empty");
-  // cheap guard: must contain vless:// somewhere
   if (!text.toLowerCase().includes("vless://")) throw new Error("no_vless");
   return text;
 }
@@ -298,7 +286,6 @@ async function fetchFileViaMirrors(
         source.via = url;
         return { links, source };
       }
-      // got text but no vless links -> try next mirror (file may be wrong content)
     } catch {
       // try next mirror
     }
@@ -331,31 +318,128 @@ function uniqueLinks(links: string[]): string[] {
   return out;
 }
 
-function buildCountryPools(generalLinks: string[], maxTotal: number): DynamicCountryPool[] {
-  const grouped = new Map<string, { code: string; flag: string; nameRu: string; links: string[] }>();
-  for (const link of uniqueLinks(generalLinks).slice(0, maxTotal)) {
-    let remark = "";
-    try {
-      remark = decodeURIComponent(new URL(link).hash.replace(/^#/, ""));
-    } catch {
-      remark = link.split("#")[1] || "";
+function hostPortFromVless(link: string): { host: string; port: number } | null {
+  try {
+    const u = new URL(link);
+    const host = (u.hostname || "").trim();
+    const port = Number(u.port || "443");
+    if (!host || !Number.isFinite(port) || port <= 0) return null;
+    return { host, port };
+  } catch {
+    return null;
+  }
+}
+
+async function probeOneLatencyMs(link: string, timeoutMs: number): Promise<number | null> {
+  const hp = hostPortFromVless(link);
+  if (!hp) return null;
+  const cfConnect = await getCfConnect();
+  const started = Date.now();
+  try {
+    if (cfConnect) {
+      const socket = cfConnect({ hostname: hp.host, port: hp.port });
+      await Promise.race([
+        socket.opened,
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs)),
+      ]);
+      const ms = Date.now() - started;
+      try { await socket.close(); } catch {}
+      if (ms < 0 || ms > timeoutMs) return null;
+      return ms;
     }
+    // Fallback (non-CF runtime): HTTPS HEAD timing
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      await fetch(`https://${hp.host}:${hp.port}/`, { method: "HEAD", signal: ctrl.signal });
+    } catch {
+      // even TLS error means host responded; measure anyway
+    } finally {
+      clearTimeout(t);
+    }
+    const ms = Date.now() - started;
+    if (ms < 0 || ms > timeoutMs) return null;
+    return ms;
+  } catch {
+    return null;
+  }
+}
+
+export async function probeNodesLatency(links: string[], timeoutMs = PROBE_TIMEOUT_MS): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const unique = uniqueLinks(links).slice(0, 200);
+  // Single parallel wave (all at once) with per-node timeout => total <= ~1.5s
+  const settled = await Promise.allSettled(unique.map(async (link) => {
+    const ms = await probeOneLatencyMs(link, timeoutMs);
+    return { link, ms };
+  }));
+  for (const r of settled) {
+    if (r.status !== "fulfilled") continue;
+    const ms = r.value.ms;
+    if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= timeoutMs) {
+      out.set(r.value.link.split("#")[0], ms);
+    }
+  }
+  return out;
+}
+
+function sortByLatency<T extends { link: string }>(items: T[], latencyByKey: Map<string, number>): T[] {
+  return [...items].sort((a, b) => {
+    const ka = a.link.split("#")[0];
+    const kb = b.link.split("#")[0];
+    const la = latencyByKey.has(ka) ? (latencyByKey.get(ka) as number) : Number.POSITIVE_INFINITY;
+    const lb = latencyByKey.has(kb) ? (latencyByKey.get(kb) as number) : Number.POSITIVE_INFINITY;
+    if (la !== lb) return la - lb;
+    return a.link.localeCompare(b.link);
+  });
+}
+
+function buildCountryPools(
+  generalLinks: string[],
+  maxTotal: number,
+  latencyByKey: Map<string, number>,
+): DynamicCountryPool[] {
+  const grouped = new Map<string, { code: string; flag: string; nameRu: string; items: Array<{ link: string; latencyMs: number }> }>();
+  const unique = uniqueLinks(generalLinks).slice(0, maxTotal);
+  for (const link of unique) {
+    const key = link.split("#")[0];
+    const latencyMs = latencyByKey.get(key);
+    if (typeof latencyMs !== "number") continue; // drop dead/unresponsive
+    let remark = "";
+    try { remark = decodeURIComponent(new URL(link).hash.replace(/^#/, "")); } catch { remark = link.split("#")[1] || ""; }
     const det = detectCountryFromRemark(remark);
-    const code = det.code || "ZZ";
+    const code = (det.code || "ZZ").toUpperCase();
+    if (code === "ZZ") {
+      // Do not create a separate "Другие" profile group, but keep node eligible for AUTO by skipping here only from groups.
+      // (AUTO uses allCountryLinks separately; we exclude ZZ from countries list.)
+      continue;
+    }
     let g = grouped.get(code);
     if (!g) {
-      g = { code, flag: det.flag, nameRu: det.nameRu, links: [] };
+      g = { code, flag: det.flag, nameRu: det.nameRu, items: [] };
       grouped.set(code, g);
     }
-    // Keep original technical params; normalize remark to a stable readable form.
     const displayName = `${g.flag} ${g.nameRu}`.trim();
-    g.links.push(renameVlessRemark(link, displayName));
+    g.items.push({ link: renameVlessRemark(link, displayName), latencyMs });
   }
 
-  // drop empty (defensive) and sort desc by node count, then by name
-  const arr = Array.from(grouped.values()).filter((g) => g.links.length > 0);
-  arr.sort((a, b) => (b.links.length - a.links.length) || a.nameRu.localeCompare(b.nameRu, "ru"));
-  return arr;
+  const arr = Array.from(grouped.values())
+    .filter((g) => g.items.length > 0)
+    .map((g) => {
+      g.items.sort((a, b) => (a.latencyMs - b.latencyMs) || a.link.localeCompare(b.link));
+      return {
+        code: g.code,
+        flag: g.flag,
+        nameRu: g.nameRu,
+        links: g.items.map((x) => x.link),
+        _best: g.items[0]?.latencyMs ?? 99999,
+        _count: g.items.length,
+      } as DynamicCountryPool & { _best: number; _count: number };
+    });
+
+  // sort by best ping first, then by count desc
+  arr.sort((a: any, b: any) => (a._best - b._best) || (b._count - a._count) || a.nameRu.localeCompare(b.nameRu, "ru"));
+  return arr.map(({ _best, _count, ...rest }: any) => rest as DynamicCountryPool);
 }
 
 export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicPoolsResult> {
@@ -373,7 +457,6 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     }
   }
 
-  // Fetch all sources in parallel; each source tries mirrors in order (cascade).
   const whitelistJobs = WHITELIST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
   const generalJobs = GENERAL_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
 
@@ -387,33 +470,46 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
   const generalLinks: string[] = [];
 
   for (const r of whitelistSettled) {
-    if (r.status === "fulfilled") {
-      sources.push(r.value.source);
-      whitelistLinks.push(...r.value.links);
-    } else {
-      sources.push({ url: "whitelist:unknown", ok: false, count: 0 });
-    }
+    if (r.status === "fulfilled") { sources.push(r.value.source); whitelistLinks.push(...r.value.links); }
+    else { sources.push({ url: "whitelist:unknown", ok: false, count: 0 }); }
   }
   for (const r of generalSettled) {
-    if (r.status === "fulfilled") {
-      sources.push(r.value.source);
-      generalLinks.push(...r.value.links);
-    } else {
-      sources.push({ url: "general:unknown", ok: false, count: 0 });
-    }
+    if (r.status === "fulfilled") { sources.push(r.value.source); generalLinks.push(...r.value.links); }
+    else { sources.push({ url: "general:unknown", ok: false, count: 0 }); }
   }
 
-  // White lists: cap 15 unique vless:// total (as per spec: "до 15 уникальных vless:// узлов")
-  const whitelist = uniqueLinks(whitelistLinks).slice(0, 15);
-  // General pool: 80-100 unique, grouped by country
-  const countries = buildCountryPools(generalLinks, 100);
+  const whitelistUnique = uniqueLinks(whitelistLinks).slice(0, 40);
+  const generalUnique = uniqueLinks(generalLinks).slice(0, 180);
+
+  // Probe latency in parallel (<=1.5-2s total due to 1200ms timeout + batching)
+  const probeMap = await probeNodesLatency([...whitelistUnique, ...generalUnique], PROBE_TIMEOUT_MS);
+
+  // Whitelist: keep only live nodes, sorted by latency, cap 15
+  const wlLive = whitelistUnique
+    .map((link) => ({ link, latencyMs: probeMap.get(link.split("#")[0]) }))
+    .filter((x): x is { link: string; latencyMs: number } => typeof x.latencyMs === "number")
+    .sort((a, b) => a.latencyMs - b.latencyMs || a.link.localeCompare(b.link))
+    .map((x) => x.link)
+    .slice(0, 15);
+
+  // General: group by country, keep only live nodes, no ZZ group
+  const countries = buildCountryPools(generalUnique, 180, probeMap);
+
+  // All live general links (including ZZ) sorted by latency for AUTO pool
+  const allLiveLinks = generalUnique
+    .map((link) => ({ link, latencyMs: probeMap.get(link.split("#")[0]) }))
+    .filter((x): x is { link: string; latencyMs: number } => typeof x.latencyMs === "number")
+    .sort((a, b) => a.latencyMs - b.latencyMs || a.link.localeCompare(b.link))
+    .map((x) => x.link)
+    .slice(0, 180);
 
   const result: DynamicPoolsResult = {
-    ok: whitelist.length > 0 || countries.some((c) => c.links.length > 0),
+    ok: wlLive.length > 0 || countries.some((c) => c.links.length > 0) || allLiveLinks.length > 0,
     fetchedAt: new Date().toISOString(),
     cache: "MISS",
-    whitelist,
+    whitelist: wlLive,
     countries,
+    allLiveLinks,
     sources,
   };
 
@@ -429,7 +525,6 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
       if (ctx && typeof (ctx as any).waitUntil === "function") {
         (ctx as any).waitUntil(put);
       } else {
-        // best-effort; do not block too long
         void put.catch(() => null);
       }
     } catch {
@@ -441,8 +536,7 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
 }
 
 /**
- * Convenience: return a flat list of general-pool vless:// links (unique),
- * optionally limited. Useful as a dynamic fallback source.
+ * Convenience: return a flat list of general-pool vless:// links (unique), live+sorted.
  */
 export async function fetchDynamicGeneralLinks(ctx?: FetchCtx, limit = 100): Promise<string[]> {
   const pools = await fetchDynamicCountryPools(ctx);
@@ -452,7 +546,7 @@ export async function fetchDynamicGeneralLinks(ctx?: FetchCtx, limit = 100): Pro
 }
 
 /**
- * Convenience: return whitelist vless:// links (unique).
+ * Convenience: return whitelist vless:// links (unique), live+sorted.
  */
 export async function fetchDynamicWhitelistLinks(ctx?: FetchCtx, limit = 15): Promise<string[]> {
   const pools = await fetchDynamicCountryPools(ctx);

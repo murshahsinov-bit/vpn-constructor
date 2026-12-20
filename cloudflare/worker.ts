@@ -1742,7 +1742,7 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last" }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
@@ -1768,7 +1768,8 @@ function buildBalancerConfig(
   };
 
   const own = String(opts?.includeAlwaysdata || "").trim();
-  if (own.startsWith("vless://")) addLink(own, "alwaysdata-gw", true);
+  const adPos = opts?.alwaysdataPosition || "first";
+  if (own.startsWith("vless://") && adPos === "first") addLink(own, "proxy-alwaysdata", true);
 
   let idx = 0;
   for (const l of links || []) {
@@ -1776,6 +1777,8 @@ function buildBalancerConfig(
     const tag = `node-${++idx}`;
     addLink(String(l || ""), tag, false);
   }
+
+  if (own.startsWith("vless://") && adPos === "last") addLink(own, "proxy-alwaysdata", true);
 
   const zapretOut: any = {
     tag: "zapret-desync",
@@ -2390,12 +2393,16 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
     : [];
 
-  // Keep ALL country nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
-  const allCountryLinks: string[] = [];
-  for (const c of dynCountriesJson) {
-    for (const l of (Array.isArray(c?.links) ? c.links : [])) {
-      const s = String(l || "").trim();
-      if (s.startsWith("vless://")) allCountryLinks.push(s);
+  // Keep ALL live nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
+  const allCountryLinks: string[] = Array.isArray((dynamicPoolsJson as any)?.allLiveLinks)
+    ? ((dynamicPoolsJson as any).allLiveLinks as string[]).filter((l: any) => String(l || "").startsWith("vless://"))
+    : [];
+  if (allCountryLinks.length === 0) {
+    for (const c of dynCountriesJson) {
+      for (const l of (Array.isArray(c?.links) ? c.links : [])) {
+        const s = String(l || "").trim();
+        if (s.startsWith("vless://")) allCountryLinks.push(s);
+      }
     }
   }
 
@@ -2430,11 +2437,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: true,
+      alwaysdataPosition: "last",
     });
     pushCfg(wlCfg);
   }
 
-  // 3) Real country lines only (no ZZ/Другие), top 6 real countries. One line per country with leastPing inside.
+  // 3) All real countries (no ZZ/Другие), no top-6 limit. One line per country with leastPing inside.
+  // Nodes inside each country are already probed+sorted by latency in dynamic_pools; Alwaysdata is fallback.
   {
     const realCountries = dynCountriesJson
       .filter((c) => {
@@ -2445,9 +2454,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         if (code === "ZZ") return false;
         if (nameRu.includes("друг")) return false;
         return true;
-      })
-      .sort((a: any, b: any) => ((Array.isArray(b.links) ? b.links.length : 0) - (Array.isArray(a.links) ? a.links.length : 0)))
-      .slice(0, 6);
+      });
 
     for (const c of realCountries as any[]) {
       const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => String(l || "").startsWith("vless://"));
@@ -2460,6 +2467,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         ruDirect: true,
         checkInterval: "45s",
         useZapretForOwn: true,
+        alwaysdataPosition: "last",
       });
       pushCfg(cfg);
     }
