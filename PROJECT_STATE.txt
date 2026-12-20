@@ -670,3 +670,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `python -m py_compile scripts/build_free_snapshot.py scripts/xray_http_validate.py scripts/build_static_incy_feed.py` OK; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare) OK.
 - Deploy: worker `taskovpn-edge` Version ID `a90c02df-373a-44a9-8cf1-52d4ab3300c6`.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (fix non-pinging whitelist/reserve selection)
+- User reported: "белые списки и резервные не пингуются/не работают" (priority nodes). Root cause: selection picked first g204_ok node (duplicates/non-443 like 176.108.243.97:9881) and whitelist/reserve could resolve to same host.
+- `cloudflare/worker.ts`: vlessOnly + JSON profile selection now sorts by g204_ok + port443 + rf_verified + lower latency; reserve picks a different host than whitelist (prefers black_mobile/port443). No param rewrite on external nodes preserved.
+- `scripts/build_static_incy_feed.py`: `pick_whitelist_link` prefers g204_ok+port443; reserve selection prefers g204_ok+port443+different host; Auto uses rename-only for external (non-Alwaysdata) nodes.
+- `scripts/build_free_snapshot.py`: whitelist_nodes deduped by host+port+security+type (keeps best scored: g204, 443, rf_verified, latency).
+- Static feed evidence after fix: 3 profiles, all port 443, all different hosts, no fragment param: `[1] 77.92.157.140:443`, `[2] 186.246.7.213:443`, `[3] 66.90.90.163:443`.
+- Checks: py_compile OK, text_hygiene OK, node --check OK, tsc --noEmit OK.
+- Deploy: worker `taskovpn-edge` Version ID `ec1e931d-d258-4cab-ae8e-f3ae1efdb797`.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.

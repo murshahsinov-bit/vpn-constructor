@@ -2277,7 +2277,23 @@ def build_snapshot(
                     "rf_verified": False,
                     "source_kind": kind,
                 })
-            print(f"[whitelist] selected={len(whitelist_nodes)} (g204={len(wl_g204)} tls={len(wl_selected)} candidates={len(wl_links)} supplement={len(supplement)})", flush=True)
+            # Dedupe whitelist by host+port+security+type (keep best: g204, port 443, lower latency).
+            def _wl_score(n: dict[str, Any]) -> tuple:
+                link = str(n.get("link") or "")
+                port443 = 1 if (":443?" in link or ":443#" in link or link.endswith(":443")) else 0
+                return (1 if n.get("g204_ok") else 0, port443, 1 if n.get("rf_verified") else 0, -(float(n.get("latency_ms") or 99999)))
+            deduped: dict[str, dict[str, Any]] = {}
+            for n in whitelist_nodes:
+                link = str(n.get("link") or "")
+                # key: host+port+transport type+security to keep distinct real nodes but drop fp-only duplicates
+                m_sec = re.search(r"(?:^|[?&])security=([^&#]+)", link, re.I)
+                m_type = re.search(r"(?:^|[?&])(?:type|net)=([^&#]+)", link, re.I)
+                key = f"{n.get('host','')}|{n.get('port','')}|{(m_sec.group(1).lower() if m_sec else '')}|{(m_type.group(1).lower() if m_type else '')}"
+                prev = deduped.get(key)
+                if prev is None or _wl_score(n) > _wl_score(prev):
+                    deduped[key] = n
+            whitelist_nodes = sorted(deduped.values(), key=_wl_score, reverse=True)
+            print(f"[whitelist] selected={len(whitelist_nodes)} (g204={len(wl_g204)} tls={len(wl_selected)} candidates={len(wl_links)} supplement={len(supplement)} deduped={len(deduped)})", flush=True)
         status["whitelist_candidates"] = len(wl_links)
         status["whitelist_selected"] = len(whitelist_nodes)
     except Exception as e:

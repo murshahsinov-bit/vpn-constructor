@@ -132,6 +132,7 @@ def pick_whitelist_link(data) -> str:
     if not isinstance(arr, list):
         return ""
     best = None
+    best_score = None
     for it in arr:
         if not isinstance(it, dict):
             continue
@@ -139,14 +140,18 @@ def pick_whitelist_link(data) -> str:
         if not link.startswith("vless://") or is_placeholder(link):
             continue
         rf = bool(it.get("rf_verified") is True)
+        g204 = bool(it.get("g204_ok") is True)
         try:
             lat = float(it.get("latency_ms") or 99999)
         except Exception:
             lat = 99999
-        cand = (0 if rf else 1, lat, link)
-        if best is None or cand[:2] < best[:2]:
-            best = cand
-    return best[2] if best else ""
+        port443 = 1 if (":443?" in link or ":443#" in link or link.rstrip("/").endswith(":443")) else 0
+        # prefer g204_ok + port443 + rf_verified + lower latency
+        score = (1 if g204 else 0, port443, 1 if rf else 0, -lat)
+        if best_score is None or score > best_score:
+            best_score = score
+            best = link
+    return best or ""
 
 
 def rename(link: str, name: str) -> str:
@@ -308,23 +313,33 @@ def main():
     reserve_igareck = ""
     wl_arr = data.get("whitelist_nodes") if isinstance(data, dict) else None
     if isinstance(wl_arr, list):
-        # Prefer g204-verified node from BLACK_VLESS_RUS_mobile supplement.
-        for prefer_black_mobile in (True, False):
-            for it in wl_arr:
-                if not isinstance(it, dict):
-                    continue
-                lnk = str(it.get("link") or it.get("uri") or "").strip()
-                if not lnk.startswith("vless://") or is_placeholder(lnk):
-                    continue
-                if it.get("g204_ok") is not True:
-                    continue
-                is_black = "black_mobile" in str(it.get("source_kind") or "").lower()
-                if prefer_black_mobile and not is_black:
-                    continue
-                reserve_igareck = lnk
-                break
-            if reserve_igareck:
-                break
+        # Prefer g204-verified node from BLACK_VLESS_RUS_mobile supplement; prefer port 443 and different host from whitelist.
+        def _is443(lnk: str) -> bool:
+            return (":443?" in lnk) or (":443#" in lnk) or lnk.rstrip("/").endswith(":443")
+        def _host(lnk: str) -> str:
+            try:
+                return (urlsplit(lnk).hostname or "").lower()
+            except Exception:
+                return ""
+        wl_host = _host(wl_base)
+        cands = []
+        for it in wl_arr:
+            if not isinstance(it, dict):
+                continue
+            lnk = str(it.get("link") or it.get("uri") or "").strip()
+            if not lnk.startswith("vless://") or is_placeholder(lnk):
+                continue
+            if it.get("g204_ok") is not True:
+                continue
+            is_black = "black_mobile" in str(it.get("source_kind") or "").lower()
+            try:
+                lat = float(it.get("latency_ms") or 99999)
+            except Exception:
+                lat = 99999
+            cands.append((1 if is_black else 0, 1 if _is443(lnk) else 0, 1 if _host(lnk) != wl_host else 0, -lat, lnk))
+        cands.sort(reverse=True)
+        if cands:
+            reserve_igareck = cands[0][4]
     if not reserve_igareck:
         # fallback: first g204-ok vless from snapshot items
         items = data.get("items") if isinstance(data, dict) else None
@@ -349,8 +364,12 @@ def main():
         else:
             reserve_entry = rename(reserve_link, NAMES[2]) if reserve_link else ""
 
+    if is_own_alwaysdata_link(base):
+        auto_entry = make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"})
+    else:
+        auto_entry = rename(base, NAMES[0])
     out = [
-        make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),
+        auto_entry,
         whitelist_entry,
         reserve_entry,
     ]

@@ -2208,10 +2208,17 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     };
     if (base) {
       // Mobile RF (MTS/MegaFon/T2): усиленная устойчивая маскировка трафика для iOS/INCY: fp=ios + alpn=http/1.1.
-      const v1 = makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
+      const v1 = isOwnAlwaysdataLink(base)
+        ? makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") })
+        : renameLink(base, names[0]);
       // Profile 2: Белые списки (Мобильный режим) — whitelist nodes from snapshot.
       const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-      const wlPick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok) || wl.find(x => x.link.startsWith("vless://")) || wl[0];
+      const wlVless = wl.filter(x => String(x.link||"").startsWith("vless://"));
+      const isPort443 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
+      const wlScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+      const wlSorted = [...wlVless].sort((a,b) => wlScore(b) - wlScore(a));
+      const pickHost = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
+      const wlPick = wlSorted[0] || wl[0];
       let v2 = "";
       if (wlPick && wlPick.link.startsWith("vless://")) {
         // igareck nodes keep their original REALITY/WS masking params (no fp/sni/alpn rewrite).
@@ -2228,9 +2235,12 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       // RF-safe reserve: route through tasko.alwaysdata.net/ws2 (Alwaysdata proxies WS to CF relay), bypassing *.workers.dev SNI blocks.
       // Profile 3: best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) in ORIGINAL form.
       // Reserve fallback: our own Alwaysdata gateway (second path). No broken /ws2 -> workers.dev bridge.
-      const reservePick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok && String(x.source_kind||"").includes("black_mobile"))
-        || wl.find(x => x.link.startsWith("vless://") && x.g204_ok)
-        || wl.find(x => x.link.startsWith("vless://"));
+      const wlPickHost = pickHost(String(wlPick?.link || ""));
+      const reservePick = wlSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => x.g204_ok && isPort443(x.link) && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => x.g204_ok && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => x.g204_ok)
+        || wlSorted[0];
       let v3 = "";
       if (reservePick && reservePick.link.startsWith("vless://")) {
         v3 = renameLink(reservePick.link, names[2]);
@@ -2260,7 +2270,12 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
   {
     const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const wlPick = wl.find(x => x.link.startsWith("vless://") && x.g204_ok) || wl.find(x => x.link.startsWith("vless://")) || wl[0] || null;
+    const wlVless2 = wl.filter(x => String(x.link||"").startsWith("vless://"));
+    const isPort443_2 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
+    const wlScore2 = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443_2(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+    const wlSorted2 = [...wlVless2].sort((a,b) => wlScore2(b) - wlScore2(a));
+    const pickHost2 = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
+    const wlPick = wlSorted2[0] || wl[0] || null;
     if (wlPick && wlPick.link.startsWith("vless://")) {
       const wlProxy = buildVlessOutboundFromLink(wlPick.link, "wl-proxy");
       if (wlProxy) {
@@ -2309,9 +2324,17 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const name4 = "🐢 Резервный путь";
     // Best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) for reserve; Alwaysdata is fallback only.
     const wlReserve = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const igareckReserve = wlReserve.find(x => x.link.startsWith("vless://") && x.g204_ok && String(x.source_kind||"").includes("black_mobile"))
-      || wlReserve.find(x => x.link.startsWith("vless://") && x.g204_ok)
-      || wlReserve.find(x => x.link.startsWith("vless://"))
+    const wlResVless = wlReserve.filter(x => String(x.link||"").startsWith("vless://"));
+    const isPort443r = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
+    const wlResScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443r(x?.link||"") ? 50 : 0) + (String(x?.source_kind||"").includes("black_mobile") ? 15 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+    const wlResSorted = [...wlResVless].sort((a,b) => wlResScore(b) - wlResScore(a));
+    const pickHostR = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
+    const wl2Host = pickHostR(String((typeof wlPick !== 'undefined' && wlPick?.link) ? wlPick.link : ""));
+    const igareckReserve = wlResSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHostR(x.link) !== wl2Host)
+      || wlResSorted.find(x => x.g204_ok && isPort443r(x.link) && pickHostR(x.link) !== wl2Host)
+      || wlResSorted.find(x => x.g204_ok && pickHostR(x.link) !== wl2Host)
+      || wlResSorted.find(x => x.g204_ok)
+      || wlResSorted[0]
       || null;
     const ownAlwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
     const reserveFallbackBase = ownAlwaysdataReserve || cfRelay || bypassBase || best || parsedPrimary || "";
