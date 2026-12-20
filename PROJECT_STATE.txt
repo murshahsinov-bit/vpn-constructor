@@ -645,3 +645,9 @@ ode --check alwaysdata/vless-ws.js OK.
 - Alwaysdata: admin login confirmed in browser, VLESS_UUID found in site env (not recorded), site Restart clicked; https://tasko.alwaysdata.net/health => ok.
 - Main worker: CF_RELAY_VLESS_LINK secret set (success). Relay: VLESS_UUID secret NOT set because 3rd-account API token lacks secret-write permission (deploy worked; secret endpoints denied). Relay /health local check from this machine failed due TLS/network; deploy is live.
 - Blocker: set VLESS_UUID secret on taskovpn-relay-3 (same as Alwaysdata) using a token with Workers Scripts secret edit permission / dashboard, then verify /health.
+
+## Update 2026-12-20 (hotfix: photo callbacks + /ws2 relay + whitelist fallback)
+- Bot callbacks: photo messages edited via editMessageCaption first (1024-char cap), fallback sendMessage; answerCallbackQuery at start.
+- Alwaysdata vless-ws.js: /ws2 WS upgrade transparently proxied to CF relay (bypasses RF *.workers.dev SNI block). Requires Alwaysdata Restart to load new vless-ws.js.
+- Worker feed: reserve profile emits RF-safe vless://@tasko.alwaysdata.net:443 ... path=/ws2 (UUID derived from priority link at runtime, not hardcoded). Whitelist profile falls back to live node when whitelist_nodes empty.
+- Local `python scripts/build_free_snapshot.py` started for igareck whitelist refresh (background). Worker deployed (Version ID bbdb28d1-74c6-4e3c-b002-bc05552fe84d).

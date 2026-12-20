@@ -12,6 +12,7 @@
 const http = require('http');
 const https = require('https');
 const net = require('net');
+const tls = require('tls');
 const crypto = require('crypto');
 
 const UUID = String(process.env.VLESS_UUID || '').trim().toLowerCase();
@@ -24,6 +25,10 @@ const WS_PATH = process.env.WS_PATH || '/ws';
 const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 20));
 // RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
 const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev').replace(/\/+$/, '');
+// RF bypass for blocked *.workers.dev SNI: client connects to /ws2 here and we transparently proxy WS to CF relay.
+const RELAY_WS_HOST = String(process.env.RELAY_WS_HOST || 'taskovpn-relay-3.shakhsinovmurad.workers.dev').trim();
+const RELAY_WS_PATH = String(process.env.RELAY_WS_PATH || '/ws').trim() || '/ws';
+const RELAY2_PATH = String(process.env.RELAY2_PATH || '/ws2').trim() || '/ws2';
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)) {
   console.error('[vless-ws] VLESS_UUID env is missing or invalid');
@@ -464,9 +469,110 @@ const server = http.createServer((req, res) => {
   res.end('not found');
 });
 
+function proxyRelayWs(req, socket, head) {
+  // Transparent WS proxy: keep client's WS handshake, but tunnel to CF relay via TLS.
+  // This bypasses RF SNI blocks on *.workers.dev because the client only sees tasko.alwaysdata.net.
+  const relayHost = RELAY_WS_HOST;
+  const relayPath = RELAY_WS_PATH;
+  const key = req.headers['sec-websocket-key'];
+  if (!key) {
+    try { socket.write('HTTP/1.1 400 Bad Request\r\n\r\n'); } catch (_) {}
+    try { socket.destroy(); } catch (_) {}
+    return;
+  }
+
+  const upstream = tls.connect({
+    host: relayHost,
+    port: 443,
+    servername: relayHost,
+    rejectUnauthorized: true,
+  }, () => {
+    const headers = [
+      `GET ${relayPath} HTTP/1.1`,
+      `Host: ${relayHost}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Key: ${key}`,
+      'Sec-WebSocket-Version: 13',
+      `User-Agent: ${req.headers['user-agent'] || 'tasko-relay-bridge'}`,
+      '\r\n'
+    ].join('\r\n');
+    try { upstream.write(headers); } catch (_) {}
+    if (head && head.length) {
+      try { upstream.write(head); } catch (_) {}
+    }
+  });
+
+  let clientAuthed = false;
+  let headerBuf = Buffer.alloc(0);
+
+  upstream.on('data', (chunk) => {
+    if (clientAuthed) {
+      if (!socket.destroyed) {
+        try { socket.write(chunk); } catch (_) {}
+      }
+      return;
+    }
+    headerBuf = Buffer.concat([headerBuf, chunk]);
+    const idx = headerBuf.indexOf('\r\n\r\n');
+    if (idx === -1) {
+      if (headerBuf.length > 8192) {
+        try { socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch (_) {}
+        try { socket.destroy(); upstream.destroy(); } catch (_) {}
+      }
+      return;
+    }
+    const headerText = headerBuf.slice(0, idx).toString('utf8');
+    const rest = headerBuf.slice(idx + 4);
+    const statusLine = headerText.split('\r\n')[0] || '';
+    if (!/^HTTP\/1\.[01] 101\b/.test(statusLine)) {
+      try { socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch (_) {}
+      try { socket.destroy(); upstream.destroy(); } catch (_) {}
+      return;
+    }
+    // Complete client WS handshake with our own accept (client's key).
+    const accept = makeAccept(String(key));
+    const resp = [
+      'HTTP/1.1 101 Switching Protocols',
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Accept: ${accept}`,
+      '',
+      ''
+    ].join('\r\n');
+    try { socket.write(resp); } catch (_) {}
+    clientAuthed = true;
+    if (rest.length && !socket.destroyed) {
+      try { socket.write(rest); } catch (_) {}
+    }
+  });
+
+  socket.on('data', (chunk) => {
+    if (clientAuthed && !upstream.destroyed) {
+      try { upstream.write(chunk); } catch (_) {}
+    } else if (!clientAuthed && !upstream.destroyed) {
+      // Shouldn't happen (client sends after handshake), but buffer-safe: forward anyway.
+      try { upstream.write(chunk); } catch (_) {}
+    }
+  });
+
+  const cleanup = () => {
+    try { if (!upstream.destroyed) upstream.destroy(); } catch (_) {}
+    try { if (!socket.destroyed) socket.destroy(); } catch (_) {}
+  };
+  socket.on('error', cleanup);
+  socket.on('close', cleanup);
+  upstream.on('error', cleanup);
+  upstream.on('close', cleanup);
+}
+
 server.on('upgrade', (req, socket) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost');
+    if (url.pathname === RELAY2_PATH) {
+      proxyRelayWs(req, socket, null);
+      return;
+    }
     if (url.pathname !== WS_PATH) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
       socket.destroy();

@@ -2210,10 +2210,22 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
       }
       // Profile 3: Резервный путь — INCY drops wg:// from VLESS subscriptions, so ALWAYS emit vless:// here.
-      // Prefer CF relay (3rd account) / Alwaysdata stable gateway as reserve.
-      const reserveBase = cfRelay || alwaysBase || parsedReserve || directGateway || base;
-      let v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
-      v3 = applyCdnBridge(v3);
+      // RF-safe reserve: route through tasko.alwaysdata.net/ws2 (Alwaysdata proxies WS to CF relay), bypassing *.workers.dev SNI blocks.
+      const reserveUuid = (() => {
+        try {
+          const src = String(alwaysdataFallback || priorityNode || base || "").trim();
+          const m = src.match(/^vless:\/\/([0-9a-fA-F-]{36})@/);
+          return m ? m[1] : "";
+        } catch { return ""; }
+      })();
+      let v3 = "";
+      if (reserveUuid) {
+        v3 = `vless://${reserveUuid}@tasko.alwaysdata.net:443?encryption=none&security=tls&sni=tasko.alwaysdata.net&fp=ios&alpn=http%2F1.1&type=ws&host=tasko.alwaysdata.net&path=%2Fws2#${encodeURIComponent(names[2])}`;
+      } else {
+        const reserveBase = alwaysBase || parsedReserve || directGateway || base;
+        v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
+        v3 = applyCdnBridge(v3);
+      }
       const out = [applyCdnBridge(v1), v2.startsWith("vless://") ? applyCdnBridge(v2) : v2, v3];
       return out.filter(Boolean).join("\n") + "\n";
     }
@@ -2280,7 +2292,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 3) 🐢 Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
   {
     const name4 = "🐢 Резервный путь";
-    const alwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
+    const reserveUuid = (() => {
+      try { const src = String(alwaysdataFallback || priorityNode || "").trim(); const m = src.match(/^vless:\/\/([0-9a-fA-F-]{36})@/); return m ? m[1] : ""; } catch { return ""; }
+    })();
+    const rfReserveLink = reserveUuid
+      ? `vless://${reserveUuid}@tasko.alwaysdata.net:443?encryption=none&security=tls&sni=tasko.alwaysdata.net&fp=ios&alpn=http%2F1.1&type=ws&host=tasko.alwaysdata.net&path=%2Fws2#${encodeURIComponent(name4)}`
+      : "";
+    const alwaysdataReserve = rfReserveLink || alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
     const reserveFallbackBase = cfRelay || alwaysdataReserve || bypassBase || best || parsedPrimary || "";
     const reserveBridge = (isPaid ? (emergencyNorm || alwaysdataReserve) : (alwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
 
@@ -5072,12 +5090,18 @@ async function tgSendPhoto(env: Env, chatId: number | string, photoUrl: string, 
 async function tgAnswer(env: Env, id: string, text = "") {
   return await tgApi(env, "answerCallbackQuery", { callback_query_id: id, text: text || undefined });
 }
-async function tgEdit(env: Env, chatId: number | string, msgId: number, text: string, extra: any = {}) {
+async function tgEdit(env: Env, chatId: number | string, msgId: number, text: string, extra: any = {}, opts?: { preferCaption?: boolean }) {
+  const captionText = String(text || "").slice(0, 1024);
+  const captionPayload = { chat_id: chatId, message_id: msgId, caption: captionText, parse_mode: "HTML", ...extra };
+  if (opts?.preferCaption) {
+    const r2 = await tgApi(env, "editMessageCaption", captionPayload);
+    if (r2?.ok) return r2;
+    return await tgSend(env, chatId, text, extra);
+  }
   const payload = { chat_id: chatId, message_id: msgId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra };
   const r = await tgApi(env, "editMessageText", payload);
   if (r?.ok) return r;
   // Photo messages can't be edited via editMessageText; try caption, then fall back to a new message.
-  const captionPayload = { chat_id: chatId, message_id: msgId, caption: text, parse_mode: "HTML", ...extra };
   const r2 = await tgApi(env, "editMessageCaption", captionPayload);
   if (r2?.ok) return r2;
   return await tgSend(env, chatId, text, extra);
@@ -6153,9 +6177,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       try { webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId)); } catch {}
       ensureBotUser(env, from).catch(() => {});
 
+      const isPhotoMsg = Array.isArray((cb.message as any)?.photo) && (cb.message as any).photo.length > 0;
       const safeEdit = async (text: string, extra: any = {}) => {
         try {
-          const r = await tgEdit(env, chatId, msgId, text, extra);
+          const r = await tgEdit(env, chatId, msgId, text, extra, { preferCaption: isPhotoMsg });
           if (r?.ok) return r;
         } catch {}
         try { return await tgSend(env, chatId, text, extra); } catch { return null; }
