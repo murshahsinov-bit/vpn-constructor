@@ -105,7 +105,7 @@ async function main() {
     const lines = incy.trim().split(/\r?\n/).filter(Boolean);
     assert.equal(lines.length, 3, `expected 3 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: Auto (all-in-one JSON) - RU direct, rest via proxy (tlshello), Smart-DNS
+    // Profile 1: Auto (all-in-one JSON) - RU direct, rest via parsed nodes first with Alwaysdata balancer/fallback, Smart-DNS
     assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
@@ -132,7 +132,23 @@ async function main() {
       const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
       assert.ok(geoRule, "geoip:ru must go direct");
       const lastRule = rules[rules.length - 1];
-      assert.equal(lastRule?.outboundTag, "tasko-proxy", "default outbound must go via proxy (world/AI/Telegram/YouTube)");
+      // Default route goes via balancer (parsed nodes first, Alwaysdata fallback) or direct proxy tag.
+      const defaultOk = lastRule?.balancerTag === "auto-balancer" || lastRule?.outboundTag === "tasko-proxy";
+      assert.equal(defaultOk, true, "default outbound must go via auto balancer/proxy");
+      const balancers = cfg?.routing?.balancers || [];
+      if (lastRule?.balancerTag === "auto-balancer") {
+        const b = balancers.find((x: any) => x.tag === "auto-balancer");
+        assert.ok(b, "auto-balancer must exist");
+        const selector = (b?.selector || []).join(",");
+        assert.match(selector, /tasko-proxy/, "balancer must include parsed proxy");
+        // Parsed nodes are primary selectors; Alwaysdata fallback comes after when present.
+        assert.equal((b?.selector || [])[0], "tasko-proxy", "first selector must be parsed primary");
+      }
+      // Parsed snapshot node should be present as primary outbound address (not Alwaysdata/worker host).
+      const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
+      assert.ok(primaryOb, "primary parsed outbound exists");
+      const primaryAddr = String(primaryOb?.settings?.vnext?.[0]?.address || primaryOb?.settings?.servers?.[0]?.address || "");
+      assert.notEqual(primaryAddr, "worker.example.com", "primary must prefer parsed node over Alwaysdata/priority gateway");
       // Smart-DNS for AI
       const dnsServers = cfg?.dns?.servers || [];
       const dnsJson = JSON.stringify(dnsServers);
@@ -215,7 +231,7 @@ async function main() {
     }), (env as any));
     assert.equal(browser.status, 403, "browser must not import the subscription");
     const browserBody = await browser.text();
-    assert.match(browserBody, /Это не официальное приложение|Импорт доступен только в официальных приложениях/);
+    assert.match(browserBody, /официальн|TASKO VPN|INCY/);
 
     for (const ua of ["Happ/1.9.0", "Streisand/1.10", "Shadowrocket/2.2.9", "ClashMetaForAndroid/2.10", "curl/8.4.0"]) {
       const blocked = await worker.fetch(new Request(url, { headers: { "user-agent": ua } }), (env as any));

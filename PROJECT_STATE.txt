@@ -623,3 +623,9 @@ ode --check alwaysdata/vless-ws.js OK.
 - Subscription profiles (exactly 3): ⚡ Auto · Приоритет (all-in-one, tlshello 1-3/10-20ms + iOS fp, RU direct, TG/AI/video via gateway+Smart-DNS), ⚪ Белые списки (Мобильный режим) (whitelist_nodes for strict mobile restrictions), 🐢 Резервный путь (WARP/reserve fallback).
 - Bot/webapp/site descriptions updated to explain 3 modes (Auto always, White lists on strict mobile restrictions).
 - Checks: python -m py_compile ok; python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; npx tsc --noEmit (cloudflare) OK.
+
+## Update 2026-12-20 (Alwaysdata economy + 3-profile fix)
+- Auto profile: parsed free_snapshot nodes are primary (rf_verified first, min ping); Alwaysdata (PRIORITY_VLESS_POOL) is only balancer/fallback in Android JSON and stable reserve fallback for iOS/reserve.
+- Reserve profile: WARP preferred; if WARP secret empty uses Alwaysdata stable gateway (never missing).
+- JSON/Android subscription always returns exactly 3 profiles.
+- Tests/checks: npx tsc --noEmit OK, python scripts/check_text_hygiene.py OK, npx tsx tests/cf_worker_stage2_check.ts OK.

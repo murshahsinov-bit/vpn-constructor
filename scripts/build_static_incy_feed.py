@@ -256,11 +256,11 @@ def main():
     priority = pick_priority_link()
     pool = links + [l for l in emergency if l.split("#", 1)[0] not in {x.split("#", 1)[0] for x in links}]
 
-    # Working gateway base: Alwaysdata priority (from env/secret) first, then emergency bridge, then pool.
-    working_gateway = priority or (emergency[0] if emergency else "") or (pool[0] if pool else "")
-    # "Confirmed live nodes with positive rating (score > 0)" are unknown in static build context;
-    # if there is no priority/env gateway AND no pool nodes, we cannot emit working links.
-    # When priority exists, always use it as base for Reserve as requested.
+    # Priority: best parsed snapshot nodes first (rf_verified + min ping), Alwaysdata only as reserve/fallback.
+    parsed_primary = (links[0] if links else "") or (emergency[0] if emergency else "") or (pool[0] if pool else "")
+    alwaysdata_reserve = priority or ""
+    working_gateway = parsed_primary or alwaysdata_reserve
+    # When no parsed nodes at all, fall back to Alwaysdata so subscription never becomes empty.
     confirmed_live = has_confirmed_live_links(links)
 
     base = working_gateway
@@ -270,9 +270,8 @@ def main():
         print("profiles=0 out=%s (no base link)" % OUT)
         return
 
-    # Reserve base: prefer working Alwaysdata gateway when no confirmed live positive-score nodes.
-    reserve_base = working_gateway if (not confirmed_live or priority) else (emergency[0] if emergency else working_gateway)
-    reserve_base = reserve_base or working_gateway
+    # Reserve base: stable Alwaysdata gateway preferred (per Alwaysdata economy), then emergency/parsed.
+    reserve_base = alwaysdata_reserve or (emergency[0] if emergency else "") or parsed_primary or working_gateway
 
     # Reserve priority: prefer WARP when configured (same intent as worker).
     # Safety: never embed WARP secret into public static feed unless explicitly opted in.

@@ -1630,9 +1630,9 @@ export function buildSmartDnsConfig(): { servers: any[] } {
   };
 }
 
-function buildAutoPriorityConfig(proxyLink?: string | null): string {
-  // All-in-one: RU traffic direct (Russian IP preserved), everything else via priority gateway (proxy) with tlshello fragmentation.
-  // Smart-DNS: AI domains via RU-safe DoH resolvers to avoid DNS poisoning.
+function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefined, fallbackLink?: string | null): string {
+  // All-in-one: RU traffic direct (Russian IP preserved), everything else via proxy with tlshello fragmentation.
+  // Priority: best parsed snapshot nodes first (rf_verified + min ping), Alwaysdata/priority as fallback (balancer/fallback).
   const cleanDomains = [
     "geosite:category-ru",
     "domain:ru",
@@ -1653,12 +1653,25 @@ function buildAutoPriorityConfig(proxyLink?: string | null): string {
     "domain:ok.ru",
     "domain:mail.ru",
   ];
-  const proxy = proxyLink ? buildVlessOutboundFromLink(proxyLink, "tasko-proxy", { dialerProxy: "zapret-desync" }) : null;
+  const primaries = (Array.isArray(primaryLinks) ? primaryLinks : [primaryLinks]).filter((x): x is string => typeof x === "string" && x.trim().startsWith("vless://"));
+  const seen = new Set<string>();
+  const uniqPrimaries: string[] = [];
+  for (const l of primaries) {
+    const k = l.split("#")[0];
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    uniqPrimaries.push(l);
+    if (uniqPrimaries.length >= 5) break;
+  }
+  const fb = (fallbackLink && fallbackLink.trim().startsWith("vless://")) ? fallbackLink.trim() : "";
+  const fbKey = fb ? fb.split("#")[0] : "";
+  const useFallback = !!fb && !seen.has(fbKey);
+
   const zapretOut: any = {
     tag: "zapret-desync",
     protocol: "freedom",
     settings: {
-      // Усиленная устойчивая маскировка трафика (как в бывшем «строгом» режиме): tlshello, 1-3, 10-20ms.
+      // Усиленная маскировка трафика: tlshello, 1-3, 10-20ms.
       fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
       noises: [
         { type: "rand", packet: "10-20", delay: "10-20" },
@@ -1670,18 +1683,33 @@ function buildAutoPriorityConfig(proxyLink?: string | null): string {
   const block: any = { tag: "block", protocol: "blackhole" };
   const outbounds: any[] = [];
   const rules: any[] = [];
+  const proxyTags: string[] = [];
+
+  // Parsed snapshot nodes (priority).
+  uniqPrimaries.forEach((link, idx) => {
+    const tag = idx === 0 ? "tasko-proxy" : `tasko-proxy-${idx + 1}`;
+    const ob = buildVlessOutboundFromLink(link, tag, { dialerProxy: "zapret-desync" });
+    if (ob) { outbounds.push(ob); proxyTags.push(tag); }
+  });
+  // Alwaysdata / stable gateway as fallback (last).
+  if (useFallback) {
+    const fbTag = proxyTags.length ? "alwaysdata-fallback" : "tasko-proxy";
+    const ob = buildVlessOutboundFromLink(fb, fbTag, { dialerProxy: "zapret-desync" });
+    if (ob) { outbounds.push(ob); proxyTags.push(fbTag); }
+  }
+
   // RU direct
   rules.push({ type: "field", ip: ["geoip:private", "geoip:ru"], outboundTag: "direct" });
   rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
-  if (proxy) {
-    outbounds.push(proxy, zapretOut, direct, block);
-    // Everything else (Telegram, AI, foreign) via priority gateway.
-    rules.push({ type: "field", network: "tcp,udp", outboundTag: "tasko-proxy" });
+  if (proxyTags.length > 0) {
+    outbounds.push(zapretOut, direct, block);
+    // Balancer picks best available/lowest-latency among parsed+fallback (fallback included, so it wins only when parsed unavailable/worse).
+    rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
   } else {
-    // No proxy: keep RU direct, rest direct (best effort) to avoid total breakage.
     outbounds.push(direct, block);
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
+
   const config: any = {
     remarks: "⚡ Auto · Приоритет",
     ps: "⚡ Auto · Приоритет",
@@ -1690,12 +1718,13 @@ function buildAutoPriorityConfig(proxyLink?: string | null): string {
     dns: buildSmartDnsConfig(),
     outbounds,
     observatory: {
-      subjectSelector: proxy ? ["tasko-proxy"] : ["direct"],
+      subjectSelector: proxyTags.length ? proxyTags : ["direct"],
       probeURL: "https://cp.cloudflare.com/generate_204",
       probeInterval: "1m",
     },
     routing: {
       domainStrategy: "AsIs",
+      balancers: proxyTags.length ? [{ tag: "auto-balancer", selector: proxyTags, strategy: { type: "leastPing" } }] : [],
       rules,
     },
   };
@@ -1841,7 +1870,7 @@ function hardenVlessRuBypassProfile(link: string, index = 0): string {
   }
 }
 
-type SnapshotEntry = {link:string; latency_ms:number; tlsFallback?: boolean};
+type SnapshotEntry = {link:string; latency_ms:number; tlsFallback?: boolean; rfVerified?: boolean};
 
 /**
  * Placeholder/template nodes (0.0.0.0:2, all-zero UUID, "Обновите ссылку") come from
@@ -1872,7 +1901,8 @@ async function fetchSnapshotEntries(env: Env): Promise<SnapshotEntry[]> {
         const link = String(it?.uri || it?.link || it?.url || "").trim();
         const latency = Number(it?.latency_ms ?? it?.latency ?? it?.ping ?? NaN);
         const tlsFallback = it?.tls_fallback === true || it?.g204_ok === false || fallbackSet.has(link);
-        return { link, latency_ms: Number.isFinite(latency) && latency >= 0 ? latency : Number.POSITIVE_INFINITY, tlsFallback };
+        const rfVerified = it?.rf_verified === true;
+        return { link, latency_ms: Number.isFinite(latency) && latency >= 0 ? latency : Number.POSITIVE_INFINITY, tlsFallback, rfVerified };
       }).filter(x => x.link.includes("://") && !isPlaceholderSubLink(x.link));
     }
     const links: unknown[] = Array.isArray(data) ? data : Array.isArray((data as any)?.links) ? (data as any).links : [];
@@ -2008,8 +2038,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     snapshotTcp.push({ link: h, latency_ms: e.latency_ms, tlsFallback });
   }
 
-  // Problem #3: real generate_204-passed nodes first, TLS-fallback nodes strictly after.
-  snapshotTcp.sort((a,b) => (Number(!!a.tlsFallback) - Number(!!b.tlsFallback)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
+  // Parsed nodes priority: rf_verified first, then lowest latency; TLS-fallback nodes strictly after.
+  snapshotTcp.sort((a,b) => (Number(!!a.tlsFallback) - Number(!!b.tlsFallback)) || (Number(!a.rfVerified) - Number(!b.rfVerified)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
   const snapshotDirect = snapshotTcp.filter((x) => { try { const u = new URL(x.link); return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname); } catch { return false; } });
   const snapshotPreferred = (snapshotDirect.length ? snapshotDirect : snapshotTcp).slice(0, 150).map(x => x.link);
 
@@ -2086,27 +2116,22 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const bestFreeAny = bestFreeVerified || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const freePoolEmpty = !bestFreeAny && ownFree.length === 0 && snapshotPreferredFiltered.length === 0;
 
-  // Pool split:
-  // - Paid subscribers: dedicated priority/Alwaysdata pool is guaranteed 1st.
-  // - Trial/free: best verified free nodes from free_snapshot.json are 1st in Auto;
-  //   priority/Alwaysdata is used only when free pool is empty, or for Direct (RU+AI) profile.
-  const autoPrimary = isPaid
-    ? (priorityNode || bestFreeVerified || emergencyNorm || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "")
-    : (bestFreeVerified || (freePoolEmpty ? priorityNode : "") || emergencyNorm || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "");
+  // Pool split (Alwaysdata economy):
+  // - Auto: best parsed snapshot nodes FIRST (rf_verified=true, then lowest latency), Alwaysdata/priority ONLY as fallback.
+  // - Reserve profile: WARP preferred, else Alwaysdata/priority stable gateway (so user never loses connectivity).
+  const parsedPrimary = bestFreeVerified || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
+  const alwaysdataFallback = priorityNode || "";
+  const autoPrimary = parsedPrimary || alwaysdataFallback || emergencyNorm || pool[0] || "";
   const fastNode = autoPrimary || pool[0] || "";
 
   // Confirmed-live nodes: generate_204-passed (not tlsFallback) and not demoted by crowdsourced score.
   const confirmedLivePool = snapshotTcp.filter((x) => !x.tlsFallback && !isDemotedNode(x.link)).map((x) => x.link);
   const hasConfirmedLive = confirmedLivePool.length > 0 || ownFree.some((l) => !isDemotedNode(l)) || !!priorityNode;
-  // Working gateway base. For paid it's priority/Alwaysdata; for trial it's free-first (priority only when free pool empty).
-  const workingGatewayAll = isPaid
-    ? (priorityNode || fastNode || regular[0] || pool[0] || "")
-    : (bestFreeAny || (freePoolEmpty ? priorityNode : "") || fastNode || regular[0] || pool[0] || "");
-  const workingGateway = isPaid
-    ? (priorityNode || emergencyNorm || workingGatewayAll || "")
-    : (bestFreeAny || (freePoolEmpty ? priorityNode : "") || (freePoolEmpty ? emergencyNorm : "") || workingGatewayAll || "");
-  // Direct (RU+AI) profile may use priority/Alwaysdata even for trial (per pool policy).
-  const directGateway = priorityNode || (isPaid ? emergencyNorm : "") || bestFreeAny || emergencyNorm || workingGatewayAll || "";
+  // Working gateway base for non-Auto fallbacks: prefer parsed, then Alwaysdata, then emergency.
+  const workingGatewayAll = parsedPrimary || alwaysdataFallback || fastNode || regular[0] || pool[0] || emergencyNorm || "";
+  const workingGateway = parsedPrimary || alwaysdataFallback || emergencyNorm || workingGatewayAll || "";
+  // Direct/Reserve fallback gateway: Alwaysdata preferred when available (stable), else parsed/emergency.
+  const directGateway = alwaysdataFallback || parsedPrimary || emergencyNorm || workingGatewayAll || "";
 
   const makeVlessVariant = (base: string, name: string, extra: Record<string, string>): string => {
     try {
@@ -2179,13 +2204,14 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         const fb = bestFreeAny || base;
         v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
       }
-      // Profile 3: Резервный путь (WARP/Alwaysdata fallback)
+      // Profile 3: Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
       const warpLink = await pickWarpLink(env, token).catch(() => null);
       let v3 = "";
       if (warpLink) {
         v3 = normalizeWarpLink(warpLink, names[2]);
       } else {
-        v3 = makeVlessVariant(base, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=reserve") });
+        const reserveBase = alwaysdataFallback || directGateway || base;
+        v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
         v3 = applyCdnBridge(v3);
       }
       const out = [applyCdnBridge(v1), v2.startsWith("wireguard://") ? v2 : applyCdnBridge(v2), v3];
@@ -2194,10 +2220,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     return "";
   }
 
-  // 1) ⚡ Auto · Приоритет (all-in-one): traffic masking (tlshello 1-3,10-20ms), RU direct, TG/AI/world via gateway, Smart-DNS.
+  // 1) ⚡ Auto · Приоритет (all-in-one): parsed nodes FIRST (rf_verified, min ping), Alwaysdata as fallback only; RU direct; Smart-DNS.
   {
-    const autoProxy = workingGateway || fastNode || directGateway || "";
-    pushUnique(buildAutoPriorityConfig(autoProxy) + "#⚡ Auto · Приоритет");
+    const parsedPrimaries = snapshotTcp
+      .filter(x => !x.tlsFallback && x.link && !isDemotedNode(x.link))
+      .slice(0, 5)
+      .map(x => x.link);
+    if (!parsedPrimaries.length && parsedPrimary) parsedPrimaries.push(parsedPrimary);
+    const autoFallback = alwaysdataFallback || emergencyNorm || directGateway || "";
+    pushUnique(buildAutoPriorityConfig(parsedPrimaries.length ? parsedPrimaries : [autoPrimary], autoFallback) + "#⚡ Auto · Приоритет");
   }
 
   // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
@@ -2244,11 +2275,12 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
   }
 
-  // 3) 🐢 Резервный путь (WARP priority, Alwaysdata/bridge fallback)
+  // 3) 🐢 Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
   {
     const name4 = "🐢 Резервный путь";
-    const reserveFallbackBase = (!hasConfirmedLive ? (workingGateway || bypassBase || emergencyNorm || fastNode) : (workingGateway || bypassBase || emergencyNorm || fastNode || best));
-    const reserveBridge = (isPaid ? (emergencyNorm || workingGateway) : (workingGateway || emergencyNorm || reserveFallbackBase || ""));
+    const alwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
+    const reserveFallbackBase = alwaysdataReserve || bypassBase || best || parsedPrimary || "";
+    const reserveBridge = (isPaid ? (emergencyNorm || alwaysdataReserve) : (alwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
 
     const pushAlwaysdataReserveFallback = () => {
       if (!reserveFallbackBase) return;
@@ -2307,21 +2339,23 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (found) ordered.push(found);
   }
   if (ordered.length < 3) {
-    const fallbackLink = workingGateway || fastNode || bypassBase || (isPaid ? emergencyNorm : "") || pool[0] || "";
+    const fallbackParsed = parsedPrimary || workingGateway || fastNode || pool[0] || "";
+    const fallbackAlwaysdata = alwaysdataFallback || emergencyNorm || directGateway || fallbackParsed || "";
     for (const name of names) {
       if (ordered.some((l) => {
         const frag = l.split("#").slice(1).join("#");
         try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
       })) continue;
       if (name.includes("Auto")) {
-        ordered.push(buildAutoPriorityConfig(fallbackLink) + "#" + name);
+        ordered.push(buildAutoPriorityConfig(fallbackParsed ? [fallbackParsed] : [], fallbackAlwaysdata) + "#" + name);
       } else if (name.includes("Белые списки")) {
         const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as any[]);
         const wlPick = wl.find((x: any) => String(x?.link||"").startsWith("vless://")) || wl[0];
         if (wlPick?.link) ordered.push(String(wlPick.link).split("#")[0] + "#" + encodeURIComponent(name));
-        else ordered.push(buildAutoPriorityConfig(fallbackLink) + "#" + name);
-      } else if (fallbackLink) {
-        ordered.push(renameLink(fallbackLink, name));
+        else ordered.push(buildAutoPriorityConfig(fallbackParsed ? [fallbackParsed] : [], fallbackAlwaysdata) + "#" + name);
+      } else {
+        const reserveFallback = fallbackAlwaysdata || fallbackParsed;
+        if (reserveFallback) ordered.push(renameLink(reserveFallback, name));
       }
     }
   }
