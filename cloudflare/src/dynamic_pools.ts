@@ -217,6 +217,24 @@ function mirrorUrlsFor(repo: string, path: string): string[] {
   ];
 }
 
+function isSecureVlessLink(link: string): boolean {
+  try {
+    const u = new URL(String(link || "").trim());
+    if (u.protocol.toLowerCase() !== "vless:") return false;
+    const q = u.searchParams;
+    const security = String(q.get("security") || "").trim().toLowerCase();
+    // New Xray cores reject public VLESS without TLS/Reality encryption.
+    if (security !== "tls" && security !== "reality") return false;
+    if (security === "reality") {
+      const pbk = String(q.get("pbk") || q.get("publicKey") || "").trim();
+      if (!pbk) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function extractVlessLinks(text: string, limit: number): string[] {
   if (!text) return [];
   const out: string[] = [];
@@ -227,6 +245,7 @@ function extractVlessLinks(text: string, limit: number): string[] {
     let link = m[0].trim();
     link = link.replace(/[),.;\]]+$/g, "");
     if (!link.toLowerCase().startsWith("vless://")) continue;
+    if (!isSecureVlessLink(link)) continue;
     const at = link.indexOf("@");
     if (at < 0) continue;
     const afterAt = link.slice(at + 1);
@@ -297,6 +316,7 @@ function uniqueLinks(links: string[]): string[] {
   for (const raw of links) {
     const link = String(raw || "").trim();
     if (!link.toLowerCase().startsWith("vless://")) continue;
+    if (!isSecureVlessLink(link)) continue;
     const key = link.split("#")[0];
     if (!key || seen.has(key)) continue;
     seen.add(key);

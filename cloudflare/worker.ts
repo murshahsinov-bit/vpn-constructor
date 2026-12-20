@@ -1427,11 +1427,29 @@ function buildWarpWireguardOutbound(link: string, tag = "warp"): any | null {
   };
 }
 
+function isSecureVlessLink(link: string): boolean {
+  try {
+    const u = new URL(String(link || "").trim());
+    if (u.protocol.toLowerCase() !== "vless:") return false;
+    const security = String(u.searchParams.get("security") || "").trim().toLowerCase();
+    if (security !== "tls" && security !== "reality") return false;
+    if (security === "reality") {
+      const pbk = String(u.searchParams.get("pbk") || u.searchParams.get("publicKey") || "").trim();
+      if (!pbk) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialerProxy?: string; fragment?: { packets: string; length: string; interval: string }; flow?: string }): any | null {
   const p = parseVlessLink(link);
   if (!p) return null;
   const q = p.query;
-  const security = String(q.security || "tls").toLowerCase();
+  const security = String(q.security || "").toLowerCase();
+  // New Xray cores reject public VLESS without TLS/Reality and without encryption.
+  if (security !== "tls" && security !== "reality") return null;
   const network = String(q.type || q.net || (security === "reality" ? "tcp" : "ws")).toLowerCase();
   const sni = q.sni || q.host || p.host;
   const fp = q.fp || "chrome";
@@ -1732,7 +1750,12 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
     },
     routing: {
       domainStrategy: "AsIs",
-      balancers: proxyTags.length ? [{ tag: "auto-balancer", selector: proxyTags, strategy: { type: "leastPing" } }] : [],
+      balancers: proxyTags.length ? [{
+        tag: "auto-balancer",
+        selector: proxyTags,
+        strategy: { type: "leastPing" },
+        ...(proxyTags.includes("proxy-alwaysdata") ? { fallbackTag: "proxy-alwaysdata" } : {}),
+      }] : [],
       rules,
     },
   };
@@ -1823,7 +1846,12 @@ function buildBalancerConfig(
     },
     routing: {
       domainStrategy: "AsIs",
-      balancers: proxyTags.length ? [{ tag: "auto-balancer", selector: proxyTags, strategy: { type: "leastPing" } }] : [],
+      balancers: proxyTags.length ? [{
+        tag: "auto-balancer",
+        selector: proxyTags,
+        strategy: { type: "leastPing" },
+        ...(proxyTags.includes("proxy-alwaysdata") ? { fallbackTag: "proxy-alwaysdata" } : {}),
+      }] : [],
       rules,
     },
   };
@@ -2395,13 +2423,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // Keep ALL live nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
   const allCountryLinks: string[] = Array.isArray((dynamicPoolsJson as any)?.allLiveLinks)
-    ? ((dynamicPoolsJson as any).allLiveLinks as string[]).filter((l: any) => String(l || "").startsWith("vless://"))
+    ? ((dynamicPoolsJson as any).allLiveLinks as string[]).filter((l: any) => isSecureVlessLink(String(l || "")))
     : [];
   if (allCountryLinks.length === 0) {
     for (const c of dynCountriesJson) {
       for (const l of (Array.isArray(c?.links) ? c.links : [])) {
         const s = String(l || "").trim();
-        if (s.startsWith("vless://")) allCountryLinks.push(s);
+        if (isSecureVlessLink(s)) allCountryLinks.push(s);
       }
     }
   }
@@ -2427,10 +2455,10 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 2) ⚪ Белые списки (РФ → Мир) — one line, leastPing over all whitelist nodes, Alwaysdata fallback to avoid n/a
   {
-    let wlLinks = dynWhitelistJson.filter((l) => String(l || "").startsWith("vless://")).slice(0, 15);
+    let wlLinks = dynWhitelistJson.filter((l) => isSecureVlessLink(String(l || ""))).slice(0, 15);
     if (wlLinks.length === 0) {
       const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
-      wlLinks = wlSnap.map(x => String(x?.link || "")).filter(s => s.startsWith("vless://")).slice(0, 15);
+      wlLinks = wlSnap.map(x => String(x?.link || "")).filter(s => isSecureVlessLink(s)).slice(0, 15);
     }
     const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
       includeAlwaysdata: alwaysPrimary || null,
@@ -2457,7 +2485,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       });
 
     for (const c of realCountries as any[]) {
-      const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => String(l || "").startsWith("vless://"));
+      const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => isSecureVlessLink(String(l || "")));
       if (!links.length) continue;
       const flag = String(c?.flag || "🌐");
       const nameRu = String(c?.nameRu || c?.code || "Страна");

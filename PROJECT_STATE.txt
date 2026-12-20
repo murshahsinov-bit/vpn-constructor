@@ -737,3 +737,12 @@ ode --check alwaysdata/vless-ws.js OK.
 - Deploy: worker `taskovpn-edge` Version ID `98d7c16c-2d4d-44f7-a2d3-fd42f2c48713`.
 - Verify: `curl.exe -I https://tasko.alwaysdata.net/sub/incy.txt` => `HTTP/1.1 403 Forbidden` (`x-sub-import-restricted:1`), no 500.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (INCY Xray TLS/Reality filter + AUTO Alwaysdata-first)
+- INCY error fixed: `Сервер ... настроен без TLS/Reality...` caused by insecure vless links in generated JSON.
+- `cloudflare/src/dynamic_pools.ts`: `isSecureVlessLink()` enforces `security=tls|reality` (reality requires `pbk`); applied in `extractVlessLinks()` and `uniqueLinks()` so insecure vless (`security=none`/empty) never enter whitelist/countries/allLiveLinks.
+- `cloudflare/worker.ts`: `isSecureVlessLink()` + `buildVlessOutboundFromLink()` rejects non-`tls|reality`; feed selection filters whitelist/country/allLiveLinks by security.
+- `⚡ АВТО`: `proxy-alwaysdata` is first in outbounds and selector; balancer includes `fallbackTag: "proxy-alwaysdata"` so Alwaysdata is primary/default route (~200-290ms), external tls/reality nodes remain as insurance.
+- Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK.
+- Deploy: worker `taskovpn-edge` Version ID `de134546-1085-454f-9eb6-bf8979500319`.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
