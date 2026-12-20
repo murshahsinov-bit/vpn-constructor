@@ -2339,11 +2339,22 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       pushVless(l, `⚪ Белые списки · ${wlIdx}`);
     }
 
-    // 3) Dynamic country nodes: #🇩🇪 Германия · 1..K
-    for (const c of dynCountries) {
+    // 3) Dynamic country nodes (skip ZZ/Другие group; top 6 real countries)
+    const realCountriesUri = dynCountries
+      .filter((c: any) => {
+        const code = String(c?.code || "").toUpperCase();
+        const nameRu = String(c?.nameRu || "").toLowerCase();
+        const links = Array.isArray(c?.links) ? c.links : [];
+        if (!links.length) return false;
+        if (code === "ZZ" || nameRu.includes("друг")) return false;
+        return true;
+      })
+      .sort((a: any, b: any) => ((Array.isArray(b.links) ? b.links.length : 0) - (Array.isArray(a.links) ? a.links.length : 0)))
+      .slice(0, 6);
+    for (const c of realCountriesUri as any[]) {
       const links = Array.isArray(c?.links) ? c.links : [];
       const flag = String(c?.flag || "🌐");
-      const nameRu = String(c?.nameRu || c?.code || "Другие");
+      const nameRu = String(c?.nameRu || c?.code || "Страна");
       let n = 0;
       for (const l of links) {
         n += 1;
@@ -2378,6 +2389,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
     ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
     : [];
+
+  // Keep ALL country nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
   const allCountryLinks: string[] = [];
   for (const c of dynCountriesJson) {
     for (const l of (Array.isArray(c?.links) ? c.links : [])) {
@@ -2387,65 +2400,82 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   const alwaysPrimary = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || "";
+  const configs: string[] = [];
+  const pushCfg = (cfg: string) => {
+    const s = String(cfg || "").trim();
+    if (!s) return;
+    if (s.startsWith("{") && s.endsWith("}")) configs.push(s);
+  };
+
   // 1) ⚡ АВТО — Alwaysdata + ALL collected nodes from all countries (RU direct, rest via leastPing balancer)
   {
-    const autoLinks = [...allCountryLinks];
-    const autoCfg = buildBalancerConfig("⚡ АВТО", autoLinks, {
+    const autoCfg = buildBalancerConfig("⚡ АВТО", [...allCountryLinks], {
       includeAlwaysdata: alwaysPrimary || null,
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: true,
     });
-    pushUnique(autoCfg + "#⚡ АВТО");
+    pushCfg(autoCfg);
   }
 
-  // 2) ⚪ Белые списки (РФ → Мир) — leastPing over all whitelist nodes
+  // 2) ⚪ Белые списки (РФ → Мир) — one line, leastPing over all whitelist nodes, Alwaysdata fallback to avoid n/a
   {
-    const wlLinks = dynWhitelistJson.filter((l) => String(l || "").startsWith("vless://")).slice(0, 30);
-    const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
-      includeAlwaysdata: null,
-      ruDirect: true,
-      checkInterval: "45s",
-      useZapretForOwn: false,
-    });
-    // If dynamic whitelist empty, fallback to snapshot whitelist (no snapshot dependency for countries, but keep safe fallback)
+    let wlLinks = dynWhitelistJson.filter((l) => String(l || "").startsWith("vless://")).slice(0, 15);
     if (wlLinks.length === 0) {
       const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
-      const snapLinks = wlSnap.map(x => String(x?.link || "")).filter(s => s.startsWith("vless://")).slice(0, 30);
-      const wlCfg2 = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", snapLinks, { includeAlwaysdata: null, ruDirect: true, checkInterval: "45s" });
-      pushUnique(wlCfg2 + "#⚪ Белые списки (РФ → Мир)");
-    } else {
-      pushUnique(wlCfg + "#⚪ Белые списки (РФ → Мир)");
+      wlLinks = wlSnap.map(x => String(x?.link || "")).filter(s => s.startsWith("vless://")).slice(0, 15);
     }
+    const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
+      includeAlwaysdata: alwaysPrimary || null,
+      ruDirect: true,
+      checkInterval: "45s",
+      useZapretForOwn: true,
+    });
+    pushCfg(wlCfg);
   }
 
-  // 3) Dynamic profiles per country (separate JSON config with leastPing per country)
-  for (const c of dynCountriesJson) {
-    const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => String(l || "").startsWith("vless://"));
-    if (!links.length) continue;
-    const flag = String(c?.flag || "🌐");
-    const nameRu = String(c?.nameRu || c?.code || "Другие");
-    const name = `${flag} ${nameRu} (${links.length})`;
-    const cfg = buildBalancerConfig(name, links, { includeAlwaysdata: null, ruDirect: true, checkInterval: "45s" });
-    pushUnique(cfg + "#" + name);
+  // 3) Real country lines only (no ZZ/Другие), top 6 real countries. One line per country with leastPing inside.
+  {
+    const realCountries = dynCountriesJson
+      .filter((c) => {
+        const code = String((c as any)?.code || "").toUpperCase();
+        const nameRu = String((c as any)?.nameRu || "").toLowerCase();
+        const links = (Array.isArray((c as any)?.links) ? (c as any).links : []).filter((l: any) => String(l || "").startsWith("vless://"));
+        if (!links.length) return false;
+        if (code === "ZZ") return false;
+        if (nameRu.includes("друг")) return false;
+        return true;
+      })
+      .sort((a: any, b: any) => ((Array.isArray(b.links) ? b.links.length : 0) - (Array.isArray(a.links) ? a.links.length : 0)))
+      .slice(0, 6);
+
+    for (const c of realCountries as any[]) {
+      const links = (Array.isArray(c?.links) ? c.links : []).filter((l: any) => String(l || "").startsWith("vless://"));
+      if (!links.length) continue;
+      const flag = String(c?.flag || "🌐");
+      const nameRu = String(c?.nameRu || c?.code || "Страна");
+      const name = `${flag} ${nameRu}`;
+      const cfg = buildBalancerConfig(name, links, {
+        includeAlwaysdata: alwaysPrimary || null,
+        ruDirect: true,
+        checkInterval: "45s",
+        useZapretForOwn: true,
+      });
+      pushCfg(cfg);
+    }
   }
 
   // 4) 🐢 Резерв — direct dedicated Alwaysdata gateway (bottom)
   {
     const reserveBase = alwaysPrimary || directGateway || workingGateway || emergencyNorm || fastNode || "";
-    if (reserveBase) {
-      const reserveCfg = buildDirectGatewayConfig("🐢 Резерв", reserveBase);
-      pushUnique(reserveCfg + "#🐢 Резерв");
-    }
+    if (reserveBase) pushCfg(buildDirectGatewayConfig("🐢 Резерв", reserveBase));
   }
 
-  const all = Array.from(seen);
-  const uniq = Array.from(new Set(all));
-  if (uniq.length === 0 && alwaysPrimary) {
-    return buildDirectGatewayConfig("🐢 Резерв", alwaysPrimary) + "\n";
+  if (configs.length === 0 && alwaysPrimary) {
+    return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резерв", alwaysPrimary))]);
   }
-  return uniq.join("\n") + (uniq.length ? "\n" : "");
-
+  // JSON array of Xray configs (one element = one INCY server line/profile)
+  return JSON.stringify(configs.map((s) => JSON.parse(s)));
 }
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
@@ -6821,18 +6851,31 @@ export default {
           return new Response(expiredBody, { status: 200, headers });
         }
         const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
-        // Prebuilt static template is vless-only (for INCY/iOS). TASKO Android gets dynamic JSON profiles.
-        const prebuilt = (!tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
+        const wantUri = (url.searchParams.get("format") || "").toLowerCase() === "uri" || url.searchParams.get("raw") === "1";
+        const uaLower = (req.headers.get("user-agent") || "").toLowerCase();
+        const isJsonClient = uaLower.includes("incy") || uaLower.includes("ha"+"pp") || uaLower.includes("v2rayng") || uaLower.includes("v2rayn");
+        // Default for INCY/Happ/v2rayNG/v2rayN: JSON array of Xray configs (one element = one INCY line). URI only when explicitly requested.
+        const useVlessOnly = wantUri ? true : (isJsonClient ? false : (!tasko ? false : false));
+        // Prebuilt static template is URI-only; do not use it for JSON mode.
+        const prebuilt = (useVlessOnly && !tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
         const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
-        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed, vlessOnly: !tasko }));
+        const bodyRaw = (prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork: true, userIdSeed, vlessOnly: useVlessOnly }));
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         // Commit only general template sub/incy.txt at most once per 6 hours (no per-user commits).
-        const generalTemplate = prebuilt || bodyRaw;
-        try { void publishGeneralIncyTemplate(env, generalTemplate); } catch {}
-        return subCachePut(cacheKey, body, {
+        const generalTemplate = prebuilt || (useVlessOnly ? bodyRaw : "");
+        try { if (generalTemplate) void publishGeneralIncyTemplate(env, generalTemplate); } catch {}
+        const contentType = useVlessOnly ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
+        const resp = new Response(body, { status: 200, headers: {
+          "content-type": contentType,
+          "cache-control": "public, max-age=600",
           "profile-update-interval": "1",
           "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
-        });
+          ...corsHeaders(origin),
+        }});
+        const ch = new Headers(resp.headers);
+        const cr = new Response(resp.body, { status: 200, headers: ch });
+        const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
+        return cr;
       }
       if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
@@ -6962,40 +7005,43 @@ export default {
         // Fast path: prebuilt static template from sub/ (Cache API, <1ms CPU on hit) + cheap token substitution.
         // When a priority pool is configured, skip prebuilt so per-user deterministic balancing applies.
         const hasPriorityPool = collectPriorityVlessPool(env).length > 0;
-        // Prebuilt template is vless-only. Use it for iOS/INCY; TASKO Android gets dynamic JSON profiles.
-        const prebuilt = (!tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
+        const wantUri = (url.searchParams.get("format") || "").toLowerCase() === "uri" || url.searchParams.get("raw") === "1";
+        const uaLower = (req.headers.get("user-agent") || "").toLowerCase();
+        const isJsonClient = uaLower.includes("incy") || uaLower.includes("ha"+"pp") || uaLower.includes("v2rayng") || uaLower.includes("v2rayn");
+        // Default for INCY/Happ/v2rayNG/v2rayN: JSON array of Xray configs. URI only when explicitly requested.
+        const useVlessOnly = wantUri ? true : false;
+        // Prebuilt template is URI-only; do not use it for JSON mode.
+        const prebuilt = (useVlessOnly && !tasko && !hasPriorityPool) ? await fetchPrebuiltIncyFeedText(env) : "";
         const userIdSeed = String((auth.payload as any)?.sub || (auth.payload as any)?.id || auth.token || "");
-        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork, userIdSeed, vlessOnly: !tasko });
+        const feed = prebuilt ? prebuilt.replaceAll("__TASKO_TOKEN__", auth.token) : await buildIncyFeed(env, auth.token, plmn, { paid: isPaid, operator: detected.operator, mobileBadNetwork, userIdSeed, vlessOnly: useVlessOnly });
         const selfCanonical = `${url.origin}/sub/${encodeURIComponent(auth.token)}`;
-        const profileLines = [
-          "#profile-title: ⚡ TASKO VPN · GhostStream",
-          "#profile-description: Адаптивная маскировка · Автовыбор лучшего сервера",
-          "#profile-update-interval: 1",
-          `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
-          "#support-url: " + (env.SUPPORT_URL || "https://t.me/taskovpn_help"),
-          "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/"),
-          "#announce: TASKO GhostStream — адаптивная маскировка и автовыбор лучшего сервера.",
-        ].join("\n");
-        const feedWithProfile = profileLines + "\n" + feed;
-        const body = tasko ? withTaskoMetadata(feedWithProfile, selfCanonical) : feedWithProfile;
-        const headers = subHeaders(auth.payload, "⚡ TASKO VPN · GhostStream", env);
-        // INCY profile headers (also safe for other clients)
+
+        const headers = subHeaders(auth.payload, "TASKO VPN", env);
         const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
-        headers["profile-title"] = b64u("⚡ TASKO VPN · GhostStream");
-        headers["profile-description"] = b64u("Адаптивная маскировка · Автовыбор лучшего сервера");
+        headers["profile-title"] = b64u("TASKO VPN");
         headers["profile-update-interval"] = "1";
         headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpn_help";
         headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
-        headers["announce"] = b64u("TASKO GhostStream: адаптивная маскировка и автовыбор лучшего сервера. Обновляйте подписку при изменении сети.");
-        // Masking/autorouting hints for INCY (free HTTP headers; no premium API)
-        headers["fragmentation-packets"] = "1-3";
-        headers["fragmentation-length"] = "10-30";
-        headers["fragmentation-interval"] = "5-15";
-        headers["noises-packet"] = "10-20";
-        headers["noises-delay"] = "5-15";
-        headers["autorouting"] = "1";
-        // subscription-userinfo with real expiry from D1 token payload
-        if (auth.payload?.exp) headers["subscription-userinfo"] = `upload=0; download=0; total=1099511627776; expire=${auth.payload.exp}`;
+        headers["announce"] = b64u("TASKO VPN: подписка обновляется автоматически каждый час.");
+        headers["subscription-userinfo"] = `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`;
+
+        let body: string;
+        if (useVlessOnly) {
+          const profileLines = [
+            "#profile-title: TASKO VPN",
+            "#profile-update-interval: 1",
+            `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
+            "#support-url: " + (env.SUPPORT_URL || "https://t.me/taskovpn_help"),
+            "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/"),
+          ].join("\n");
+          const feedWithProfile = profileLines + "\n" + feed;
+          body = tasko ? withTaskoMetadata(feedWithProfile, selfCanonical) : feedWithProfile;
+          headers["content-type"] = "text/plain; charset=utf-8";
+        } else {
+          // JSON array of Xray configs (one element = one INCY server line/profile)
+          body = feed;
+          headers["content-type"] = "application/json; charset=utf-8";
+        }
 
         const resp = new Response(body, { status: 200, headers });
         const ch = new Headers(resp.headers); ch.set("cache-control", "public, max-age=600");

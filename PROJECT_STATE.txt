@@ -702,3 +702,16 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` EXIT:0.
 - Deploy: `npx wrangler deploy --config cloudflare/wrangler.toml` OK. Worker `taskovpn-edge` Version ID `a8f30ba4-0b06-477a-a622-4527a7844264` (https://taskovpn-edge.tabasaranbusinessman.workers.dev).
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (INCY clean JSON balancer profiles, no ZZ/Другие, deploy)
+- Fixed INCY flat-list issue (100+ `Белые списки · 1..N` / `Другие · 1..K` with `n/a`).
+- `/sub/*` handlers: default for INCY/Happ/v2rayNG/v2rayN (and default without `?raw=1`) now return JSON array of Xray configs (`application/json; charset=utf-8`), one element = one INCY server line. URI list returned only when `?format=uri` or `?raw=1` is explicitly passed.
+- `buildIncyFeed` JSON output: clean 6–8 profiles total, each as Xray JSON with `balancer` `leastPing` + `observatory.probeInterval: "45s"`:
+  1. `⚡ АВТО` (Alwaysdata + all country nodes, RU direct)
+  2. `⚪ Белые списки (РФ → Мир)` (leastPing over all whitelist nodes + Alwaysdata fallback to avoid `n/a`)
+  3. Top 6 real countries only (separate line per country, leastPing inside country; `ZZ/🌐 Другие` excluded as separate profile, but ZZ nodes remain inside AUTO pool)
+  4. `🐢 Резерв` (direct Alwaysdata)
+- URI mode (`format=uri`/`raw=1`) also skips `ZZ/Другие` group and limits to top 6 real countries.
+- Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` EXIT:0.
+- Deploy: worker `taskovpn-edge` Version ID `888f6203-4272-4761-a702-a006583fe3ad`.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
