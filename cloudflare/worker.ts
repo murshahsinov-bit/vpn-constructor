@@ -2121,6 +2121,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // - Reserve profile: WARP preferred, else Alwaysdata/priority stable gateway (so user never loses connectivity).
   const parsedPrimary = bestFreeVerified || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const alwaysdataFallback = priorityNode || "";
+  const cfRelayLink = String((env as any).CF_RELAY_VLESS_LINK || "").trim();
+  const cfRelay = cfRelayLink.startsWith("vless://") ? hardenVless(applyEmergencyCleanIp(normalizeEmergencyVless(cfRelayLink), env), 0, rotateFp, operatorFragment) : "";
   const autoPrimary = parsedPrimary || alwaysdataFallback || emergencyNorm || pool[0] || "";
   const fastNode = autoPrimary || pool[0] || "";
 
@@ -2208,7 +2210,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
       }
       // Profile 3: Резервный путь — INCY drops wg:// from VLESS subscriptions, so ALWAYS emit vless:// here.
-      const reserveBase = parsedReserve || alwaysBase || directGateway || base;
+      // Prefer CF relay (3rd account) / Alwaysdata stable gateway as reserve.
+      const reserveBase = cfRelay || alwaysBase || parsedReserve || directGateway || base;
       let v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
       v3 = applyCdnBridge(v3);
       const out = [applyCdnBridge(v1), v2.startsWith("vless://") ? applyCdnBridge(v2) : v2, v3];
@@ -2278,17 +2281,30 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   {
     const name4 = "🐢 Резервный путь";
     const alwaysdataReserve = alwaysdataFallback || directGateway || workingGateway || emergencyNorm || fastNode || "";
-    const reserveFallbackBase = alwaysdataReserve || bypassBase || best || parsedPrimary || "";
+    const reserveFallbackBase = cfRelay || alwaysdataReserve || bypassBase || best || parsedPrimary || "";
     const reserveBridge = (isPaid ? (emergencyNorm || alwaysdataReserve) : (alwaysdataReserve || emergencyNorm || reserveFallbackBase || ""));
 
     const pushAlwaysdataReserveFallback = () => {
       if (!reserveFallbackBase) return;
       const reserveOut = buildVlessOutboundFromLink(reserveFallbackBase, "tasko-reserve-proxy");
+      const relayOut = cfRelay && cfRelay !== reserveFallbackBase ? buildVlessOutboundFromLink(cfRelay, "cf-relay-3") : null;
       if (reserveOut) {
         (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
         (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        if (relayOut) {
+          (relayOut as any).streamSettings = (relayOut as any).streamSettings || {};
+          (relayOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        }
         const zapretOut2: any = { tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } };
-        const cfg: any = { remarks: name4, ps: name4, log: { loglevel: "warning" }, inbounds: [], outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }], observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" }, routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] } };
+        const outbounds: any[] = [zapretOut2, reserveOut];
+        const selector = ["tasko-reserve-proxy"];
+        if (relayOut) { outbounds.push(relayOut); selector.push("cf-relay-3"); }
+        outbounds.push({ tag: "direct", protocol: "freedom" });
+        const cfg: any = {
+          remarks: name4, ps: name4, log: { loglevel: "warning" }, inbounds: [], outbounds,
+          observatory: { subjectSelector: selector, probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+          routing: { domainStrategy: "AsIs", balancers: [{ tag: "reserve-balancer", selector, strategy: { type: "leastPing" } }], rules: [{ type: "field", network: "tcp,udp", balancerTag: "reserve-balancer" }] }
+        };
         pushUnique(JSON.stringify(cfg) + "#" + name4);
       } else {
         pushUnique(renameLink(reserveFallbackBase, name4));

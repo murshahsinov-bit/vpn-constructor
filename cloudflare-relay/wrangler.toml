@@ -1,0 +1,8 @@
+name = "taskovpn-relay-3"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+WS_PATH = "/ws"
+SERVICE_NAME = "taskovpn-relay-3"

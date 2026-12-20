@@ -636,3 +636,10 @@ ode --check alwaysdata/vless-ws.js OK.
 - Mini App: removed "РЕЖИМЫ / 3 режима в подписке" block from site/webapp/index.html; tasks load/check send tg_id+initData+signed u/sig and worker accepts signed fallback (fixes SubGram tasks loading).
 - Feed/INCY: Auto profile primary = Alwaysdata/priority gateway (stable ping), parsed nodes as reserve; vlessOnly always returns 3 vless:// profiles and reserve is never wg://.
 - Deployed worker: taskovpn-edge Version ID 950b6309-b691-4daa-95cc-7950ebac4847.
+
+## Update 2026-12-20 (CF 3rd-account relay + MCP setup)
+- OpenCode: Cloudflare skills installed globally; Cloudflare docs MCP added to global and project opencode configs (no secrets).
+- 3rd CF account token verified active (token/ID not stored in repo).
+- cloudflare-relay/ created (VLESS-over-WS + /health, UUID from env secret) and deployed as taskovpn-relay-3 on 3rd account workers.dev (subdomain active). /health check from this machine was blocked by local TLS/network, but deploy succeeded.
+- Main worker reserve profile now supports CF_RELAY_VLESS_LINK (double reserve: Alwaysdata + CF Relay 3 when configured). Main worker deployed (Version ID b68832f5-d52a-49a2-8b93-fd55dafd22e6).
+- Blockers left for manual/secret setup: set VLESS_UUID secret on relay (same as Alwaysdata) and set CF_RELAY_VLESS_LINK secret on main worker; do not commit secrets.
