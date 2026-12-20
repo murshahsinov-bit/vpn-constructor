@@ -8,6 +8,7 @@ import { verifySnapexWebhook, confirmSnapexInvoicePaid } from "./src/payments/sn
 import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
 import { createSnapexPayment } from "./src/payments/snapex.ts";
 import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
+import { fetchDynamicCountryPools, detectCountryFromRemark } from "./src/dynamic_pools.ts";
 
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
@@ -2212,16 +2213,36 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         ? makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") })
         : renameLink(base, names[0]);
       // Profile 2: Белые списки (Мобильный режим) — whitelist nodes from snapshot.
+      const dynamicPools = await fetchDynamicCountryPools().catch(() => null);
+      const dynWlLinks = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
+      const dynGeneralLinks = Array.isArray(dynamicPools?.countries)
+        ? (dynamicPools!.countries as Array<{ links: string[] }>).flatMap((c) => Array.isArray(c.links) ? c.links : [])
+        : [];
       const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-      const wlVless = wl.filter(x => String(x.link||"").startsWith("vless://"));
+      const seenWl = new Set<string>();
+      const wlMerged: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
+      const pushWl = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
+        const s = String(link || "").trim();
+        if (!s.startsWith("vless://")) return;
+        const key = s.split("#")[0];
+        if (seenWl.has(key)) return;
+        seenWl.add(key);
+        wlMerged.push({ link: s, ...meta });
+      };
+      // Dynamic whitelist first (fresh igareck white-lists, 15m cache), then snapshot (g204-verified), then dynamic general.
+      for (const l of dynWlLinks.slice(0, 15)) pushWl(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
+      for (const x of wl) pushWl(x.link, x);
+      for (const l of dynGeneralLinks.slice(0, 30)) pushWl(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
+
+      const wlVless = wlMerged.filter(x => String(x.link||"").startsWith("vless://"));
       const isPort443 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-      const wlScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+      const wlScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
       const wlSorted = [...wlVless].sort((a,b) => wlScore(b) - wlScore(a));
       const pickHost = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-      const wlPick = wlSorted[0] || wl[0];
+      const wlPick = wlSorted[0] || wlMerged[0];
       let v2 = "";
       if (wlPick && wlPick.link.startsWith("vless://")) {
-        // igareck nodes keep their original REALITY/WS masking params (no fp/sni/alpn rewrite).
+        // External/dynamic nodes keep original REALITY/WS masking params (no fp/sni/alpn rewrite).
         v2 = renameLink(wlPick.link, names[1]);
       } else if (wlPick && (wlPick.link.startsWith("ss://") || wlPick.link.startsWith("trojan://"))) {
         v2 = wlPick.link.split("#")[0] + "#" + encodeURIComponent(names[1]);
@@ -2237,8 +2258,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       // Reserve fallback: our own Alwaysdata gateway (second path). No broken /ws2 -> workers.dev bridge.
       const wlPickHost = pickHost(String(wlPick?.link || ""));
       const reservePick = wlSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => String(x.source_kind||"").includes("black_mobile") && pickHost(x.link) !== wlPickHost)
         || wlSorted.find(x => x.g204_ok && isPort443(x.link) && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => String(x.source_kind||"").includes("dynamic_general") && pickHost(x.link) !== wlPickHost)
         || wlSorted.find(x => x.g204_ok && pickHost(x.link) !== wlPickHost)
+        || wlSorted.find(x => isPort443(x.link) && pickHost(x.link) !== wlPickHost)
         || wlSorted.find(x => x.g204_ok)
         || wlSorted[0];
       let v3 = "";
@@ -2269,13 +2293,24 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
   {
+    const dynamicPools2 = await fetchDynamicCountryPools().catch(() => null);
+    const dynWl2 = Array.isArray(dynamicPools2?.whitelist) ? (dynamicPools2!.whitelist as string[]) : [];
+    const dynGen2 = Array.isArray(dynamicPools2?.countries) ? (dynamicPools2!.countries as Array<{links:string[]}>).flatMap(c => Array.isArray(c.links) ? c.links : []) : [];
     const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const wlVless2 = wl.filter(x => String(x.link||"").startsWith("vless://"));
+    const seenWl2 = new Set<string>();
+    const wlMerged2: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
+    const pushWl2 = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
+      const s = String(link || "").trim(); if (!s.startsWith("vless://")) return; const k = s.split("#")[0]; if (seenWl2.has(k)) return; seenWl2.add(k); wlMerged2.push({ link: s, ...meta });
+    };
+    for (const l of dynWl2.slice(0, 15)) pushWl2(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
+    for (const x of wl) pushWl2(x.link, x);
+    for (const l of dynGen2.slice(0, 30)) pushWl2(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
+    const wlVless2 = wlMerged2.filter(x => String(x.link||"").startsWith("vless://"));
     const isPort443_2 = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-    const wlScore2 = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443_2(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+    const wlScore2 = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443_2(x?.link||"") ? 50 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
     const wlSorted2 = [...wlVless2].sort((a,b) => wlScore2(b) - wlScore2(a));
     const pickHost2 = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-    const wlPick = wlSorted2[0] || wl[0] || null;
+    const wlPick = wlSorted2[0] || wlMerged2[0] || null;
     if (wlPick && wlPick.link.startsWith("vless://")) {
       const wlProxy = buildVlessOutboundFromLink(wlPick.link, "wl-proxy");
       if (wlProxy) {
@@ -2322,16 +2357,29 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 3) 🐢 Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
   {
     const name4 = "🐢 Резервный путь";
-    // Best HTTP(g204)-verified igareck node (BLACK_VLESS_RUS_mobile) for reserve; Alwaysdata is fallback only.
+    // Best verified/dynamic igareck node for reserve; Alwaysdata is fallback only.
+    const dynamicPools3 = await fetchDynamicCountryPools().catch(() => null);
+    const dynWl3 = Array.isArray(dynamicPools3?.whitelist) ? (dynamicPools3!.whitelist as string[]) : [];
+    const dynGen3 = Array.isArray(dynamicPools3?.countries) ? (dynamicPools3!.countries as Array<{links:string[]}>).flatMap(c => Array.isArray(c.links) ? c.links : []) : [];
     const wlReserve = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
-    const wlResVless = wlReserve.filter(x => String(x.link||"").startsWith("vless://"));
+    const seenWl3 = new Set<string>();
+    const wlMerged3: Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}> = [];
+    const pushWl3 = (link: string, meta: {latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}) => {
+      const s = String(link || "").trim(); if (!s.startsWith("vless://")) return; const k = s.split("#")[0]; if (seenWl3.has(k)) return; seenWl3.add(k); wlMerged3.push({ link: s, ...meta });
+    };
+    for (const l of dynWl3.slice(0, 15)) pushWl3(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_whitelist" });
+    for (const x of wlReserve) pushWl3(x.link, x);
+    for (const l of dynGen3.slice(0, 40)) pushWl3(l, { latency_ms: 9999, rf_verified: false, g204_ok: false, source_kind: "dynamic_general" });
+    const wlResVless = wlMerged3.filter(x => String(x.link||"").startsWith("vless://"));
     const isPort443r = (link: string) => /@[^?#/]+:443(?:[/?#]|$)/.test(String(link||""));
-    const wlResScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443r(x?.link||"") ? 50 : 0) + (String(x?.source_kind||"").includes("black_mobile") ? 15 : 0) + (x?.rf_verified ? 10 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
+    const wlResScore = (x: any) => (x?.g204_ok ? 100 : 0) + (isPort443r(x?.link||"") ? 50 : 0) + (String(x?.source_kind||"").includes("black_mobile") ? 15 : 0) + (x?.rf_verified ? 10 : 0) + (String(x?.source_kind||"").includes("dynamic_whitelist") ? 5 : 0) - Math.min(5000, Number(x?.latency_ms || 9999)) / 1000;
     const wlResSorted = [...wlResVless].sort((a,b) => wlResScore(b) - wlResScore(a));
     const pickHostR = (l: string) => { try { return (l.split('@')[1]||'').split(/[?#/:]/)[0].toLowerCase(); } catch { return ""; } };
-    const wl2Host = pickHostR(String((typeof wlPick !== 'undefined' && wlPick?.link) ? wlPick.link : ""));
+    const wl2Host = pickHostR(String((typeof wlPick !== 'undefined' && (wlPick as any)?.link) ? (wlPick as any).link : ""));
     const igareckReserve = wlResSorted.find(x => x.g204_ok && String(x.source_kind||"").includes("black_mobile") && pickHostR(x.link) !== wl2Host)
+      || wlResSorted.find(x => String(x.source_kind||"").includes("black_mobile") && pickHostR(x.link) !== wl2Host)
       || wlResSorted.find(x => x.g204_ok && isPort443r(x.link) && pickHostR(x.link) !== wl2Host)
+      || wlResSorted.find(x => String(x.source_kind||"").includes("dynamic_general") && pickHostR(x.link) !== wl2Host)
       || wlResSorted.find(x => x.g204_ok && pickHostR(x.link) !== wl2Host)
       || wlResSorted.find(x => x.g204_ok)
       || wlResSorted[0]

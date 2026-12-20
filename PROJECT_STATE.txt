@@ -680,3 +680,15 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: py_compile OK, text_hygiene OK, node --check OK, tsc --noEmit OK.
 - Deploy: worker `taskovpn-edge` Version ID `ec1e931d-d258-4cab-ae8e-f3ae1efdb797`.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (dynamic pools in Worker + heavy parser disabled)
+- `.github/workflows/update-nodes.yml`: `schedule` (hourly cron) disabled/commented; workflow left manual-only (`workflow_dispatch`) so heavy parser no longer burns GitHub Actions minutes and does not overwrite good keys.
+- `cloudflare/src/dynamic_pools.ts` (new): `fetchDynamicCountryPools(ctx)` fetches fresh ready VLESS nodes with CF `caches.default` TTL 15 min, timeout 3.5s per request, parallel `Promise.allSettled`, 4-mirror cascade (`raw.githubusercontent.com` -> `codeberg.org` -> `gitlab.com` -> `raw.githack.com`).
+  - Whitelist (RF->world, up to 15 unique vless://): `igareck/vpn-configs-for-russia` `Vless-Reality-White-Lists-Rus-Mobile.txt`, `WHITE-CIDR-RU-checked.txt`.
+  - General pool (80-100 unique vless://): `igareck/vpn-configs-for-russia` `BLACK_VLESS_RUS_mobile.txt`, `kort0881/vpn-vless-configs-russia` `output/vless.txt`, `aviamastersgh/vpn-free-russia` `verified_configs.txt` + `ru_configs.txt`.
+  - External node technical params (`sni/pbk/sid/fp/type/path/security/...`) are NOT rewritten; only `#remark` is normalized.
+  - `detectCountryFromRemark(remark)`: universal auto-detect by Unicode Regional Indicator flags (any country) + text/code/name hints (DE/NL/FI/US/SE/EE/LV/LT/PL/TR/KZ/GB/FR/CH/AT/CZ/JP/SG/HK/CA/RU/UA/...).
+  - Output: `countries: Array<{code,flag,nameRu,links[]}>` sorted desc by node count; only countries with >=1 node are created.
+- `cloudflare/worker.ts`: imports dynamic pools and merges dynamic whitelist/general into vlessOnly and JSON profile selection (profile 2 whitelist + profile 3 reserve) as fresh source ahead/alongside snapshot fallback; original external params preserved.
+- Checks: `npx tsc --noEmit` (cloudflare) exit 0; `python scripts/check_text_hygiene.py` OK.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.

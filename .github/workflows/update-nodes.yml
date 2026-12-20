@@ -1,9 +1,10 @@
 name: Update free node snapshot
 
 on:
-  schedule:
-    # Hourly: ~720 runs/month instead of ~960, still fresh enough for free nodes.
-    - cron: '0 * * * *'
+  # schedule disabled: dynamic pool collector now runs in Cloudflare Worker (15m cache).
+  # Heavy parser left manual-only to avoid burning GitHub Actions minutes and overwriting good keys.
+  # schedule:
+  #   - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
