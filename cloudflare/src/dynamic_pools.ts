@@ -10,21 +10,8 @@
  * (sni, pbk, sid, fp, type, path, security, ...). Only the #remark is renamed.
  */
 
-// cloudflare:sockets is available in Workers runtime (used for fast TCP latency probe)
-type CfSocket = { opened: Promise<unknown>; close: () => Promise<void> };
-type CfConnect = (opts: { hostname: string; port: number }) => CfSocket;
-let _cfConnect: CfConnect | null | undefined;
-async function getCfConnect(): Promise<CfConnect | null> {
-  if (_cfConnect !== undefined) return _cfConnect;
-  try {
-    // @ts-ignore - module exists only in Workers runtime
-    const mod: any = await import("cloudflare:sockets");
-    _cfConnect = typeof mod?.connect === "function" ? (mod.connect as CfConnect) : null;
-  } catch {
-    _cfConnect = null;
-  }
-  return _cfConnect;
-}
+// NOTE: cloudflare:sockets connect() is intentionally NOT used here because it can
+// throw in Workers runtime under parallel load. We use a safe fetch-based probe instead.
 
 export type DynamicCountryPool = {
   code: string; // ISO-like upper-case code (e.g. DE) or "ZZ" for unknown
@@ -333,51 +320,39 @@ function hostPortFromVless(link: string): { host: string; port: number } | null 
 async function probeOneLatencyMs(link: string, timeoutMs: number): Promise<number | null> {
   const hp = hostPortFromVless(link);
   if (!hp) return null;
-  const cfConnect = await getCfConnect();
   const started = Date.now();
   try {
-    if (cfConnect) {
-      const socket = cfConnect({ hostname: hp.host, port: hp.port });
-      await Promise.race([
-        socket.opened,
-        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs)),
-      ]);
-      const ms = Date.now() - started;
-      try { await socket.close(); } catch {}
-      if (ms < 0 || ms > timeoutMs) return null;
-      return ms;
-    }
-    // Fallback (non-CF runtime): HTTPS HEAD timing
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      await fetch(`https://${hp.host}:${hp.port}/`, { method: "HEAD", signal: ctrl.signal });
-    } catch {
-      // even TLS error means host responded; measure anyway
-    } finally {
-      clearTimeout(t);
-    }
+    // Safe Workers-compatible probe: any HTTP response (even 400/404/502) means host is reachable.
+    await fetch(`https://${hp.host}:${hp.port}/`, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     const ms = Date.now() - started;
     if (ms < 0 || ms > timeoutMs) return null;
     return ms;
   } catch {
+    // Network error / timeout => discard (per safety rule)
     return null;
   }
 }
 
 export async function probeNodesLatency(links: string[], timeoutMs = PROBE_TIMEOUT_MS): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const unique = uniqueLinks(links).slice(0, 200);
-  // Single parallel wave (all at once) with per-node timeout => total <= ~1.5s
-  const settled = await Promise.allSettled(unique.map(async (link) => {
-    const ms = await probeOneLatencyMs(link, timeoutMs);
-    return { link, ms };
-  }));
-  for (const r of settled) {
-    if (r.status !== "fulfilled") continue;
-    const ms = r.value.ms;
-    if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= timeoutMs) {
-      out.set(r.value.link.split("#")[0], ms);
+  const unique = uniqueLinks(links).slice(0, 30);
+  // Probe in small batches (10) to respect Workers subrequest limits; timeout 1000ms each.
+  for (let i = 0; i < unique.length; i += 10) {
+    const batch = unique.slice(i, i + 10);
+    const settled = await Promise.allSettled(batch.map(async (link) => {
+      const ms = await probeOneLatencyMs(link, Math.min(timeoutMs, 1000));
+      return { link, ms };
+    }));
+    for (const r of settled) {
+      if (r.status !== "fulfilled") continue;
+      const ms = r.value.ms;
+      if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= Math.min(timeoutMs, 1000)) {
+        out.set(r.value.link.split("#")[0], ms);
+      }
     }
   }
   return out;
@@ -398,20 +373,23 @@ function buildCountryPools(
   generalLinks: string[],
   maxTotal: number,
   latencyByKey: Map<string, number>,
+  probedKeys?: Set<string>,
 ): DynamicCountryPool[] {
   const grouped = new Map<string, { code: string; flag: string; nameRu: string; items: Array<{ link: string; latencyMs: number }> }>();
   const unique = uniqueLinks(generalLinks).slice(0, maxTotal);
   for (const link of unique) {
     const key = link.split("#")[0];
     const latencyMs = latencyByKey.get(key);
-    if (typeof latencyMs !== "number") continue; // drop dead/unresponsive
+    const wasProbed = probedKeys ? probedKeys.has(key) : false;
+    // Drop only nodes that were probed and failed. Keep unprobed nodes as unknown-latency.
+    if (wasProbed && typeof latencyMs !== "number") continue;
+    const effectiveLatency = typeof latencyMs === "number" ? latencyMs : 9999;
     let remark = "";
     try { remark = decodeURIComponent(new URL(link).hash.replace(/^#/, "")); } catch { remark = link.split("#")[1] || ""; }
     const det = detectCountryFromRemark(remark);
     const code = (det.code || "ZZ").toUpperCase();
     if (code === "ZZ") {
       // Do not create a separate "Другие" profile group, but keep node eligible for AUTO by skipping here only from groups.
-      // (AUTO uses allCountryLinks separately; we exclude ZZ from countries list.)
       continue;
     }
     let g = grouped.get(code);
@@ -420,7 +398,7 @@ function buildCountryPools(
       grouped.set(code, g);
     }
     const displayName = `${g.flag} ${g.nameRu}`.trim();
-    g.items.push({ link: renameVlessRemark(link, displayName), latencyMs });
+    g.items.push({ link: renameVlessRemark(link, displayName), latencyMs: effectiveLatency });
   }
 
   const arr = Array.from(grouped.values())
@@ -443,6 +421,7 @@ function buildCountryPools(
 }
 
 export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicPoolsResult> {
+  try {
   const cache = (caches as any)?.default;
   if (cache) {
     try {
@@ -481,25 +460,47 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
   const whitelistUnique = uniqueLinks(whitelistLinks).slice(0, 40);
   const generalUnique = uniqueLinks(generalLinks).slice(0, 180);
 
-  // Probe latency in parallel (<=1.5-2s total due to 1200ms timeout + batching)
-  const probeMap = await probeNodesLatency([...whitelistUnique, ...generalUnique], PROBE_TIMEOUT_MS);
+  // Probe first 30 unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
+  const probeCandidates = uniqueLinks([...whitelistUnique, ...generalUnique]).slice(0, 30);
+  const probeMap = await probeNodesLatency(probeCandidates, PROBE_TIMEOUT_MS);
+  const probedKeys = new Set(probeCandidates.map((l) => l.split("#")[0]));
 
-  // Whitelist: keep only live nodes, sorted by latency, cap 15
+  // Whitelist: drop probed-dead; keep probed-alive (sorted by latency) then unprobed.
   const wlLive = whitelistUnique
-    .map((link) => ({ link, latencyMs: probeMap.get(link.split("#")[0]) }))
-    .filter((x): x is { link: string; latencyMs: number } => typeof x.latencyMs === "number")
-    .sort((a, b) => a.latencyMs - b.latencyMs || a.link.localeCompare(b.link))
+    .map((link) => {
+      const key = link.split("#")[0];
+      const latencyMs = probeMap.get(key);
+      const wasProbed = probedKeys.has(key);
+      return { link, latencyMs, wasProbed };
+    })
+    .filter((x) => (x.wasProbed ? typeof x.latencyMs === "number" : true))
+    .sort((a, b) => {
+      const la = typeof a.latencyMs === "number" ? a.latencyMs : Number.POSITIVE_INFINITY;
+      const lb = typeof b.latencyMs === "number" ? b.latencyMs : Number.POSITIVE_INFINITY;
+      if (la !== lb) return la - lb;
+      return a.link.localeCompare(b.link);
+    })
     .map((x) => x.link)
     .slice(0, 15);
 
-  // General: group by country, keep only live nodes, no ZZ group
-  const countries = buildCountryPools(generalUnique, 180, probeMap);
+  // General: group by country; drop probed-dead, keep probed-alive + unprobed.
+  const countries = buildCountryPools(generalUnique, 180, probeMap, probedKeys);
 
-  // All live general links (including ZZ) sorted by latency for AUTO pool
+  // All live general links (including ZZ) sorted by latency for AUTO pool (drop probed-dead, keep unprobed)
   const allLiveLinks = generalUnique
-    .map((link) => ({ link, latencyMs: probeMap.get(link.split("#")[0]) }))
-    .filter((x): x is { link: string; latencyMs: number } => typeof x.latencyMs === "number")
-    .sort((a, b) => a.latencyMs - b.latencyMs || a.link.localeCompare(b.link))
+    .map((link) => {
+      const key = link.split("#")[0];
+      const latencyMs = probeMap.get(key);
+      const wasProbed = probedKeys.has(key);
+      return { link, latencyMs, wasProbed };
+    })
+    .filter((x) => (x.wasProbed ? typeof x.latencyMs === "number" : true))
+    .sort((a, b) => {
+      const la = typeof a.latencyMs === "number" ? a.latencyMs : Number.POSITIVE_INFINITY;
+      const lb = typeof b.latencyMs === "number" ? b.latencyMs : Number.POSITIVE_INFINITY;
+      if (la !== lb) return la - lb;
+      return a.link.localeCompare(b.link);
+    })
     .map((x) => x.link)
     .slice(0, 180);
 
@@ -533,6 +534,18 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
   }
 
   return result;
+  } catch {
+    // Never throw: subscription must still return 200 with Alwaysdata fallback.
+    return {
+      ok: false,
+      fetchedAt: new Date().toISOString(),
+      cache: "BYPASS",
+      whitelist: [],
+      countries: [],
+      allLiveLinks: [],
+      sources: [],
+    };
+  }
 }
 
 /**
