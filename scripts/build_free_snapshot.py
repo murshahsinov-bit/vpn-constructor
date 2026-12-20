@@ -101,6 +101,11 @@ IGARECK_MIRRORS = [
 ]
 IGARECK_GENERAL_FILES = ["BLACK_VLESS_RUS_mobile.txt", "BLACK_SS+All_RUS.txt"]
 IGARECK_WHITELIST_FILES = ["Vless-Reality-White-Lists-Rus-Mobile.txt", "WHITE-CIDR-RU-checked.txt"]
+# Extra whitelist-oriented sources (NullCoreDeveloper/v2whitelist curated, WHITELIST targets).
+EXTRA_WHITELIST_SOURCES = [
+    {"name": "NullCoreDeveloper/v2whitelist:RKP-white-hubmos", "url": "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl", "kind": "whitelist"},
+    {"name": "NullCoreDeveloper/v2whitelist:CP-042-white", "url": "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt", "kind": "whitelist"},
+]
 
 
 def _fetch_url_text(url: str, timeout: float = SOURCE_TIMEOUT) -> str:
@@ -276,9 +281,15 @@ def prune_dead_sources_file(root: Path = ROOT, *, dead_urls: set[str] | None = N
             continue
         _name, url = line.split("\t", 1)
         url = url.strip()
-        is_dead = url in dead
-        reason = "dead-during-build"
-        if not is_dead and not provided:
+        is_dead = False
+        reason = ""
+        if url in dead:
+            # Confirm before deleting: transient fetch failures during build must not wipe verified sources.
+            is_dead, reason = _is_dead_source_response(url, timeout=timeout)
+            if not is_dead:
+                # Keep it; it was only transiently unreachable during this run.
+                reason = ""
+        elif not provided:
             is_dead, reason = _is_dead_source_response(url, timeout=timeout)
         if is_dead:
             removed.append(url)
@@ -2012,7 +2023,7 @@ def build_snapshot(
     selected_sources = list(sources) if sources is not None else load_sources()
     igareck_entries = _igareck_source_entries()
     igareck_general = [s for s in igareck_entries if s.get("kind") == "general"]
-    igareck_whitelist = [s for s in igareck_entries if s.get("kind") == "whitelist"]
+    igareck_whitelist = [s for s in igareck_entries if s.get("kind") == "whitelist"] + list(EXTRA_WHITELIST_SOURCES)
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
         # Ensure igareck general lists are always included in the general pool.

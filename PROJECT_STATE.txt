@@ -661,3 +661,12 @@ ode --check alwaysdata/vless-ws.js OK.
 - Local build: `python scripts/build_free_snapshot.py` => 20 links, whitelist 11 (g204=11). Checks: `npx tsc --noEmit` (cloudflare) OK, `python scripts/check_text_hygiene.py` OK, `node --check site/webapp/app.js` OK, `python -m py_compile ...` OK.
 - Deployed: worker taskovpn-edge Version ID a22d346f-bc18-4172-84f2-2c2263f65e5e.
 - Safety: no secrets committed/logged; sub/ not deleted; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (source base rebuilt from scratch + g204 fresh)
+- `shared/free_sources.txt` rebuilt from scratch: only verified-live (100%) RF auto-updating sources from required repos — igareck (BLACK_VLESS_RUS_mobile, BLACK_SS+All_RUS general + Vless-Reality-White-Lists-Rus-Mobile, WHITE-CIDR-RU-checked whitelist), kort0881/vpn-vless-configs-russia (output/vless), Hidashimora/free-vpn-anti-rkn (fresh configs), aviamastersgh/vpn-free-russia (verified/ru VLESS Reality), NullCoreDeveloper/v2whitelist whitelist sources (RKP-white hub.mos.ru, CP-042 white). Mirrors included (GitHub/Codeberg/GitLab/raw.githack/jsdelivr). Stale/dead unrelated sources removed.
+- `scripts/build_free_snapshot.py`: added `EXTRA_WHITELIST_SOURCES` (NullCoreDeveloper whitelist) into whitelist_nodes collection; `prune_dead_sources_file` now confirms "dead" before deletion (transient network failures no longer wipe verified sources). External-node no-rewrite/no-tlshello rules preserved.
+- `cloudflare/worker.ts` + `scripts/build_static_incy_feed.py` + `scripts/xray_http_validate.py`: external igareck nodes kept in original form (no tlshello fragment / no sni/fp/alpn/path rewrite); tlshello only for own Alwaysdata VLESS+WS+TLS gateway. Reserve = best g204-verified igareck from snapshot (fallback own Alwaysdata /ws?mode=reserve); whitelist falls back to g204-verified BLACK_VLESS_RUS_mobile when strict CIDR g204 empty.
+- Build: `python scripts/build_free_snapshot.py` (from scratch, FREE_NODES_MAX_RUNTIME_SEC=480) => links=20, whitelist_nodes=33 (g204_ok=33/33, supplement=0), source_stats rows=36; no dead sources removed.
+- Checks: `python -m py_compile scripts/build_free_snapshot.py scripts/xray_http_validate.py scripts/build_static_incy_feed.py` OK; `python scripts/check_text_hygiene.py` OK; `node --check site/webapp/app.js` OK; `npx tsc --noEmit` (cloudflare) OK.
+- Deploy: worker `taskovpn-edge` Version ID `a90c02df-373a-44a9-8cf1-52d4ab3300c6`.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.

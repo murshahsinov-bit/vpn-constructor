@@ -1,12 +1,32 @@
-barry-far/V2ray-Config/Sub1	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub1.txt
-barry-far/V2ray-Config/vless	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt
-liketolivefree/kobabi/sub_all	https://raw.githubusercontent.com/liketolivefree/kobabi/main/sub_all.txt
-igareck/vpn-configs-for-russia/BLACK_VLESS_RUS	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt
+# Clean RF-focused auto-updating sources (verified live). Rebuilt from scratch.
+# igareck/vpn-configs-for-russia (general pool)
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt
-zieng2/wl/vless	https://raw.githubusercontent.com/zieng2/wl/main/vless.txt
-jsDelivr/barry-far/Sub1	https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub1.txt
-telegram/s/V2ray_Alpha	https://t.me/s/V2ray_Alpha
-telegram/s/vlessconfig	https://t.me/s/vlessconfig
-telegram/s/DirectVPN	https://t.me/s/DirectVPN
-telegram/s/PrivateVPNs	https://t.me/s/PrivateVPNs
-
+igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS_mobile.txt
+igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile@gitlab	https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS_mobile.txt
+igareck/vpn-configs-for-russia/BLACK_SS+All_RUS	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_SS+All_RUS.txt
+igareck/vpn-configs-for-russia/BLACK_SS+All_RUS@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_SS+All_RUS.txt
+# igareck/vpn-configs-for-russia (white lists for strict mobile / whitelist_nodes)
+igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt
+igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/Vless-Reality-White-Lists-Rus-Mobile.txt
+igareck/vpn-configs-for-russia/WHITE-CIDR-RU-checked	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt
+igareck/vpn-configs-for-russia/WHITE-CIDR-RU-checked@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/WHITE-CIDR-RU-checked.txt
+# kort0881/vpn-vless-configs-russia (actual VLESS/Reality subs)
+kort0881/vpn-vless-configs-russia/output-vless	https://raw.githubusercontent.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
+kort0881/vpn-vless-configs-russia/output-vless@githack	https://raw.githack.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
+# Hidashimora/free-vpn-anti-rkn (fresh verified RF configs)
+Hidashimora/free-vpn-anti-rkn/34	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/34.txt
+Hidashimora/free-vpn-anti-rkn/33.2	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/33.2.txt
+Hidashimora/free-vpn-anti-rkn/32.2	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/32.2.txt
+Hidashimora/free-vpn-anti-rkn/31	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/31.txt
+Hidashimora/free-vpn-anti-rkn/30	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/30.txt
+Hidashimora/free-vpn-anti-rkn/29	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/29.txt
+# aviamastersgh/vpn-free-russia (VLESS Reality lists for INCY/v2rayNG)
+aviamastersgh/vpn-free-russia/verified_configs	https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt
+aviamastersgh/vpn-free-russia/verified_configs@githack	https://raw.githack.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt
+aviamastersgh/vpn-free-russia/verified_configs@jsdelivr	https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/verified_configs.txt
+aviamastersgh/vpn-free-russia/ru_configs	https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/ru_configs.txt
+aviamastersgh/vpn-free-russia/ru_configs@githack	https://raw.githack.com/aviamastersgh/vpn-free-russia/main/ru_configs.txt
+aviamastersgh/vpn-free-russia/ru_configs@jsdelivr	https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/ru_configs.txt
+# NullCoreDeveloper/v2whitelist (whitelist-oriented sources)
+NullCoreDeveloper/v2whitelist/RKP-white-hubmos	https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl
+NullCoreDeveloper/v2whitelist/CP-042-white	https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt
