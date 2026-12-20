@@ -31,6 +31,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -40,8 +41,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.build_free_snapshot import write_outputs, _xray_generate204_one, _find_xray_bin  # noqa: E402
-from shared.node_filter import extract_host_port_sni  # noqa: E402
+from scripts.build_free_snapshot import (  # noqa: E402
+    write_outputs,
+    _xray_generate204_one,
+    _find_xray_bin,
+    fetch_igareck_file,
+    IGARECK_GENERAL_FILES,
+    IGARECK_WHITELIST_FILES,
+    IGARECK_MIRRORS,
+)
+from shared.node_filter import extract_host_port_sni, extract_links  # noqa: E402
 
 PASS_STATUSES = {"passed", "semi-passed"}
 # Top Auto pool must pass real Google/YouTube accessibility (no captcha/sorry/403/429).
@@ -565,6 +574,114 @@ def run_ru_stage(passed_items: list[dict[str, Any]], *, timeout_s: float = 4.0) 
     return annotated, meta
 
 
+def _host_key(link: str) -> str:
+    try:
+        host, port, _sni = extract_host_port_sni(str(link or ""))
+        return f"{(host or '').lower()}:{int(port or 0)}"
+    except Exception:
+        return ""
+
+
+def _collect_igareck_source_stats(snapshot: dict[str, Any], final_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Build per-source stats for igareck lists (rf_verified count from final validated items)."""
+    rf_hosts: set[str] = set()
+    passed_hosts: set[str] = set()
+    for it in final_items:
+        link = str(it.get("uri") or it.get("link") or "")
+        hk = _host_key(link)
+        if not hk:
+            continue
+        passed_hosts.add(hk)
+        if bool(it.get("rf_verified")):
+            rf_hosts.add(hk)
+
+    # also consider snapshot items if final_items missing
+    if not passed_hosts:
+        for it in (snapshot.get("items") or []):
+            if not isinstance(it, dict):
+                continue
+            link = str(it.get("uri") or it.get("link") or "")
+            hk = _host_key(link)
+            if not hk:
+                continue
+            passed_hosts.add(hk)
+            if bool(it.get("rf_verified")):
+                rf_hosts.add(hk)
+
+    rows: list[dict[str, Any]] = []
+    files = [(fn, "general") for fn in IGARECK_GENERAL_FILES] + [(fn, "whitelist") for fn in IGARECK_WHITELIST_FILES]
+    for fn, kind in files:
+        name = f"igareck:{fn}"
+        row: dict[str, Any] = {
+            "name": name,
+            "url": f"igareck://{fn}",
+            "kind": kind,
+            "candidate_count": 0,
+            "selected_count": 0,
+            "rf_verified_count": 0,
+            "mirrors": list(IGARECK_MIRRORS),
+            "status": "unknown",
+        }
+        try:
+            text, used_url = fetch_igareck_file(fn, timeout=8.0)
+            row["url"] = used_url
+            row["status"] = "ok"
+            links = extract_links(text)
+            row["candidate_count"] = len(links)
+            hosts = {_host_key(l) for l in links if _host_key(l)}
+            row["selected_count"] = len(hosts & passed_hosts)
+            row["rf_verified_count"] = len(hosts & rf_hosts)
+        except Exception as e:
+            row["status"] = f"error:{type(e).__name__}"
+        rows.append(row)
+    return rows
+
+
+def _merge_and_write_source_stats(snapshot_path: Path, igareck_rows: list[dict[str, Any]], snapshot: dict[str, Any], final_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    stats_path = snapshot_path.parent / "source_stats.json"
+    existing: list[dict[str, Any]] = []
+    if stats_path.exists():
+        try:
+            data = json.loads(stats_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("sources"), list):
+                existing = [x for x in data["sources"] if isinstance(x, dict)]
+            elif isinstance(data, list):
+                existing = [x for x in data if isinstance(x, dict)]
+        except Exception:
+            existing = []
+    by_name = {str(r.get("name") or ""): dict(r) for r in existing}
+    for r in igareck_rows:
+        by_name[str(r.get("name") or "")] = dict(r)
+
+    # If no existing rows besides igareck, add a synthetic summary row for the rest of snapshot
+    rows = list(by_name.values())
+    if rows and not any(not str(r.get("name") or "").startswith("igareck:") for r in rows):
+        total_rf = sum(1 for it in final_items if bool(it.get("rf_verified")))
+        rows.append({
+            "name": "snapshot:other_sources",
+            "url": "",
+            "kind": "aggregate",
+            "candidate_count": int(snapshot.get("count") or 0),
+            "selected_count": int(snapshot.get("count") or len(final_items) or 0),
+            "rf_verified_count": total_rf,
+            "status": "ok",
+        })
+
+    def _k(r: dict[str, Any]) -> tuple[int, int, int, str]:
+        rf = int(r.get("rf_verified_count") or 0)
+        sel = int(r.get("selected_count") or r.get("passed_count") or 0)
+        cand = int(r.get("candidate_count") or 0)
+        is_zero = 1 if (rf == 0 and sel == 0 and cand == 0) else 0
+        return (is_zero, -rf, -sel, str(r.get("name") or ""))
+    rows.sort(key=_k)
+    stats_path.write_text(json.dumps({
+        "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "total_sources": len(rows),
+        "sources": rows,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return rows
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="generated/free_snapshot.json")
@@ -707,6 +824,30 @@ def main(argv: list[str] | None = None) -> int:
                 status["rf_verified_count"] = int(ru_meta.get("rf_verified", 0))
                 status["ru_live_proxies"] = int(ru_meta.get("ru_live_proxies", 0))
 
+        # Validate whitelist_nodes (best-effort RU stage) so "Белые списки" mode uses rf-verified nodes.
+        wl_out = data.get("whitelist_nodes") if isinstance(data.get("whitelist_nodes"), list) else None
+        if isinstance(wl_out, list) and wl_out:
+            wl_items: list[dict[str, Any]] = []
+            for it in wl_out:
+                if not isinstance(it, dict):
+                    continue
+                link = str(it.get("uri") or it.get("link") or "").strip()
+                if not link:
+                    continue
+                row = dict(it)
+                row["uri"] = link
+                row["link"] = link
+                wl_items.append(row)
+            if wl_items and do_ru:
+                try:
+                    wl_annotated, _wl_meta = run_ru_stage(wl_items[:30], timeout_s=4.0)
+                    wl_annotated.sort(key=lambda r: (0 if r.get("rf_verified") else 1, float(r["latency_ms"]) if isinstance(r.get("latency_ms"), (int, float)) else 10**9, str(r.get("uri") or "")))
+                    wl_out = wl_annotated
+                except Exception as e:
+                    print(f"[whitelist-ru] failed: {e}")
+            elif wl_items:
+                wl_out = wl_items
+
         kwargs = dict(
             updated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             status=status,
@@ -716,14 +857,35 @@ def main(argv: list[str] | None = None) -> int:
             ru_relay_links=data.get("ru_relay_links") if isinstance(data.get("ru_relay_links"), list) else None,
             ru_relay_items=data.get("ru_relay_items") if isinstance(data.get("ru_relay_items"), list) else None,
             items=items_out if items_out else None,
+            whitelist_nodes=wl_out,
         )
         try:
             write_outputs(ordered, args.snapshot.parent, **kwargs)
         except TypeError:
             # Backward compat with older write_outputs signature.
-            for k in ("telegram_nodes", "cf_proxy_ips", "tls_fallback_links", "ru_relay_links", "ru_relay_items", "items"):
+            for k in ("telegram_nodes", "cf_proxy_ips", "tls_fallback_links", "ru_relay_links", "ru_relay_items", "items", "whitelist_nodes", "source_stats"):
                 kwargs.pop(k, None)
             write_outputs(ordered, args.snapshot.parent, **kwargs)
+
+        # Source stats (igareck + existing): rf_verified-based ranking, zeros at end.
+        try:
+            ig_rows = _collect_igareck_source_stats(data, final_items)
+            merged = _merge_and_write_source_stats(args.snapshot, ig_rows, data, final_items)
+            top = [r for r in merged if int(r.get("rf_verified_count") or 0) > 0][:10]
+            print("[source-stats] top working sources by rf_verified:")
+            for i, r in enumerate(top, 1):
+                print(f"  {i}. {r.get('name')} rf_verified={r.get('rf_verified_count',0)} selected={r.get('selected_count',0)} candidates={r.get('candidate_count',0)} status={r.get('status','')}")
+            if not top:
+                print("  (no rf_verified>0 sources)")
+        except Exception as e:
+            print(f"[source-stats] failed: {e}")
+    else:
+        # Even when validation is inconclusive, refresh source stats for igareck visibility.
+        try:
+            ig_rows = _collect_igareck_source_stats(data, [])
+            _merge_and_write_source_stats(args.snapshot, ig_rows, data, [])
+        except Exception:
+            pass
     return 0
 
 

@@ -980,6 +980,28 @@ async function fetchSnapshotTelegramNodes(env: Env): Promise<Array<{link:string;
   }
 }
 
+async function fetchSnapshotWhitelistNodes(env: Env): Promise<Array<{link:string; latency_ms:number; rf_verified:boolean}>> {
+  try {
+    const data = await fetchSnapshotData(env);
+    const arr: any[] = Array.isArray((data as any)?.whitelist_nodes) ? (data as any).whitelist_nodes : [];
+    const out: Array<{link:string; latency_ms:number; rf_verified:boolean}> = [];
+    const seen = new Set<string>();
+    for (const it of arr) {
+      const link = String(it?.link || it?.uri || "").trim();
+      if (!link || !link.includes("://")) continue;
+      const key = link.split("#")[0];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const latency = Number(it?.latency_ms ?? 9999);
+      out.push({ link, latency_ms: Number.isFinite(latency) ? latency : 9999, rf_verified: it?.rf_verified === true });
+    }
+    out.sort((a,b)=> (Number(!a.rf_verified) - Number(!b.rf_verified)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
+    return out.slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
 
 export async function pickEmergencyLink(env: Env, token: string): Promise<string | null> {
   const envLinks = collectEmergencyLinks(env);
@@ -1608,19 +1630,39 @@ export function buildSmartDnsConfig(): { servers: any[] } {
   };
 }
 
-function buildAutoPriorityConfig(proxyLink?: string | null, opts?: { tgSocksLink?: string | null; warpLink?: string | null }): string {
-  // Auto (all-in-one): RU direct + Telegram via fast path with instant fallback to main gateway + AI/foreign via main gateway.
+function buildAutoPriorityConfig(proxyLink?: string | null): string {
+  // All-in-one: RU traffic direct (Russian IP preserved), everything else via priority gateway (proxy) with tlshello fragmentation.
   // Smart-DNS: AI domains via RU-safe DoH resolvers to avoid DNS poisoning.
-  const cleanDomains = SMART_DNS_RU_DOMAINS;
+  const cleanDomains = [
+    "geosite:category-ru",
+    "domain:ru",
+    "domain:xn--p1ai",
+    "domain:su",
+    "domain:gosuslugi.ru",
+    "domain:sberbank.ru",
+    "domain:tinkoff.ru",
+    "domain:tbank.ru",
+    "domain:vtb.ru",
+    "domain:alfabank.ru",
+    "domain:yandex.ru",
+    "domain:yandex.net",
+    "domain:ya.ru",
+    "domain:vk.com",
+    "domain:vk.ru",
+    "domain:rutube.ru",
+    "domain:ok.ru",
+    "domain:mail.ru",
+  ];
   const proxy = proxyLink ? buildVlessOutboundFromLink(proxyLink, "tasko-proxy", { dialerProxy: "zapret-desync" }) : null;
   const zapretOut: any = {
     tag: "zapret-desync",
     protocol: "freedom",
     settings: {
-      fragment: { packets: "tlshello", length: "1-3", interval: "2-8", maxSplit: "100" },
+      // Усиленная устойчивая маскировка трафика (как в бывшем «строгом» режиме): tlshello, 1-3, 10-20ms.
+      fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
       noises: [
-        { type: "rand", packet: "10-20", delay: "2-8" },
-        { type: "rand", packet: "20-40", delay: "5-15" },
+        { type: "rand", packet: "10-20", delay: "10-20" },
+        { type: "rand", packet: "20-40", delay: "10-20" },
       ],
     },
   };
@@ -1628,82 +1670,18 @@ function buildAutoPriorityConfig(proxyLink?: string | null, opts?: { tgSocksLink
   const block: any = { tag: "block", protocol: "blackhole" };
   const outbounds: any[] = [];
   const rules: any[] = [];
-  const balancers: any[] = [];
-
-  const tgDomains = [
-    "geosite:telegram",
-    "domain:telegram.org",
-    "domain:t.me",
-    "domain:tdesktop.com",
-    "domain:telegra.ph",
-    "domain:telegram.me",
-    "domain:telesco.pe",
-    "domain:tg.dev",
-    "domain:cdn-telegram.org",
-  ];
-  const tgIps = [
-    "geoip:telegram",
-    "149.154.160.0/20",
-    "91.108.4.0/22",
-    "91.108.8.0/22",
-    "91.108.12.0/22",
-    "91.108.16.0/22",
-    "91.108.20.0/22",
-    "91.108.56.0/22",
-    "185.76.151.0/24",
-  ];
-
   // RU direct
   rules.push({ type: "field", ip: ["geoip:private", "geoip:ru"], outboundTag: "direct" });
   rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
-
   if (proxy) {
     outbounds.push(proxy, zapretOut, direct, block);
-
-    // Telegram: prefer fast tg-fast (SOCKS5 from snapshot / WARP) with leastPing balancer fallback to main gateway.
-    let tgFast: any = null;
-    const tgSocksLink = String(opts?.tgSocksLink || "").trim();
-    const warpLink = String(opts?.warpLink || "").trim();
-    if (tgSocksLink && (tgSocksLink.startsWith("socks5://") || tgSocksLink.startsWith("socks://"))) {
-      try {
-        const su = new URL(tgSocksLink.replace(/^socks:\/\//i, "socks5://"));
-        tgFast = {
-          tag: "tg-fast",
-          protocol: "socks",
-          settings: { servers: [{ address: su.hostname, port: Number(su.port || 1080) }] },
-        };
-      } catch {
-        tgFast = null;
-      }
-    }
-    if (!tgFast && warpLink) {
-      tgFast = buildWarpWireguardOutbound(warpLink, "tg-fast");
-    }
-
-    if (tgFast) {
-      outbounds.splice(1, 0, tgFast); // after tasko-proxy
-      balancers.push({
-        tag: "tg-balancer",
-        selector: ["tg-fast", "tasko-proxy"],
-        strategy: { type: "leastPing" },
-      });
-      rules.push({ type: "field", ip: tgIps, balancerTag: "tg-balancer" });
-      rules.push({ type: "field", domain: tgDomains, balancerTag: "tg-balancer" });
-    } else {
-      // No tg-fast: route Telegram directly via main priority gateway (never hang).
-      rules.push({ type: "field", ip: tgIps, outboundTag: "tasko-proxy" });
-      rules.push({ type: "field", domain: tgDomains, outboundTag: "tasko-proxy" });
-    }
-
-    // Everything else (AI, foreign) via priority gateway.
+    // Everything else (Telegram, AI, foreign) via priority gateway.
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "tasko-proxy" });
   } else {
     // No proxy: keep RU direct, rest direct (best effort) to avoid total breakage.
     outbounds.push(direct, block);
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
-
-  const subjectSelector = proxy ? (outbounds.some((o: any) => o?.tag === "tg-fast") ? ["tasko-proxy", "tg-fast"] : ["tasko-proxy"]) : ["direct"];
   const config: any = {
     remarks: "⚡ Auto · Приоритет",
     ps: "⚡ Auto · Приоритет",
@@ -1712,13 +1690,12 @@ function buildAutoPriorityConfig(proxyLink?: string | null, opts?: { tgSocksLink
     dns: buildSmartDnsConfig(),
     outbounds,
     observatory: {
-      subjectSelector,
+      subjectSelector: proxy ? ["tasko-proxy"] : ["direct"],
       probeURL: "https://cp.cloudflare.com/generate_204",
       probeInterval: "1m",
     },
     routing: {
       domainStrategy: "AsIs",
-      ...(balancers.length ? { balancers } : {}),
       rules,
     },
   };
@@ -2166,7 +2143,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   if (vlessOnly) {
     const base = workingGateway || fastNode || "";
-    const names = ["⚡ Auto · Приоритет", "🛡️ Режим строгой сети", "🐢 Резервный путь"];
+    const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
     const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
     const applyCdnBridge = (link: string): string => {
       if (!cdnBridgeHost) return link;
@@ -2188,208 +2165,135 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       } catch { return link; }
     };
     if (base) {
-      // Mobile RF (MTS/MegaFon/T2): prefer fp=ios + alpn=http/1.1 for iOS/INCY profiles.
-      // 3 profiles: Auto (with Telegram smart routing on Android JSON side), Strict, Reserve.
+      // Mobile RF (MTS/MegaFon/T2): усиленная устойчивая маскировка трафика для iOS/INCY: fp=ios + alpn=http/1.1.
       const v1 = makeVlessVariant(base, names[0], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=auto") });
-      const v2 = makeVlessVariant(base, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=strict") });
-      const v3 = makeVlessVariant(base, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=reserve") });
-      const out = [v1, v2, v3].map(applyCdnBridge);
-      return out.join("\n") + "\n";
+      // Profile 2: Белые списки (Мобильный режим) — whitelist nodes from snapshot.
+      const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean}>);
+      const wlPick = wl.find(x => x.link.startsWith("vless://")) || wl[0];
+      let v2 = "";
+      if (wlPick && wlPick.link.startsWith("vless://")) {
+        v2 = makeVlessVariant(wlPick.link, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(wlPick.link, "/ws?mode=whitelist") });
+      } else if (wlPick && wlPick.link) {
+        v2 = wlPick.link.split("#")[0] + "#" + encodeURIComponent(names[1]);
+      } else {
+        const fb = bestFreeAny || base;
+        v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
+      }
+      // Profile 3: Резервный путь (WARP/Alwaysdata fallback)
+      const warpLink = await pickWarpLink(env, token).catch(() => null);
+      let v3 = "";
+      if (warpLink) {
+        v3 = normalizeWarpLink(warpLink, names[2]);
+      } else {
+        v3 = makeVlessVariant(base, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(base, "/ws?mode=reserve") });
+        v3 = applyCdnBridge(v3);
+      }
+      const out = [applyCdnBridge(v1), v2.startsWith("wireguard://") ? v2 : applyCdnBridge(v2), v3];
+      return out.filter(Boolean).join("\n") + "\n";
     }
     return "";
   }
 
-  // 1) ⚡ Auto · Приоритет (all-in-one): RU direct + Telegram smart fast-path (tg-fast/WARP) with leastPing fallback to main gateway; AI/foreign via main gateway.
+  // 1) ⚡ Auto · Приоритет (all-in-one): traffic masking (tlshello 1-3,10-20ms), RU direct, TG/AI/world via gateway, Smart-DNS.
   {
     const autoProxy = workingGateway || fastNode || directGateway || "";
-    const tgSocks = await fetchSnapshotTelegramNodes(env).catch(() => [] as Array<{link:string; latency_ms:number}>);
-    const tgSocksLink = String(tgSocks[0]?.link || "").trim();
-    pushUnique(buildAutoPriorityConfig(autoProxy, { tgSocksLink, warpLink: warp || "" }) + "#⚡ Auto · Приоритет");
+    pushUnique(buildAutoPriorityConfig(autoProxy) + "#⚡ Auto · Приоритет");
   }
 
-  // 3) 🛡️ Режим строгой сети (RU/ASN filter logic + aggressive fragment + fp=firefox + spiderX)
-  const bypassPoolRaw = [...ownPreferred, ...snapshotPreferred, ...pool];
-  const bypassSeen = new Set<string>();
-  const bypassPool: string[] = [];
-  for (const l of bypassPoolRaw) {
-    const k = l.split("#")[0];
-    if (!l || bypassSeen.has(k)) continue;
-    bypassSeen.add(k);
-    bypassPool.push(l);
-  }
-  bypassPool.sort((a, b) => Number(isRussianRuSniNode(b)) - Number(isRussianRuSniNode(a)));
-  const bypassBase = bypassPool.find(l => l.split("#")[0] !== (fastNode || "").split("#")[0]) || bypassPool[0] || fastNode;
-  const ruRelays = await fetchRuRelayLinks(env).catch(() => [] as string[]);
-  const ruRelay = ruRelays.find((l) => !!l && l.split("#")[0] !== (bypassBase || "").split("#")[0]) || ruRelays[0] || "";
-  const foreignExit = (bypassPool.find((l) => !isRussianRuSniNode(l) && l.split("#")[0] !== (ruRelay || "").split("#")[0]) || bypassBase || fastNode || "");
-  let strictPushed = false;
-  if (hasConfirmedLive && ruRelay && foreignExit) {
-    const zapretOut: any = {
-      tag: "zapret-desync",
-      protocol: "freedom",
-      settings: {
-        fragment: { packets: "tlshello", length: "1-3", interval: "2-8", maxSplit: "100" },
-        noises: [
-          { type: "rand", packet: "10-20", delay: "2-8" },
-          { type: "rand", packet: "20-40", delay: "5-15" },
-        ],
-      },
-    };
-    const ruOut = buildVlessOutboundFromLink(ruRelay, "ru-transit-relay", { dialerProxy: "zapret-desync" });
-    const foreignOut = foreignExit ? buildVlessOutboundFromLink(foreignExit, "foreign-exit-node", { dialerProxy: "ru-transit-relay" }) : null;
-    if (ruOut && foreignOut) {
-      const cfg: any = {
-        remarks: "🛡️ Режим строгой сети",
-        ps: "🛡️ Режим строгой сети",
-        log: { loglevel: "warning" },
-        inbounds: [],
-        outbounds: [zapretOut, ruOut, foreignOut, { tag: "direct", protocol: "freedom" }],
-        observatory: {
-          subjectSelector: ["foreign-exit-node"],
-          probeURL: "https://cp.cloudflare.com/generate_204",
-          probeInterval: "1m",
-        },
-        routing: {
-          domainStrategy: "AsIs",
-          rules: [{ type: "field", network: "tcp,udp", outboundTag: "foreign-exit-node" }],
-        },
-      };
-      pushUnique(JSON.stringify(cfg) + "#🛡️ Режим строгой сети");
-      strictPushed = true;
-    }
-  }
-  if (!strictPushed) {
-    // Fallback: prefer public Reality node when available; else paid emergency bridge (tasko gateway) with tlshello fragmentation.
-    // If no confirmed live nodes with positive rating, base Strict on our working Alwaysdata/bridge gateway.
-    const strictProxyLink = (!hasConfirmedLive ? (workingGateway || bypassBase) : (bypassBase || workingGateway)) || (isPaid ? emergencyNorm : "") || fastNode || "";
-    const strictProxy = strictProxyLink ? buildVlessOutboundFromLink(strictProxyLink, "tasko-strict-proxy") : null;
-    if (strictProxy) {
-      (strictProxy as any).streamSettings = (strictProxy as any).streamSettings || {};
-      (strictProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-      const zapretOut: any = {
-        tag: "zapret-desync",
-        protocol: "freedom",
-        settings: {
-          fragment: { packets: "tlshello", length: "1-3", interval: "2-8", maxSplit: "100" },
-          noises: [
-            { type: "rand", packet: "10-20", delay: "2-8" },
-            { type: "rand", packet: "20-40", delay: "5-15" },
-          ],
-        },
-      };
-      const cfg: any = {
-        remarks: "🛡️ Режим строгой сети",
-        ps: "🛡️ Режим строгой сети",
-        log: { loglevel: "warning" },
-        inbounds: [],
-        outbounds: [zapretOut, strictProxy, { tag: "direct", protocol: "freedom" }],
-        observatory: { subjectSelector: ["tasko-strict-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
-        routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-strict-proxy" }] },
-      };
-      pushUnique(JSON.stringify(cfg) + "#🛡️ Режим строгой сети");
-      strictPushed = true;
-    } else if (bypassBase) {
-      pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 2), "🛡️ Режим строгой сети"));
-    }
-  }
-
-  // 4) 🐢 Резервный путь (WARP priority, Alwaysdata/bridge fallback)
-  const name4 = '🐢 Резервный путь';
-  // Reserve priority: WARP (when configured/active) first, Alwaysdata/bridge as fallback.
-  const reserveFallbackBase = (!hasConfirmedLive ? (workingGateway || bypassBase || emergencyNorm || fastNode) : (workingGateway || bypassBase || emergencyNorm || fastNode || best));
-  const reserveBridge = (isPaid ? (emergencyNorm || workingGateway) : (workingGateway || emergencyNorm || reserveFallbackBase || ""));
-
-  const pushAlwaysdataReserveFallback = () => {
-    if (!reserveFallbackBase) return;
-    const reserveOut = buildVlessOutboundFromLink(reserveFallbackBase, "tasko-reserve-proxy");
-    if (reserveOut) {
-      (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
-      (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
-      const zapretOut2: any = {
-        tag: "zapret-desync",
-        protocol: "freedom",
-        settings: { fragment: { packets: "tlshello", length: "1-3", interval: "5-15" }, noises: [{ type: "rand", packet: "10-20", delay: "5-15" }] },
-      };
-      const cfg: any = {
-        remarks: name4,
-        ps: name4,
-        log: { loglevel: "warning" },
-        inbounds: [],
-        outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }],
-        observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
-        routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] },
-      };
-      pushUnique(JSON.stringify(cfg) + "#" + name4);
-    } else {
-      pushUnique(renameLink(reserveFallbackBase, name4));
-    }
-  };
-
-  if (warp) {
-    const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
-    if (warpOut) {
-      const zapretOut: any = {
-        tag: 'zapret-desync',
-        protocol: 'freedom',
-        settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' }, noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }] },
-      };
-      const bridgeOut = reserveBridge ? buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync') : null;
-      if (bridgeOut) {
-        // WARP priority: zapret-desync -> cdn-bridge -> warp-clean-exit (WARP exit is primary)
-        (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
-        (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
-        const cfg: any = {
-          remarks: name4,
-          ps: name4,
-          log: { loglevel: 'warning' },
-          inbounds: [],
-          outbounds: [zapretOut, bridgeOut, warpOut],
-          observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
-          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
+  // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
+  {
+    const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean}>);
+    const wlPick = wl.find(x => x.link.startsWith("vless://")) || wl[0] || null;
+    if (wlPick && wlPick.link.startsWith("vless://")) {
+      const wlProxy = buildVlessOutboundFromLink(wlPick.link, "wl-proxy");
+      if (wlProxy) {
+        (wlProxy as any).streamSettings = (wlProxy as any).streamSettings || {};
+        (wlProxy as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        const zapretOut: any = {
+          tag: "zapret-desync",
+          protocol: "freedom",
+          settings: {
+            fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
+            noises: [
+              { type: "rand", packet: "10-20", delay: "10-20" },
+              { type: "rand", packet: "20-40", delay: "10-20" },
+            ],
+          },
         };
+        const cfg: any = {
+          remarks: "⚪ Белые списки (Мобильный режим)",
+          ps: "⚪ Белые списки (Мобильный режим)",
+          log: { loglevel: "warning" },
+          inbounds: [],
+          outbounds: [zapretOut, wlProxy, { tag: "direct", protocol: "freedom" }],
+          observatory: { subjectSelector: ["wl-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" },
+          routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "wl-proxy" }] },
+        };
+        pushUnique(JSON.stringify(cfg) + "#⚪ Белые списки (Мобильный режим)");
+      } else {
+        pushUnique(renameLink(wlPick.link, "⚪ Белые списки (Мобильный режим)"));
+      }
+    } else if (wlPick && wlPick.link) {
+      pushUnique(wlPick.link.split("#")[0] + "#⚪ Белые списки (Мобильный режим)");
+    } else {
+      const fb = bestFreeAny || workingGateway || fastNode || "";
+      if (fb) {
+        const cfgFallback = buildAutoPriorityConfig(fb);
+        pushUnique(cfgFallback.replace('"remarks":"⚡ Auto · Приоритет"', '"remarks":"⚪ Белые списки (Мобильный режим)"').replace('"ps":"⚡ Auto · Приоритет"', '"ps":"⚪ Белые списки (Мобильный режим)"') + "#⚪ Белые списки (Мобильный режим)");
+      }
+    }
+  }
+
+  // 3) 🐢 Резервный путь (WARP priority, Alwaysdata/bridge fallback)
+  {
+    const name4 = "🐢 Резервный путь";
+    const reserveFallbackBase = (!hasConfirmedLive ? (workingGateway || bypassBase || emergencyNorm || fastNode) : (workingGateway || bypassBase || emergencyNorm || fastNode || best));
+    const reserveBridge = (isPaid ? (emergencyNorm || workingGateway) : (workingGateway || emergencyNorm || reserveFallbackBase || ""));
+
+    const pushAlwaysdataReserveFallback = () => {
+      if (!reserveFallbackBase) return;
+      const reserveOut = buildVlessOutboundFromLink(reserveFallbackBase, "tasko-reserve-proxy");
+      if (reserveOut) {
+        (reserveOut as any).streamSettings = (reserveOut as any).streamSettings || {};
+        (reserveOut as any).streamSettings.sockopt = { dialerProxy: "zapret-desync" };
+        const zapretOut2: any = { tag: "zapret-desync", protocol: "freedom", settings: { fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" }, noises: [{ type: "rand", packet: "10-20", delay: "10-20" }] } };
+        const cfg: any = { remarks: name4, ps: name4, log: { loglevel: "warning" }, inbounds: [], outbounds: [zapretOut2, reserveOut, { tag: "direct", protocol: "freedom" }], observatory: { subjectSelector: ["tasko-reserve-proxy"], probeURL: "https://cp.cloudflare.com/generate_204", probeInterval: "1m" }, routing: { domainStrategy: "AsIs", rules: [{ type: "field", network: "tcp,udp", outboundTag: "tasko-reserve-proxy" }] } };
+        pushUnique(JSON.stringify(cfg) + "#" + name4);
+      } else {
+        pushUnique(renameLink(reserveFallbackBase, name4));
+      }
+    };
+
+    if (warp) {
+      const warpOut = buildWarpWireguardOutbound(warp, 'warp-clean-exit');
+      if (warpOut) {
+        const zapretOut: any = { tag: 'zapret-desync', protocol: 'freedom', settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '10-20', maxSplit: '100' }, noises: [{ type: 'rand', packet: '10-20', delay: '10-20' }] } };
+        const bridgeOut = reserveBridge ? buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync') : null;
+        if (bridgeOut) {
+          (warpOut as any).streamSettings = (warpOut as any).streamSettings || {};
+          (warpOut as any).streamSettings.sockopt = { ...(warpOut as any).streamSettings?.sockopt || {}, dialerProxy: 'cdn-bridge' };
+          const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [zapretOut, bridgeOut, warpOut], observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] } };
+          pushUnique(JSON.stringify(cfg) + '#' + name4);
+        } else {
+          const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [warpOut, { tag: 'direct', protocol: 'freedom' }], observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] } };
+          pushUnique(JSON.stringify(cfg) + '#' + name4);
+        }
+      } else {
+        pushUnique(normalizeWarpLink(warp, name4));
+      }
+    } else if (isPaid && reserveBridge) {
+      const zapretOut: any = { tag: 'zapret-desync', protocol: 'freedom', settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '10-20', maxSplit: '100' }, noises: [{ type: 'rand', packet: '10-20', delay: '10-20' }] } };
+      const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
+      if (bridgeOut) {
+        const cfg: any = { remarks: name4, ps: name4, log: { loglevel: 'warning' }, inbounds: [], outbounds: [zapretOut, bridgeOut], observatory: { subjectSelector: ['cdn-bridge'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' }, routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] } };
         pushUnique(JSON.stringify(cfg) + '#' + name4);
       } else {
-        // WARP direct (no bridge) as priority
-        const cfg: any = {
-          remarks: name4,
-          ps: name4,
-          log: { loglevel: 'warning' },
-          inbounds: [],
-          outbounds: [warpOut, { tag: 'direct', protocol: 'freedom' }],
-          observatory: { subjectSelector: ['warp-clean-exit'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
-          routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'warp-clean-exit' }] },
-        };
-        pushUnique(JSON.stringify(cfg) + '#' + name4);
+        pushAlwaysdataReserveFallback();
       }
     } else {
-      pushUnique(normalizeWarpLink(warp, name4));
-    }
-  } else if (isPaid && reserveBridge) {
-    // No WARP configured: keep Alwaysdata/bridge reserve as fallback path.
-    const zapretOut: any = {
-      tag: 'zapret-desync',
-      protocol: 'freedom',
-      settings: { fragment: { packets: 'tlshello', length: '1-3', interval: '5-15' }, noises: [{ type: 'rand', packet: '10-20', delay: '5-15' }] },
-    };
-    const bridgeOut = buildVlessWsOutbound(reserveBridge, 'cdn-bridge', undefined, 'zapret-desync');
-    if (bridgeOut) {
-      const cfg: any = {
-        remarks: name4,
-        ps: name4,
-        log: { loglevel: 'warning' },
-        inbounds: [],
-        outbounds: [zapretOut, bridgeOut],
-        observatory: { subjectSelector: ['cdn-bridge'], probeURL: 'https://cp.cloudflare.com/generate_204', probeInterval: '1m' },
-        routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'cdn-bridge' }] },
-      };
-      pushUnique(JSON.stringify(cfg) + '#' + name4);
-    } else {
       pushAlwaysdataReserveFallback();
+      if (!reserveFallbackBase && bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
     }
-  } else {
-    // No WARP configured: Alwaysdata/working gateway as reserve fallback.
-    pushAlwaysdataReserveFallback();
-    if (!reserveFallbackBase && bypassBase) pushUnique(renameLink(hardenVlessRuBypassProfile(bypassBase, 3), name4));
   }
 
   const ordered: string[] = [];
@@ -2397,28 +2301,25 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const frag = l.split("#").slice(1).join("#");
     try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
   });
-  const names = ["⚡ Auto · Приоритет", "🛡️ Режим строгой сети", "🐢 Резервный путь"];
+  const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
   for (const name of names) {
     const found = takeByName(name) || out.find(l => l.includes(name));
     if (found) ordered.push(found);
   }
-  // Guarantee all 3 profiles are present (fallback fill for empty pools/edge cases).
   if (ordered.length < 3) {
     const fallbackLink = workingGateway || fastNode || bypassBase || (isPaid ? emergencyNorm : "") || pool[0] || "";
-    const tgSocks = await fetchSnapshotTelegramNodes(env).catch(() => [] as Array<{link:string; latency_ms:number}>);
-    const tgSocksLink = String(tgSocks[0]?.link || "").trim();
     for (const name of names) {
       if (ordered.some((l) => {
         const frag = l.split("#").slice(1).join("#");
         try { return decodeURIComponent(frag).includes(name); } catch { return frag.includes(name); }
       })) continue;
       if (name.includes("Auto")) {
-        ordered.push(buildAutoPriorityConfig(fallbackLink, { tgSocksLink, warpLink: warp || "" }) + "#" + name);
-      } else if (name.includes("Режим строгой сети")) {
-        const strictLink = bypassBase || fallbackLink;
-        if (strictLink) ordered.push(renameLink(hardenVlessRuBypassProfile(strictLink, 2), name));
-      } else if (name.includes("Резервный путь")) {
-        if (fallbackLink) ordered.push(renameLink(fallbackLink, name));
+        ordered.push(buildAutoPriorityConfig(fallbackLink) + "#" + name);
+      } else if (name.includes("Белые списки")) {
+        const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as any[]);
+        const wlPick = wl.find((x: any) => String(x?.link||"").startsWith("vless://")) || wl[0];
+        if (wlPick?.link) ordered.push(String(wlPick.link).split("#")[0] + "#" + encodeURIComponent(name));
+        else ordered.push(buildAutoPriorityConfig(fallbackLink) + "#" + name);
       } else if (fallbackLink) {
         ordered.push(renameLink(fallbackLink, name));
       }
@@ -3332,10 +3233,7 @@ async function notifyPaidUser(env: Env, userId: string, plan: string, days: numb
   try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
   const direct = buildDirectVlessQuickStartLink(env, token);
   const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
-  const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):
-• ⚡ Auto · Приоритет — встроенный ускоритель Telegram с мгновенным резервированием, прямой доступ к сайтам РФ и шифрованный туннель для нейросетей и видео
-• 🛡️ Режим строгой сети — для сложных сетей
-• 🐢 Резервный путь — запасной канал\n<code>${escapeHtml(primary)}</code>`;
+  const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>`;
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -5520,10 +5418,7 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
           let primary = sub;
           let reserve = sub;
           primary = alwaysdataSubUrl(String(lic.token || "")); reserve = universalSubLink(String(lic.token || ""), env);
-          const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):
-• ⚡ Auto · Приоритет — встроенный ускоритель Telegram с мгновенным резервированием, прямой доступ к сайтам РФ и шифрованный туннель для нейросетей и видео
-• 🛡️ Режим строгой сети — для сложных сетей
-• 🐢 Резервный путь — запасной канал\n${primary}`;
+          const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n${primary}`;
           await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false, reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}]] } }) });
         }
       } catch {}
@@ -6140,10 +6035,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
             direct = buildDirectVlessQuickStartLink(env, token);
           }
-          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):
-• ⚡ Auto · Приоритет — встроенный ускоритель Telegram с мгновенным резервированием, прямой доступ к сайтам РФ и шифрованный туннель для нейросетей и видео
-• 🛡️ Режим строгой сети — для сложных сетей
-• 🐢 Резервный путь — запасной канал\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
+          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
         }
@@ -6165,10 +6057,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
           primary = alwaysdataSubUrl(token);
-          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):
-• ⚡ Auto · Приоритет — встроенный ускоритель Telegram с мгновенным резервированием, прямой доступ к сайтам РФ и шифрованный туннель для нейросетей и видео
-• 🛡️ Режим строгой сети — для сложных сетей
-• 🐢 Резервный путь — запасной канал\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
+          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>\n\n<b>Режимы:</b>\n• <b>⚡ Auto · Приоритет</b> — включайте всегда (основной). устойчивая маскировка трафика, РФ напрямую, Telegram/ИИ/видео через быстрый шлюз.\n• <b>⚪ Белые списки (Мобильный режим)</b> — при жёстких мобильных ограничениях (белые списки оператора).\n• <b>🐢 Резервный путь</b> — запасной канал.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
@@ -6330,10 +6219,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic?.license_key && String(lic.status||"active") === "active") {
           const token = String(lic.license_key || "");
           const primary = alwaysdataSubUrl(token);
-          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима):
-• ⚡ Auto · Приоритет — встроенный ускоритель Telegram с мгновенным резервированием, прямой доступ к сайтам РФ и шифрованный туннель для нейросетей и видео
-• 🛡️ Режим строгой сети — для сложных сетей
-• 🐢 Резервный путь — запасной канал\n<code>${escapeHtml(primary)}</code>\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима):\n<code>${escapeHtml(primary)}</code>\n\n<b>Режимы:</b>\n• <b>⚡ Auto · Приоритет</b> — всегда (основной): устойчивая маскировка трафика, РФ напрямую, Telegram/ИИ/видео через быстрый шлюз.\n• <b>⚪ Белые списки (Мобильный режим)</b> — при жёстких мобильных ограничениях.\n• <b>🐢 Резервный путь</b> — запасной канал.\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
         } else {
           await safeEdit("Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка для подключения.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
         }
@@ -6857,9 +6743,9 @@ export default {
         const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
         const msg = auth.expired
           ? "Срок подписки закончился. Telegram доступен для оплаты в @taskovpnbot"
-          : "Режим: только Telegram";
+          : "Режим: Telegram (служебный)";
         const headers: Record<string, string> = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...corsHeaders(origin) };
-        headers["profile-title"] = b64u(auth.expired ? "⛔ Срок закончился · @taskovpnbot" : "✈️ Только Telegram");
+        headers["profile-title"] = b64u(auth.expired ? "⛔ Срок закончился · @taskovpnbot" : "⚡ TASKO VPN");
         headers["announce"] = b64u(msg);
         headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
         return new Response(body, { status: 200, headers });

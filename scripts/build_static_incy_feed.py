@@ -9,7 +9,7 @@ OUT = ROOT / "sub" / "incy.txt"
 
 NAMES = [
     "⚡ Auto · Приоритет",
-    "🛡️ Режим строгой сети",
+    "⚪ Белые списки (Мобильный режим)",
     "🐢 Резервный путь",
 ]
 
@@ -126,31 +126,27 @@ def pick_emergency(data):
     return out
 
 
-def pick_tg_socks5(data) -> str:
-    """Fresh SOCKS5 proxy for Telegram smart routing (no Alwaysdata). Kept for snapshot parsing."""
-    arr = data.get("tg_socks5") if isinstance(data, dict) else None
+def pick_whitelist_link(data) -> str:
+    """Best whitelist node (for strict mobile restrictions / white-list mode)."""
+    arr = data.get("whitelist_nodes") if isinstance(data, dict) else None
     if not isinstance(arr, list):
-        arr = (data.get("telegram_nodes") if isinstance(data, dict) else None) or []
+        return ""
     best = None
     for it in arr:
         if not isinstance(it, dict):
             continue
         link = str(it.get("link") or it.get("uri") or "").strip()
-        if not (link.startswith("socks5://") or link.startswith("socks://")):
+        if not link.startswith("vless://") or is_placeholder(link):
             continue
+        rf = bool(it.get("rf_verified") is True)
         try:
-            ms = float(it.get("latency_ms") or 99999)
+            lat = float(it.get("latency_ms") or 99999)
         except Exception:
-            ms = 99999
-        if best is None or ms < best[0]:
-            best = (ms, link)
-    if not best:
-        return ""
-    link = best[1]
-    # Normalize to socks:// for iOS/INCY import compatibility.
-    if link.startswith("socks5://"):
-        link = "socks://" + link[len("socks5://"):]
-    return link.split("#", 1)[0]
+            lat = 99999
+        cand = (0 if rf else 1, lat, link)
+        if best is None or cand[:2] < best[:2]:
+            best = cand
+    return best[2] if best else ""
 
 
 def rename(link: str, name: str) -> str:
@@ -164,7 +160,7 @@ def rename(link: str, name: str) -> str:
 
 
 def make_vless_variant(base: str, name: str, extra: dict[str, str]) -> str:
-    """Clone a vless:// link with distinct params so INCY shows 3 separate profiles."""
+    """Clone a vless:// link with distinct params so INCY shows separate profiles."""
     try:
         p = urlsplit(base.strip())
         if p.scheme.lower() != "vless":
@@ -264,7 +260,7 @@ def main():
     working_gateway = priority or (emergency[0] if emergency else "") or (pool[0] if pool else "")
     # "Confirmed live nodes with positive rating (score > 0)" are unknown in static build context;
     # if there is no priority/env gateway AND no pool nodes, we cannot emit working links.
-    # When priority exists, always use it as base for Strict/Reserve as requested.
+    # When priority exists, always use it as base for Reserve as requested.
     confirmed_live = has_confirmed_live_links(links)
 
     base = working_gateway
@@ -274,11 +270,8 @@ def main():
         print("profiles=0 out=%s (no base link)" % OUT)
         return
 
-    # Strict/Reserve base: prefer working Alwaysdata gateway when no confirmed live positive-score nodes.
-    strict_base = working_gateway if (not confirmed_live or priority) else (links[0] if links else working_gateway)
+    # Reserve base: prefer working Alwaysdata gateway when no confirmed live positive-score nodes.
     reserve_base = working_gateway if (not confirmed_live or priority) else (emergency[0] if emergency else working_gateway)
-    # But always ensure we have a base
-    strict_base = strict_base or working_gateway
     reserve_base = reserve_base or working_gateway
 
     # Reserve priority: prefer WARP when configured (same intent as worker).
@@ -290,24 +283,26 @@ def main():
     # Optional CDN bridge: proxy VLESS+WS through Cloudflare CDN with clean SNI.
     bridge_host = pick_cdn_bridge_host()
 
-    # 3 profiles only: Auto, Strict, Reserve.
-    # Telegram smart routing is embedded inside Auto profile for Android JSON feed (worker).
-    # Static iOS/INCY feed has no JSON balancer routing, so we keep 3 clean VLESS profiles.
+    # Profile 2: Белые списки (Мобильный режим) — whitelist node for strict mobile restrictions.
+    wl_link = pick_whitelist_link(data)
+    free_base = (links[0] if links else "") or (emergency[0] if emergency else "") or base
+    wl_base = wl_link or free_base
+    whitelist_entry = make_vless_variant(wl_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "whitelist"})
+
     reserve_link = reserve_warp or reserve_base
     if reserve_warp:
         # WARP is a WireGuard link; emit as-is (private/local build only).
         reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[2], safe="")
     else:
         reserve_entry = make_vless_variant(reserve_link, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
-        if bridge_host:
-            reserve_entry = apply_cdn_bridge(reserve_entry, bridge_host)
 
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),
-        make_vless_variant(strict_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "strict"}),
+        whitelist_entry,
         reserve_entry,
     ]
     if bridge_host:
+        # Ensure VLESS+WS profiles use CDN bridge (clean SNI) for mobile RF networks.
         bridged = []
         for item in out[:3]:
             if item.startswith("socks://") or item.startswith("socks5://") or item.startswith("wireguard://"):
@@ -325,7 +320,7 @@ def main():
         "source": "scripts/build_static_incy_feed.py",
         "out": str(OUT.relative_to(ROOT)).replace("\\", "/"),
         "format": "vless+wireguard",
-        "notes": "3 profiles for static jsDelivr fallback: Auto, Strict, Reserve. Telegram smart routing is inside Auto (Android JSON); no separate Telegram-only profile. Base prefers Alwaysdata priority gateway for non-TG profiles.",
+        "notes": "3 profiles for static jsDelivr fallback. 1) Auto Priority (DPI masking, all-in-one). 2) White lists (Mobile mode) from whitelist_nodes for strict mobile restrictions. 3) Reserve (WARP/Alwaysdata fallback). Base prefers Alwaysdata priority gateway.",
     }
     (ROOT / "generated" / "incy_feed_template.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

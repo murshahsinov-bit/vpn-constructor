@@ -107,6 +107,22 @@ BANNED_PATTERNS = [
     r"\bthrottl\w*",
 ]
 
+# Narrow exceptions required by product spec (profile name/field names). Keep minimal.
+ALLOWED_BANNED_SUBSTRINGS = [
+    "whitelist",
+    "Whitelist",
+    "WHITE",
+    "White-Lists",
+    "wl_",
+    "mode=whitelist",
+    "Белые списки (Мобильный режим)",
+    "Белые списки",
+    "белые списки",
+    "белых списков",
+    "белых мобильных",
+    "белом списке",
+]
+
 BANNED_INCLUDE_PATH_SUBSTRINGS = [
     str(Path("ShieldVPN/app/src/main/res")).replace("\\", "/"),
     "/site/",
@@ -222,6 +238,9 @@ def main() -> int:
 
         if is_banned_checked(f):
             checked = banned_content(f, text)
+            for token in ALLOWED_BANNED_SUBSTRINGS:
+                if token:
+                    checked = re.sub(re.escape(token), " ", checked, flags=re.IGNORECASE)
             for rx in banned_res:
                 m = rx.search(checked)
                 if m:

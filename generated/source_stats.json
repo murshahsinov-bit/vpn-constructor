@@ -1,0 +1,55 @@
+{
+  "updated_at": "2026-12-20T07:34:04.115728Z",
+  "total_sources": 5,
+  "sources": [
+    {
+      "name": "snapshot:current_validated_pool",
+      "url": "generated/free_snapshot.json",
+      "kind": "aggregate",
+      "candidate_count": 20,
+      "selected_count": 20,
+      "rf_verified_count": 12,
+      "status": "ok"
+    },
+    {
+      "name": "igareck:BLACK_SS+All_RUS.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_SS+All_RUS.txt",
+      "kind": "general",
+      "candidate_count": 698,
+      "selected_count": 0,
+      "rf_verified_count": 0,
+      "mirrors": 4,
+      "status": "ok"
+    },
+    {
+      "name": "igareck:BLACK_VLESS_RUS_mobile.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt",
+      "kind": "general",
+      "candidate_count": 150,
+      "selected_count": 0,
+      "rf_verified_count": 0,
+      "mirrors": 4,
+      "status": "ok"
+    },
+    {
+      "name": "igareck:Vless-Reality-White-Lists-Rus-Mobile.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
+      "kind": "whitelist",
+      "candidate_count": 61,
+      "selected_count": 0,
+      "rf_verified_count": 0,
+      "mirrors": 4,
+      "status": "ok"
+    },
+    {
+      "name": "igareck:WHITE-CIDR-RU-checked.txt",
+      "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
+      "kind": "whitelist",
+      "candidate_count": 39,
+      "selected_count": 0,
+      "rf_verified_count": 0,
+      "mirrors": 4,
+      "status": "ok"
+    }
+  ]
+}

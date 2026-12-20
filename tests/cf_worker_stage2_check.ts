@@ -87,7 +87,7 @@ async function main() {
     assert.match(auto, /fp=/);
   }
 
-  // INCY feed: exactly 4 profiles in strict order
+  // INCY feed: exactly 3 profiles in strict order
   {
     const { env } = envWith({
       CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
@@ -96,8 +96,8 @@ async function main() {
         items: [
           { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", latency_ms: 120, g204_ok: true }
         ],
-        tg_socks5: [
-          { link: "socks5://10.0.0.1:1080", latency_ms: 80, g204_ok: true }
+        whitelist_nodes: [
+          { uri: "vless://44444444-4444-4444-4444-444444444444@vk.example.com:443?type=tcp&security=reality&sni=vk.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#wl", latency_ms: 90, rf_verified: true }
         ]
       }),
     });
@@ -105,7 +105,7 @@ async function main() {
     const lines = incy.trim().split(/\r?\n/).filter(Boolean);
     assert.equal(lines.length, 3, `expected 3 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: Auto · Приоритет (all-in-one JSON) — RU direct, Telegram smart fast-path with fallback to main proxy, rest via proxy.
+    // Profile 1: Auto (all-in-one JSON) - RU direct, rest via proxy (tlshello), Smart-DNS
     assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
@@ -114,7 +114,6 @@ async function main() {
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("tasko-proxy"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
-      assert.equal(outTags.includes("tg-fast"), true, "auto profile must include tg-fast outbound when snapshot tg_socks5 exists");
       // Every dialerProxy target must exist
       for (const ob of cfg.outbounds || []) {
         const dialer = ob?.streamSettings?.sockopt?.dialerProxy;
@@ -122,6 +121,7 @@ async function main() {
       }
       const cfgJson = JSON.stringify(cfg);
       assert.match(cfgJson, /tlshello/, "auto proxy must use tlshello fragmentation");
+      assert.match(cfgJson, /"interval":"10-20"/, "auto must use enhanced DPI masking interval 10-20");
       const rules = cfg?.routing?.rules || [];
       const ruRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.domain || []).includes("geosite:category-ru"));
       assert.ok(ruRule, "RU geosite must go direct");
@@ -131,25 +131,8 @@ async function main() {
       }
       const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
       assert.ok(geoRule, "geoip:ru must go direct");
-
-      // Telegram must route via balancer with leastPing and fallback selector including main proxy.
-      const balancers = cfg?.routing?.balancers || [];
-      const tgBalancer = balancers.find((b: any) => b.tag === "tg-balancer");
-      assert.ok(tgBalancer, "tg-balancer must exist");
-      assert.equal(tgBalancer?.strategy?.type, "leastPing");
-      assert.deepEqual(tgBalancer?.selector, ["tg-fast", "tasko-proxy"]);
-      const tgDomainRule = rules.find((r: any) => r.balancerTag === "tg-balancer" && JSON.stringify(r.domain || []).includes("geosite:telegram"));
-      const tgIpRule = rules.find((r: any) => r.balancerTag === "tg-balancer" && JSON.stringify(r.ip || []).includes("geoip:telegram"));
-      assert.ok(tgDomainRule, "Telegram domains must use tg-balancer");
-      assert.ok(tgIpRule, "Telegram IPs must use tg-balancer");
-      assert.match(JSON.stringify(tgIpRule?.ip || []), /149\.154\.160\.0\/20/);
-      assert.match(JSON.stringify(tgDomainRule?.domain || []), /t\.me/);
-
       const lastRule = rules[rules.length - 1];
-      assert.equal(lastRule?.outboundTag, "tasko-proxy", "default outbound must go via proxy (world/AI/YouTube)");
-      // No separate Telegram-only profile should exist.
-      assert.equal(lines.some((l: string) => decodeURIComponent((l.split("#")[1] || "")).includes("Только Telegram")), false);
-
+      assert.equal(lastRule?.outboundTag, "tasko-proxy", "default outbound must go via proxy (world/AI/Telegram/YouTube)");
       // Smart-DNS for AI
       const dnsServers = cfg?.dns?.servers || [];
       const dnsJson = JSON.stringify(dnsServers);
@@ -164,18 +147,17 @@ async function main() {
       assert.match(dnsJson, /UseIPv4/);
     }
 
-    // Profile 2: strict network
-    assert.match(decodeURIComponent(lines[1].split("#")[1] || ""), /Режим строгой сети/);
+    // Profile 2: Белые списки (Мобильный режим) - whitelist node/profile for strict mobile restrictions
+    const name2 = decodeURIComponent(lines[1].split("#")[1] || "");
+    assert.match(name2, /Белые списки/);
     if (lines[1].startsWith("{")) {
-      const strict = JSON.parse(lines[1].split("#")[0]);
-      assert.equal(strict.remarks, "🛡️ Режим строгой сети");
-      assert.equal(strict.ps, "🛡️ Режим строгой сети");
-      const strictJson = JSON.stringify(strict);
-      assert.match(strictJson, /tlshello/);
-      assert.match(strictJson, /tasko-strict-proxy|foreign-exit-node/);
+      const wl = JSON.parse(lines[1].split("#")[0]);
+      assert.equal(wl.remarks, "⚪ Белые списки (Мобильный режим)");
+      const wlJson = JSON.stringify(wl);
+      assert.match(wlJson, /wl-proxy|vless/);
+      assert.match(wlJson, /tlshello/);
     } else {
-      assert.match(lines[1], /fragmentPackets=tlshello/);
-      assert.match(lines[1], /fp=firefox/);
+      assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);
     }
 
     // Profile 3: reserve cascade (may be JSON)
@@ -233,7 +215,7 @@ async function main() {
     }), (env as any));
     assert.equal(browser.status, 403, "browser must not import the subscription");
     const browserBody = await browser.text();
-    assert.match(browserBody, /Только для официальных приложений|поддерживается только в официальных приложениях/);
+    assert.match(browserBody, /Это не официальное приложение|Импорт доступен только в официальных приложениях/);
 
     for (const ua of ["Happ/1.9.0", "Streisand/1.10", "Shadowrocket/2.2.9", "ClashMetaForAndroid/2.10", "curl/8.4.0"]) {
       const blocked = await worker.fetch(new Request(url, { headers: { "user-agent": ua } }), (env as any));

@@ -93,6 +93,58 @@ PRIORITY_SOURCE_PATTERNS = (
 MAX_SOURCES_PER_RUN = max(5, int(os.getenv("FREE_NODES_MAX_SOURCES", "60")))
 
 
+IGARECK_MIRRORS = [
+    "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/{name}",
+    "https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/{name}",
+    "https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/{name}",
+    "https://raw.githack.com/igareck/vpn-configs-for-russia/main/{name}",
+]
+IGARECK_GENERAL_FILES = ["BLACK_VLESS_RUS_mobile.txt", "BLACK_SS+All_RUS.txt"]
+IGARECK_WHITELIST_FILES = ["Vless-Reality-White-Lists-Rus-Mobile.txt", "WHITE-CIDR-RU-checked.txt"]
+
+
+def _fetch_url_text(url: str, timeout: float = SOURCE_TIMEOUT) -> str:
+    request = Request(url, headers={"User-Agent": USER_AGENT})
+    response = urlopen(request, timeout=timeout)
+    try:
+        raw = response.read(MAX_SOURCE_BYTES + 1)
+    finally:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_SOURCE_BYTES:
+            raise ValueError("source too large")
+        return raw.decode("utf-8", "ignore")
+    if isinstance(raw, str):
+        return raw
+    raise TypeError("unexpected response body")
+
+
+def fetch_igareck_file(file_name: str, timeout: float = SOURCE_TIMEOUT) -> tuple[str, str]:
+    """Fetch igareck file via 4-mirror cascade. Returns (text, used_url)."""
+    last_err: Exception | None = None
+    for tpl in IGARECK_MIRRORS:
+        url = tpl.format(name=file_name)
+        try:
+            text = _fetch_url_text(url, timeout=timeout)
+            if text.strip():
+                return text, url
+        except Exception as e:
+            last_err = e
+            continue
+    raise RuntimeError(f"igareck cascade failed for {file_name}: {last_err}")
+
+
+def _igareck_source_entries() -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for fn in IGARECK_GENERAL_FILES:
+        out.append({"name": f"igareck:{fn}", "url": f"igareck://{fn}", "kind": "general"})
+    for fn in IGARECK_WHITELIST_FILES:
+        out.append({"name": f"igareck:{fn}", "url": f"igareck://{fn}", "kind": "whitelist"})
+    return out
+
+
 def _select_sources_for_run(sources: list[dict[str, str]], *, limit: int = MAX_SOURCES_PER_RUN) -> list[dict[str, str]]:
     """Pick priority sources + random sample from the rest, capped to limit."""
     if len(sources) <= limit:
@@ -103,7 +155,7 @@ def _select_sources_for_run(sources: list[dict[str, str]], *, limit: int = MAX_S
         url = str(src.get("url") or "")
         name = str(src.get("name") or "")
         hay = f"{name}\n{url}"
-        if any(p in hay for p in PRIORITY_SOURCE_PATTERNS):
+        if any(p in hay for p in PRIORITY_SOURCE_PATTERNS) or str(src.get("url") or "").startswith("igareck://"):
             priority.append(src)
         else:
             rest.append(src)
@@ -111,8 +163,16 @@ def _select_sources_for_run(sources: list[dict[str, str]], *, limit: int = MAX_S
     picked_rest = rest if remaining_slots >= len(rest) else (random.sample(rest, remaining_slots) if remaining_slots > 0 else [])
     selected = priority + picked_rest
     if len(selected) > limit:
-        selected = priority[:limit]
+        # keep igareck/priority sources, trim rest
+        must = [s for s in selected if str(s.get("url") or "").startswith("igareck://") or any(p in f"{s.get('name','')}\n{s.get('url','')}" for p in PRIORITY_SOURCE_PATTERNS)]
+        others = [s for s in selected if s not in must]
+        selected = (must + others)[:limit]
     random.shuffle(selected)  # avoid fixed fetch order bias
+    # ensure igareck entries are present even after shuffle/cap
+    present = {str(s.get("url")) for s in selected}
+    for s in sources:
+        if str(s.get("url") or "").startswith("igareck://") and str(s.get("url")) not in present:
+            selected.append(s)
     return selected
 
 
@@ -262,22 +322,16 @@ def load_ru_transit_sources(root: Path = ROOT) -> list[dict[str, str]]:
 
 def fetch_source(source: dict[str, str], timeout: float = SOURCE_TIMEOUT) -> list[str]:
     """Fetch source text and extract proxy links (including RU transit candidates)."""
-    request = Request(source["url"], headers={"User-Agent": USER_AGENT})
-    response = urlopen(request, timeout=timeout)
-    try:
-        raw = response.read(MAX_SOURCE_BYTES + 1)
-    finally:
-        close = getattr(response, "close", None)
-        if callable(close):
-            close()
-    if isinstance(raw, bytes):
-        if len(raw) > MAX_SOURCE_BYTES:
-            raise ValueError("source too large")
-        text = raw.decode("utf-8", "ignore")
-    elif isinstance(raw, str):
-        text = raw
-    else:
-        raise TypeError("unexpected response body")
+    url = str(source.get("url") or "")
+    if url.startswith("igareck://"):
+        file_name = url.split("://", 1)[1].strip()
+        text, used_url = fetch_igareck_file(file_name, timeout=timeout)
+        # record which mirror worked (for logs/stats)
+        source["_resolved_url"] = used_url
+        links = extract_links(text)
+        # whitelist CIDR/text files may contain plain host:port or vless lines; extract_links handles vless/ss/trojan.
+        return links
+    text = _fetch_url_text(url, timeout=timeout)
     links = extract_links(text)
     if str(source.get("name", "")).startswith("ru-transit:"):
         for link in parse_ru_transit_candidates(text):
@@ -1821,6 +1875,8 @@ def write_outputs(
     ru_relay_links: list[str] | None = None,
     ru_relay_items: list[dict[str, Any]] | None = None,
     items: list[dict[str, Any]] | None = None,
+    whitelist_nodes: list[dict[str, Any]] | None = None,
+    source_stats: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write JSON snapshot and obfuscated bundle (no open .txt mirrors)."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1839,6 +1895,7 @@ def write_outputs(
         "tg_socks5": tg_socks5,
         "ru_relay_links": [str(x).strip() for x in (ru_relay_links or []) if str(x).strip()],
         "ru_relay_items": [x for x in (ru_relay_items or []) if isinstance(x, dict) and str(x.get("uri") or x.get("link") or "").strip()],
+        "whitelist_nodes": [x for x in (whitelist_nodes or []) if isinstance(x, dict) and str(x.get("uri") or x.get("link") or "").strip()],
     }
     # Problem #3: mark TLS-fallback nodes so clients can deprioritize them.
     if tls_fb:
@@ -1878,6 +1935,22 @@ def write_outputs(
     (output_dir / "free_snapshot.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    if source_stats is not None:
+        def _ss_key(row: dict[str, Any]) -> tuple[int, int, str]:
+            rf = int(row.get("rf_verified_count") or 0)
+            total = int(row.get("selected_count") or row.get("passed_count") or row.get("candidate_count") or 0)
+            # non-zero rf first by desc rf, then desc total; zeros (rf==0 and total==0) last
+            is_zero = 1 if (rf == 0 and total == 0) else 0
+            return (is_zero, -rf, -total, str(row.get("name") or ""))
+        sorted_stats = sorted([dict(x) for x in source_stats if isinstance(x, dict)], key=_ss_key)
+        (output_dir / "source_stats.json").write_text(
+            json.dumps({
+                "updated_at": stamp,
+                "total_sources": len(sorted_stats),
+                "sources": sorted_stats,
+            }, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
     write_bundle(
         links,
         incy,
@@ -1927,9 +2000,19 @@ def build_snapshot(
     _PARTIAL_TELEGRAM = []
     _PARTIAL_UPDATED_AT = updated_at or datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
     selected_sources = list(sources) if sources is not None else load_sources()
+    igareck_entries = _igareck_source_entries()
+    igareck_general = [s for s in igareck_entries if s.get("kind") == "general"]
+    igareck_whitelist = [s for s in igareck_entries if s.get("kind") == "whitelist"]
     if sources is None:
         selected_sources.extend(load_ru_transit_sources())
+        # Ensure igareck general lists are always included in the general pool.
+        selected_sources.extend(igareck_general)
         selected_sources = _select_sources_for_run(selected_sources, limit=MAX_SOURCES_PER_RUN)
+        # guarantee igareck general still present after cap
+        present_urls = {str(s.get("url")) for s in selected_sources}
+        for s in igareck_general:
+            if str(s.get("url")) not in present_urls:
+                selected_sources.append(s)
         print(f"[build] source cap applied: {len(selected_sources)} sources (max={MAX_SOURCES_PER_RUN})", flush=True)
     fetch = fetcher or fetch_source
     probe = prober or stable_tls_probe
@@ -2066,6 +2149,69 @@ def build_snapshot(
     except Exception as e:
         print(f"[cf-proxy] collect failed: {e}", flush=True)
 
+    whitelist_nodes: list[dict[str, Any]] = []
+    try:
+        wl_links: list[str] = []
+        wl_seen: set[str] = set()
+        wl_source_counts: dict[str, int] = {}
+        for src in (igareck_whitelist if sources is None else []):
+            name = str(src.get("name") or src.get("url") or "igareck-whitelist")
+            try:
+                links_raw = fetch(src)
+            except Exception as e:
+                print(f"[whitelist] fetch failed {name}: {e}", flush=True)
+                wl_source_counts[name] = 0
+                continue
+            got = 0
+            for l in links_raw:
+                l = str(l or "").strip()
+                if not l or not is_supported_link(l):
+                    continue
+                k = l.split("#", 1)[0]
+                if k in wl_seen:
+                    continue
+                wl_seen.add(k)
+                wl_links.append(l)
+                got += 1
+            wl_source_counts[name] = got
+            print(f"[whitelist] source={name} candidates={got}", flush=True)
+        # Probe whitelist candidates (TLS). Keep best verified.
+        if wl_links:
+            wl_probe = wl_links[: max(20, min(200, int(os.getenv("FREE_NODES_WHITELIST_PROBE_LIMIT", "120"))))]
+            wl_selected, wl_lat, _wl_probed = select_fastest_with_latencies(
+                wl_probe, probe, max_workers=max(1, min(max_workers, 12)), limit=max(10, min(60, len(wl_probe))), banlist=banlist
+            )
+            # Real xray generate_204 check for whitelist when available (best effort).
+            wl_g204: list[str] = []
+            if wl_selected and not _build_deadline_exceeded():
+                try:
+                    wl_g204 = _xray_generate204_filter(wl_selected, timeout_ms=min(G204_TIMEOUT_MS, 8000))
+                except Exception as _e:
+                    print(f"[whitelist] g204 failed: {_e}", flush=True)
+                    wl_g204 = []
+            wl_final = wl_g204 if wl_g204 else wl_selected
+            wl_g204_set = set(wl_g204)
+            for l in wl_final[:60]:
+                host, port, _sni = extract_host_port_sni(l) or ("", 0, "")
+                cc = geo_country_code(host) if host else ""
+                whitelist_nodes.append({
+                    "uri": l,
+                    "link": l,
+                    "host": host,
+                    "port": port,
+                    "country": cc or "",
+                    "country_name": COUNTRY_BY_CODE.get(cc, cc) if cc else "",
+                    "latency_ms": wl_lat.get(l),
+                    "g204_ok": l in wl_g204_set,
+                    "rf_verified": False,
+                    "source_kind": "whitelist",
+                })
+            print(f"[whitelist] selected={len(whitelist_nodes)} (g204={len(wl_g204)} tls={len(wl_selected)} candidates={len(wl_links)})", flush=True)
+        status["whitelist_candidates"] = len(wl_links)
+        status["whitelist_selected"] = len(whitelist_nodes)
+    except Exception as e:
+        print(f"[whitelist] collect failed: {e}", flush=True)
+
     ru_relay_links: list[str] = []
     ru_relay_items: list[dict[str, Any]] = []
     try:
@@ -2073,6 +2219,58 @@ def build_snapshot(
         ru_relay_links, ru_relay_items = collect_ru_relays(ru_source_pool, limit=5, probe_limit=20)
     except Exception as e:
         print(f"[ru-relay] collect failed: {e}", flush=True)
+
+    # Source stats: attribute selected/TLS-passed nodes to sources by host; rf_verified filled by xray_http_validate later.
+    source_stats_rows: list[dict[str, Any]] = []
+    try:
+        selected_hosts = {_host_from_link(l) for l in selected if _host_from_link(l)}
+        tls_pool_hosts = {_host_from_link(l) for l in tls_pool if _host_from_link(l)}
+        # include whitelist as explicit sources
+        all_stat_sources: list[dict[str, str]] = list(selected_sources)
+        if sources is None:
+            for s in igareck_whitelist:
+                all_stat_sources.append(s)
+        seen_names: set[str] = set()
+        for src in all_stat_sources:
+            name = str(src.get("name") or src.get("url") or "source")
+            url = str(src.get("_resolved_url") or src.get("url") or "")
+            key = name + "|" + url
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            hosts = {h for h in (source_host_map.get(str(src.get("url") or ""), set()) | source_host_map.get(url, set())) if h}
+            sel_count = len(hosts & selected_hosts) if hosts else 0
+            tls_count = len(hosts & tls_pool_hosts) if hosts else 0
+            # whitelist special case
+            if str(src.get("kind")) == "whitelist" or name.startswith("igareck:") and "WHITE" in name.upper():
+                sel_count = len(whitelist_nodes) if "Vless-Reality-White-Lists-Rus-Mobile" in name else (sel_count or 0)
+                # better: count from whitelist_nodes when same file
+                if name.startswith("igareck:") and ("WHITE" in name.upper() or "CIDR" in name.upper()):
+                    # approximate: whitelist_nodes came from both whitelist files combined
+                    pass
+            source_stats_rows.append({
+                "name": name,
+                "url": url,
+                "kind": str(src.get("kind") or ("whitelist" if "WHITE" in name.upper() else "general")),
+                "candidate_hosts": len(hosts),
+                "tls_passed_count": tls_count,
+                "selected_count": sel_count,
+                "rf_verified_count": 0,
+            })
+        # mark whitelist rows with actual whitelist selected count (combined pool)
+        wl_total = len(whitelist_nodes)
+        wl_rows = [r for r in source_stats_rows if str(r.get("kind")) == "whitelist" or "WHITE" in str(r.get("name", "")).upper()]
+        if wl_rows:
+            # distribute: if we don't know per-file, set first to total and others 0 but keep total in note; better set both to wl_total for visibility
+            for r in wl_rows:
+                # can't perfectly attribute; use wl_total as selected_count when nonzero
+                r["selected_count"] = wl_total
+                r["tls_passed_count"] = wl_total
+        # sort now (rf_verified all zero at this stage, so by selected desc; zeros last)
+        source_stats_rows.sort(key=lambda r: (1 if (int(r.get("rf_verified_count") or 0) == 0 and int(r.get("selected_count") or 0) == 0) else 0, -int(r.get("rf_verified_count") or 0), -int(r.get("selected_count") or 0), str(r.get("name") or "")))
+    except Exception as e:
+        print(f"[stats] build failed: {e}", flush=True)
+        source_stats_rows = []
 
     result = write_outputs(
         selected,
@@ -2086,6 +2284,8 @@ def build_snapshot(
         tls_fallback_links=tls_fallback_selected,
         ru_relay_links=ru_relay_links,
         ru_relay_items=ru_relay_items,
+        whitelist_nodes=whitelist_nodes,
+        source_stats=source_stats_rows,
     )
     _save_banlist(banlist, out)
                                                             
