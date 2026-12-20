@@ -623,3 +623,13 @@ ode --check alwaysdata/vless-ws.js OK.
 - Replaced unsupported lightning emoji on CTA button with plain @taskovpnbot (font-safe glyph).
 - Rebuilt only promo/taskovpn_banner_overlay.mp4 (5.0s, 720x1280, 30fps, 150 frames, h264 yuv420p + aac 44100 stereo, ffprobe verified). promo/contest_cover.png kept unchanged.
 - Safety: no secrets/.env/vendor/node_modules committed; 4 VIP family m12 (3650d) untouched; existing sub/ files not deleted.
+
+## 2026-12-20 — Auto profile: встроенный Telegram smart-route + удалён отдельный профиль Telegram
+- cloudflare/worker.ts: `buildAutoPriorityConfig()` теперь принимает `tgSocksLink/warpLink`; для Telegram (`geosite:telegram`, `geoip:telegram`, DC CIDR) добавлен `balancer` `leastPing` (`tg-balancer`, selector `["tg-fast","tasko-proxy"]`) с fallback на основной `tasko-proxy` (Alwaysdata) при отсутствии/медленном tg-fast. RU (`geoip:ru`, `geosite:category-ru`, RU-домены) — direct; остальной зарубеж/ИИ — через `tasko-proxy` с `tlshello` fragment + Smart-DNS.
+- Из подписки (JSON+vlessOnly) удалён отдельный профиль `✈️ Только Telegram`; осталось 3 профиля: `⚡ Auto · Приоритет`, `🛡️ Режим строгой сети`, `🐢 Резервный путь`. Fallback/ordering блок в `buildIncyFeed` обновлён (3 профиля, Auto получает tgSocks/warp).
+- scripts/build_static_incy_feed.py: статический INCY fallback теперь тоже 3 профиля (без Telegram-only); мета обновлена.
+- Bot/webapp texts (worker.ts): упоминания 4 режимов заменены на 3 режима; Auto описан как профиль со встроенным ускорителем Telegram с мгновенным резервированием, прямым доступом к сайтам РФ и шифрованным туннелем для нейросетей и видео.
+- tests/cf_worker_stage2_check.ts: обновлён под 3 профиля; проверяет tg-balancer/leastPing/selector и отсутствие `Только Telegram` в выдаче.
+- Проверки: `python scripts/check_text_hygiene.py` OK, `node --check site/webapp/app.js` OK, `npx tsc --noEmit` (cloudflare) OK.
+- Деплой: `npx wrangler deploy --config cloudflare/wrangler.toml` выполнен (taskovpn-edge, version 41aa0335-1c40-4f82-8e56-d9e1ef5785df).
+- Секреты не логировались/не коммитились.

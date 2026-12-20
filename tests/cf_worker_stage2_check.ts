@@ -95,14 +95,17 @@ async function main() {
       FREE_NODES_SNAPSHOT: JSON.stringify({
         items: [
           { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", latency_ms: 120, g204_ok: true }
+        ],
+        tg_socks5: [
+          { link: "socks5://10.0.0.1:1080", latency_ms: 80, g204_ok: true }
         ]
       }),
     });
     const incy = await buildIncyFeed(env as any, "tokentest", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
     const lines = incy.trim().split(/\r?\n/).filter(Boolean);
-    assert.equal(lines.length, 4, `expected 4 profiles, got ${lines.length}: ${incy}`);
+    assert.equal(lines.length, 3, `expected 3 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: Auto · Приоритет (all-in-one JSON) — RU direct, rest via proxy (tlshello), Smart-DNS
+    // Profile 1: Auto · Приоритет (all-in-one JSON) — RU direct, Telegram smart fast-path with fallback to main proxy, rest via proxy.
     assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
@@ -111,6 +114,7 @@ async function main() {
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("tasko-proxy"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
+      assert.equal(outTags.includes("tg-fast"), true, "auto profile must include tg-fast outbound when snapshot tg_socks5 exists");
       // Every dialerProxy target must exist
       for (const ob of cfg.outbounds || []) {
         const dialer = ob?.streamSettings?.sockopt?.dialerProxy;
@@ -127,8 +131,25 @@ async function main() {
       }
       const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
       assert.ok(geoRule, "geoip:ru must go direct");
+
+      // Telegram must route via balancer with leastPing and fallback selector including main proxy.
+      const balancers = cfg?.routing?.balancers || [];
+      const tgBalancer = balancers.find((b: any) => b.tag === "tg-balancer");
+      assert.ok(tgBalancer, "tg-balancer must exist");
+      assert.equal(tgBalancer?.strategy?.type, "leastPing");
+      assert.deepEqual(tgBalancer?.selector, ["tg-fast", "tasko-proxy"]);
+      const tgDomainRule = rules.find((r: any) => r.balancerTag === "tg-balancer" && JSON.stringify(r.domain || []).includes("geosite:telegram"));
+      const tgIpRule = rules.find((r: any) => r.balancerTag === "tg-balancer" && JSON.stringify(r.ip || []).includes("geoip:telegram"));
+      assert.ok(tgDomainRule, "Telegram domains must use tg-balancer");
+      assert.ok(tgIpRule, "Telegram IPs must use tg-balancer");
+      assert.match(JSON.stringify(tgIpRule?.ip || []), /149\.154\.160\.0\/20/);
+      assert.match(JSON.stringify(tgDomainRule?.domain || []), /t\.me/);
+
       const lastRule = rules[rules.length - 1];
-      assert.equal(lastRule?.outboundTag, "tasko-proxy", "default outbound must go via proxy (world/AI/Telegram/YouTube)");
+      assert.equal(lastRule?.outboundTag, "tasko-proxy", "default outbound must go via proxy (world/AI/YouTube)");
+      // No separate Telegram-only profile should exist.
+      assert.equal(lines.some((l: string) => decodeURIComponent((l.split("#")[1] || "")).includes("Только Telegram")), false);
+
       // Smart-DNS for AI
       const dnsServers = cfg?.dns?.servers || [];
       const dnsJson = JSON.stringify(dnsServers);
@@ -143,50 +164,23 @@ async function main() {
       assert.match(dnsJson, /UseIPv4/);
     }
 
-    // Profile 2: Только Telegram (isolated) — only TG to proxy, rest BLOCK, never Alwaysdata
-    assert.match(decodeURIComponent(lines[1].split("#")[1] || ""), /Telegram/);
+    // Profile 2: strict network
+    assert.match(decodeURIComponent(lines[1].split("#")[1] || ""), /Режим строгой сети/);
     if (lines[1].startsWith("{")) {
-      const tg = JSON.parse(lines[1].split("#")[0]);
-      const rules = tg?.routing?.rules || [];
-      const ips = JSON.stringify(rules.map((r: any) => r.ip || []).flat());
-      const domains = JSON.stringify(rules.map((r: any) => r.domain || []).flat());
-      assert.match(ips, /91\.108\.4\.0\/22/);
-      assert.match(ips, /149\.154\.160\.0\/20/);
-      assert.match(ips, /185\.76\.151\.0\/24/);
-      assert.match(domains, /telegram\.org/);
-      assert.match(domains, /t\.me/);
-      assert.match(domains, /tdesktop\.com/);
-      assert.match(domains, /geosite:telegram/);
-      assert.match(ips, /geoip:telegram/);
-      const last = rules[rules.length - 1];
-      assert.equal(last?.outboundTag, "block", "non-Telegram traffic must be blocked");
-      // Must not use Alwaysdata priority link (worker.example.com in this test env is the emergency/priority)
-      const tgJson = JSON.stringify(tg);
-      assert.doesNotMatch(tgJson, /worker\.example\.com/, "Telegram profile must not use Alwaysdata/priority gateway");
-      assert.doesNotMatch(tgJson, /11111111-1111-1111-1111-111111111111/, "Telegram profile must not use Alwaysdata/priority uuid");
-    } else {
-      // If emitted as a link (socks5/wg/free node), it still must not be the Alwaysdata priority link
-      assert.doesNotMatch(lines[1], /worker\.example\.com/);
-      assert.doesNotMatch(lines[1], /11111111-1111-1111-1111-111111111111/);
-    }
-
-    // Profile 3: strict network
-    assert.match(decodeURIComponent(lines[2].split("#")[1] || ""), /Режим строгой сети/);
-    if (lines[2].startsWith("{")) {
-      const strict = JSON.parse(lines[2].split("#")[0]);
+      const strict = JSON.parse(lines[1].split("#")[0]);
       assert.equal(strict.remarks, "🛡️ Режим строгой сети");
       assert.equal(strict.ps, "🛡️ Режим строгой сети");
       const strictJson = JSON.stringify(strict);
       assert.match(strictJson, /tlshello/);
       assert.match(strictJson, /tasko-strict-proxy|foreign-exit-node/);
     } else {
-      assert.match(lines[2], /fragmentPackets=tlshello/);
-      assert.match(lines[2], /fp=firefox/);
+      assert.match(lines[1], /fragmentPackets=tlshello/);
+      assert.match(lines[1], /fp=firefox/);
     }
 
-    // Profile 4: reserve cascade (may be JSON)
-    assert.match(decodeURIComponent(lines[3].split("#")[1] || ""), /Резервный путь/);
-    assert.ok(lines[3].startsWith("{") || lines[3].includes("worker.example.com") || lines[3].startsWith("wireguard://") || lines[3].startsWith("vless://"), "reserve should be present");
+    // Profile 3: reserve cascade (may be JSON)
+    assert.match(decodeURIComponent(lines[2].split("#")[1] || ""), /Резервный путь/);
+    assert.ok(lines[2].startsWith("{") || lines[2].includes("worker.example.com") || lines[2].startsWith("wireguard://") || lines[2].startsWith("vless://"), "reserve should be present");
 
     // Validate JSON structure for all JSON profiles
     for (let i = 0; i < lines.length; i++) {

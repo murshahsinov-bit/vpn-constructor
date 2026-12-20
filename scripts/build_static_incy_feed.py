@@ -9,7 +9,6 @@ OUT = ROOT / "sub" / "incy.txt"
 
 NAMES = [
     "⚡ Auto · Приоритет",
-    "✈️ Только Telegram",
     "🛡️ Режим строгой сети",
     "🐢 Резервный путь",
 ]
@@ -128,7 +127,7 @@ def pick_emergency(data):
 
 
 def pick_tg_socks5(data) -> str:
-    """Fresh SOCKS5 proxy for Telegram-only profile (no Alwaysdata)."""
+    """Fresh SOCKS5 proxy for Telegram smart routing (no Alwaysdata). Kept for snapshot parsing."""
     arr = data.get("tg_socks5") if isinstance(data, dict) else None
     if not isinstance(arr, list):
         arr = (data.get("telegram_nodes") if isinstance(data, dict) else None) or []
@@ -151,7 +150,7 @@ def pick_tg_socks5(data) -> str:
     # Normalize to socks:// for iOS/INCY import compatibility.
     if link.startswith("socks5://"):
         link = "socks://" + link[len("socks5://"):]
-    return link.split("#", 1)[0] + "#" + quote("✈️ Только Telegram", safe="")
+    return link.split("#", 1)[0]
 
 
 def rename(link: str, name: str) -> str:
@@ -165,7 +164,7 @@ def rename(link: str, name: str) -> str:
 
 
 def make_vless_variant(base: str, name: str, extra: dict[str, str]) -> str:
-    """Clone a vless:// link with distinct params so INCY shows 4 separate profiles."""
+    """Clone a vless:// link with distinct params so INCY shows 3 separate profiles."""
     try:
         p = urlsplit(base.strip())
         if p.scheme.lower() != "vless":
@@ -291,42 +290,26 @@ def main():
     # Optional CDN bridge: proxy VLESS+WS through Cloudflare CDN with clean SNI.
     bridge_host = pick_cdn_bridge_host()
 
-    # Profile 2 (Telegram-only): fresh SOCKS5 from snapshot, else WARP, else best free node. Never Alwaysdata.
-    tg_socks = pick_tg_socks5(data)
-    free_base = (links[0] if links else "") or (emergency[0] if emergency else "") or ""
-    if tg_socks:
-        tg_entry = tg_socks
-    elif reserve_warp:
-        tg_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[1], safe="")
-    elif free_base:
-        tg_entry = make_vless_variant(free_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"})
-        if bridge_host:
-            tg_entry = apply_cdn_bridge(tg_entry, bridge_host)
-    else:
-        tg_entry = make_vless_variant(base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "tg"})
-        if bridge_host:
-            tg_entry = apply_cdn_bridge(tg_entry, bridge_host)
-
+    # 3 profiles only: Auto, Strict, Reserve.
+    # Telegram smart routing is embedded inside Auto profile for Android JSON feed (worker).
+    # Static iOS/INCY feed has no JSON balancer routing, so we keep 3 clean VLESS profiles.
     reserve_link = reserve_warp or reserve_base
     if reserve_warp:
         # WARP is a WireGuard link; emit as-is (private/local build only).
-        reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[3], safe="")
+        reserve_entry = reserve_warp.split("#", 1)[0] + "#" + quote(NAMES[2], safe="")
     else:
-        reserve_entry = make_vless_variant(reserve_link, NAMES[3], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
+        reserve_entry = make_vless_variant(reserve_link, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "reserve"})
         if bridge_host:
             reserve_entry = apply_cdn_bridge(reserve_entry, bridge_host)
 
     out = [
         make_vless_variant(base, NAMES[0], {"fp": "ios", "alpn": "http/1.1", "_mode": "auto"}),
-        tg_entry,
-        make_vless_variant(strict_base, NAMES[2], {"fp": "ios", "alpn": "http/1.1", "_mode": "strict"}),
+        make_vless_variant(strict_base, NAMES[1], {"fp": "ios", "alpn": "http/1.1", "_mode": "strict"}),
         reserve_entry,
     ]
     if bridge_host:
-        # Ensure VLESS+WS profiles 1,3 use CDN bridge (clean SNI) for mobile RF networks.
-        # Profile 2 may be socks:// (do not bridge). Profile 4 may be wireguard (do not bridge).
         bridged = []
-        for i, item in enumerate(out[:4]):
+        for item in out[:3]:
             if item.startswith("socks://") or item.startswith("socks5://") or item.startswith("wireguard://"):
                 bridged.append(item)
             else:
@@ -335,19 +318,19 @@ def main():
 
     # Safety: unique keys (avoid INCY dedupe issues) - keep as-is since params differ.
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(out[:4]) + ("\n" if out else "")
+    body = "\n".join(out[:3]) + ("\n" if out else "")
     OUT.write_text(body, encoding="utf-8")
     meta = {
-        "profiles": len(out[:4]),
+        "profiles": len(out[:3]),
         "source": "scripts/build_static_incy_feed.py",
         "out": str(OUT.relative_to(ROOT)).replace("\\", "/"),
-        "format": "vless+socks+wireguard",
-        "notes": "4 profiles for static jsDelivr fallback. Profile 1 vless (Auto). Profile 2 socks5/WARP/free (Telegram-only, no Alwaysdata). Profile 3 strict vless. Profile 4 reserve. Base prefers Alwaysdata priority gateway for non-TG profiles.",
+        "format": "vless+wireguard",
+        "notes": "3 profiles for static jsDelivr fallback: Auto, Strict, Reserve. Telegram smart routing is inside Auto (Android JSON); no separate Telegram-only profile. Base prefers Alwaysdata priority gateway for non-TG profiles.",
     }
     (ROOT / "generated" / "incy_feed_template.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"profiles={len(out[:4])} out={OUT}")
+    print(f"profiles={len(out[:3])} out={OUT}")
 
 
 if __name__ == "__main__":
