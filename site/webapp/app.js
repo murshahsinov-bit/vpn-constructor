@@ -791,9 +791,10 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const hadList = !!body.querySelector(".task-list");
     if (!hadList) body.innerHTML='<div class="muted">Загружаем задания...</div>';
     try{
-      const res = await api("/api/webapp/tasks", {method:"POST", body:{initData: state.initData}});
-      const tasks = Array.isArray(res.tasks)?res.tasks:[];
-      state.claimedTaskIds = Array.isArray(res.claimed_task_ids) ? res.claimed_task_ids.map(String) : [];
+      const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
+      const res = await api("/api/webapp/tasks", {method:"POST", body:{initData: state.initData, tg_id: tgId, u: state.u, sig: state.sig}, timeoutMs: 8000});
+      const tasks = Array.isArray(res?.tasks)?res.tasks:[];
+      state.claimedTaskIds = Array.isArray(res?.claimed_task_ids) ? res.claimed_task_ids.map(String) : [];
       if(!tasks.length){
         body.innerHTML='<div class="muted">Сейчас новых заданий нет. Подписанные каналы скрыты. Попробуйте позже.</div>';
         return;
@@ -873,11 +874,12 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     }
   }
   async function checkTask(provider, taskId, btn){
-    if(!state.initData){ toast("Откройте mini app из Telegram"); return; }
+    if(!state.initData && !(state.u && state.sig)){ toast("Откройте mini app из Telegram"); return; }
     hapticImpact("light");
     const old=btn.textContent; btn.disabled=true; btn.textContent="Проверяем...";
     try{
-      const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId}});
+      const tgId = String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || "");
+      const res = await api("/api/webapp/tasks/check", {method:"POST", body:{initData:state.initData, provider, task_id:taskId, tg_id: tgId, u: state.u, sig: state.sig}, timeoutMs: 8000});
       if(res.ok){
         const days = Number(res.days_added||0);
         const msg = res.already_claimed ? (res.message || "Уже начислено") : (days ? `Начислено +${days} дн.` : "Готово");

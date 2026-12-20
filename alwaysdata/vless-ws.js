@@ -359,7 +359,11 @@ class WsConnection {
 
 function shouldProxyPath(urlPath) {
   const p = String(urlPath || '/');
-  return p === '/api' || p.startsWith('/api/') || p === '/sub' || p.startsWith('/sub/');
+  return (
+    p === '/api' || p.startsWith('/api/') ||
+    p === '/sub' || p.startsWith('/sub/') ||
+    p === '/connect' || p.startsWith('/connect/')
+  );
 }
 
 function proxyToEdge(req, res) {

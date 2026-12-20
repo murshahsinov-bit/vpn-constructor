@@ -105,7 +105,7 @@ async function main() {
     const lines = incy.trim().split(/\r?\n/).filter(Boolean);
     assert.equal(lines.length, 3, `expected 3 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: Auto (all-in-one JSON) - RU direct, rest via parsed nodes first with Alwaysdata balancer/fallback, Smart-DNS
+    // Profile 1: Auto (all-in-one JSON) - RU direct, Alwaysdata/priority gateway FIRST (stable ping), parsed nodes as reserve; Smart-DNS.
     assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
@@ -132,7 +132,7 @@ async function main() {
       const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
       assert.ok(geoRule, "geoip:ru must go direct");
       const lastRule = rules[rules.length - 1];
-      // Default route goes via balancer (parsed nodes first, Alwaysdata fallback) or direct proxy tag.
+      // Default route goes via balancer (Alwaysdata primary, parsed reserve) or direct proxy tag.
       const defaultOk = lastRule?.balancerTag === "auto-balancer" || lastRule?.outboundTag === "tasko-proxy";
       assert.equal(defaultOk, true, "default outbound must go via auto balancer/proxy");
       const balancers = cfg?.routing?.balancers || [];
@@ -140,15 +140,17 @@ async function main() {
         const b = balancers.find((x: any) => x.tag === "auto-balancer");
         assert.ok(b, "auto-balancer must exist");
         const selector = (b?.selector || []).join(",");
-        assert.match(selector, /tasko-proxy/, "balancer must include parsed proxy");
-        // Parsed nodes are primary selectors; Alwaysdata fallback comes after when present.
-        assert.equal((b?.selector || [])[0], "tasko-proxy", "first selector must be parsed primary");
+        assert.match(selector, /tasko-proxy/, "balancer must include proxy");
+        // Alwaysdata/priority gateway is primary selector; parsed nodes are reserve.
+        assert.equal((b?.selector || [])[0], "tasko-proxy", "first selector must be primary gateway");
       }
-      // Parsed snapshot node should be present as primary outbound address (not Alwaysdata/worker host).
+      // Primary outbound should be the live Alwaysdata/priority gateway (stable ping); parsed reserves also present.
       const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
-      assert.ok(primaryOb, "primary parsed outbound exists");
+      assert.ok(primaryOb, "primary outbound exists");
       const primaryAddr = String(primaryOb?.settings?.vnext?.[0]?.address || primaryOb?.settings?.servers?.[0]?.address || "");
-      assert.notEqual(primaryAddr, "worker.example.com", "primary must prefer parsed node over Alwaysdata/priority gateway");
+      assert.equal(primaryAddr, "worker.example.com", "primary must prefer Alwaysdata/priority gateway for stable ping");
+      const selectorJson = JSON.stringify(cfg?.routing?.balancers?.[0]?.selector || []);
+      assert.match(selectorJson, /tasko-proxy/, "balancer/proxy selectors present");
       // Smart-DNS for AI
       const dnsServers = cfg?.dns?.servers || [];
       const dnsJson = JSON.stringify(dnsServers);
@@ -248,6 +250,35 @@ async function main() {
       headers: { "user-agent": "Happ/1.9.0" },
     }), (env as any));
     assert.equal(universal.status, 403, "universal /sub/<token> must be blocked for foreign clients");
+  }
+
+  // vlessOnly (INCY iOS VLESS subscription): 3 profiles, all vless://, Alwaysdata primary, no wg:// reserve.
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
+      CUSTOM_FREE_NODES: "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own",
+      FREE_NODES_SNAPSHOT: JSON.stringify({
+        items: [
+          { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", latency_ms: 120, g204_ok: true, rf_verified: true }
+        ],
+        whitelist_nodes: [
+          { uri: "vless://44444444-4444-4444-4444-444444444444@vk.example.com:443?type=tcp&security=reality&sni=vk.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#wl", latency_ms: 90, rf_verified: true }
+        ]
+      }),
+    });
+    const incyVless = await buildIncyFeed(env as any, "tokentest", "25001", { paid: true, operator: "mts", mobileBadNetwork: true, vlessOnly: true });
+    const vlines = incyVless.trim().split(/\r?\n/).filter(Boolean);
+    assert.equal(vlines.length, 3, `expected 3 vless profiles, got ${vlines.length}: ${incyVless}`);
+    assert.match(vlines[0], /^vless:\/\//, "profile 1 must be vless://");
+    assert.match(vlines[1], /^vless:\/\//, "profile 2 must be vless://");
+    assert.match(vlines[2], /^vless:\/\//, "profile 3 must be vless:// (never wg://)");
+    assert.doesNotMatch(incyVless, /(^|\n)wg:\/\//, "vlessOnly must not contain wg://");
+    assert.doesNotMatch(incyVless, /(^|\n)wireguard:\/\//, "vlessOnly must not contain wireguard://");
+    assert.match(decodeURIComponent(vlines[0].split("#")[1] || ""), /Auto/);
+    assert.match(decodeURIComponent(vlines[1].split("#")[1] || ""), /Белые списки/);
+    assert.match(decodeURIComponent(vlines[2].split("#")[1] || ""), /Резервный путь/);
+    // Primary is Alwaysdata/priority gateway (worker.example.com) for stable ping
+    assert.match(vlines[0], /worker\.example\.com/, "vlessOnly Auto primary must prefer Alwaysdata/priority gateway");
   }
 
   console.log("OK cf_worker_stage2_check");

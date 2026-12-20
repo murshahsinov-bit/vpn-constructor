@@ -2167,7 +2167,10 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   };
 
   if (vlessOnly) {
-    const base = workingGateway || fastNode || "";
+    // INCY/iOS VLESS subscription: Alwaysdata/priority gateway is primary (stable ping ~120ms), parsed nodes are reserve.
+    const alwaysBase = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || fastNode || "";
+    const parsedReserve = bestFreeVerified || parsedPrimary || workingGateway || fastNode || alwaysBase;
+    const base = alwaysBase || parsedReserve || "";
     const names = ["⚡ Auto · Приоритет", "⚪ Белые списки (Мобильный режим)", "🐢 Резервный путь"];
     const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
     const applyCdnBridge = (link: string): string => {
@@ -2198,37 +2201,33 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       let v2 = "";
       if (wlPick && wlPick.link.startsWith("vless://")) {
         v2 = makeVlessVariant(wlPick.link, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(wlPick.link, "/ws?mode=whitelist") });
-      } else if (wlPick && wlPick.link) {
+      } else if (wlPick && wlPick.link.startsWith("ss://")) {
         v2 = wlPick.link.split("#")[0] + "#" + encodeURIComponent(names[1]);
       } else {
-        const fb = bestFreeAny || base;
+        const fb = parsedReserve || alwaysBase || base;
         v2 = makeVlessVariant(fb, names[1], { fp: "ios", alpn: "http/1.1", path: qPath(fb, "/ws?mode=whitelist") });
       }
-      // Profile 3: Резервный путь (WARP preferred; if empty -> stable Alwaysdata gateway)
-      const warpLink = await pickWarpLink(env, token).catch(() => null);
-      let v3 = "";
-      if (warpLink) {
-        v3 = normalizeWarpLink(warpLink, names[2]);
-      } else {
-        const reserveBase = alwaysdataFallback || directGateway || base;
-        v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
-        v3 = applyCdnBridge(v3);
-      }
-      const out = [applyCdnBridge(v1), v2.startsWith("wireguard://") ? v2 : applyCdnBridge(v2), v3];
+      // Profile 3: Резервный путь — INCY drops wg:// from VLESS subscriptions, so ALWAYS emit vless:// here.
+      const reserveBase = parsedReserve || alwaysBase || directGateway || base;
+      let v3 = makeVlessVariant(reserveBase, names[2], { fp: "ios", alpn: "http/1.1", path: qPath(reserveBase, "/ws?mode=reserve") });
+      v3 = applyCdnBridge(v3);
+      const out = [applyCdnBridge(v1), v2.startsWith("vless://") ? applyCdnBridge(v2) : v2, v3];
       return out.filter(Boolean).join("\n") + "\n";
     }
     return "";
   }
 
-  // 1) ⚡ Auto · Приоритет (all-in-one): parsed nodes FIRST (rf_verified, min ping), Alwaysdata as fallback only; RU direct; Smart-DNS.
+  // 1) ⚡ Auto · Приоритет (all-in-one): Alwaysdata (stable ~120ms) FIRST, parsed nodes as reserve; RU direct; Smart-DNS.
   {
-    const parsedPrimaries = snapshotTcp
+    const parsedReserves = snapshotTcp
       .filter(x => !x.tlsFallback && x.link && !isDemotedNode(x.link))
       .slice(0, 5)
       .map(x => x.link);
-    if (!parsedPrimaries.length && parsedPrimary) parsedPrimaries.push(parsedPrimary);
-    const autoFallback = alwaysdataFallback || emergencyNorm || directGateway || "";
-    pushUnique(buildAutoPriorityConfig(parsedPrimaries.length ? parsedPrimaries : [autoPrimary], autoFallback) + "#⚡ Auto · Приоритет");
+    if (!parsedReserves.length && parsedPrimary) parsedReserves.push(parsedPrimary);
+    const alwaysPrimary = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || "";
+    const primaryList = [alwaysPrimary, ...parsedReserves].filter(Boolean);
+    const reserveFallback = parsedReserves[0] || directGateway || workingGateway || "";
+    pushUnique(buildAutoPriorityConfig(primaryList.length ? primaryList : [autoPrimary], reserveFallback) + "#⚡ Auto · Приоритет");
   }
 
   // 2) ⚪ Белые списки (Мобильный режим) — whitelist nodes (CIDR/VK/Yandex/CDN/Beeline) for strict mobile restrictions.
@@ -4247,17 +4246,31 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   let body: any = {}; try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const initData = String(body?.initData || body?.init_data || "").trim();
   const botToken = (env.BOT_TOKEN || "").trim();
-  if (!botToken) {
-    return json(200, { ok: true, tasks: offerwallTasksFallback(env), claimed_task_ids: [], fallback: true }, origin);
+  let tgUser: any = null;
+  let uid = "";
+
+  if (initData && botToken) {
+    const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+    if (v.ok && v.user?.id) {
+      tgUser = v.user;
+      uid = String(v.user.id);
+    }
   }
-  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-  if (!v.ok || !v.user?.id) {
+  if (!uid) {
+    const u = String(body?.u || body?.uid || body?.tg_id || "").trim();
+    const sig = String(body?.sig || body?.token_sig || "").trim();
+    if (u && sig && await verifyMiniAppSig(env, u, sig)) {
+      uid = u;
+      tgUser = { id: Number(u) || u };
+    }
+  }
+  if (!uid) {
+    // No trusted identity: return fallback list (manual tasks) but no SubGram-personalized tasks.
     return json(200, { ok: true, tasks: offerwallTasksFallback(env), claimed_task_ids: [], fallback: true, auth: false }, origin);
   }
-  const uid = String(v.user.id);
   await ensureMonetizationTables(env);
   try {
-    const tasks = await fetchOfferwallTasks(env, v.user as any);
+    const tasks = await fetchOfferwallTasks(env, tgUser as any);
     const claimed = new Set(await getClaimedTaskIds(env, uid));
     const out = (Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env))
       .filter((t: any) => !claimed.has(String(t?.id || "").trim()));
@@ -4279,11 +4292,19 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   const provider = String(body?.provider || "manual").trim().toLowerCase();
   const taskId = String(body?.task_id || body?.taskId || "").trim();
   const botToken = (env.BOT_TOKEN || "").trim();
-  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
-  const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
-  if (!v.ok || !v.user?.id) return json(401, { ok: false, error: v.error || "unauthorized" }, origin);
+  let tgUser: any = null;
+  let uid = "";
+  if (initData && botToken) {
+    const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
+    if (v.ok && v.user?.id) { tgUser = v.user; uid = String(v.user.id); }
+  }
+  if (!uid) {
+    const u = String(body?.u || body?.uid || body?.tg_id || "").trim();
+    const sig = String(body?.sig || body?.token_sig || "").trim();
+    if (u && sig && await verifyMiniAppSig(env, u, sig)) { uid = u; tgUser = { id: Number(u) || u }; }
+  }
+  if (!uid) return json(401, { ok: false, error: "unauthorized" }, origin);
   if (!taskId) return json(400, { ok: false, error: "task_id_required" }, origin);
-  const uid = String(v.user.id);
   const rl = await checkWebappAbuseLimit(env, req, uid, "tasks_check", 20, 60);
   if (!rl.ok) return json(429, { ok: false, error: "rate_limited", retry_after_sec: rl.retryAfterSec || 60 }, origin);
   await ensureMonetizationTables(env);
@@ -4293,7 +4314,7 @@ async function handleWebappTasksCheck(req: Request, env: Env): Promise<Response>
   }
 
   if (provider === "subgram") {
-    const sg = await subgramGetSponsors(env, v.user as any);
+    const sg = await subgramGetSponsors(env, (tgUser || { id: uid }) as any);
     if (!sg.ok) {
       const subscribed = await checkTaskoChannelSubscription(env, uid);
       if (!subscribed) {
@@ -6112,13 +6133,20 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const from = cb.from || {};
       await tgAnswer(env, cb.id).catch(() => null);
       if (!chatId || !msgId) return json(200, { ok: true });
-      const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
+      let webAppUrl = TG_WEBAPP_URL;
+      try { webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId)); } catch {}
       ensureBotUser(env, from).catch(() => {});
 
       const safeEdit = async (text: string, extra: any = {}) => {
-        try { return await tgEdit(env, chatId, msgId, text, extra); } catch { return await tgSend(env, chatId, text, extra); }
+        try {
+          const r = await tgEdit(env, chatId, msgId, text, extra);
+          if (r?.ok) return r;
+        } catch {}
+        try { return await tgSend(env, chatId, text, extra); } catch { return null; }
       };
+      const safeAnswer = async (text: string) => { try { await tgAnswer(env, cb.id, text); } catch {} };
 
+      try {
       if (data.startsWith("admin:")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
           const sub = data.slice("admin:".length);
@@ -6342,6 +6370,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         }
       } else {
         await safeEdit("Главное меню TASKO VPN.", { reply_markup: tgMainKeyboard(webAppUrl) });
+      }
+      } catch (cbErr) {
+        console.error("telegram callback error", String(cbErr));
+        try { await tgSend(env, chatId, "Не удалось обработать кнопку. Нажмите /start или откройте Mini App.", { reply_markup: tgMainKeyboard(webAppUrl) }); } catch {}
       }
       return json(200, { ok: true });
     }

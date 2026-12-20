@@ -629,3 +629,10 @@ ode --check alwaysdata/vless-ws.js OK.
 - Reserve profile: WARP preferred; if WARP secret empty uses Alwaysdata stable gateway (never missing).
 - JSON/Android subscription always returns exactly 3 profiles.
 - Tests/checks: npx tsc --noEmit OK, python scripts/check_text_hygiene.py OK, npx tsx tests/cf_worker_stage2_check.ts OK.
+
+## Update 2026-12-20 (live Android/INCY hotfix)
+- Bot: callback_query hardening (answerCallbackQuery first, safe edit/send fallback, catch per-callback errors, no silent drop) for trial/mine/start-menu buttons.
+- Alwaysdata: vless-ws.js proxies /connect to CF edge (fixes https://tasko.alwaysdata.net/connect?sub=... "not found"); requires Alwaysdata site Restart after deploy/push.
+- Mini App: removed "РЕЖИМЫ / 3 режима в подписке" block from site/webapp/index.html; tasks load/check send tg_id+initData+signed u/sig and worker accepts signed fallback (fixes SubGram tasks loading).
+- Feed/INCY: Auto profile primary = Alwaysdata/priority gateway (stable ping), parsed nodes as reserve; vlessOnly always returns 3 vless:// profiles and reserve is never wg://.
+- Deployed worker: taskovpn-edge Version ID 950b6309-b691-4daa-95cc-7950ebac4847.
