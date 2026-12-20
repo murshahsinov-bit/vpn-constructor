@@ -1765,7 +1765,7 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last" }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
@@ -1827,7 +1827,13 @@ function buildBalancerConfig(
     rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
   }
   if (proxyTags.length > 0) {
-    rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
+    const preferAlwaysdata = !!opts?.preferAlwaysdataDirect && proxyTags.includes("proxy-alwaysdata");
+    if (preferAlwaysdata) {
+      // For AUTO: default route through Alwaysdata (fast ~220ms). Balancer remains configured as reserve pool.
+      rules.push({ type: "field", network: "tcp,udp", outboundTag: "proxy-alwaysdata" });
+    } else {
+      rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
+    }
   } else {
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
@@ -2442,13 +2448,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (s.startsWith("{") && s.endsWith("}")) configs.push(s);
   };
 
-  // 1) ⚡ АВТО — Alwaysdata + ALL collected nodes from all countries (RU direct, rest via leastPing balancer)
+  // 1) ⚡ АВТО — Alwaysdata primary (fast ~220ms), external tls/reality nodes as reserve pool (sorted fast->slow)
   {
     const autoCfg = buildBalancerConfig("⚡ АВТО", [...allCountryLinks], {
       includeAlwaysdata: alwaysPrimary || null,
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: true,
+      alwaysdataPosition: "first",
+      preferAlwaysdataDirect: true,
     });
     pushCfg(autoCfg);
   }

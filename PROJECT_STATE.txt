@@ -746,3 +746,10 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK.
 - Deploy: worker `taskovpn-edge` Version ID `de134546-1085-454f-9eb6-bf8979500319`.
 - Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
+
+## Update 2026-12-20 (AUTO ~220ms default route + strict speed sort)
+- `cloudflare/src/dynamic_pools.ts`: confirmed/kept strict sort by ascending latency (whitelist, inside each country, countries by best node ping); unprobed nodes remain after probed.
+- `cloudflare/worker.ts` `⚡ АВТО`: default routing rule now uses `outboundTag: "proxy-alwaysdata"` (Alwaysdata primary, instant ~220ms like Reserve). Balancer remains configured as reserve pool with `proxy-alwaysdata` first + external tls/reality nodes (latency-sorted) as insurance.
+- Checks: `npx tsc --noEmit` (cloudflare) EXIT:0; `python scripts/check_text_hygiene.py` OK.
+- Deploy: worker `taskovpn-edge` Version ID `e352f494-d04b-463d-82a6-73508a56aef0`.
+- Safety: no secrets committed/logged; sub/ untouched; 4 VIP family m12 (3650d) untouched.
