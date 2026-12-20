@@ -1,10 +1,6 @@
 barry-far/V2ray-Config/Sub1	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub1.txt
 barry-far/V2ray-Config/vless	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt
-barry-far/V2ray-Config/trojan	https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/trojan.txt
-peasoft/NoMoreWalls/list_raw	https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt
-MatinGhanbari/v2ray-configs/all	https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt
 liketolivefree/kobabi/sub_all	https://raw.githubusercontent.com/liketolivefree/kobabi/main/sub_all.txt
-Hidashimora/free-vpn-anti-rkn/latest	https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/30.txt
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt
 zieng2/wl/vless	https://raw.githubusercontent.com/zieng2/wl/main/vless.txt
