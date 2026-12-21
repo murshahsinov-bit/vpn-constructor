@@ -152,6 +152,30 @@
   };
   function toast(msg) { const el = $("#toast"); if(!el) return; el.textContent = String(msg||""); el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2400); }
   toast._t = null;
+
+  async function loadPublicConfig(){
+    try{
+      const cfg = await api("/api/public/config", { timeoutMs: 3500 });
+      state.publicConfig = cfg || null;
+      const ann = (cfg && cfg.announcements) || {};
+      const bannerText = String(ann.miniappBanner || ann.globalBanner || "").trim();
+      let bar = document.getElementById("globalConfigBanner");
+      if (!bar && bannerText) {
+        bar = document.createElement("div");
+        bar.id = "globalConfigBanner";
+        bar.style.cssText = "margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(124,92,255,.12);border:1px solid rgba(124,92,255,.28);font-size:13px;line-height:1.35;";
+        const host = document.querySelector(".container") || document.body;
+        host.insertBefore(bar, host.firstChild);
+      }
+      if (bar) { bar.textContent = bannerText; bar.style.display = bannerText ? "" : "none"; }
+      if (cfg && cfg.supportUrl) state.supportUrl = String(cfg.supportUrl);
+      if (cfg && cfg.channelUrl) state.channelUrl = String(cfg.channelUrl);
+      if (cfg && cfg.featureFlags && cfg.featureFlags.maintenanceMode) {
+        toast("Сервис временно на обслуживании");
+      }
+      return cfg;
+    }catch(e){ return null; }
+  }
   function setScreen(name) {
     $$(".screen").forEach(s=>s.classList.add("hidden"));
     const el=document.getElementById(`screen-${name}`);
@@ -222,8 +246,8 @@
         let data={}; try{data=text?JSON.parse(text):{};}catch{data={raw:text};}
         if(!res.ok) {
           const err = Object.assign(new Error(data.message||data.error||`HTTP ${res.status}`), {status:res.status,data,base});
-          // For 4xx (except 408/429) don't cascade to other bases — it's a real API response.
-          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw err;
+          // For most 4xx don't cascade (real API response). But 404/405/501 can mean wrong edge/proxy route -> try next base.
+          if (res.status >= 400 && res.status < 500 && ![404,405,408,429,501].includes(res.status)) throw err;
           lastErr = err;
           continue;
         }
@@ -1030,6 +1054,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       renderReferral();
       updateConnectUI().catch(()=>{});
       // Background refresh (silent, hard 4s timeout inside api()).
+      loadPublicConfig().catch(() => {});
       loadOperator().catch((e) => { console.warn("operator load failed", e); });
       loadProfile().catch((e) => { console.error(e); const u = localUserFallback(); if(!u && !state.user) $("#userLabel").textContent="TASKO VPN"; });
     } catch(e) {
