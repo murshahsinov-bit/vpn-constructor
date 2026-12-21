@@ -3203,6 +3203,156 @@ async function handleRevoke(req: Request, env: Env, kind:"admin"|"bot"): Promise
   return json(200, { status: "revoked", count: keys.length }, origin);
 }
 
+async function handleAdminConfig(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method === "GET") {
+    const cfg = await readAdminSettings(env);
+    return json(200, { ok: true, config: cfg }, origin);
+  }
+  if (req.method === "POST") {
+    let body: any = {};
+    try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+    const patch = (body && typeof body === "object" && body.config && typeof body.config === "object") ? body.config : body;
+    const actor = String(body?.actor || req.headers.get("x-admin-actor") || "admin_panel").slice(0, 128);
+    const saved = await writeAdminSettings(env, patch || {}, actor);
+    return json(200, { ok: true, config: saved, public: sanitizePublicConfig(saved) }, origin);
+  }
+  return json(405, { error: "method_not_allowed" }, origin);
+}
+
+async function handleAdminOverview(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  const [stats, config] = await Promise.all([collectAdminStats(env), readAdminSettings(env)]);
+  let recentPayments: any[] = [];
+  let recentLicenses: any[] = [];
+  let recentUsers: any[] = [];
+  if (env.DB) {
+    try {
+      const p = await env.DB.prepare(`SELECT tx_id, provider, status, amount_rub, currency, user_id, plan, created_at, updated_at FROM payments ORDER BY updated_at DESC LIMIT 12`).all<any>();
+      recentPayments = p.results || [];
+    } catch {}
+    try {
+      const l = await env.DB.prepare(`SELECT license_key, user_id, plan, status, expires_at, created_at, updated_at FROM bot_licenses ORDER BY updated_at DESC LIMIT 12`).all<any>();
+      recentLicenses = (l.results || []).map((r: any) => ({ ...r, license_key_masked: maskToken(String(r.license_key || "")) }));
+    } catch {}
+    try {
+      const u = await env.DB.prepare(`SELECT user_id, username, first_name, last_name, language_code, is_blocked, created_at, updated_at FROM bot_users ORDER BY updated_at DESC LIMIT 12`).all<any>();
+      recentUsers = u.results || [];
+    } catch {}
+  }
+  return json(200, {
+    ok: true,
+    generated_at: Math.floor(Date.now() / 1000),
+    stats,
+    config,
+    publicConfig: sanitizePublicConfig(config),
+    recent: { payments: recentPayments, licenses: recentLicenses, users: recentUsers },
+    sync: {
+      bot: true,
+      miniapp: true,
+      site: true,
+      channel: !!(env.BOT_TOKEN && (config.channelId || config.channelUrl)),
+      d1: !!env.DB,
+      botTokenConfigured: !!String(env.BOT_TOKEN || "").trim(),
+      adminTokenConfigured: !!String(env.ADMIN_TOKEN || "").trim(),
+    },
+  }, origin);
+}
+
+async function handleAdminUsers(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const url = new URL(req.url);
+  const q = String(url.searchParams.get("q") || "").trim();
+  const limit = Math.max(1, Math.min(200, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+  try {
+    let stmt;
+    if (q) {
+      const like = `%${q}%`;
+      stmt = env.DB.prepare(`SELECT user_id, username, first_name, last_name, language_code, is_blocked, created_at, updated_at FROM bot_users WHERE user_id LIKE ?1 OR username LIKE ?1 OR first_name LIKE ?1 OR last_name LIKE ?1 ORDER BY updated_at DESC LIMIT ?2`).bind(like, limit);
+    } else {
+      stmt = env.DB.prepare(`SELECT user_id, username, first_name, last_name, language_code, is_blocked, created_at, updated_at FROM bot_users ORDER BY updated_at DESC LIMIT ?1`).bind(limit);
+    }
+    const rows = await stmt.all<any>();
+    return json(200, { ok: true, items: rows.results || [] }, origin);
+  } catch (e: any) {
+    return json(500, { ok: false, error: "users_query_failed", detail: String(e?.message || e) }, origin);
+  }
+}
+
+async function handleAdminLicenses(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const url = new URL(req.url);
+  const q = String(url.searchParams.get("q") || "").trim();
+  const limit = Math.max(1, Math.min(200, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+  try {
+    let stmt;
+    if (q) {
+      const like = `%${q}%`;
+      stmt = env.DB.prepare(`SELECT license_key, user_id, plan, status, expires_at, created_at, updated_at FROM bot_licenses WHERE user_id LIKE ?1 OR license_key LIKE ?1 OR plan LIKE ?1 OR status LIKE ?1 ORDER BY updated_at DESC LIMIT ?2`).bind(like, limit);
+    } else {
+      stmt = env.DB.prepare(`SELECT license_key, user_id, plan, status, expires_at, created_at, updated_at FROM bot_licenses ORDER BY updated_at DESC LIMIT ?1`).bind(limit);
+    }
+    const rows = await stmt.all<any>();
+    const items = (rows.results || []).map((r: any) => ({ ...r, license_key_masked: maskToken(String(r.license_key || "")) }));
+    return json(200, { ok: true, items }, origin);
+  } catch (e: any) {
+    return json(500, { ok: false, error: "licenses_query_failed", detail: String(e?.message || e) }, origin);
+  }
+}
+
+async function handleAdminPayments(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const url = new URL(req.url);
+  const q = String(url.searchParams.get("q") || "").trim();
+  const limit = Math.max(1, Math.min(200, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+  try {
+    let stmt;
+    if (q) {
+      const like = `%${q}%`;
+      stmt = env.DB.prepare(`SELECT tx_id, provider, status, amount_rub, currency, user_id, plan, created_at, updated_at FROM payments WHERE tx_id LIKE ?1 OR user_id LIKE ?1 OR provider LIKE ?1 OR status LIKE ?1 OR plan LIKE ?1 ORDER BY updated_at DESC LIMIT ?2`).bind(like, limit);
+    } else {
+      stmt = env.DB.prepare(`SELECT tx_id, provider, status, amount_rub, currency, user_id, plan, created_at, updated_at FROM payments ORDER BY updated_at DESC LIMIT ?1`).bind(limit);
+    }
+    const rows = await stmt.all<any>();
+    return json(200, { ok: true, items: rows.results || [] }, origin);
+  } catch (e: any) {
+    return json(500, { ok: false, error: "payments_query_failed", detail: String(e?.message || e) }, origin);
+  }
+}
+
+async function handleAdminChannelPost(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const cfg = await readAdminSettings(env);
+  const channelId = String(body?.channel_id || cfg.channelId || "").trim();
+  const text = String(body?.text || body?.message || "").trim();
+  if (!channelId) return json(400, { error: "channel_id_required" }, origin);
+  if (!text) return json(400, { error: "text_required" }, origin);
+  const botToken = String(env.BOT_TOKEN || "").trim();
+  if (!botToken) return json(503, { error: "bot_token_not_configured" }, origin);
+  const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: channelId, text, disable_web_page_preview: !!body?.disable_web_page_preview }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !(data as any)?.ok) return json(502, { ok: false, error: "telegram_send_failed", detail: data }, origin);
+  const now = Math.floor(Date.now() / 1000);
+  await writeAdminSettings(env, { channel: { ...(cfg.channel || {}), lastPostAt: now } }, "admin_channel_post").catch(() => null);
+  return json(200, { ok: true, channel_id: channelId, message_id: (data as any)?.result?.message_id || null, sent_at: now }, origin);
+}
+
 export async function handleArgoRegister(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
@@ -3661,6 +3811,123 @@ async function handleSitePromo(req: Request, env: Env): Promise<Response> {
     bonus_days: Math.max(0, Number(promo.bonus_days || 0)),
     message: "Промокод действителен. Он применится к следующей покупке.",
   }, origin);
+}
+
+type AdminSettings = Record<string, any>;
+
+const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
+  projectName: "TASKO VPN",
+  supportUrl: "https://t.me/taskovpn_help",
+  channelUrl: "https://t.me/taskovpn_official",
+  channelId: "@taskovpn_official",
+  webappUrl: "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/",
+  siteUrl: "https://murshahsinov-bit.github.io/vpn-constructor/site/",
+  botUsername: "taskovpnbot",
+  featureFlags: {
+    trialEnabled: true,
+    paymentsEnabled: true,
+    referralsEnabled: true,
+    tasksEnabled: true,
+    broadcastEnabled: true,
+    channelSyncEnabled: true,
+    maintenanceMode: false,
+  },
+  announcements: {
+    globalBanner: "",
+    miniappBanner: "",
+    siteBanner: "",
+  },
+  sync: {
+    bot: true,
+    miniapp: true,
+    site: true,
+    channel: true,
+  },
+  branding: {
+    accent: "#7c5cff",
+    theme: "dark",
+  },
+  channel: {
+    autoPostEnabled: false,
+    defaultPostTemplate: "🚀 TASKO VPN обновление\n\n{message}\n\n{link}",
+    lastPostAt: 0,
+  },
+};
+
+async function ensureAdminSettingsTable(env: Env): Promise<void> {
+  if (!env.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT
+  )`).run().catch(() => null);
+}
+
+async function readAdminSettings(env: Env): Promise<AdminSettings> {
+  const defaults = JSON.parse(JSON.stringify(DEFAULT_ADMIN_SETTINGS));
+  if (!env.DB) return defaults;
+  await ensureAdminSettingsTable(env);
+  const row = await env.DB.prepare(`SELECT value_json FROM admin_settings WHERE key='main' LIMIT 1`).first<{value_json:string}>().catch(() => null);
+  if (!row?.value_json) return defaults;
+  try {
+    const parsed = JSON.parse(row.value_json);
+    if (parsed && typeof parsed === "object") {
+      return {
+        ...defaults,
+        ...parsed,
+        featureFlags: { ...defaults.featureFlags, ...(parsed.featureFlags || {}) },
+        announcements: { ...defaults.announcements, ...(parsed.announcements || {}) },
+        sync: { ...defaults.sync, ...(parsed.sync || {}) },
+        branding: { ...defaults.branding, ...(parsed.branding || {}) },
+        channel: { ...defaults.channel, ...(parsed.channel || {}) },
+      };
+    }
+  } catch {}
+  return defaults;
+}
+
+async function writeAdminSettings(env: Env, patch: AdminSettings, actor = "admin_panel"): Promise<AdminSettings> {
+  const current = await readAdminSettings(env);
+  const next: AdminSettings = {
+    ...current,
+    ...(patch || {}),
+    featureFlags: { ...(current.featureFlags || {}), ...((patch || {}).featureFlags || {}) },
+    announcements: { ...(current.announcements || {}), ...((patch || {}).announcements || {}) },
+    sync: { ...(current.sync || {}), ...((patch || {}).sync || {}) },
+    branding: { ...(current.branding || {}), ...((patch || {}).branding || {}) },
+    channel: { ...(current.channel || {}), ...((patch || {}).channel || {}) },
+  };
+  const now = Math.floor(Date.now() / 1000);
+  if (!env.DB) return next;
+  await ensureAdminSettingsTable(env);
+  await env.DB.prepare(`INSERT INTO admin_settings(key,value_json,updated_at,updated_by) VALUES('main',?1,?2,?3)
+    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at, updated_by=excluded.updated_by`)
+    .bind(JSON.stringify(next).slice(0, 100000), now, String(actor).slice(0, 128)).run();
+  return next;
+}
+
+function sanitizePublicConfig(cfg: AdminSettings) {
+  return {
+    ok: true,
+    projectName: cfg.projectName,
+    supportUrl: cfg.supportUrl,
+    channelUrl: cfg.channelUrl,
+    webappUrl: cfg.webappUrl,
+    siteUrl: cfg.siteUrl,
+    botUsername: cfg.botUsername,
+    featureFlags: cfg.featureFlags,
+    announcements: cfg.announcements,
+    branding: cfg.branding,
+    sync: cfg.sync,
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
+}
+
+async function handlePublicConfig(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const cfg = await readAdminSettings(env);
+  return json(200, sanitizePublicConfig(cfg), origin);
 }
 
 function requireAdminHeader(req: Request, env: Env): boolean {
@@ -4334,10 +4601,10 @@ async function extendUserLicenseDays(env: Env, userId: string, days: number, rea
   return { ok: true, expires_at: Number(issued.payload.exp || 0), license_key: issued.token };
 }
 
-function offerwallTasksFallback(env: Env) {
+function offerwallTasksFallback(env: Env, channelUrl?: string) {
   return [
-    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить», чтобы получить бонусные дни.", reward_days: 2, action_url: "https://t.me/taskovpn_official", check: "manual" },
-    { id: "bot_start", provider: "manual", title: "Открыть бота TASKO VPN", description: "Откройте бота и проверьте доступные бонусы и подписку.", reward_days: 1, action_url: String(env.BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
+    { id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить», чтобы получить бонусные дни.", reward_days: 2, action_url: String(channelUrl || "https://t.me/taskovpn_official"), check: "manual" },
+    { id: "bot_start", provider: "manual", title: "Открыть бот TASKO VPN", description: "Откройте бот и получите быстрые бонусы и подписку.", reward_days: 1, action_url: String((env as any).BOT_URL || "https://t.me/taskovpnbot"), check: "manual" },
   ];
 }
 
@@ -4434,10 +4701,15 @@ async function fetchOfferwallTasks(env: Env, user?: any) {
       }
     } else {
       // Always provide internal fallback when external provider fails/unavailable
-      tasks.push({ id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на @taskovpn_official и нажмите «Проверить» для начисления +2 дней.", reward_days: 2, action_url: "https://t.me/taskovpn_official", check: "manual" });
+      const adminCfg = await readAdminSettings(env).catch(() => DEFAULT_ADMIN_SETTINGS);
+      const channelUrl = String((adminCfg as any)?.channelUrl || "https://t.me/taskovpn_official");
+      tasks.push({ id: "channel_sub", provider: "manual", title: "Подписаться на канал TASKO VPN", description: "Подпишитесь на канал и нажмите «Проверить» для начисления +2 дней.", reward_days: 2, action_url: channelUrl, check: "manual" });
     }
   }
-  if (!tasks.length) tasks.push(...offerwallTasksFallback(env));
+  if (!tasks.length) {
+    const adminCfg = await readAdminSettings(env).catch(() => DEFAULT_ADMIN_SETTINGS);
+    tasks.push(...offerwallTasksFallback(env, String((adminCfg as any)?.channelUrl || "")));
+  }
   const seen = new Set<string>();
   return tasks.filter(t => { const k = `${t.provider}:${t.id}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 20);
 }
@@ -4450,6 +4722,8 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   const botToken = (env.BOT_TOKEN || "").trim();
   let tgUser: any = null;
   let uid = "";
+  const adminCfg = await readAdminSettings(env).catch(() => DEFAULT_ADMIN_SETTINGS);
+  const channelUrl = String((adminCfg as any)?.channelUrl || "");
 
   if (initData && botToken) {
     const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
@@ -4468,20 +4742,20 @@ async function handleWebappTasks(req: Request, env: Env): Promise<Response> {
   }
   if (!uid) {
     // No trusted identity: return fallback list (manual tasks) but no SubGram-personalized tasks.
-    return json(200, { ok: true, tasks: offerwallTasksFallback(env), claimed_task_ids: [], fallback: true, auth: false }, origin);
+    return json(200, { ok: true, tasks: offerwallTasksFallback(env, channelUrl), claimed_task_ids: [], fallback: true, auth: false }, origin);
   }
   await ensureMonetizationTables(env);
   try {
     const tasks = await fetchOfferwallTasks(env, tgUser as any);
     const claimed = new Set(await getClaimedTaskIds(env, uid));
-    const out = (Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env))
+    const out = (Array.isArray(tasks) && tasks.length ? tasks : offerwallTasksFallback(env, channelUrl))
       .filter((t: any) => !claimed.has(String(t?.id || "").trim()));
     return json(200, { ok: true, tasks: out, claimed_task_ids: Array.from(claimed) }, origin);
   } catch (e: any) {
     console.warn("handleWebappTasks fallback", (e as any)?.message || e);
     const claimed = await getClaimedTaskIds(env, uid).catch(() => [] as string[]);
     const claimedSet = new Set(claimed);
-    const fallback = offerwallTasksFallback(env).filter((t: any) => !claimedSet.has(String(t?.id || "").trim()));
+    const fallback = offerwallTasksFallback(env, channelUrl).filter((t: any) => !claimedSet.has(String(t?.id || "").trim()));
     return json(200, { ok: true, tasks: fallback, claimed_task_ids: claimed, fallback: true }, origin);
   }
 }
@@ -6885,7 +7159,14 @@ export default {
       if (path === "/api/admin/ping") return handleAdminPing(req, env);
       if (path === "/api/admin/broadcast") return handleAdminBroadcast(req, env);
       if (path === "/api/admin/promo") return handleAdminPromo(req, env);
+      if (path === "/api/admin/config") return handleAdminConfig(req, env);
+      if (path === "/api/admin/overview") return handleAdminOverview(req, env);
+      if (path === "/api/admin/users") return handleAdminUsers(req, env);
+      if (path === "/api/admin/licenses") return handleAdminLicenses(req, env);
+      if (path === "/api/admin/payments") return handleAdminPayments(req, env);
+      if (path === "/api/admin/channel/post") return handleAdminChannelPost(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
+      if (path === "/api/public/config") return handlePublicConfig(req, env);
 
       // TASKO Frankenstein adapters (control/portal/reseller/filter-knowledge)
       if (path === "/api/filter/presets") return handleFilterPresets(req, env);

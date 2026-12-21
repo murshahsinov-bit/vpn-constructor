@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>TASKO VPN — Admin Brain</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./admin.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <div>
+          <div class="brand-name">TASKO ADMIN</div>
+          <div class="brand-sub">единый мозг проекта</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-tab="overview"><span class="dot"></span>Обзор</button>
+        <button class="nav-item" data-tab="users"><span class="dot"></span>Пользователи</button>
+        <button class="nav-item" data-tab="licenses"><span class="dot"></span>Лицензии</button>
+        <button class="nav-item" data-tab="payments"><span class="dot"></span>Платежи</button>
+        <button class="nav-item" data-tab="broadcast"><span class="dot"></span>Рассылка / Канал</button>
+        <button class="nav-item" data-tab="settings"><span class="dot"></span>Настройки / Синхронизация</button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="muted tiny">API</div>
+        <div id="apiBaseLabel" class="mono tiny break">—</div>
+        <div class="muted tiny mt8">Синхронизация</div>
+        <div class="sync-pills" id="syncPills">
+          <span class="pill">бот</span>
+          <span class="pill">mini app</span>
+          <span class="pill">сайт</span>
+          <span class="pill">канал</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">TASKO VPN CONTROL PLANE</div>
+          <h1 id="pageTitle">Обзор</h1>
+          <div class="muted" id="pageSubtitle">Статистика, здоровье системы и последние события в одном месте.</div>
+        </div>
+        <div class="topbar-actions">
+          <div class="token-wrap">
+            <label class="tiny muted" for="adminToken">X-Admin-Token</label>
+            <div class="token-row">
+              <input id="adminToken" type="password" placeholder="Вставь ADMIN_TOKEN" autocomplete="off" />
+              <button class="btn ghost" id="toggleTokenBtn" title="Показать/скрыть">👁</button>
+              <button class="btn ghost" id="saveTokenBtn">Сохранить</button>
+            </div>
+          </div>
+          <button class="btn primary" id="refreshBtn">Обновить</button>
+        </div>
+      </header>
+
+      <section id="statusBar" class="status-bar info">
+        <span class="status-dot"></span>
+        <span id="statusText">Подключи admin token и нажми «Обновить».</span>
+      </section>
+
+      <section class="tab active" id="tab-overview">
+        <div class="cards" id="statCards">
+          <div class="card stat"><div class="stat-label">Пользователи</div><div class="stat-value" id="stUsers">—</div><div class="stat-meta" id="stUsersMeta">всего</div></div>
+          <div class="card stat"><div class="stat-label">Новые за 24ч</div><div class="stat-value" id="stNewUsers">—</div><div class="stat-meta">bot_users</div></div>
+          <div class="card stat"><div class="stat-label">Активные лицензии</div><div class="stat-value" id="stActiveLic">—</div><div class="stat-meta" id="stLicMeta">из —</div></div>
+          <div class="card stat"><div class="stat-label">Оплачено</div><div class="stat-value" id="stPaid">—</div><div class="stat-meta" id="stPayMeta">платежей</div></div>
+          <div class="card stat"><div class="stat-label">Выручка</div><div class="stat-value" id="stRevenue">—</div><div class="stat-meta" id="stRevenue30">30д: —</div></div>
+          <div class="card stat"><div class="stat-label">Триалы / Рефералы</div><div class="stat-value" id="stTrials">—</div><div class="stat-meta" id="stRefs">рефералов: —</div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Состояние системы</div>
+                <div class="muted tiny">Edge / D1 / Bot / конфиг</div>
+              </div>
+              <button class="btn ghost sm" id="pingBtn">Ping</button>
+            </div>
+            <div class="kv" id="healthKv"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Синхронизация контуров</div>
+                <div class="muted tiny">Бот, Mini App, сайт, канал читают единый backend</div>
+              </div>
+            </div>
+            <div class="kv" id="syncKv"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Последние платежи</div><div class="muted tiny">payments</div></div></div>
+            <div class="table-wrap"><table class="table" id="recentPaymentsTable"><thead><tr><th>Время</th><th>User</th><th>План</th><th>Сумма</th><th>Статус</th><th>Провайдер</th></tr></thead><tbody></tbody></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Последние лицензии</div><div class="muted tiny">bot_licenses</div></div></div>
+            <div class="table-wrap"><table class="table" id="recentLicensesTable"><thead><tr><th>Обновлено</th><th>User</th><th>План</th><th>Статус</th><th>Истекает</th><th>Ключ</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-users">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Пользователи</div><div class="muted tiny">Поиск по user_id / username / имени</div></div>
+            <div class="row">
+              <input id="usersQuery" class="input" placeholder="Поиск..." />
+              <button class="btn" id="usersSearchBtn">Найти</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="table" id="usersTable"><thead><tr><th>User ID</th><th>Username</th><th>Имя</th><th>Язык</th><th>Blocked</th><th>Создан</th><th>Обновлён</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-licenses">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Лицензии</div><div class="muted tiny">Поиск по user_id / license_key / plan / status</div></div>
+            <div class="row">
+              <input id="licensesQuery" class="input" placeholder="Поиск..." />
+              <button class="btn" id="licensesSearchBtn">Найти</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="table" id="licensesTable"><thead><tr><th>User</th><th>План</th><th>Статус</th><th>Истекает</th><th>Обновлён</th><th>Ключ (маска)</th></tr></thead><tbody></tbody></table></div>
+        </div>
+
+        <div class="grid-2 mt16">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Выдать лицензию</div><div class="muted tiny">admin issue (тот же backend, что и бот)</div></div></div>
+            <div class="form-grid">
+              <label>Plan <input id="issuePlan" class="input" value="m1" /></label>
+              <label>Days <input id="issueDays" class="input" type="number" value="30" /></label>
+              <label>User ID <input id="issueUserId" class="input" placeholder="telegram id" /></label>
+              <label>Device <input id="issueDevice" class="input" value="any" /></label>
+            </div>
+            <div class="row mt12"><button class="btn primary" id="issueBtn">Выдать</button></div>
+            <pre class="result" id="issueResult">—</pre>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Отозвать по user_id</div><div class="muted tiny">revoke</div></div></div>
+            <div class="form-grid">
+              <label>User ID / license key <input id="revokeTarget" class="input" placeholder="123456789 или SVS1..." /></label>
+            </div>
+            <div class="row mt12"><button class="btn danger" id="revokeBtn">Отозвать</button></div>
+            <pre class="result" id="revokeResult">—</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-payments">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Платежи</div><div class="muted tiny">Поиск по tx/user/provider/status/plan</div></div>
+            <div class="row">
+              <input id="paymentsQuery" class="input" placeholder="Поиск..." />
+              <button class="btn" id="paymentsSearchBtn">Найти</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="table" id="paymentsTable"><thead><tr><th>Время</th><th>TX</th><th>User</th><th>План</th><th>Сумма</th><th>Статус</th><th>Провайдер</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-broadcast">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Рассылка по боту</div><div class="muted tiny">POST /api/admin/broadcast (D1 bot_users)</div></div></div>
+            <label class="block">Текст сообщения
+              <textarea id="broadcastText" class="input textarea" rows="8" placeholder="Текст для пользователей..."></textarea>
+            </label>
+            <div class="form-grid mt12">
+              <label>Лимит <input id="broadcastLimit" class="input" type="number" value="100" /></label>
+              <label>Offset <input id="broadcastOffset" class="input" type="number" value="0" /></label>
+            </div>
+            <div class="row mt12"><button class="btn primary" id="broadcastBtn">Отправить рассылку</button></div>
+            <pre class="result" id="broadcastResult">—</pre>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Пост в канал</div><div class="muted tiny">Отправка через BOT_TOKEN в channel_id из настроек</div></div></div>
+            <label class="block">Channel ID / @username
+              <input id="channelPostId" class="input" placeholder="@taskovpn_official" />
+            </label>
+            <label class="block mt12">Текст поста
+              <textarea id="channelPostText" class="input textarea" rows="8" placeholder="Текст для канала..."></textarea>
+            </label>
+            <div class="row mt12">
+              <button class="btn" id="fillChannelTemplateBtn">Вставить шаблон</button>
+              <button class="btn primary" id="channelPostBtn">Опубликовать в канал</button>
+            </div>
+            <pre class="result" id="channelPostResult">—</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-settings">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Центральные настройки (Main Brain)</div><div class="muted tiny">Сохраняются в D1 (admin_settings) и используются как единый источник конфигурации</div></div>
+            <div class="row">
+              <button class="btn ghost" id="reloadConfigBtn">Перезагрузить</button>
+              <button class="btn primary" id="saveConfigBtn">Сохранить настройки</button>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label>Project name <input id="cfgProjectName" class="input" /></label>
+            <label>Bot username <input id="cfgBotUsername" class="input" /></label>
+            <label>Support URL <input id="cfgSupportUrl" class="input" /></label>
+            <label>Channel URL <input id="cfgChannelUrl" class="input" /></label>
+            <label>Channel ID <input id="cfgChannelId" class="input" /></label>
+            <label>WebApp URL <input id="cfgWebappUrl" class="input" /></label>
+            <label>Site URL <input id="cfgSiteUrl" class="input" /></label>
+            <label>Accent <input id="cfgAccent" class="input" placeholder="#7c5cff" /></label>
+          </div>
+
+          <div class="divider"></div>
+          <div class="card-title small">Флаги и синхронизация</div>
+          <div class="checks">
+            <label><input type="checkbox" id="ffTrial" /> trialEnabled</label>
+            <label><input type="checkbox" id="ffPayments" /> paymentsEnabled</label>
+            <label><input type="checkbox" id="ffReferrals" /> referralsEnabled</label>
+            <label><input type="checkbox" id="ffTasks" /> tasksEnabled</label>
+            <label><input type="checkbox" id="ffBroadcast" /> broadcastEnabled</label>
+            <label><input type="checkbox" id="ffChannelSync" /> channelSyncEnabled</label>
+            <label><input type="checkbox" id="ffMaintenance" /> maintenanceMode</label>
+          </div>
+          <div class="checks mt8">
+            <label><input type="checkbox" id="syncBot" /> sync.bot</label>
+            <label><input type="checkbox" id="syncMiniapp" /> sync.miniapp</label>
+            <label><input type="checkbox" id="syncSite" /> sync.site</label>
+            <label><input type="checkbox" id="syncChannel" /> sync.channel</label>
+          </div>
+
+          <div class="divider"></div>
+          <div class="form-grid">
+            <label class="span-2">Global banner <input id="cfgGlobalBanner" class="input" placeholder="Сообщение для всех контуров" /></label>
+            <label>MiniApp banner <input id="cfgMiniappBanner" class="input" /></label>
+            <label>Site banner <input id="cfgSiteBanner" class="input" /></label>
+            <label class="span-2">Channel post template <textarea id="cfgChannelTemplate" class="input textarea" rows="4"></textarea></label>
+          </div>
+
+          <pre class="result mt12" id="configResult">—</pre>
+        </div>
+      </section>
+
+      <footer class="footer muted tiny">
+        TASKO VPN Admin Brain • единая точка управления ботом, Mini App, сайтом и каналом • данные берутся из Cloudflare Worker/D1
+      </footer>
+    </main>
+  </div>
+  <script src="./admin.js"></script>
+</body>
+</html>
