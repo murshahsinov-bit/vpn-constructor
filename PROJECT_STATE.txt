@@ -761,4 +761,5 @@ ode --check alwaysdata/vless-ws.js OK.
 - Checks: `npx tsc --noEmit` (cloudflare) OK; `node --check site/webapp/app.js` OK; `node --check alwaysdata/vless-ws.js` OK; `python scripts/check_text_hygiene.py` OK.
 - Deploy: worker `taskovpn-edge` Version ID `d907d8b8-9abf-48ba-a0ca-e9914393cae7` (https://taskovpn-edge.tabasaranbusinessman.workers.dev).
 - Probe evidence: `OPTIONS /api/trial => 204`; `POST /api/trial` returned `400` (not `405`) on live endpoint probe.
+- Follow-up 2026-12-21: fixed root cause for "Моя подписка" not responding (reply-keyboard text button) — `isMine`/`isHelp` matchers in `cloudflare/worker.ts` had garbled mojibake Cyrillic, so "🔑 Моя подписка" was not recognized and could be consumed by promo-waiting flow. Replaced with clean unicode-escaped Cyrillic matchers. Redeployed worker `064576d3-b89d-483a-b0ea-e032f4c77aca`. Checks: `tsc --noEmit` OK, `python scripts/check_text_hygiene.py` OK.
 - Safety: no secrets committed/logged; 4 VIP family m12 (3650d) untouched; sub/ untouched.
