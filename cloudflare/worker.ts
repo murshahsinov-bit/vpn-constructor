@@ -8,6 +8,7 @@ import { verifySnapexWebhook, confirmSnapexInvoicePaid } from "./src/payments/sn
 import { verifyXrocketWebhook, extractXrocketPaidOrder, createXrocketInvoice } from "./src/payments/xrocket.ts";
 import { createSnapexPayment } from "./src/payments/snapex.ts";
 import { verifyCryptoPayWebhook } from "./src/payments/crypto.ts";
+import { verifyCrystalPayWebhook, crystalPayPaid, crystalPayAmountRub } from "./src/payments/crystalpay.ts";
 import { fetchDynamicCountryPools, detectCountryFromRemark } from "./src/dynamic_pools.ts";
 
 interface D1Database {
@@ -34,6 +35,9 @@ interface Env {
   CRYPTOBOT_API_TOKEN?: string;
   SNAPEX_API_KEY?: string;
   SNAPEX_WEBHOOK_SECRET?: string;
+  CRYSTALPAY_LOGIN?: string;
+  CRYSTALPAY_SECRET?: string;
+  CRYSTALPAY_SALT?: string;
   XROCKET_API_KEY?: string;
   XROCKET_WEBHOOK_SECRET?: string;
   CF_VLESS_EMERGENCY_LINK?: string;
@@ -1617,7 +1621,12 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
 
 // Smart-DNS: AI services resolve through Russian-safe DoH resolvers so ChatGPT/Gemini/Claude
 // stay reachable from a Russian IP without changing the exit country.
-export { SMART_DNS_AI_DOMAINS, SMART_DNS_RU_DOMAINS, SMART_DNS_AI_SERVERS, SMART_DNS_RU_SERVER, buildSmartDnsConfig } from "./src/subscription/smart_dns";
+import { SMART_DNS_AI_DOMAINS as _SMART_DNS_AI_DOMAINS, SMART_DNS_RU_DOMAINS as _SMART_DNS_RU_DOMAINS, SMART_DNS_AI_SERVERS as _SMART_DNS_AI_SERVERS, SMART_DNS_RU_SERVER as _SMART_DNS_RU_SERVER, buildSmartDnsConfig as _buildSmartDnsConfig } from "./src/subscription/smart_dns";
+export const SMART_DNS_AI_DOMAINS = _SMART_DNS_AI_DOMAINS;
+export const SMART_DNS_RU_DOMAINS = _SMART_DNS_RU_DOMAINS;
+export const SMART_DNS_AI_SERVERS = _SMART_DNS_AI_SERVERS;
+export const SMART_DNS_RU_SERVER = _SMART_DNS_RU_SERVER;
+export const buildSmartDnsConfig = _buildSmartDnsConfig;
 
 function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefined, fallbackLink?: string | null): string {
   // All-in-one: RU traffic direct (Russian IP preserved), everything else via proxy with tlshello fragmentation.
@@ -2369,7 +2378,6 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       wlIdx += 1;
       pushVless(l, "⚪ Белые списки № " + wlIdx);
     }
-    }
 
     // 3) Dynamic country nodes (skip ZZ/unknown "Другие"; unlimited real countries, each country shown)
     const realCountriesUri = dynCountries
@@ -2504,7 +2512,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       "domain:nflxvideo.net", "domain:nflximg.net",
       "domain:scdn.co",
     ];
-    const autoCfg = buildBalancerConfig("Auto Smart", [...ownReserve, ...mediaReserve], {
+    const autoCfg = buildBalancerConfig("\u26A1 Auto \u00B7 \u041F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442", [...ownReserve, ...mediaReserve], {
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       checkInterval: "45s",
@@ -2604,8 +2612,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   if (configs.length === 0 && alwaysPrimary) {
     return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резерв", alwaysPrimary))]);
   }
-  // JSON array of Xray configs (one element = one INCY server line/profile)
-  return JSON.stringify(configs.map((s) => JSON.parse(s)));
+  // One JSON config per line (one element = one INCY server line/profile)
+  return configs.map((s) => JSON.stringify(JSON.parse(s))).join("\n");
+}
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
@@ -3664,6 +3673,57 @@ async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContex
   }
 }
 
+
+
+async function handleCrystalPayWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const origin = req.headers.get("origin");
+  try {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+    const verified = await verifyCrystalPayWebhook(req, env);
+    if (!verified.ok) return json(403, { error: verified.error || "invalid_signature" }, origin);
+    const body: any = verified.body || {};
+    const txId = String(body?.id || body?.invoice_id || body?.extra || "").trim();
+    const paid = crystalPayPaid(body);
+    const amount = Math.round(crystalPayAmountRub(body) || Number(body?.amount || 0));
+    const metaExtra = String(body?.extra || "");
+    const pm = metaExtra.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
+    let userId = pm ? String(pm[2] || "") : "";
+    let plan = normalizePlan(pm ? pm[1] : (body?.plan || "m1"));
+    const planDef = PLANS.find((p) => p.id === plan);
+    const expectedRub = Math.round(Number(planDef?.price_rub || 0));
+    const now = Math.floor(Date.now() / 1000);
+    if (env.DB && txId) {
+      await env.DB.prepare("INSERT INTO payments(tx_id,provider,status,amount_rub,currency,user_id,plan,payload_json,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB',?4,?5,?6,?7,?7) ON CONFLICT(tx_id) DO UPDATE SET status=excluded.status, amount_rub=excluded.amount_rub, user_id=CASE WHEN excluded.user_id!='' THEN excluded.user_id ELSE payments.user_id END, plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE payments.plan END, payload_json=excluded.payload_json, updated_at=excluded.updated_at")
+        .bind(txId, paid ? "paid" : "pending", amount || null, userId, plan, JSON.stringify(body).slice(0, 20000), now).run().catch(() => null);
+    }
+    if (!paid || !userId || !env.DB || !txId) return json(200, { ok: true }, origin);
+    if (!amount || amount !== expectedRub) return json(200, { ok: true, ignored: "amount_mismatch" }, origin);
+    const dedupeId = txId;
+    try {
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'crystalpay',?2,?3,?4)")
+        .bind(dedupeId, parseInt(userId) || 0, amount, now).run();
+      if ((ins as any)?.meta?.changes === 0) return json(200, { ok: true });
+    } catch {}
+    const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
+    let alreadyIssued = false;
+    try { const pj = JSON.parse((existing as any)?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
+    if (!alreadyIssued) {
+      const days = planDays(plan);
+      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
+        .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
+      await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB','paid',?4,?5,?5)")
+        .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
+      try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
+      try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
+      try { await consumePendingPromo(env, userId); } catch {}
+      try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
+    }
+    return json(200, { ok: true }, origin);
+  } catch (e: any) {
+    return json(200, { ok: true, warning: "processed_with_error" }, origin);
+  }
+}
 async function handleXrocketWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const origin = req.headers.get("origin");
   try {
@@ -7370,6 +7430,7 @@ export default {
         try {
           let resp: Response;
           if (path === "/api/webhook/snapex" || path === "/webhook/snapex") resp = await handleSnapexWebhook(req, env, ctx);
+  else if (path === "/api/webhook/crystalpay" || path === "/webhook/crystalpay") resp = await handleCrystalPayWebhook(req, env, ctx);
           else if (path === "/api/webhook/xrocket" || path === "/webhook/xrocket") resp = await handleXrocketWebhook(req, env, ctx);
           else if (path === "/api/webhook/cryptopay" || path === "/webhook/cryptopay" || path === "/webhook/cryptobot" || path === "/api/webhook/cryptobot") resp = await handleCryptoBotWebhook(req, env, ctx);
           else if (path === "/api/webhook/stars" || path === "/webhook/stars") resp = await handleStarsWebhook(req, env, ctx);

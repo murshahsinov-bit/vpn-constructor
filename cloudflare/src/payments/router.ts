@@ -3,6 +3,7 @@ import { createSnapexPayment } from "./snapex.ts";
 import { createCryptoPayInvoice } from "./crypto.ts";
 import { createStarsInvoice } from "./stars.ts";
 import { createXrocketInvoice } from "./xrocket.ts";
+import { createCrystalPayPayment } from "./crystalpay.ts";
 
 export type CryptoSubProvider = "snapex" | "cryptopay" | "xrocket";
 export type CardSubProvider = "snapex";
@@ -104,8 +105,23 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
       }
     }
   } else {
-    // card/sbp: SnapEX only.
-    result = await createCardByProvider(input, "snapex");
+    // card/sbp: SnapEX primary, CrystalPay reserve.
+    const snap = await createCardByProvider(input, "snapex");
+    if (snap.ok) {
+      result = snap;
+    } else {
+      const cp = await createCrystalPayPayment({
+        env: input.env,
+        plan: input.plan,
+        method: input.method as "card" | "sbp",
+        userId: input.userId,
+        orderId: input.orderId,
+        amountRub: input.plan.price_rub,
+        description: `TASKO VPN - ${input.plan.title}`,
+        origin: input.origin,
+      });
+      result = cp.ok ? cp : snap;
+    }
   }
 
   return {
@@ -116,7 +132,7 @@ export async function createTaskoPayPayment(input: CreatePaymentDeps): Promise<P
     provider: result.provider,
     transaction_id: result.transactionId,
     error: result.ok ? undefined : result.error,
-    detail: result.ok ? undefined : (result.detail || "Платёж временно недоступен. Попробуйте другой способ."),
+    detail: result.ok ? undefined : (result.detail || "Платёж временно недоступен. Попробуйте другой способ: CryptoPay или Stars."),
   };
 }
 

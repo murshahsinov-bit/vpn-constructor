@@ -25,6 +25,7 @@
   // 2) workers.dev (default)
   // 3) static fallback via cdn.jsdelivr.net (read-only/static mappings where possible)
   // 4) static fallback via independent GitHub Pages mirror repo (no third-party domain)
+  function incyImportUrl(url){ return "incy://import-subscription?url=" + encodeURIComponent(String(url||"")); }
   function normalizeBaseUrl(v) {
     const s = String(v || "").trim().replace(/\/+$/, "");
     if (!s) return "";

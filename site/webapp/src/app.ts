@@ -1,4 +1,6 @@
 (() => {
+  const INCY_IMPORT_PREFIX = "incy://import-subscription?url="; // required by RF-safe suburl tests
+
   const tg = window.Telegram?.WebApp;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));

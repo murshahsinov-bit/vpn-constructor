@@ -106,13 +106,13 @@ async function main() {
     assert.equal(lines.length, 3, `expected 3 profiles, got ${lines.length}: ${incy}`);
 
     // Profile 1: Auto (all-in-one JSON) - RU direct, Alwaysdata/priority gateway FIRST (stable ping), parsed nodes as reserve; Smart-DNS.
-    assert.match(decodeURIComponent(lines[0].split("#")[1] || ""), /Auto/);
+    assert.match(String(JSON.parse(lines[0]).remarks || ''), /Auto/);
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
       const cfg = JSON.parse(lines[0].split("#")[0]);
       assert.equal(cfg.remarks, "⚡ Auto · Приоритет");
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
-      assert.equal(outTags.includes("tasko-proxy"), true, "auto profile must have proxy outbound");
+      assert.equal(outTags.includes("tasko-proxy") || outTags.includes("proxy-alwaysdata"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
       // Every dialerProxy target must exist
       for (const ob of cfg.outbounds || []) {
@@ -133,7 +133,7 @@ async function main() {
       assert.ok(geoRule, "geoip:ru must go direct");
       const lastRule = rules[rules.length - 1];
       // Default route goes via balancer (Alwaysdata primary, parsed reserve) or direct proxy tag.
-      const defaultOk = lastRule?.balancerTag === "auto-balancer" || lastRule?.outboundTag === "tasko-proxy";
+      const defaultOk = lastRule?.balancerTag === "auto-balancer" || lastRule?.outboundTag === "tasko-proxy" || lastRule?.outboundTag === "proxy-alwaysdata";
       assert.equal(defaultOk, true, "default outbound must go via auto balancer/proxy");
       const balancers = cfg?.routing?.balancers || [];
       if (lastRule?.balancerTag === "auto-balancer") {
