@@ -91,6 +91,82 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.toml
 
+      - name: Smoke test Worker (health + config + sub route)
+        run: |
+          set -euo pipefail
+          base="https://taskovpn-edge.murshahsinov-bit.workers.dev"
+
+          check_200_json_or_text() {
+            local name="$1" url="$2" expect_json="$3"
+            local body_file code
+            body_file="$(mktemp)"
+            code="$(curl -sS -o "$body_file" -w '%{http_code}' "$url")"
+            echo "$name status=$code"
+            if [ "$code" != "200" ]; then
+              echo "SMOKE FAIL: $name expected HTTP 200, got $code"
+              head -c 500 "$body_file"; echo
+              exit 1
+            fi
+            if [ "$expect_json" = "yes" ]; then
+              python3 -c 'import json,sys; json.load(open(sys.argv[1], "r", encoding="utf-8")); print("JSON OK")' "$body_file"
+            fi
+          }
+
+          echo "== Smoke: /healthz =="
+          check_200_json_or_text "healthz" "$base/healthz" "no"
+
+          echo "== Smoke: /api/public/config (must be valid JSON) =="
+          check_200_json_or_text "public_config" "$base/api/public/config" "yes"
+
+          echo "== Smoke: /sub/auto.txt (route must not 5xx) =="
+          # /sub/auto.txt is a real subscription route; without a token it should return 4xx (not 5xx).
+          # We only assert "no server error" to avoid coupling smoke to auth fixtures/secrets.
+          sub_code="$(curl -sS -o /tmp/sub_smoke_body.txt -w '%{http_code}' -H 'User-Agent: INCY' "$base/sub/auto.txt")"
+          echo "sub_auto_txt status=$sub_code"
+          case "$sub_code" in
+            200|400|401|403|404)
+              echo "sub route OK (non-5xx)"
+              ;;
+            5*|000)
+              echo "SMOKE FAIL: /sub/auto.txt returned $sub_code (server/network error)"
+              head -c 500 /tmp/sub_smoke_body.txt; echo
+              exit 1
+              ;;
+            *)
+              echo "SMOKE FAIL: /sub/auto.txt returned unexpected status $sub_code"
+              head -c 500 /tmp/sub_smoke_body.txt; echo
+              exit 1
+              ;;
+          esac
+
+          echo "Smoke test passed (workers.dev)."
+
+          echo "== Soft smoke: custom domain (warning-only, SSL/DNS may still be propagating) =="
+          custom_base="https://taskonet.dpdns.org"
+          check_custom_soft() {
+            local name="$1" url="$2" expect_json="$3"
+            local body_file code
+            body_file="$(mktemp)"
+            code="$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "$url" || true)"
+            echo "[custom] $name status=${code:-000}"
+            if [ "$code" = "200" ]; then
+              if [ "$expect_json" = "yes" ]; then
+                if python3 -c 'import json,sys; json.load(open(sys.argv[1], "r", encoding="utf-8")); print("[custom] JSON OK")' "$body_file"; then
+                  echo "[custom] $name OK"
+                else
+                  echo "::warning::Custom domain $name returned 200 but invalid JSON (may be transient during rollout)."
+                fi
+              else
+                echo "[custom] $name OK"
+              fi
+            else
+              echo "::warning::Custom domain $name not ready yet (status=${code:-000}). Deploy not blocked; check DNS/SSL for taskonet.dpdns.org."
+              head -c 300 "$body_file" || true; echo
+            fi
+          }
+          check_custom_soft "healthz" "$custom_base/healthz" "no"
+          check_custom_soft "public_config" "$custom_base/api/public/config" "yes"
+
       - name: Deploy Pages (only after gates)
         working-directory: cloudflare
         env:

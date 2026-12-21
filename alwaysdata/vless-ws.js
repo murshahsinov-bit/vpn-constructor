@@ -24,7 +24,8 @@ const WS_PATH = process.env.WS_PATH || '/ws';
 // Override via env TOTAL_BANDWIDTH_MBPS when a measured limit is available.
 const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 20));
 // RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
-const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev').replace(/\/+$/, '');
+// Proxy target for /api/*,/sub/*,/connect/* RF fallback. Prefer custom Worker domain; keep workers.dev as manual override if needed.
+const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskonet.dpdns.org').replace(/\/+$/, '');
 // RF bypass for blocked *.workers.dev SNI: client connects to /ws2 here and we transparently proxy WS to CF relay.
 const RELAY_WS_HOST = String(process.env.RELAY_WS_HOST || 'taskovpn-relay-3.shakhsinovmurad.workers.dev').trim();
 const RELAY_WS_PATH = String(process.env.RELAY_WS_PATH || '/ws').trim() || '/ws';

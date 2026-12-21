@@ -98,6 +98,10 @@
               </div>
             </div>
             <div class="kv" id="syncKv"></div>
+            <div class="note-box mt12">
+              <div class="note-title">SnapEX webhook secret</div>
+              <div class="muted tiny">Секрет должен быть задан в Cloudflare Worker secrets как <span class="mono">SNAPEX_WEBHOOK_SECRET</span> и в кабинете SnapEX. Значение секрета в админке не показывается.</div>
+            </div>
           </div>
         </div>
 
@@ -168,8 +172,10 @@
             <div class="row">
               <input id="paymentsQuery" class="input" placeholder="Поиск..." />
               <button class="btn" id="paymentsSearchBtn">Найти</button>
+              <button class="btn ghost" id="paymentsRecheckBtn" title="Проверить pending SnapEX-платежи за последние 24 часа">Перепроверить зависшие (24ч)</button>
             </div>
           </div>
+          <div id="paymentsRecheckResult" class="muted tiny recheck-result"></div>
           <div class="table-wrap"><table class="table" id="paymentsTable"><thead><tr><th>Время</th><th>TX</th><th>User</th><th>План</th><th>Сумма</th><th>Статус</th><th>Провайдер</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>

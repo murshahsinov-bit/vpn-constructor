@@ -17,7 +17,7 @@ import org.json.JSONObject
  */
 object ShieldNodeReporter {
     private const val TAG = "ShieldNodeReport"
-    private const val MIN_REPORT_INTERVAL_MS = 90_000L
+    private const val MIN_REPORT_INTERVAL_MS = 10 * 60 * 1000L // 10 minutes (anti-spam throttle)
     private val lastSentAt = ConcurrentHashMap<String, Long>()
 
     private fun shouldSend(node: String, ok: Boolean): Boolean {

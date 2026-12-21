@@ -4,17 +4,21 @@
 
   // Собственный РФ-доступный API-домен (Alwaysdata проксирует /api/* и /sub/* на Cloudflare Worker).
   // Можно переопределить через window.__TASKO_CUSTOM_API_DOMAIN__ или TASKO_CONFIG.customApiDomain.
-  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || 'https://tasko.alwaysdata.net').trim().replace(/\/+$/, '');
+    // Primary API base: custom Worker domain. Fallbacks: Alwaysdata proxy, workers.dev, origin.
+  // Can be overridden via window.__TASKO_CUSTOM_API_DOMAIN__ or TASKO_CONFIG.customApiDomain.
+  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || 'https://taskonet.dpdns.org').trim().replace(/\/+$/, '');
   if (CUSTOM_API_DOMAIN && !/^https?:\/\//i.test(CUSTOM_API_DOMAIN)) CUSTOM_API_DOMAIN = 'https://' + CUSTOM_API_DOMAIN.replace(/^\/+/, '');
 
   var BOT_URL = 'https://t.me/taskovpnbot';
   var API_BASE = window.location.origin;
   var API_FALLBACK_BASES = [
     CUSTOM_API_DOMAIN,
-    window.location.origin,
-    "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+    'https://taskonet.dpdns.org',
+    'https://tasko.alwaysdata.net',
+    "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
+    window.location.origin
   ].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
-  var params = new URLSearchParams(window.location.search);
+var params = new URLSearchParams(window.location.search);
   var siteAuth = params.get('auth') || '';
 
   function el(tag, cls, text) {

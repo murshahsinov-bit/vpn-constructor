@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_API_BASE = 'https://taskovpn-edge.tabasaranbusinessman.workers.dev';
+  const DEFAULT_API_BASE = 'https://taskonet.dpdns.org';
   const TOKEN_KEY = 'tasko_admin_token';
   const API_BASE_KEY = 'tasko_admin_api_base';
   const $ = (s) => document.querySelector(s);
@@ -200,11 +200,15 @@
       { k: 'ADMIN_TOKEN', html: sync.adminTokenConfigured ? '<span class="badge ok">configured</span>' : '<span class="badge bad">missing</span>' },
       { k: 'Время', v: fmtTs(data.generated_at) },
     ]);
+    const snapexWebhookOk = !!sync.snapexWebhookSecretConfigured;
+    const snapexApiOk = !!sync.snapexApiKeyConfigured;
     renderKv($('#syncKv'), [
       { k: 'Bot', html: sync.bot ? '<span class="badge ok">sync</span>' : '<span class="badge bad">off</span>' },
       { k: 'Mini App', html: sync.miniapp ? '<span class="badge ok">sync</span>' : '<span class="badge bad">off</span>' },
       { k: 'Сайт', html: sync.site ? '<span class="badge ok">sync</span>' : '<span class="badge bad">off</span>' },
       { k: 'Канал', html: sync.channel ? '<span class="badge ok">ready</span>' : '<span class="badge warn">check token/channel</span>' },
+      { k: 'SnapEX API key', html: snapexApiOk ? '<span class="badge ok">Configured</span>' : '<span class="badge bad">Not configured</span>' },
+      { k: 'SnapEX webhook secret', html: snapexWebhookOk ? '<span class="badge ok">Configured</span>' : '<span class="badge bad">Not configured</span>' },
       { k: 'Public config', v: state.apiBase.replace(/\/+$/,'') + '/api/public/config' },
     ]);
 
@@ -280,6 +284,41 @@
       r => badge(r.status),
       r => esc(r.provider || '—'),
     ]);
+  }
+
+  async function recheckPendingPayments() {
+    const btn = $('#paymentsRecheckBtn');
+    const out = $('#paymentsRecheckResult');
+    if (btn) btn.disabled = true;
+    if (out) {
+      out.textContent = 'Проверяю зависшие SnapEX-платежи...';
+      out.className = 'tiny recheck-result';
+    }
+    setStatus('Перепроверяю зависшие платежи (24ч)...', 'info');
+    try {
+      const data = await api('/api/admin/payments/recheck', { method: 'POST', body: JSON.stringify({}) });
+      const checked = Number(data.checked ?? 0);
+      const paidIssued = Number(data.paid_issued ?? 0);
+      const windowHours = Number(data.window_hours ?? 24);
+      const msg = `Перепроверка завершена: проверено ${checked}, оплачено/выдано ${paidIssued} (окно ${windowHours}ч).`;
+      if (out) {
+        out.textContent = msg;
+        out.className = 'tiny recheck-result ' + (paidIssued > 0 ? 'ok' : 'muted');
+      }
+      setStatus(msg, 'ok');
+      await loadPayments().catch(() => {});
+      await loadOverview().catch(() => {});
+      return data;
+    } catch (e) {
+      if (out) {
+        out.textContent = 'Ошибка перепроверки: ' + e.message;
+        out.className = 'tiny recheck-result err';
+      }
+      setStatus('Ошибка перепроверки: ' + e.message, 'err');
+      throw e;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function issueLicense() {
@@ -360,6 +399,8 @@
     $('#usersSearchBtn').addEventListener('click', () => loadUsers().catch(e => setStatus(e.message, 'err')));
     $('#licensesSearchBtn').addEventListener('click', () => loadLicenses().catch(e => setStatus(e.message, 'err')));
     $('#paymentsSearchBtn').addEventListener('click', () => loadPayments().catch(e => setStatus(e.message, 'err')));
+    const recheckBtn = $('#paymentsRecheckBtn');
+    if (recheckBtn) recheckBtn.addEventListener('click', () => recheckPendingPayments().catch(() => {}));
     $('#issueBtn').addEventListener('click', () => issueLicense().catch(e => { $('#issueResult').textContent = e.message; setStatus(e.message, 'err'); }));
     $('#revokeBtn').addEventListener('click', () => revokeTarget().catch(e => { $('#revokeResult').textContent = e.message; setStatus(e.message, 'err'); }));
     $('#broadcastBtn').addEventListener('click', () => sendBroadcast().catch(e => { $('#broadcastResult').textContent = e.message; setStatus(e.message, 'err'); }));

@@ -770,3 +770,6 @@ ode --check alwaysdata/vless-ws.js OK.
 - Added professional admin panel UI: site/admin/index.html + admin.css + admin.js (overview/users/licenses/payments/broadcast+channel/settings sync). Uses X-Admin-Token against worker API.
 - Deploy: worker taskovpn-edge 1098af7e-c387-4603-92eb-9243c2e9045c, pages https://ef3adc4a.taskovpn-sub.pages.dev. tsc --noEmit OK.
 - Note: sync is backend-driven (bot/miniapp/site read same Worker/D1); channel posting supported via admin API + bot token. Further deepening possible (more bot/miniapp live config consumers, moderation, node health UI).
+
+## 2026-12-21 (Android node-report throttle)
+- ShieldVPN/app/src/main/java/com/v2ray/ang/shield/ShieldNodeReporter.kt: MIN_REPORT_INTERVAL_MS increased from 90_000L (90s) to 10 * 60 * 1000L (10 min) to reduce crowdsourced node-report flood from generate_204/watchdog checks. Behavior unchanged (per-node+status key, bounded map, 2x cleanup window scales with interval). No tests affected; no other code references the constant.

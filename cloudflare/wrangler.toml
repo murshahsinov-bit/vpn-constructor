@@ -13,8 +13,10 @@ TASKO_MARKER = "TASKO VPN"
 ADMIN_IDS = ""
 SNAPSHOT_URL = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json"
 SNAPSHOT_TTL_SECONDS = "180"
+# Public/custom domain (primary). GH Pages remains as static site fallback.
+PUBLIC_BASE_URL = "https://taskonet.dpdns.org"
 BOT_SITE_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/"
-SUBSCRIPTION_BASE_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/"
+SUBSCRIPTION_BASE_URL = "https://taskonet.dpdns.org"
 TG_WEBAPP_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/"
 SUPPORT_URL = "https://t.me/taskovpn_help"
 # Monetization / ads (set real values via `wrangler secret put ...` or dashboard)
@@ -36,6 +38,6 @@ database_id = "b103f4d1-6f47-4ed6-a323-bc0e6d52faa5"
 migrations_dir = "migrations"
 
 [triggers]
-# Daily retention + 6-hour backup slot (problem 6). Backup is deduped by slot lock.
-crons = ["0 */6 * * *"]
+# Every 15 min: warm dynamic pools cache (CPU-safe for user /sub requests) + retention/backup (deduped inside handlers).
+crons = ["*/15 * * * *"]
 

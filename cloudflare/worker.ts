@@ -567,7 +567,17 @@ async function publishPersonalSub(env: Env, token: string, _plmn = ""): Promise<
   }
 }
 
-function alwaysdataSubUrl(token: string): string {
+function primarySubUrl(token: string, env?: Env): string {
+  const clean = String(token || "").trim();
+  const configured = String((env as any)?.SUBSCRIPTION_BASE_URL || (env as any)?.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+  const base = configured || "https://taskonet.dpdns.org";
+  return `${base}/sub/${encodeURIComponent(clean)}`;
+}
+function alwaysdataSubUrl(token: string, env?: Env): string {
+  // Primary subscription URL (custom domain). Name kept for backward compatibility in worker code.
+  return primarySubUrl(token, env);
+}
+function alwaysdataSubUrlFallback(token: string): string {
   const clean = String(token || "").trim();
   return `https://tasko.alwaysdata.net/sub/${encodeURIComponent(clean)}`;
 }
@@ -1607,66 +1617,7 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
 
 // Smart-DNS: AI services resolve through Russian-safe DoH resolvers so ChatGPT/Gemini/Claude
 // stay reachable from a Russian IP without changing the exit country.
-export const SMART_DNS_AI_DOMAINS = [
-  "domain:chatgpt.com",
-  "domain:openai.com",
-  "domain:oaistatic.com",
-  "domain:oaiusercontent.com",
-  "domain:gemini.google.com",
-  "domain:generativelanguage.googleapis.com",
-  "domain:aistudio.google.com",
-  "domain:claude.ai",
-  "domain:anthropic.com",
-  "domain:grok.com",
-  "domain:x.ai",
-  "domain:copilot.microsoft.com",
-  "domain:perplexity.ai",
-];
-
-export const SMART_DNS_RU_DOMAINS = [
-  "domain:ru",
-  "domain:xn--p1ai",
-  "domain:su",
-  "domain:gosuslugi.ru",
-  "domain:sberbank.ru",
-  "domain:tinkoff.ru",
-  "domain:tbank.ru",
-  "domain:vtb.ru",
-  "domain:alfabank.ru",
-  "domain:yandex.ru",
-  "domain:vk.com",
-];
-
-export const SMART_DNS_AI_SERVERS = [
-  "https://dns.dns-ai.ru/dns-query",
-  "https://xbox-dns.ru/dns-query",
-  "https://dns.comms.one/dns-query",
-];
-
-export const SMART_DNS_RU_SERVER = "https://77.88.8.8/dns-query";
-
-export function buildSmartDnsConfig(opts?: { preferRuDns?: boolean }): { servers: any[] } {
-  // preferRuDns=true: for "white lists"/mobile anti-glushilka mode where only RU/whitelisted infra may work.
-  if (opts?.preferRuDns) {
-    return {
-      servers: [
-        { address: "77.88.8.8", domains: SMART_DNS_RU_DOMAINS, skipFallback: false, queryStrategy: "UseIPv4" },
-        { address: SMART_DNS_RU_SERVER, domains: SMART_DNS_RU_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" },
-        { address: "77.88.8.8", queryStrategy: "UseIPv4" },
-        { address: "77.88.8.1", queryStrategy: "UseIPv4" },
-        { address: "localhost" },
-      ],
-    };
-  }
-  return {
-    servers: [
-      { address: SMART_DNS_RU_SERVER, domains: SMART_DNS_RU_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" },
-      ...SMART_DNS_AI_SERVERS.map((address) => ({ address, domains: SMART_DNS_AI_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" })),
-      { address: "https://1.1.1.1/dns-query", queryStrategy: "UseIPv4" },
-      { address: "localhost" },
-    ],
-  };
-}
+export { SMART_DNS_AI_DOMAINS, SMART_DNS_RU_DOMAINS, SMART_DNS_AI_SERVERS, SMART_DNS_RU_SERVER, buildSmartDnsConfig } from "./src/subscription/smart_dns";
 
 function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefined, fallbackLink?: string | null): string {
   // All-in-one: RU traffic direct (Russian IP preserved), everything else via proxy with tlshello fragmentation.
@@ -1777,7 +1728,7 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[] }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
@@ -1842,10 +1793,14 @@ function buildBalancerConfig(
     rules.push({ type: "field", ip: ["geoip:private", "geoip:ru"], outboundTag: "direct" });
     rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
   }
+  const mediaDomains = Array.isArray(opts?.mediaDomainsViaBalancer) ? opts!.mediaDomainsViaBalancer!.filter(Boolean) : [];
   if (proxyTags.length > 0) {
     const preferAlwaysdata = !!opts?.preferAlwaysdataDirect && proxyTags.includes("proxy-alwaysdata");
     if (preferAlwaysdata) {
-      // For AUTO: default route through Alwaysdata (fast ~220ms). Balancer remains configured as reserve pool.
+      // For AUTO: default route through Alwaysdata (fast ~220ms). Heavy media can be offloaded to public balancer.
+      if (mediaDomains.length) {
+        rules.push({ type: "field", domain: mediaDomains, balancerTag: "auto-balancer" });
+      }
       rules.push({ type: "field", network: "tcp,udp", outboundTag: "proxy-alwaysdata" });
     } else {
       rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
@@ -1855,6 +1810,9 @@ function buildBalancerConfig(
   }
 
   const fallbackTag = (opts?.fallbackToDirect || whitelistMode) ? "direct" : (proxyTags.includes("proxy-alwaysdata") ? "proxy-alwaysdata" : undefined);
+  const balancerSelector = (Array.isArray(opts?.balancerSelector) && opts!.balancerSelector!.length)
+    ? opts!.balancerSelector!.filter((t) => proxyTags.includes(t))
+    : proxyTags;
   const config: any = {
     remarks: name,
     ps: name,
@@ -1871,7 +1829,7 @@ function buildBalancerConfig(
       domainStrategy: whitelistMode ? "IPIfNonMatch" : "AsIs",
       balancers: proxyTags.length ? [{
         tag: "auto-balancer",
-        selector: proxyTags,
+        selector: balancerSelector.length ? balancerSelector : proxyTags,
         strategy: { type: "leastPing" },
         ...(fallbackTag ? { fallbackTag } : {}),
       }] : [],
@@ -2361,8 +2319,23 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   if (vlessOnly) {
     // INCY/iOS VLESS subscription: dynamic pools (CF cache 15m) + own Alwaysdata gateway.
     const dynamicPools = await fetchDynamicCountryPools().catch(() => null);
-    const dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
-    const dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
+    let dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
+    let dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
+    try {
+      const demoted = await loadDemotedNodeSet(env);
+      if (demoted && demoted.size) {
+        const isDemotedLink = (link: string): boolean => {
+          const raw = String(link || "").split("#")[0];
+          if (!raw) return false;
+          if (demoted.has(raw)) return true;
+          try { const u = new URL(raw); const host = (u.hostname||"").toLowerCase(); if (host && demoted.has(host)) return true; const id = decodeURIComponent(String(u.username||"")); if (id && demoted.has(id)) return true; } catch {}
+          return false;
+        };
+        const filterLinks = (arr: string[]) => { const kept = (arr||[]).filter((l) => !isDemotedLink(String(l||""))); return kept.length ? kept : (arr||[]); };
+        dynWhitelist = filterLinks(dynWhitelist);
+        dynCountries = dynCountries.map((c: any) => ({ ...c, links: filterLinks(Array.isArray(c?.links) ? c.links : []) })).filter((c: any) => Array.isArray(c.links) && c.links.length > 0);
+      }
+    } catch {}
 
     const alwaysBase = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || fastNode || "";
     const out: string[] = [];
@@ -2387,10 +2360,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
     // 2) ⚪ Белые списки · 1..N
     let wlIdx = 0;
-    for (const l of dynWhitelist) {
+    const wlOnlyStandardPorts = dynWhitelist.filter((l) => {
+      try { const port = String(new URL(String(l||"")).port || "443"); return port === "443" || port === "8443"; } catch { return false; }
+    });
+    const wlSource = wlOnlyStandardPorts.length ? wlOnlyStandardPorts : dynWhitelist;
+    for (const l of wlSource) {
       if (wlIdx >= 15) break;
       wlIdx += 1;
-      pushVless(l, `⚪ Белые списки · ${wlIdx}`);
+      pushVless(l, "⚪ Белые списки № " + wlIdx);
+    }
     }
 
     // 3) Dynamic country nodes (skip ZZ/unknown "Другие"; unlimited real countries, each country shown)
@@ -2438,10 +2416,29 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
   const dynamicPoolsJson = await fetchDynamicCountryPools().catch(() => null);
-  const dynWhitelistJson = Array.isArray(dynamicPoolsJson?.whitelist) ? (dynamicPoolsJson!.whitelist as string[]) : [];
-  const dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
+  let dynWhitelistJson = Array.isArray(dynamicPoolsJson?.whitelist) ? (dynamicPoolsJson!.whitelist as string[]) : [];
+  let dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
     ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
     : [];
+  // Crowdsourced RF blacklist (node_scores/D1): drop nodes with fail_streak>=2 or score<=-4 from dynamic pools.
+  try {
+    const demoted = await loadDemotedNodeSet(env);
+    if (demoted && demoted.size) {
+      const isDemotedLink = (link: string): boolean => {
+        const raw = String(link || "").split("#")[0];
+        if (!raw) return false;
+        if (demoted.has(raw)) return true;
+        try { const u = new URL(raw); const host = (u.hostname||"").toLowerCase(); if (host && demoted.has(host)) return true; const id = decodeURIComponent(String(u.username||"")); if (id && demoted.has(id)) return true; } catch {}
+        return false;
+      };
+      const filterLinks = (arr: string[]) => {
+        const kept = (arr||[]).filter((l) => !isDemotedLink(String(l||"")));
+        return kept.length ? kept : (arr||[]); // keep fallback if all demoted
+      };
+      dynWhitelistJson = filterLinks(dynWhitelistJson);
+      dynCountriesJson = dynCountriesJson.map((c: any) => ({ ...c, links: filterLinks(Array.isArray(c?.links) ? c.links : []) })).filter((c: any) => Array.isArray(c.links) && c.links.length > 0);
+    }
+  } catch {}
 
   // Keep ALL live nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
   const allCountryLinks: string[] = Array.isArray((dynamicPoolsJson as any)?.allLiveLinks)
@@ -2475,26 +2472,85 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) continue;
       if (ownReserve.some(x => x.split("#")[0] === k)) continue;
       ownReserve.push(raw);
-      if (ownReserve.length >= 2) break;
+      if (ownReserve.length >= 8) break;
+    }
+    // Add best public Reality/TLS nodes ONLY for heavy media offload (leastPing), saves Alwaysdata bandwidth.
+    const mediaReserve: string[] = [];
+    const demotedSet = await loadDemotedNodeSet(env).catch(() => new Set<string>());
+    const isBadDynamic = (link: string): boolean => {
+      const raw = String(link || "").split("#")[0];
+      if (!raw) return true;
+      if (demotedSet.has(raw)) return true;
+      try { const u = new URL(raw); const host = (u.hostname || "").toLowerCase(); if (host && demotedSet.has(host)) return true; } catch {}
+      return false;
+    };
+    for (const l of [...(allCountryLinks || []), ...(dynWhitelistJson || [])]) {
+      const raw = String(l || "").trim();
+      if (!isSecureVlessLink(raw)) continue;
+      if (isBadDynamic(raw)) continue;
+      const k = raw.split("#")[0];
+      if (!k) continue;
+      if (ownReserve.some(x => x.split("#")[0] === k) || mediaReserve.some(x => x.split("#")[0] === k)) continue;
+      try { const u = new URL(raw); const port = String(u.port || "443"); if (port !== "443" && port !== "8443") continue; } catch { continue; }
+      mediaReserve.push(raw);
+      if (mediaReserve.length >= 12) break;
     }
     const autoPrimaryLink = alwaysPrimary || emergencyNorm || directGateway || workingGateway || "";
-    const autoCfg = buildBalancerConfig("⚡ Auto · Приоритет", ownReserve, {
+    const heavyMediaDomains = [
+      "domain:googlevideo.com", "domain:ytimg.com",
+      "domain:yt3.ggpht.com", "domain:ggpht.com", "domain:youtu.be",
+      "domain:cdninstagram.com", "domain:fbcdn.net",
+      "domain:tiktokcdn.com", "domain:tiktokv.com",
+      "domain:nflxvideo.net", "domain:nflximg.net",
+      "domain:scdn.co",
+    ];
+    const autoCfg = buildBalancerConfig("Auto Smart", [...ownReserve, ...mediaReserve], {
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: true,
       alwaysdataPosition: "first",
       preferAlwaysdataDirect: true,
+      mediaDomainsViaBalancer: heavyMediaDomains,
+      balancerSelector: mediaReserve.map((_, i) => `node-${ownReserve.length + i + 1}`),
     });
     pushCfg(autoCfg);
   }
 
   // 2) ⚪ Белые списки (РФ → Мир) — one line, leastPing over all whitelist nodes, Alwaysdata fallback to avoid n/a
   {
-    let wlLinks = dynWhitelistJson.filter((l) => isSecureVlessLink(String(l || ""))).slice(0, 15);
+    const wlSniPreferred = (link: string): number => {
+      try {
+        const u = new URL(String(link||""));
+        const port = String(u.port || "443");
+        if (port !== "443" && port !== "8443") return -1;
+        const q = u.searchParams;
+        const sni = String(q.get("sni") || q.get("host") || "").toLowerCase();
+        let score = 0;
+        if (port === "443") score += 3;
+        const sniHost = sni.split(/[\/?#]/)[0].toLowerCase();
+        if (/(^|\.|-)(ru|su|xn--p1ai)$/.test(sniHost) || /(yandex|vk\.com|vkvideo|ok\.ru|sber|tinkoff|gosuslugi|mail\.ru|ozon|wildberries|avito|kaspersky|2gis|megafon|mts\.ru|beeline)/.test(sniHost)) score += 6;
+        if (/(cloudflare|google|gstatic|googleapis|microsoft|apple|cdn|akamai|fastly)/.test(sniHost)) score += 3;
+        return score;
+      } catch { return -1; }
+    };
+    let wlLinks = dynWhitelistJson
+      .filter((l) => isSecureVlessLink(String(l || "")))
+      .map((l) => ({ l: String(l||""), s: wlSniPreferred(String(l||"")) }))
+      .filter((x) => x.s >= 0) // strict: only 443/8443 for white-lists mode
+      .sort((a,b) => b.s - a.s)
+      .map((x) => x.l)
+      .slice(0, 15);
     if (wlLinks.length === 0) {
       const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
-      wlLinks = wlSnap.map(x => String(x?.link || "")).filter(s => isSecureVlessLink(s)).slice(0, 15);
+      wlLinks = wlSnap
+        .map(x => String(x?.link || ""))
+        .filter(s => isSecureVlessLink(s))
+        .map((l) => ({ l, s: wlSniPreferred(l) }))
+        .filter((x) => x.s >= 0)
+        .sort((a,b) => b.s - a.s)
+        .map((x) => x.l)
+        .slice(0, 15);
     }
     const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
       includeAlwaysdata: alwaysPrimary || null,
@@ -2550,7 +2606,6 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
   // JSON array of Xray configs (one element = one INCY server line/profile)
   return JSON.stringify(configs.map((s) => JSON.parse(s)));
-}
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {
   const isPaid = opts?.paid === true;
@@ -3257,6 +3312,8 @@ async function handleAdminOverview(req: Request, env: Env): Promise<Response> {
       d1: !!env.DB,
       botTokenConfigured: !!String(env.BOT_TOKEN || "").trim(),
       adminTokenConfigured: !!String(env.ADMIN_TOKEN || "").trim(),
+      snapexWebhookSecretConfigured: !!String((env as any).SNAPEX_WEBHOOK_SECRET || "").trim(),
+      snapexApiKeyConfigured: !!String((env as any).SNAPEX_API_KEY || "").trim(),
     },
   }, origin);
 }
@@ -3326,6 +3383,79 @@ async function handleAdminPayments(req: Request, env: Env): Promise<Response> {
   } catch (e: any) {
     return json(500, { ok: false, error: "payments_query_failed", detail: String(e?.message || e) }, origin);
   }
+}
+
+async function handleAdminPaymentsRecheck(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { error: "db_not_configured" }, origin);
+  const now = Math.floor(Date.now() / 1000);
+  const since = now - 24 * 3600;
+  // Recheck only recent SnapEX invoices that are not final-paid in our DB.
+  const rows = await env.DB.prepare(
+    `SELECT tx_id, provider, status, amount_rub, user_id, plan, payload_json, created_at, updated_at
+     FROM payments
+     WHERE provider='snapex' AND created_at >= ?1
+       AND LOWER(COALESCE(status,'')) NOT IN ('paid','success','succeeded','confirmed','completed')
+     ORDER BY updated_at DESC LIMIT 50`
+  ).bind(since).all<any>().catch(() => ({ results: [] as any[] }));
+  const items: any[] = [];
+  let paidIssued = 0;
+  for (const r of ((rows as any).results || [])) {
+    const txId = String((r as any).tx_id || "").trim();
+    if (!txId) continue;
+    const confirmed = await confirmSnapexInvoicePaid(env, txId).catch(() => ({ ok: false, paid: false, error: "confirm_exception" } as any));
+    const item: any = { tx_id: txId, ok: !!confirmed.ok, paid: !!confirmed.paid, api_status: confirmed.status || null, error: confirmed.error || null };
+    if (confirmed.ok && confirmed.paid) {
+      // Idempotent issue path (same guards as webhook)
+      try {
+        const data: any = confirmed.raw?.data && typeof confirmed.raw.data === "object" ? confirmed.raw.data : (confirmed.raw || {});
+        const meta = data?.metadata || {};
+        let userId = String(meta?.user_id || meta?.userId || data?.user_id || (r as any).user_id || "").trim();
+        let plan = normalizePlan(String(meta?.plan_id || meta?.plan || data?.plan || (r as any).plan || "m1"));
+        const orderId = String(data?.external_id || data?.order_id || meta?.order_id || "");
+        const pm = orderId.match(/^(?:taskopay|webapp|tg)\|([^|]+)\|([^|]+)\|/);
+        if (pm) { if (!plan) plan = normalizePlan(pm[1]); if (!userId) userId = pm[2]; }
+        const planDef = PLANS.find((p) => p.id === plan);
+        const amount = Math.round(Number(confirmed.amountRub || data?.price_amount || data?.amount || (r as any).amount_rub || 0));
+        const expectedRub = Math.round(Number(planDef?.price_rub || 0));
+        const dedupeId = txId;
+        if (!userId) { item.action = "missing_user"; items.push(item); continue; }
+        if (!amount || amount !== expectedRub) { item.action = "amount_mismatch"; item.amount = amount; item.expected = expectedRub; items.push(item); continue; }
+        const ins = await env.DB.prepare("INSERT OR IGNORE INTO processed_payments(event_id,provider,user_id,amount,created_at) VALUES(?1,'snapex',?2,?3,?4)")
+          .bind(dedupeId, parseInt(userId) || 0, amount, now).run().catch(() => null);
+        const existing = await env.DB.prepare("SELECT payload_json FROM payments WHERE tx_id=?1 LIMIT 1").bind(txId).first<any>().catch(() => null);
+        let alreadyIssued = false;
+        try { const pj = JSON.parse((existing as any)?.payload_json || (r as any)?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
+        if ((ins as any)?.meta?.changes === 0 || alreadyIssued) {
+          item.action = "already_processed";
+        } else {
+          const days = planDays(plan);
+          const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+          await env.DB.prepare("UPDATE payments SET status='paid', amount_rub=?1, user_id=?2, plan=?3, payload_json=?4, updated_at=?5 WHERE tx_id=?6")
+            .bind(amount, userId, plan, JSON.stringify({ ...data, license_issued: true, license_key: lic.token, rechecked_at: now }).slice(0, 20000), now, txId).run().catch(() => null);
+          await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','paid',?4,?5,?5)")
+            .bind(parseInt(userId) || 0, txId, amount, lic.token, now).run().catch(() => null);
+          try { const ppub = publishPersonalSub(env, String((lic as any)?.token || ""), ""); if (ctx?.waitUntil) ctx.waitUntil(ppub); else ppub.catch(() => {}); } catch {}
+          try { await rewardReferrerOnFirstPaid(env, userId, plan, amount); } catch {}
+          try { await consumePendingPromo(env, userId); } catch {}
+          try { await notifyPaidUser(env, userId, plan, days, String((lic as any)?.token || "")); } catch {}
+          item.action = "issued";
+          item.user_id = userId;
+          item.plan = plan;
+          paidIssued += 1;
+        }
+      } catch (e: any) {
+        item.action = "error";
+        item.detail = String(e?.message || e).slice(0, 300);
+      }
+    } else {
+      item.action = confirmed.ok ? "not_paid" : "confirm_failed";
+    }
+    items.push(item);
+  }
+  return json(200, { ok: true, checked: items.length, paid_issued: paidIssued, items, window_hours: 24 }, origin);
 }
 
 async function handleAdminChannelPost(req: Request, env: Env): Promise<Response> {
@@ -4325,10 +4455,31 @@ async function ensureReferralsTable(env: Env) {
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_referrals_inviter ON referrals(inviter_id)`).run(); } catch {}
 }
 
-async function ensureBotUser(env: Env, from: any): Promise<void> {
+async function ensureBotUser(env: Env, from: any, opts?: { force?: boolean }): Promise<void> {
   if (!env.DB || !from?.id) return;
   const now = Math.floor(Date.now() / 1000);
   const userId = String(from.id);
+  // Limit bot_users writes: at most once per 24h per user (saves D1 writes). /start and explicit force bypass.
+  if (!opts?.force) {
+    try {
+      const cache = (caches as any)?.default;
+      if (cache) {
+        const k = new Request(`https://bot-user-touch.tasko.internal/${encodeURIComponent(userId)}`);
+        const hit = await cache.match(k);
+        if (hit) return;
+        // mark first to avoid parallel duplicate writes in same colo
+        await cache.put(k, new Response("1", { headers: { "cache-control": "max-age=86400" } }));
+      }
+    } catch {}
+  } else {
+    try {
+      const cache = (caches as any)?.default;
+      if (cache) {
+        const k = new Request(`https://bot-user-touch.tasko.internal/${encodeURIComponent(userId)}`);
+        await cache.put(k, new Response("1", { headers: { "cache-control": "max-age=86400" } }));
+      }
+    } catch {}
+  }
   try {
     await env.DB.prepare("INSERT INTO bot_users(user_id,username,first_name,last_name,language_code,is_blocked,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,0,?6,?6,?7) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_name=excluded.last_name, language_code=excluded.language_code, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
       .bind(userId, from?.username || null, from?.first_name || null, from?.last_name || null, from?.language_code || null, now, JSON.stringify(from).slice(0, 20000)).run();
@@ -5123,8 +5274,20 @@ async function handleWebappProfile(req: Request, env: Env): Promise<Response> {
   if (env.DB) {
     try {
       const now = Math.floor(Date.now()/1000);
-      await env.DB.prepare("INSERT INTO bot_users(user_id,username,first_name,last_name,language_code,is_blocked,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,0,?6,?6,?7) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_name=excluded.last_name, language_code=excluded.language_code, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
-        .bind(userId, tgUser?.username||null, tgUser?.first_name||null, tgUser?.last_name||null, tgUser?.language_code||null, now, JSON.stringify(tgUser || {id:userId}).slice(0,20000)).run();
+      let shouldTouchUser = true;
+      try {
+        const cache = (caches as any)?.default;
+        if (cache) {
+          const k = new Request(`https://bot-user-touch.tasko.internal/${encodeURIComponent(userId)}`);
+          const hit = await cache.match(k);
+          if (hit) shouldTouchUser = false;
+          else await cache.put(k, new Response("1", { headers: { "cache-control": "max-age=86400" } }));
+        }
+      } catch {}
+      if (shouldTouchUser) {
+        await env.DB.prepare("INSERT INTO bot_users(user_id,username,first_name,last_name,language_code,is_blocked,created_at,updated_at,payload_json) VALUES(?1,?2,?3,?4,?5,0,?6,?6,?7) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_name=excluded.last_name, language_code=excluded.language_code, updated_at=excluded.updated_at, payload_json=excluded.payload_json")
+          .bind(userId, tgUser?.username||null, tgUser?.first_name||null, tgUser?.last_name||null, tgUser?.language_code||null, now, JSON.stringify(tgUser || {id:userId}).slice(0,20000)).run();
+      }
     } catch {}
     try {
       const lic = await env.DB.prepare("SELECT license_key, plan, status, expires_at, updated_at, payload_json FROM bot_licenses WHERE user_id=?1 ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
@@ -6239,6 +6402,22 @@ async function updateNodeScore(env: Env, node: string, ok: boolean): Promise<{ s
   await env.DB.prepare(`INSERT INTO node_scores(node,score,ok_streak,fail_streak,updated_at) VALUES(?1,?2,?3,?4,?5)
     ON CONFLICT(node) DO UPDATE SET score=excluded.score, ok_streak=excluded.ok_streak, fail_streak=excluded.fail_streak, updated_at=excluded.updated_at`)
     .bind(node, score, okStreak, failStreak, now).run().catch(() => null);
+  // 6h blacklist marker in Cache API (per-colo fast path) when 2 real fails in a row / low score.
+  try {
+    const cache = (caches as any)?.default;
+    if (cache) {
+      const host = (() => { try { return new URL(String(node)).hostname.toLowerCase(); } catch { return String(node||"").trim().toLowerCase(); } })();
+      if (host) {
+        const key = new Request(`https://node-blacklist.tasko.internal/${encodeURIComponent(host)}`);
+        if (demoted) {
+          await cache.put(key, new Response(JSON.stringify({ host, demotedAt: now, score, failStreak }), { headers: { "content-type":"application/json", "cache-control":"max-age=21600" } }));
+        } else {
+          // clear marker on recovery
+          await cache.delete(key).catch(() => false);
+        }
+      }
+    }
+  } catch {}
   return { score, failStreak, demoted };
 }
 
@@ -6403,7 +6582,8 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const from = msg.from || {};
       if (!chatId) return json(200, { ok: true });
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
-      ensureBotUser(env, from).catch(() => {});
+      const isStartCmd = text.startsWith("/start");
+      ensureBotUser(env, from, { force: isStartCmd }).catch(() => {});
       if (text.startsWith("/admin")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
           await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
@@ -6986,8 +7166,18 @@ async function maybeRunBackup(env: Env): Promise<void> {
   }
 }
 
+async function warmDynamicPools(env: Env): Promise<void> {
+  try {
+    // Warm Cache API so user /sub requests read ready data (no probing/fetch storm on cache miss).
+    await fetchDynamicCountryPools({ waitUntil: () => {} } as any);
+  } catch (e) {
+    console.error("[warmDynamicPools]", String(e));
+  }
+}
+
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(warmDynamicPools(env));
     ctx.waitUntil(handleScheduledRetention(env));
     ctx.waitUntil(maybeRunBackup(env));
   },
@@ -7163,7 +7353,8 @@ export default {
       if (path === "/api/admin/overview") return handleAdminOverview(req, env);
       if (path === "/api/admin/users") return handleAdminUsers(req, env);
       if (path === "/api/admin/licenses") return handleAdminLicenses(req, env);
-      if (path === "/api/admin/payments") return handleAdminPayments(req, env);
+      if (path === "/api/admin/payments/recheck") return handleAdminPaymentsRecheck(req, env, ctx);
+  if (path === "/api/admin/payments") return handleAdminPayments(req, env);
       if (path === "/api/admin/channel/post") return handleAdminChannelPost(req, env);
       if (path === "/api/admin/argo/register") return handleArgoRegister(req, env);
       if (path === "/api/public/config") return handlePublicConfig(req, env);
