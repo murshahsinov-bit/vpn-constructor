@@ -325,6 +325,36 @@ function uniqueLinks(links: string[]): string[] {
   return out;
 }
 
+function fastNodeScore(link: string): number {
+  // Higher = likely faster/more stable. Used to probe/sort candidates before real latency is known.
+  try {
+    const u = new URL(link);
+    const q = u.searchParams;
+    const port = Number(u.port || "443");
+    const sec = (q.get("security") || "").toLowerCase();
+    const type = (q.get("type") || q.get("net") || "tcp").toLowerCase();
+    const sni = (q.get("sni") || q.get("host") || u.hostname || "").toLowerCase();
+    let score = 0;
+    if (port === 443) score += 40;
+    else if (port === 8443 || port === 2053 || port === 2083 || port === 2087 || port === 2096) score += 20;
+    if (sec === "reality") score += 35;
+    else if (sec === "tls") score += 25;
+    if (q.get("pbk")) score += 10;
+    if (type === "tcp") score += 10;
+    else if (type === "ws" || type === "grpc" || type === "httpupgrade" || type === "xhttp" || type === "splithttp") score += 8;
+    if (sni && !sni.endsWith(".ru") && !sni.endsWith(".su") && !sni.endsWith(".xn--p1ai")) score += 5;
+    if (/google|cloudflare|microsoft|apple|yahoo|discord|github|whatsapp|telegram|www\.|youtu|cdn/i.test(sni)) score += 10;
+    if (port > 10000 && port !== 443 && port !== 8443) score -= 10;
+    return score;
+  } catch {
+    return 0;
+  }
+}
+
+function preRankByLikelySpeed(links: string[]): string[] {
+  return [...links].sort((a, b) => (fastNodeScore(b) - fastNodeScore(a)) || a.localeCompare(b));
+}
+
 function hostPortFromVless(link: string): { host: string; port: number } | null {
   try {
     const u = new URL(link);
@@ -424,7 +454,7 @@ function buildCountryPools(
   const arr = Array.from(grouped.values())
     .filter((g) => g.items.length > 0)
     .map((g) => {
-      g.items.sort((a, b) => (a.latencyMs - b.latencyMs) || a.link.localeCompare(b.link));
+      g.items.sort((a, b) => (a.latencyMs - b.latencyMs) || (fastNodeScore(b.link) - fastNodeScore(a.link)) || a.link.localeCompare(b.link));
       return {
         code: g.code,
         flag: g.flag,
@@ -477,11 +507,12 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     else { sources.push({ url: "general:unknown", ok: false, count: 0 }); }
   }
 
-  const whitelistUnique = uniqueLinks(whitelistLinks).slice(0, 40);
-  const generalUnique = uniqueLinks(generalLinks).slice(0, 180);
+  // Pre-rank by likely speed (port/Reality/TLS/SNI) so fastest candidates go first even before probing.
+  const whitelistUnique = preRankByLikelySpeed(uniqueLinks(whitelistLinks)).slice(0, 40);
+  const generalUnique = preRankByLikelySpeed(uniqueLinks(generalLinks)).slice(0, 180);
 
-  // Probe first 30 unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
-  const probeCandidates = uniqueLinks([...whitelistUnique, ...generalUnique]).slice(0, 30);
+  // Probe top likely-fast unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
+  const probeCandidates = preRankByLikelySpeed(uniqueLinks([...whitelistUnique, ...generalUnique])).slice(0, 30);
   const probeMap = await probeNodesLatency(probeCandidates, PROBE_TIMEOUT_MS);
   const probedKeys = new Set(probeCandidates.map((l) => l.split("#")[0]));
 
@@ -498,6 +529,9 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
       const la = typeof a.latencyMs === "number" ? a.latencyMs : Number.POSITIVE_INFINITY;
       const lb = typeof b.latencyMs === "number" ? b.latencyMs : Number.POSITIVE_INFINITY;
       if (la !== lb) return la - lb;
+      const sa = fastNodeScore(a.link);
+      const sb = fastNodeScore(b.link);
+      if (sa !== sb) return sb - sa;
       return a.link.localeCompare(b.link);
     })
     .map((x) => x.link)
@@ -519,6 +553,9 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
       const la = typeof a.latencyMs === "number" ? a.latencyMs : Number.POSITIVE_INFINITY;
       const lb = typeof b.latencyMs === "number" ? b.latencyMs : Number.POSITIVE_INFINITY;
       if (la !== lb) return la - lb;
+      const sa = fastNodeScore(a.link);
+      const sb = fastNodeScore(b.link);
+      if (sa !== sb) return sb - sa;
       return a.link.localeCompare(b.link);
     })
     .map((x) => x.link)

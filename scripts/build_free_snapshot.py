@@ -1563,7 +1563,8 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                     raw = json.loads(results_path.read_text(encoding="utf-8"))
                     items = raw.get("results", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
                     allowed = set(links)
-                    passed = set()
+                    passed_ordered: list[str] = []
+                    seen_passed: set[str] = set()
                     for item in items:
                         if not isinstance(item, dict):
                             continue
@@ -1575,9 +1576,10 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                         if code and code not in {"200", "204"}:
                             continue
                         link = str(item.get("link") or item.get("configLink") or item.get("config_link") or "").strip()
-                        if link in allowed:
-                            passed.add(link)
-                    out = [l for l in links if l in passed][:max(30, target_ok)]
+                        if link in allowed and link not in seen_passed:
+                            seen_passed.add(link)
+                            passed_ordered.append(link)
+                    out = passed_ordered[:max(30, target_ok)]
                     # No 300KB/speed gate: keep simple 200/204 alive check only.
                     try:
                         _PARTIAL_LINKS[:] = list(dict.fromkeys(out))
@@ -1618,14 +1620,14 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
         for future in as_completed(future_map):
             link = future_map.get(future, "")
             try:
-                _, ok, _lat = future.result()
+                _, ok, lat = future.result()
             except Exception:
-                ok = False
+                ok, lat = False, None
             done += 1
             if ok and link:
-                passed.append(link)
+                passed.append((link, float(lat) if lat is not None else 99999.0))
                 try:
-                    _PARTIAL_LINKS[:] = list(dict.fromkeys(passed))
+                    _PARTIAL_LINKS[:] = list(dict.fromkeys([x[0] for x in passed]))
                     _save_partial_snapshot()
                 except Exception:
                     pass
@@ -1639,9 +1641,10 @@ def _xray_generate204_filter(links: list[str], *, timeout_ms: int = G204_TIMEOUT
                 break
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-                                                          
-    passed_set = set(passed)
-    return [l for l in ordered if l in passed_set]
+
+    # Fastest first by measured latency, then by priority tier.
+    passed.sort(key=lambda x: (x[1], _priority_tier(x[0]), x[0]))
+    return [l for l, _ in passed]
 
 
 def _fetch_text_lines(url: str, timeout: int = 10) -> list[str]:
