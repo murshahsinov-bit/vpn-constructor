@@ -508,8 +508,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
   }
 
   // Pre-rank by likely speed (port/Reality/TLS/SNI) so fastest candidates go first even before probing.
-  const whitelistUnique = preRankByLikelySpeed(uniqueLinks(whitelistLinks)).slice(0, 40);
-  const generalUnique = preRankByLikelySpeed(uniqueLinks(generalLinks)).slice(0, 180);
+  const whitelistUnique = preRankByLikelySpeed(uniqueLinks(whitelistLinks)).slice(0, 60);
+  const generalUnique = preRankByLikelySpeed(uniqueLinks(generalLinks)).slice(0, 500);
 
   // Probe top likely-fast unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
   const probeCandidates = preRankByLikelySpeed(uniqueLinks([...whitelistUnique, ...generalUnique])).slice(0, 30);
@@ -537,8 +537,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     .map((x) => x.link)
     .slice(0, 15);
 
-  // General: group by country; drop probed-dead, keep probed-alive + unprobed.
-  const countries = buildCountryPools(generalUnique, 180, probeMap, probedKeys);
+  // General: group by country; drop probed-dead, keep probed-alive + unprobed. Unlimited countries.
+  const countries = buildCountryPools(generalUnique, 500, probeMap, probedKeys);
 
   // All live general links (including ZZ) sorted by latency for AUTO pool (drop probed-dead, keep unprobed)
   const allLiveLinks = generalUnique

@@ -2376,7 +2376,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       pushVless(l, `⚪ Белые списки · ${wlIdx}`);
     }
 
-    // 3) Dynamic country nodes (skip ZZ/Другие group; top 6 real countries)
+    // 3) Dynamic country nodes (skip ZZ/unknown "Другие"; unlimited real countries, each country shown)
     const realCountriesUri = dynCountries
       .filter((c: any) => {
         const code = String(c?.code || "").toUpperCase();
@@ -2386,8 +2386,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         if (code === "ZZ" || nameRu.includes("друг")) return false;
         return true;
       })
-      .sort((a: any, b: any) => ((Array.isArray(b.links) ? b.links.length : 0) - (Array.isArray(a.links) ? a.links.length : 0)))
-      .slice(0, 6);
+      .sort((a: any, b: any) => ((Array.isArray(b.links) ? b.links.length : 0) - (Array.isArray(a.links) ? a.links.length : 0)));
     for (const c of realCountriesUri as any[]) {
       const links = Array.isArray(c?.links) ? c.links : [];
       const flag = String(c?.flag || "🌐");
