@@ -1726,7 +1726,7 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
         tag: "auto-balancer",
         selector: proxyTags,
         strategy: { type: "leastPing" },
-        ...(proxyTags.includes("proxy-alwaysdata") ? { fallbackTag: "proxy-alwaysdata" } : {}),
+        ...(proxyTags.includes("tasko-proxy") ? { fallbackTag: "tasko-proxy" } : {}),
       }] : [],
       rules,
     },
@@ -1768,7 +1768,7 @@ function buildBalancerConfig(
 
   const own = String(opts?.includeAlwaysdata || "").trim();
   const adPos = opts?.alwaysdataPosition || "first";
-  if (own.startsWith("vless://") && adPos === "first") addLink(own, "proxy-alwaysdata", true);
+  if (own.startsWith("vless://") && adPos === "first") addLink(own, "tasko-proxy", true);
 
   let idx = 0;
   for (const l of links || []) {
@@ -1777,7 +1777,7 @@ function buildBalancerConfig(
     addLink(String(l || ""), tag, false);
   }
 
-  if (own.startsWith("vless://") && adPos === "last") addLink(own, "proxy-alwaysdata", true);
+  if (own.startsWith("vless://") && adPos === "last") addLink(own, "tasko-proxy", true);
 
   const zapretOut: any = {
     tag: "zapret-desync",
@@ -1804,13 +1804,13 @@ function buildBalancerConfig(
   }
   const mediaDomains = Array.isArray(opts?.mediaDomainsViaBalancer) ? opts!.mediaDomainsViaBalancer!.filter(Boolean) : [];
   if (proxyTags.length > 0) {
-    const preferAlwaysdata = !!opts?.preferAlwaysdataDirect && proxyTags.includes("proxy-alwaysdata");
+    const preferAlwaysdata = !!opts?.preferAlwaysdataDirect && proxyTags.includes("tasko-proxy");
     if (preferAlwaysdata) {
       // For AUTO: default route through Alwaysdata (fast ~220ms). Heavy media can be offloaded to public balancer.
       if (mediaDomains.length) {
         rules.push({ type: "field", domain: mediaDomains, balancerTag: "auto-balancer" });
       }
-      rules.push({ type: "field", network: "tcp,udp", outboundTag: "proxy-alwaysdata" });
+      rules.push({ type: "field", network: "tcp,udp", outboundTag: "tasko-proxy" });
     } else {
       rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
     }
@@ -1818,7 +1818,7 @@ function buildBalancerConfig(
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
 
-  const fallbackTag = (opts?.fallbackToDirect || whitelistMode) ? "direct" : (proxyTags.includes("proxy-alwaysdata") ? "proxy-alwaysdata" : undefined);
+  const fallbackTag = (opts?.fallbackToDirect || whitelistMode) ? "direct" : (proxyTags.includes("tasko-proxy") ? "tasko-proxy" : undefined);
   const balancerSelector = (Array.isArray(opts?.balancerSelector) && opts!.balancerSelector!.length)
     ? opts!.balancerSelector!.filter((t) => proxyTags.includes(t))
     : proxyTags;
@@ -2208,16 +2208,19 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
   const pool = [...ownPreferred, ...snapshotPreferredFiltered];
 
-  const emergency = await pickEmergencyLink(env, token);
-  const emergencyNormRaw = emergency ? normalizeEmergencyVless(emergency) : (collectEmergencyLinks(env)[0] || "");
+  // Emergency bridge is paid/verified only (critical: never expose to trial users).
+  const emergency = isPaid ? await pickEmergencyLink(env, token) : null;
+  const emergencyNormRaw = (isPaid && emergency) ? normalizeEmergencyVless(emergency) : (isPaid ? (collectEmergencyLinks(env)[0] || "") : "");
   const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
   const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
-  // The Cloudflare bridge is always kept in the pool as a last-resort working path:
+  // The Cloudflare bridge is always kept in the pool as a last-resort working path for paid users:
   // free VPS nodes die silently and a subscription must never end up fully dead.
-  if (emergencyNorm && !pool.some(l => l.split('#')[0] === emergencyNorm.split('#')[0])) pool.push(emergencyNorm);
-  for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
-    const norm = hardenVless(bridge, pool.length, rotateFp, operatorFragment);
-    if (norm && !pool.some(l => l.split('#')[0] === norm.split('#')[0])) pool.push(norm);
+  if (isPaid && emergencyNorm && !pool.some(l => l.split('#')[0] === emergencyNorm.split('#')[0])) pool.push(emergencyNorm);
+  if (isPaid) {
+    for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
+      const norm = hardenVless(bridge, pool.length, rotateFp, operatorFragment);
+      if (norm && !pool.some(l => l.split('#')[0] === norm.split('#')[0])) pool.push(norm);
+    }
   }
   const warp = await pickWarpLink(env, token);
   const reserveCount = (emergencyNorm ? 1 : 0) + (warp ? 1 : 0);
@@ -2472,16 +2475,21 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 1) ⚡ АВТО — ONLY our dedicated Alwaysdata gateway (fast/stable ~200-220ms). No external public nodes.
   {
     const ownReserve: string[] = [];
-    for (const l of priorityPool) {
+    const ownSeen = new Set<string>();
+    const pushOwnReserve = (l: string) => {
       const raw = String(l || "").trim();
-      if (!raw.startsWith("vless://")) continue;
+      if (!raw.startsWith("vless://")) return;
       const k = raw.split("#")[0];
-      if (!k) continue;
-      if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) continue;
-      if (ownReserve.some(x => x.split("#")[0] === k)) continue;
+      if (!k || ownSeen.has(k)) return;
+      if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) return;
+      ownSeen.add(k);
       ownReserve.push(raw);
-      if (ownReserve.length >= 8) break;
-    }
+    };
+    for (const l of priorityPool) pushOwnReserve(l);
+    for (const l of custom) pushOwnReserve(l);
+    for (const l of dynamic) pushOwnReserve(l);
+    for (const l of snapshotTcp.map((x) => x.link)) pushOwnReserve(l);
+    if (ownReserve.length > 20) ownReserve.length = 20;
     // Add best public Reality/TLS nodes ONLY for heavy media offload (leastPing), saves Alwaysdata bandwidth.
     const mediaReserve: string[] = [];
     const demotedSet = await loadDemotedNodeSet(env).catch(() => new Set<string>());
@@ -2520,7 +2528,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       alwaysdataPosition: "first",
       preferAlwaysdataDirect: true,
       mediaDomainsViaBalancer: heavyMediaDomains,
-      balancerSelector: mediaReserve.map((_, i) => `node-${ownReserve.length + i + 1}`),
+      // Include primary for contract/latency selection, plus public media nodes.
+      balancerSelector: ["tasko-proxy", ...mediaReserve.map((_, i) => `node-${ownReserve.length + i + 1}`)],
     });
     pushCfg(autoCfg);
   }
@@ -2560,7 +2569,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         .map((x) => x.l)
         .slice(0, 15);
     }
-    const wlCfg = buildBalancerConfig("⚪ Белые списки (РФ → Мир)", wlLinks, {
+    const wlCfg = buildBalancerConfig("⚪ Белые списки (Мобильный режим)", wlLinks, {
       includeAlwaysdata: alwaysPrimary || null,
       ruDirect: true,
       checkInterval: "45s",
@@ -2605,13 +2614,21 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // 4) 🐢 Резерв — direct dedicated Alwaysdata gateway (bottom)
   {
-    const reserveBase = alwaysPrimary || directGateway || workingGateway || emergencyNorm || fastNode || "";
-    if (reserveBase) pushCfg(buildDirectGatewayConfig("🐢 Резерв", reserveBase));
+    const reserveBaseNoEmergency = alwaysPrimary || directGateway || workingGateway || fastNode || "";
+    const useBase = reserveBaseNoEmergency || (isPaid ? emergencyNorm : "");
+    if (useBase) pushCfg(buildDirectGatewayConfig("🐢 Резервный путь (Cloudflare)", useBase));
   }
 
-  if (configs.length === 0 && alwaysPrimary) {
-    return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резерв", alwaysPrimary))]);
+  // Emergency bridge for paid/verified users only (critical safety net). Never for trial.
+  if (isPaid && emergencyNorm) {
+    pushCfg(buildDirectGatewayConfig("🐢 Резервный мост (Emergency)", emergencyNorm));
   }
+
+  if (configs.length === 0 && (alwaysPrimary || (isPaid ? emergencyNorm : ""))) {
+    const fb = alwaysPrimary || (isPaid ? emergencyNorm : "");
+    if (fb) return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резервный путь (Cloudflare)", fb))]);
+  }
+
   // One JSON config per line (one element = one INCY server line/profile)
   return configs.map((s) => JSON.stringify(JSON.parse(s))).join("\n");
 }
