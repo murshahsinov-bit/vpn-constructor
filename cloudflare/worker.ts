@@ -1645,7 +1645,19 @@ export const SMART_DNS_AI_SERVERS = [
 
 export const SMART_DNS_RU_SERVER = "https://77.88.8.8/dns-query";
 
-export function buildSmartDnsConfig(): { servers: any[] } {
+export function buildSmartDnsConfig(opts?: { preferRuDns?: boolean }): { servers: any[] } {
+  // preferRuDns=true: for "white lists"/mobile anti-glushilka mode where only RU/whitelisted infra may work.
+  if (opts?.preferRuDns) {
+    return {
+      servers: [
+        { address: "77.88.8.8", domains: SMART_DNS_RU_DOMAINS, skipFallback: false, queryStrategy: "UseIPv4" },
+        { address: SMART_DNS_RU_SERVER, domains: SMART_DNS_RU_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" },
+        { address: "77.88.8.8", queryStrategy: "UseIPv4" },
+        { address: "77.88.8.1", queryStrategy: "UseIPv4" },
+        { address: "localhost" },
+      ],
+    };
+  }
   return {
     servers: [
       { address: SMART_DNS_RU_SERVER, domains: SMART_DNS_RU_DOMAINS, skipFallback: true, queryStrategy: "UseIPv4" },
@@ -1765,15 +1777,19 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
+  const whitelistMode = opts?.whitelistMode === true;
   const cleanDomains = [
     "geosite:category-ru", "domain:ru", "domain:xn--p1ai", "domain:su",
     "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tinkoff.ru", "domain:tbank.ru",
     "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:yandex.net",
     "domain:ya.ru", "domain:vk.com", "domain:vk.ru", "domain:rutube.ru", "domain:ok.ru", "domain:mail.ru",
+    "domain:nalog.ru", "domain:nalog.gov.ru", "domain:lkfl2.nalog.ru", "domain:lknpd.nalog.ru",
+    "domain:mos.ru", "domain:gov.ru", "domain:kaspersky.ru", "domain:avito.ru", "domain:ozon.ru", "domain:wildberries.ru",
+    "domain:mycdn.me", "domain:userapi.com", "domain:vk-cdn.net", "domain:okcdn.ru", "domain:okko.tv", "domain:dzen.ru",
   ];
   const outbounds: any[] = [];
   const proxyTags: string[] = [];
@@ -1838,12 +1854,13 @@ function buildBalancerConfig(
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
 
+  const fallbackTag = (opts?.fallbackToDirect || whitelistMode) ? "direct" : (proxyTags.includes("proxy-alwaysdata") ? "proxy-alwaysdata" : undefined);
   const config: any = {
     remarks: name,
     ps: name,
     log: { loglevel: "warning" },
     inbounds: [],
-    dns: buildSmartDnsConfig(),
+    dns: buildSmartDnsConfig({ preferRuDns: whitelistMode }),
     outbounds,
     observatory: {
       subjectSelector: proxyTags.length ? proxyTags : ["direct"],
@@ -1851,12 +1868,12 @@ function buildBalancerConfig(
       probeInterval: checkInterval,
     },
     routing: {
-      domainStrategy: "AsIs",
+      domainStrategy: whitelistMode ? "IPIfNonMatch" : "AsIs",
       balancers: proxyTags.length ? [{
         tag: "auto-balancer",
         selector: proxyTags,
         strategy: { type: "leastPing" },
-        ...(proxyTags.includes("proxy-alwaysdata") ? { fallbackTag: "proxy-alwaysdata" } : {}),
+        ...(fallbackTag ? { fallbackTag } : {}),
       }] : [],
       rules,
     },
@@ -2485,6 +2502,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       checkInterval: "45s",
       useZapretForOwn: true,
       alwaysdataPosition: "last",
+      whitelistMode: true,
+      fallbackToDirect: true,
     });
     pushCfg(wlCfg);
   }
