@@ -1621,7 +1621,7 @@ function buildTelegramOnlyXrayConfig(proxyLink: string, opts?: { expiredMode?: b
 
 // Smart-DNS: AI services resolve through Russian-safe DoH resolvers so ChatGPT/Gemini/Claude
 // stay reachable from a Russian IP without changing the exit country.
-import { SMART_DNS_AI_DOMAINS as _SMART_DNS_AI_DOMAINS, SMART_DNS_RU_DOMAINS as _SMART_DNS_RU_DOMAINS, SMART_DNS_AI_SERVERS as _SMART_DNS_AI_SERVERS, SMART_DNS_RU_SERVER as _SMART_DNS_RU_SERVER, buildSmartDnsConfig as _buildSmartDnsConfig } from "./src/subscription/smart_dns";
+import { SMART_DNS_AI_DOMAINS as _SMART_DNS_AI_DOMAINS, SMART_DNS_RU_DOMAINS as _SMART_DNS_RU_DOMAINS, SMART_DNS_AI_SERVERS as _SMART_DNS_AI_SERVERS, SMART_DNS_RU_SERVER as _SMART_DNS_RU_SERVER, buildSmartDnsConfig as _buildSmartDnsConfig } from "./src/subscription/smart_dns.ts";
 export const SMART_DNS_AI_DOMAINS = _SMART_DNS_AI_DOMAINS;
 export const SMART_DNS_RU_DOMAINS = _SMART_DNS_RU_DOMAINS;
 export const SMART_DNS_AI_SERVERS = _SMART_DNS_AI_SERVERS;
