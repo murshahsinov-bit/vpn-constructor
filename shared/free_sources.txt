@@ -8,8 +8,6 @@ igareck/vpn-configs-for-russia/BLACK_SS+All_RUS@codeberg	https://codeberg.org/ig
 # igareck/vpn-configs-for-russia (white lists for strict mobile / whitelist_nodes)
 igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt
 igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/Vless-Reality-White-Lists-Rus-Mobile.txt
-igareck/vpn-configs-for-russia/WHITE-CIDR-RU-checked	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt
-igareck/vpn-configs-for-russia/WHITE-CIDR-RU-checked@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/WHITE-CIDR-RU-checked.txt
 # kort0881/vpn-vless-configs-russia (actual VLESS/Reality subs)
 kort0881/vpn-vless-configs-russia/output-vless	https://raw.githubusercontent.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
 kort0881/vpn-vless-configs-russia/output-vless@githack	https://raw.githack.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
@@ -30,3 +28,5 @@ aviamastersgh/vpn-free-russia/ru_configs@jsdelivr	https://cdn.jsdelivr.net/gh/av
 # NullCoreDeveloper/v2whitelist (whitelist-oriented sources)
 NullCoreDeveloper/v2whitelist/RKP-white-hubmos	https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl
 NullCoreDeveloper/v2whitelist/CP-042-white	https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt
+
+gh:mrvcoder/V2rayCollector-mixed	https://raw.githubusercontent.com/mrvcoder/V2rayCollector/main/mixed_iran.txt
