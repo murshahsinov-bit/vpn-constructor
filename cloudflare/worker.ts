@@ -593,11 +593,20 @@ async function fetchSnapshotData(env: Env): Promise<any> {
   const cache = (globalThis as any).caches?.default;
   let resp = cache ? await cache.match(cacheKey) : null;
   if (!resp) {
-    resp = await fetch(url, { headers: { "user-agent": "taskovpn-edge/1.0" } });
-    if (!resp.ok) throw new Error(`snapshot fetch failed: ${resp.status}`);
-    const body = await resp.text();
-    resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${ttl}` } });
-    if (cache) await cache.put(cacheKey, resp.clone());
+    try {
+      resp = await fetch(url, { headers: { "user-agent": "taskovpn-edge/1.0" }, signal: AbortSignal.timeout(1500) } as any);
+      if (!resp.ok) throw new Error(`snapshot fetch failed: ${resp.status}`);
+      const body = await resp.text();
+      resp = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${ttl}` } });
+      if (cache) await cache.put(cacheKey, resp.clone());
+    } catch (e) {
+      // Fallback: serve stale cached copy (if any) or rethrow to caller fallback.
+      if (cache) {
+        const stale = await cache.match(cacheKey).catch(() => null);
+        if (stale) resp = stale;
+      }
+      if (!resp) throw e;
+    }
   }
   return JSON.parse(await resp.text());
 }
@@ -609,7 +618,7 @@ async function fetchQuickVlessKey(env: Env): Promise<{key:string, source:string}
   ];
   for (const url of urls) {
     try {
-      const r = await fetch(url, { cf: { cacheTtl: 300, cacheEverything: true } } as any);
+      const r = await fetch(url, { cf: { cacheTtl: 300, cacheEverything: true }, signal: AbortSignal.timeout(1500) } as any);
       if (!r.ok) continue;
       const j: any = await r.json();
       const links = Array.isArray(j?.links) ? j.links : [];
@@ -2102,7 +2111,7 @@ async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
   ];
   for (const u of mirrors) {
     try {
-      const r = await fetch(u, { signal: AbortSignal.timeout(4000), headers: { "user-agent": "tasko-worker/1.0" } });
+      const r = await fetch(u, { signal: AbortSignal.timeout(1500), headers: { "user-agent": "tasko-worker/1.0" } });
       if (!r.ok) continue;
       const t = (await r.text()).trim();
       if (!t || (!t.includes("vless://") && !t.includes("{"))) continue;
