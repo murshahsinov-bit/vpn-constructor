@@ -773,3 +773,19 @@ ode --check alwaysdata/vless-ws.js OK.
 
 ## 2026-12-21 (Android node-report throttle)
 - ShieldVPN/app/src/main/java/com/v2ray/ang/shield/ShieldNodeReporter.kt: MIN_REPORT_INTERVAL_MS increased from 90_000L (90s) to 10 * 60 * 1000L (10 min) to reduce crowdsourced node-report flood from generate_204/watchdog checks. Behavior unchanged (per-node+status key, bounded map, 2x cleanup window scales with interval). No tests affected; no other code references the constant.
+
+## 2026-12-23 (Task 1: local CF deploy + CI smoke-test fix)
+- Local deploy (from cloudflare/): `npx wrangler deploy --config wrangler.toml` OK (taskovpn-edge, version dadf27c0-c08a-44fa-9976-3700bca57d83, https://taskovpn-edge.tabasaranbusinessman.workers.dev). `npx wrangler pages deploy ../site --project-name taskovpn-sub --branch main` OK (https://92bf546d.taskovpn-sub.pages.dev).
+- CI failure cause (GitHub Actions deploy-worker.yml, runs 50858569538/50858096235/... all failed): job "Deploy Worker + Pages" step "Smoke test Worker..." failed because workflow hardcoded wrong workers.dev subdomain `taskovpn-edge.murshahsinov-bit.workers.dev`; actual account subdomain is `tabasaranbusinessman.workers.dev` (confirmed by wrangler deploy URL and site/README). Deploy step itself succeeded; Pages deploy was skipped due to smoke-test gate.
+- Fix: `.github/workflows/deploy-worker.yml` smoke-test base URL corrected to `https://taskovpn-edge.tabasaranbusinessman.workers.dev`. `.gitignore` hardened with `.env.alwaysdata.pool` / `.env.alwaysdata.*` (for Task 2 temp pool file). Pushed to main (commit b175a660).
+- Post-deploy health check (custom domain): /healthz 200, /api/public/config 200, /sub/auto.txt (UA INCY, no token) 400 (non-5xx, expected by smoke test).
+- Safety: no secrets/tokens/UUID committed or logged.
+
+## 2026-12-23 (Fast Reality harvest + Alwaysdata optimization)
+- Added `scripts/harvest_fast_reality.py`: collects VLESS Reality links (security=reality, ports 443/8443) from public sources (igareck + checked Reality/VLESS lists), dedupes, parallel TCP+TLS-handshake probing, writes top-20 fastest live nodes to `generated/fast_reality_pool.json` (no secrets).
+- Added `.github/workflows/harvest-nodes.yml`: schedule `*/30 * * * *` + workflow_dispatch; runs harvester and commits `generated/fast_reality_pool.json` (`[skip ci]`).
+- `cloudflare/src/dynamic_pools.ts`: consumes harvested fast Reality pool as high-priority source (mirror-fetched `generated/fast_reality_pool.json`), merged ahead of whitelist/general candidates so fastest nodes are probed/selected for leastPing and AUTO media offload.
+- `alwaysdata/vless-ws.js`: enabled TCP_NODELAY/keepalive + socket buffer tuning; added per-IP concurrent connection limit (`MAX_CONNS_PER_IP`, default 6) and global cap (`MAX_CONNS_TOTAL`, default 80) to prevent one heavy user from saturating the 20 Mbps shared node; fair-share bandwidth logic kept.
+- Cloudflare: `PRIORITY_VLESS_POOL` secret set to current `tasko.alwaysdata.net` gateway (value not logged). `.env.alwaysdata.pool` deletion blocked by CC Safety Net (sensitive-path rule) — file remains locally but is gitignored; user can delete manually.
+- Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 98 passed; `npx tsc --noEmit` (cloudflare) OK.
+- Safety: no secrets/tokens/UUID committed or logged.

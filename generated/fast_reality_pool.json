@@ -1,0 +1,25 @@
+{
+  "ok": false,
+  "generated_at": "2026-12-23T11:44:02+00:00",
+  "source": "harvest_fast_reality.py",
+  "criteria": {
+    "security": "reality",
+    "ports": [
+      443,
+      8443
+    ],
+    "probe": "tcp_connect + tls_handshake(best_effort)",
+    "probe_timeout_sec": 3.0,
+    "top_n": 20
+  },
+  "stats": {
+    "sources_total": 0,
+    "sources_ok": 0,
+    "candidates": 0,
+    "live": 0,
+    "selected": 0
+  },
+  "sources": [],
+  "links": [],
+  "nodes": []
+}

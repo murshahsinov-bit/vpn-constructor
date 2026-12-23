@@ -1,0 +1,48 @@
+name: Harvest fast Reality nodes
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: harvest-fast-reality
+  cancel-in-progress: true
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Harvest fast Reality nodes (top-20)
+        env:
+          HARVEST_TOP_N: "20"
+          HARVEST_PROBE_TIMEOUT: "3.0"
+          HARVEST_MAX_PER_SOURCE: "200"
+          HARVEST_MAX_WORKERS: "40"
+        run: python scripts/harvest_fast_reality.py
+
+      - name: Commit harvested pool
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add generated/fast_reality_pool.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Auto-harvest fast Reality nodes [skip ci]"
+          git pull --rebase origin main
+          git push origin main

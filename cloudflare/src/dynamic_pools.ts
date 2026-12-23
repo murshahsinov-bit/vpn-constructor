@@ -58,6 +58,11 @@ const GENERAL_FILES: Array<{ repo: string; path: string; limit: number }> = [
   { repo: "aviamastersgh/vpn-free-russia", path: "ru_configs.txt", limit: 40 },
 ];
 
+// High-priority harvested fast Reality pool (GitHub Actions, every 30 min).
+const HARVESTED_FAST_FILES: Array<{ repo: string; path: string; limit: number }> = [
+  { repo: "murshahsinov-bit/vpn-constructor", path: "generated/fast_reality_pool.json", limit: 30 },
+];
+
 const FLAG_RE = /\uD83C[\uDDE6-\uDDFF]\uD83C[\uDDE6-\uDDFF]/u;
 
 function flagToCode(flag: string): string | null {
@@ -486,18 +491,25 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     }
   }
 
+  const harvestedJobs = HARVESTED_FAST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
   const whitelistJobs = WHITELIST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
   const generalJobs = GENERAL_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
 
-  const [whitelistSettled, generalSettled] = await Promise.all([
+  const [harvestedSettled, whitelistSettled, generalSettled] = await Promise.all([
+    Promise.allSettled(harvestedJobs),
     Promise.allSettled(whitelistJobs),
     Promise.allSettled(generalJobs),
   ]);
 
   const sources: DynamicPoolsResult["sources"] = [];
+  const harvestedLinks: string[] = [];
   const whitelistLinks: string[] = [];
   const generalLinks: string[] = [];
 
+  for (const r of harvestedSettled) {
+    if (r.status === "fulfilled") { sources.push(r.value.source); harvestedLinks.push(...r.value.links); }
+    else { sources.push({ url: "harvested:unknown", ok: false, count: 0 }); }
+  }
   for (const r of whitelistSettled) {
     if (r.status === "fulfilled") { sources.push(r.value.source); whitelistLinks.push(...r.value.links); }
     else { sources.push({ url: "whitelist:unknown", ok: false, count: 0 }); }
@@ -507,9 +519,11 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     else { sources.push({ url: "general:unknown", ok: false, count: 0 }); }
   }
 
+  // Harvested fast Reality pool is highest priority (pre-probed by CI, freshest/fastest).
+  const harvestedUnique = preRankByLikelySpeed(uniqueLinks(harvestedLinks)).slice(0, 30);
   // Pre-rank by likely speed (port/Reality/TLS/SNI) so fastest candidates go first even before probing.
-  const whitelistUnique = preRankByLikelySpeed(uniqueLinks(whitelistLinks)).slice(0, 60);
-  const generalUnique = preRankByLikelySpeed(uniqueLinks(generalLinks)).slice(0, 500);
+  const whitelistUnique = preRankByLikelySpeed(uniqueLinks([...harvestedUnique, ...whitelistLinks])).slice(0, 80);
+  const generalUnique = preRankByLikelySpeed(uniqueLinks([...harvestedUnique, ...generalLinks])).slice(0, 500);
 
   // Probe top likely-fast unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
   const probeCandidates = preRankByLikelySpeed(uniqueLinks([...whitelistUnique, ...generalUnique])).slice(0, 30);

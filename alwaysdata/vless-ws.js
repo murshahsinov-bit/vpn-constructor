@@ -23,6 +23,10 @@ const WS_PATH = process.env.WS_PATH || '/ws';
 // no published Mbps bandwidth cap). Default is a conservative plan-based total budget.
 // Override via env TOTAL_BANDWIDTH_MBPS when a measured limit is available.
 const TOTAL_BANDWIDTH_MBPS = Math.max(1, Number(process.env.TOTAL_BANDWIDTH_MBPS || 20));
+// Per-user/per-IP fairness: one heavy downloader should not consume all bandwidth.
+const MAX_CONNS_PER_IP = Math.max(1, Number(process.env.MAX_CONNS_PER_IP || 6));
+const MAX_CONNS_TOTAL = Math.max(10, Number(process.env.MAX_CONNS_TOTAL || 80));
+const SOCKET_BUF_SIZE = Math.max(16 * 1024, Number(process.env.SOCKET_BUF_SIZE || 64 * 1024));
 // RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
 // Proxy target for /api/*,/sub/*,/connect/* RF fallback. Prefer custom Worker domain; keep workers.dev as manual override if needed.
 const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskonet.dpdns.org').replace(/\/+$/, '');
@@ -38,6 +42,32 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(UUID)
 const UUID_BUF = Buffer.from(UUID.replace(/-/g, ''), 'hex');
 
 let activeConnections = 0;
+const activeByIp = new Map();
+
+function clientIpFromReq(req, socket) {
+  const xf = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  const raw = xf || socket?.remoteAddress || 'unknown';
+  return String(raw).replace(/^::ffff:/i, '').trim() || 'unknown';
+}
+
+function takeIpSlot(ip) {
+  const n = (activeByIp.get(ip) || 0) + 1;
+  activeByIp.set(ip, n);
+  return n;
+}
+
+function releaseIpSlot(ip) {
+  const n = (activeByIp.get(ip) || 0) - 1;
+  if (n <= 0) activeByIp.delete(ip);
+  else activeByIp.set(ip, n);
+}
+
+function tuneSocket(sock) {
+  try { sock.setNoDelay(true); } catch (_) {}
+  try { sock.setKeepAlive(true, 30000); } catch (_) {}
+  try { if (typeof sock.setRecvBufferSize === 'function') sock.setRecvBufferSize(SOCKET_BUF_SIZE); } catch (_) {}
+  try { if (typeof sock.setSendBufferSize === 'function') sock.setSendBufferSize(SOCKET_BUF_SIZE); } catch (_) {}
+}
 
 function log(...args) { console.log(new Date().toISOString(), ...args); }
 
@@ -114,6 +144,7 @@ class WsConnection {
   constructor(socket, req) {
     this.socket = socket;
     this.req = req;
+    this.ip = clientIpFromReq(req, socket);
     this.buffer = Buffer.alloc(0);
     this.remote = null;
     this.handshakeDone = false;
@@ -129,12 +160,24 @@ class WsConnection {
     this.remoteQueueBytes = 0;
     this.flushTimer = null;
     this.counted = false;
+    this.ipCounted = false;
   }
 
   start() {
+    if (activeConnections >= MAX_CONNS_TOTAL) {
+      this.close('global-conn-limit');
+      return;
+    }
+    const ipN = takeIpSlot(this.ip);
+    this.ipCounted = true;
+    if (ipN > MAX_CONNS_PER_IP) {
+      this.close('per-ip-conn-limit');
+      return;
+    }
     activeConnections += 1;
     this.counted = true;
-    log('[vless-ws] active=', activeConnections, 'perClientBps=', perClientBytesPerSec());
+    tuneSocket(this.socket);
+    log('[vless-ws] active=', activeConnections, 'ip=', this.ip, 'ipConns=', ipN, 'perClientBps=', perClientBytesPerSec());
     this.socket.on('data', (chunk) => this.onData(chunk));
     this.socket.on('error', (e) => this.close('socket-error:' + e.message));
     this.socket.on('end', () => this.close('socket-end'));
@@ -303,6 +346,7 @@ class WsConnection {
     log('[vless-ws] connect', parsed.host + ':' + parsed.port);
     const remote = net.createConnection({ host: parsed.host, port: parsed.port });
     this.remote = remote;
+    tuneSocket(remote);
 
     remote.on('connect', () => {
       // VLESS response header: version + addons(0)
@@ -353,6 +397,7 @@ class WsConnection {
     this.closed = true;
     if (this.flushTimer) { try { clearTimeout(this.flushTimer); } catch (_) {} this.flushTimer = null; }
     if (this.counted) { this.counted = false; activeConnections = Math.max(0, activeConnections - 1); }
+    if (this.ipCounted) { this.ipCounted = false; releaseIpSlot(this.ip); }
     this.wsQueue = []; this.remoteQueue = []; this.wsQueueBytes = 0; this.remoteQueueBytes = 0;
     try { if (this.remote && !this.remote.destroyed) this.remote.destroy(); } catch (_) {}
     try { if (!this.socket.destroyed) this.socket.destroy(); } catch (_) {}
@@ -483,12 +528,14 @@ function proxyRelayWs(req, socket, head) {
     return;
   }
 
+  tuneSocket(socket);
   const upstream = tls.connect({
     host: relayHost,
     port: 443,
     servername: relayHost,
     rejectUnauthorized: true,
   }, () => {
+    tuneSocket(upstream);
     const headers = [
       `GET ${relayPath} HTTP/1.1`,
       `Host: ${relayHost}`,
