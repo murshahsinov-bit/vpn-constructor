@@ -79,7 +79,7 @@ vless://<UUID>@<gateway-3-host>:443?encryption=none&security=tls&type=ws&host=<g
 
 Notes:
 - Use the same `<UUID>` as `VLESS_UUID` configured on each gateway (or a per-gateway UUID if you operate them separately), but never commit real UUIDs.
-- For an extra Alwaysdata/Deno/Val.town gateway, deploy `alwaysdata/vless-ws.js` (Node/Alwaysdata) or `alwaysdata/vless-ws-deno.ts` (Deno Deploy / Val.town), set env `VLESS_UUID` (required) and optional `WS_PATH=/ws`, then add its `vless://` link to the pool.
+- To scale VLESS gateways, deploy `alwaysdata/vless-ws.js` on additional Alwaysdata accounts (Node.js site), set env `VLESS_UUID` (required) and optional `WS_PATH=/ws` (or pass `--uuid/--path` args), verify `/health` and WSS on each `<acc>.alwaysdata.net`, then add each `vless://` link to `PRIORITY_VLESS_POOL`.
 - Update the pool secret (value is the multiline/comma-separated list; command reads from stdin, no secret echoed):
 
 ```bash
