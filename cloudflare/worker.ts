@@ -2332,7 +2332,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   if (vlessOnly) {
     // INCY/iOS VLESS subscription: dynamic pools (CF cache 15m) + own Alwaysdata gateway.
-    const dynamicPools = await fetchDynamicCountryPools().catch(() => null);
+    const dynamicPools = await fetchDynamicCountryPools(undefined, { fast: true }).catch(() => null);
     let dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
     let dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
     try {
@@ -2446,7 +2446,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
-  const dynamicPoolsJson = await fetchDynamicCountryPools().catch(() => null);
+  const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: true }).catch(() => null);
   let dynWhitelistJson = Array.isArray(dynamicPoolsJson?.whitelist) ? (dynamicPoolsJson!.whitelist as string[]) : [];
   let dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
     ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
@@ -7574,6 +7574,8 @@ export default {
         if (!plmn) plmn = detected.plmn;
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__ios=${isIosIncy ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        // Cold cache: return fast (no live probing). Warm pools in background for next requests.
+        try { ctx?.waitUntil?.(warmDynamicPools(env)); } catch {}
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
           const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
@@ -7629,6 +7631,7 @@ export default {
         const mobileBadNetwork = !!detected.plmn;
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__op=${encodeURIComponent(detected.plmn || "")}`, { method: "GET" });
         const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        try { ctx?.waitUntil?.(warmDynamicPools(env)); } catch {}
         const bodyRaw = await buildAutoCompatFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body, {

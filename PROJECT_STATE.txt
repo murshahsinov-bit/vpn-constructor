@@ -804,3 +804,12 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Тесты обновлены: `tests/cf_worker_stage2_check.ts`, `tests/cf_worker_dynamic_nodes_check.ts` под новый порядок/имена.
 - Проверки: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` = 98 passed; `cd cloudflare && npx tsc --noEmit` OK.
 - Деплой/пуш: worker задеплоен, коммит запушен в main (см. git log).
+
+## 2026-12-23 hotfix: sub 500 + fast sub cache
+- Fixed prod 500 on `/sub/*` feed generation: `buildBalancerConfig` no longer references undefined module-scope `env` (uses `opts.cdnBridgeHost`), preventing ReferenceError on config build.
+- Added safe 500 diagnostics in top-level worker catch (`console.error` + redacted `debug`, no secrets).
+- `/sub/*` now uses fast dynamic-pool mode on cache miss (no live external probing/fetch in request path); request path triggers `warmDynamicPools` via `ctx.waitUntil`, cron still warms full pools.
+- Cleanup: removed temp root files (`tmp_release_build.log`, `tmp_snapshot_run.log`, `tmp_snapshot_run2.log`, `_tmp_append_ps.py`).
+- Checks: `npx tsc --noEmit` OK, `pytest tests -q` 98 passed, `scripts/check_text_hygiene.py` OK, `node --check` for `site/`+`alwaysdata/` JS OK.
+- Deploy: worker `taskovpn-edge` version `b25dbb7c-1b39-42ef-b733-7b0bf7602db7`; Pages `taskovpn-sub` deployed (`https://f8042715.taskovpn-sub.pages.dev`).
+- Note: `.env.alwaysdata.pool` deletion blocked by local safety net (sensitive-path rule); file remains gitignored locally and must be removed manually.

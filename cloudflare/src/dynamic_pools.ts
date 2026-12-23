@@ -475,7 +475,8 @@ function buildCountryPools(
   return arr.map(({ _best, _count, ...rest }: any) => rest as DynamicCountryPool);
 }
 
-export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicPoolsResult> {
+export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: boolean }): Promise<DynamicPoolsResult> {
+  const fast = opts?.fast === true;
   try {
   const cache = (caches as any)?.default;
   if (cache) {
@@ -489,6 +490,12 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx): Promise<DynamicP
     } catch {
       // ignore cache read errors
     }
+  }
+
+  // Fast mode (user-facing /sub): never block on external fetch/probing on cold cache.
+  // Return empty pools; caller should warm in background (cron/waitUntil).
+  if (fast) {
+    return { ok: true, cache: "MISS", fetchedAt: new Date().toISOString(), whitelist: [], countries: [], allLiveLinks: [], sources: [] };
   }
 
   const harvestedJobs = HARVESTED_FAST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
