@@ -829,3 +829,13 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Fix: removed hot-path network/D1 snapshot awaits; buildIncyFeed now uses env/custom + bundled seeded dynamic pools (fast, no network) and env emergency only (paid-gated). Added reserve fallback from seeded pool so Reserve profile is always present.
 - Local bench (tsx, buildIncyFeed, seeded cold path): ~26ms, 9 profiles (Auto, Whitelist, countries, Reserve). tsc --noEmit OK, pytest 98 passed.
 - Deployed worker taskovpn-edge version 98b409de-31eb-4eb3-a99d-3dbb9de7db91.
+
+
+## 2026-12-23 hotfix: feed JSON array (fix "only 1 AUTO profile")
+- Root cause of user symptom ("импортируется только 1 сервер АВТО"): `buildIncyFeed` returned NDJSON (configs joined by \n) but clients (INCY/v2rayNG) parse subscription body as a single JSON value => only first profile (Auto) was imported.
+- Fix: `cloudflare/worker.ts` buildIncyFeed now returns a single JSON array (`JSON.stringify(configs.map(JSON.parse))`) so all profiles are imported. Comment updated.
+- Tests updated for JSON-array/NDJSON tolerant parsing: `tests/cf_worker_dynamic_nodes_check.ts`, `tests/cf_worker_stage2_check.ts`.
+- Checks: `python -m pytest tests -q` (98 passed), `cd cloudflare && npx tsc --noEmit`, `python scripts/check_text_hygiene.py` OK, `npx tsx tests/cf_worker_stage2_check.ts` OK, `npx tsx tests/cf_worker_dynamic_nodes_check.ts` OK.
+- Deploy: worker `taskovpn-edge` version `3ca3bd00-c835-4c01-a9e6-4d38dab01ef1`; Pages `taskovpn-sub` https://1a10a0ed.taskovpn-sub.pages.dev.
+- Live: /healthz 200, /api/public/config 200, /api/v1/feed?token=INVALID 401 (instant). Valid-token live request not re-run from this machine (no token; D1 query tooling returned API error / no safe extraction) but local buildIncyFeed (same code) returns JSON array with 9 profiles (Auto, White list, 6 countries, Reserve) in ~26ms.
+- Note: RF "timeout" on old /sub/ links is TSPU path signature block; masked default links are /api/v1/feed?token=... (already deployed earlier). Existing clients with old saved /sub/ links must re-import new link.

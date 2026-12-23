@@ -102,7 +102,12 @@ async function main() {
       }),
     });
     const incy = await buildIncyFeed(env as any, "tokentest", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
-    const lines = incy.trim().split(/\r?\n/).filter(Boolean);
+    const parseProfiles = (raw: string) => {
+      const t = String(raw || "").trim();
+      if (t.startsWith("[")) { try { return (JSON.parse(t) as any[]).map((x: any) => JSON.stringify(x)); } catch {} }
+      return t.split(/\r?\n/).filter(Boolean);
+    };
+    const lines = parseProfiles(incy);
     assert.ok(lines.length >= 2, `expected >=2 profiles, got ${lines.length}: ${incy}`);
 
     // Profile 1: ⚡ Авто · Лучший сервер (JSON, leastPing balancer)
@@ -283,7 +288,12 @@ async function main() {
   {
     const { env } = envWith({});
     const feed = await buildIncyFeed(env as any, "coldcachetoken", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
-    const lines = feed.trim().split(/\r?\n/).filter(Boolean);
+    const parseProfiles = (raw: string) => {
+      const t = String(raw || "").trim();
+      if (t.startsWith("[")) { try { return (JSON.parse(t) as any[]).map((x: any) => JSON.stringify(x)); } catch {} }
+      return t.split(/\r?\n/).filter(Boolean);
+    };
+    const lines = parseProfiles(feed);
     assert.ok(lines.length > 5, `expected >5 profiles on cold cache, got ${lines.length}`);
     const names = lines.map((ln: string) => {
       if (!ln.startsWith("{")) return ln;

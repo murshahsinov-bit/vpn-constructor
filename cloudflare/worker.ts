@@ -2660,8 +2660,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (fb) return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резервный", fb))]);
   }
 
-  // One JSON config per line (one element = one INCY server line/profile)
-  return configs.map((s) => JSON.stringify(JSON.parse(s))).join("\n");
+  // JSON array of Xray configs (one element = one INCY server line/profile).
+  // Must be a single parseable JSON value so INCY/v2rayNG import all profiles (not just the first).
+  return JSON.stringify(configs.map((s) => JSON.parse(s)));
 }
 
 export async function buildAutoCompatFeed(env: Env, token: string, opts?: { paid?: boolean; operator?: string; mobileBadNetwork?: boolean }): Promise<string> {

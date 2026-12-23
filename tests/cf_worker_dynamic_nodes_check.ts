@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+
+const parseP = (raw: any) => { const t=String(raw||'').trim(); if(t.startsWith('[')){ try { return (JSON.parse(t) as any[]).map((x:any)=>JSON.stringify(x)); } catch{} } return t.split(/\n+/).filter(Boolean); };
 import worker, {
   buildIncyFeed,
   buildAutoCompatFeed,
@@ -108,11 +110,11 @@ async function testIncyPriority() {
   await withSnapshot([TCP_REALITY(1), TCP_REALITY(2), TCP_REALITY(3), TCP_REALITY(4), TCP_REALITY(5)], async () => {
     // Problem 7: emergency is paid/verified only and in Reserve profile (4th). Trial must not get it.
     const trialBody = await buildIncyFeed(env, "token-1", "", { paid: false });
-    const trialLines = trialBody.trim().split(/\n+/).filter(Boolean);
+    const trialLines = parseP(trialBody);
     assert.ok(!trialLines.some(l => l.includes("emergency.example.com")), "trial must not receive emergency bridge");
 
     const body = await buildIncyFeed(env, "token-1", "", { paid: true });
-    const lines = body.trim().split(/\n+/);
+    const lines = parseP(body);
     assert.ok(lines.length >= 2, "incy must return nodes");
     assert.ok(lines.some(l => l.includes("custom.example.com")), "custom node should be present");
     // Reserve is strictly last profile and may contain emergency for paid users.
@@ -132,7 +134,7 @@ async function testAutoHappPriority() {
   await withSnapshot([WS_VLESS(1), WS_VLESS(2)], async () => {
     // Problem 7: emergency only for paid/verified users, never for trial.
     const trialBody = await buildAutoCompatFeed(env, "token-1", { paid: false });
-    const trialLines = trialBody.trim().split(/\n+/).filter(Boolean);
+    const trialLines = parseP(trialBody);
     assert.ok(!trialLines.some(l => l.includes("emergency.example.com")), "trial must not receive emergency bridge");
 
     const body = await buildAutoCompatFeed(env, "token-1", { paid: true });
