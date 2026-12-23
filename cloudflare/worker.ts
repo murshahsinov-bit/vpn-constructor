@@ -1761,7 +1761,8 @@ function buildBalancerConfig(
     const key = raw.split("#")[0];
     if (!key || seen.has(key)) return;
     seen.add(key);
-    const useZapret = !!(isOwn && opts?.useZapretForOwn);
+    // Aggressive fragmentation for own Alwaysdata links when requested, and for all links in whitelist mode.
+    const useZapret = !!(isOwn && opts?.useZapretForOwn) || (whitelistMode && !isOwn);
     const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
     if (ob) { outbounds.push(ob); proxyTags.push(tag); }
   };
@@ -2361,11 +2362,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       out.push(renameLink(raw, name));
     };
 
-    // 1) ⚡ АВТО (Alwaysdata)
+    // 1) ⚡ Авто · Лучший сервер (Alwaysdata priority gateway)
     if (alwaysBase) {
       const auto = isOwnAlwaysdataLink(alwaysBase)
-        ? makeVlessVariant(alwaysBase, "⚡ АВТО (Alwaysdata)", { fp: "ios", alpn: "http/1.1", path: qPath(alwaysBase, "/ws?mode=auto") })
-        : renameLink(alwaysBase, "⚡ АВТО (Alwaysdata)");
+        ? makeVlessVariant(alwaysBase, "⚡ Авто · Лучший сервер", { fp: "ios", alpn: "http/1.1", path: qPath(alwaysBase, "/ws?mode=auto") })
+        : renameLink(alwaysBase, "⚡ Авто · Лучший сервер");
       out.push(applyCdnBridge(auto));
       seenOut.add(auto.split("#")[0]);
     }
@@ -2404,10 +2405,28 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       }
     }
 
-    // 4) 🐢 Резерв (bottom) - direct dedicated Alwaysdata gateway
-    if (alwaysBase) {
-      const reserve = makeVlessVariant(alwaysBase, "🐢 Резерв", { fp: "ios", alpn: "http/1.1", path: qPath(alwaysBase, "/ws?mode=reserve") });
-      out.push(applyCdnBridge(reserve));
+    // 4) 🐢 Резервный (strictly last) — unknown-country nodes + spare bridges. NEVER use tasko.alwaysdata.net.
+    {
+      const unknown: string[] = [];
+      for (const c of (dynCountries as any[])) {
+        const code = String(c?.code || "").toUpperCase();
+        const nameRu = String(c?.nameRu || "").toLowerCase();
+        const isUnknown = code === "ZZ" || nameRu.includes("друг");
+        if (!isUnknown) continue;
+        for (const l of (Array.isArray(c?.links) ? c.links : [])) {
+          const raw = String(l || "").trim();
+          if (raw.startsWith("vless://")) unknown.push(raw);
+        }
+      }
+      let rn = 0;
+      for (const l of unknown) {
+        rn += 1;
+        pushVless(l, `🐢 Резервный · ${rn}`);
+        if (rn >= 20) break;
+      }
+      // Spare bridge (non-Alwaysdata) if available.
+      const bridge = emergencyNorm && !isOwnAlwaysdataLink(emergencyNorm) ? emergencyNorm : "";
+      if (bridge) pushVless(bridge, "🐢 Резервный · мост");
     }
 
     // Fallback: if dynamic pools were empty, keep old snapshot whitelist as backup
@@ -2451,7 +2470,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
   } catch {}
 
-  // Keep ALL live nodes in AUTO pool (including unknown ZZ), but do not create a separate "Другие/ZZ" profile line.
+  // Collect all live country links (including unknown ZZ) for AUTO pool.
   const allCountryLinks: string[] = Array.isArray((dynamicPoolsJson as any)?.allLiveLinks)
     ? ((dynamicPoolsJson as any).allLiveLinks as string[]).filter((l: any) => isSecureVlessLink(String(l || "")))
     : [];
@@ -2463,7 +2482,20 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       }
     }
   }
+  // Unknown-country (ZZ / "Другие") links: do NOT create a country profile, but keep for AUTO and for final Reserve.
+  const unknownCountryLinks: string[] = [];
+  for (const c of dynCountriesJson as any[]) {
+    const code = String(c?.code || "").toUpperCase();
+    const nameRu = String(c?.nameRu || "").toLowerCase();
+    const isUnknown = code === "ZZ" || nameRu.includes("друг");
+    if (!isUnknown) continue;
+    for (const l of (Array.isArray(c?.links) ? c.links : [])) {
+      const s = String(l || "").trim();
+      if (isSecureVlessLink(s)) unknownCountryLinks.push(s);
+    }
+  }
 
+  // Auto should prefer our own Alwaysdata/priority gateway; fall back to other working gateway (non-alwaysdata) if none configured.
   const alwaysPrimary = alwaysdataFallback || emergencyNorm || directGateway || workingGateway || "";
   const configs: string[] = [];
   const pushCfg = (cfg: string) => {
@@ -2472,46 +2504,37 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (s.startsWith("{") && s.endsWith("}")) configs.push(s);
   };
 
-  // 1) ⚡ АВТО — ONLY our dedicated Alwaysdata gateway (fast/stable ~200-220ms). No external public nodes.
+  // 1) ⚡ Авто · Лучший сервер — ALL working nodes of ALL countries + priority Alwaysdata (tasko.alwaysdata.net), leastPing.
   {
     const ownReserve: string[] = [];
-    const ownSeen = new Set<string>();
+    const ownSeen2 = new Set<string>();
     const pushOwnReserve = (l: string) => {
       const raw = String(l || "").trim();
-      if (!raw.startsWith("vless://")) return;
+      if (!isSecureVlessLink(raw)) return;
       const k = raw.split("#")[0];
-      if (!k || ownSeen.has(k)) return;
+      if (!k || ownSeen2.has(k)) return;
       if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) return;
-      ownSeen.add(k);
+      ownSeen2.add(k);
       ownReserve.push(raw);
     };
+    // Priority pool (includes tasko.alwaysdata.net) participates in AUTO.
     for (const l of priorityPool) pushOwnReserve(l);
     for (const l of custom) pushOwnReserve(l);
     for (const l of dynamic) pushOwnReserve(l);
     for (const l of snapshotTcp.map((x) => x.link)) pushOwnReserve(l);
-    if (ownReserve.length > 20) ownReserve.length = 20;
-    // Add best public Reality/TLS nodes ONLY for heavy media offload (leastPing), saves Alwaysdata bandwidth.
-    const mediaReserve: string[] = [];
-    const demotedSet = await loadDemotedNodeSet(env).catch(() => new Set<string>());
-    const isBadDynamic = (link: string): boolean => {
-      const raw = String(link || "").split("#")[0];
-      if (!raw) return true;
-      if (demotedSet.has(raw)) return true;
-      try { const u = new URL(raw); const host = (u.hostname || "").toLowerCase(); if (host && demotedSet.has(host)) return true; } catch {}
-      return false;
-    };
-    for (const l of [...(allCountryLinks || []), ...(dynWhitelistJson || [])]) {
+    // All working nodes of ALL countries (including unknown ZZ) for leastPing selection.
+    const countryAll: string[] = [];
+    const countrySeen = new Set<string>(ownReserve.map(x => x.split('#')[0]));
+    if (alwaysPrimary) countrySeen.add(alwaysPrimary.split('#')[0]);
+    for (const l of allCountryLinks) {
       const raw = String(l || "").trim();
       if (!isSecureVlessLink(raw)) continue;
-      if (isBadDynamic(raw)) continue;
-      const k = raw.split("#")[0];
-      if (!k) continue;
-      if (ownReserve.some(x => x.split("#")[0] === k) || mediaReserve.some(x => x.split("#")[0] === k)) continue;
-      try { const u = new URL(raw); const port = String(u.port || "443"); if (port !== "443" && port !== "8443") continue; } catch { continue; }
-      mediaReserve.push(raw);
-      if (mediaReserve.length >= 12) break;
+      const k = raw.split('#')[0];
+      if (!k || countrySeen.has(k)) continue;
+      countrySeen.add(k);
+      countryAll.push(raw);
     }
-    const autoPrimaryLink = alwaysPrimary || emergencyNorm || directGateway || workingGateway || "";
+    const autoPrimaryLink = alwaysPrimary || "";
     const heavyMediaDomains = [
       "domain:googlevideo.com", "domain:ytimg.com",
       "domain:yt3.ggpht.com", "domain:ggpht.com", "domain:youtu.be",
@@ -2520,7 +2543,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       "domain:nflxvideo.net", "domain:nflximg.net",
       "domain:scdn.co",
     ];
-    const autoCfg = buildBalancerConfig("\u26A1 Auto \u00B7 \u041F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442", [...ownReserve, ...mediaReserve], {
+    const autoCfg = buildBalancerConfig("⚡ Авто · Лучший сервер", [...ownReserve, ...countryAll], {
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       checkInterval: "45s",
@@ -2528,13 +2551,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       alwaysdataPosition: "first",
       preferAlwaysdataDirect: true,
       mediaDomainsViaBalancer: heavyMediaDomains,
-      // Include primary for contract/latency selection, plus public media nodes.
-      balancerSelector: ["tasko-proxy", ...mediaReserve.map((_, i) => `node-${ownReserve.length + i + 1}`)],
+      // Prefer Alwaysdata for messengers/AI/default; media goes to leastPing balancer across all nodes.
+      balancerSelector: ["tasko-proxy", ...ownReserve.map((_, i) => `node-${i + 1}`), ...countryAll.map((_, i) => `node-${ownReserve.length + i + 1}`)].filter(Boolean),
     });
     pushCfg(autoCfg);
   }
 
-  // 2) ⚪ Белые списки (РФ → Мир) — one line, leastPing over all whitelist nodes, Alwaysdata fallback to avoid n/a
+  // 2) ⚪ Белый список (Мобильный интернет / жёсткие ограничения) — only verified whitelist nodes (443/8443), leastPing, aggressive fragmentation.
   {
     const wlSniPreferred = (link: string): number => {
       try {
@@ -2556,8 +2579,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       .map((l) => ({ l: String(l||""), s: wlSniPreferred(String(l||"")) }))
       .filter((x) => x.s >= 0) // strict: only 443/8443 for white-lists mode
       .sort((a,b) => b.s - a.s)
-      .map((x) => x.l)
-      .slice(0, 15);
+      .map((x) => x.l);
     if (wlLinks.length === 0) {
       const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
       wlLinks = wlSnap
@@ -2566,23 +2588,20 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         .map((l) => ({ l, s: wlSniPreferred(l) }))
         .filter((x) => x.s >= 0)
         .sort((a,b) => b.s - a.s)
-        .map((x) => x.l)
-        .slice(0, 15);
+        .map((x) => x.l);
     }
-    const wlCfg = buildBalancerConfig("⚪ Белые списки (Мобильный режим)", wlLinks, {
-      includeAlwaysdata: alwaysPrimary || null,
+    const wlCfg = buildBalancerConfig("⚪ Белый список (Мобильный интернет / жёсткие ограничения)", wlLinks, {
+      includeAlwaysdata: null,
       ruDirect: true,
       checkInterval: "45s",
-      useZapretForOwn: true,
-      alwaysdataPosition: "last",
+      useZapretForOwn: false,
       whitelistMode: true,
       fallbackToDirect: true,
     });
     pushCfg(wlCfg);
   }
 
-  // 3) All real countries (no ZZ/Другие), no top-6 limit. One line per country with leastPing inside.
-  // Nodes inside each country are already probed+sorted by latency in dynamic_pools; Alwaysdata is fallback.
+  // 3) All real countries (no ZZ/Другие), no artificial limit. One profile per country, leastPing inside country.
   {
     const realCountries = dynCountriesJson
       .filter((c) => {
@@ -2612,21 +2631,51 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
   }
 
-  // 4) 🐢 Резерв — direct dedicated Alwaysdata gateway (bottom)
+  // 4) 🐢 Резервный — strictly last. Unknown-country nodes + spare bridges. NEVER use tasko.alwaysdata.net.
   {
-    const reserveBaseNoEmergency = alwaysPrimary || directGateway || workingGateway || fastNode || "";
-    const useBase = reserveBaseNoEmergency || (isPaid ? emergencyNorm : "");
-    if (useBase) pushCfg(buildDirectGatewayConfig("🐢 Резервный путь (Cloudflare)", useBase));
+    const reserveLinks: string[] = [];
+    const reserveSeen = new Set<string>();
+    const pushReserve = (l: string) => {
+      const raw = String(l || "").trim();
+      if (!raw.startsWith("vless://")) return;
+      const k = raw.split('#')[0];
+      if (!k || reserveSeen.has(k)) return;
+      // Never include Alwaysdata in Reserve.
+      if (isOwnAlwaysdataLink(raw)) return;
+      reserveSeen.add(k);
+      reserveLinks.push(raw);
+    };
+    // Unidentified-country nodes go to Reserve (not to a "Другие" profile).
+    for (const l of unknownCountryLinks) pushReserve(l);
+    // Spare bridges: WARP + emergency CF links + reserve public nodes.
+    if (warp) pushReserve(warp);
+    if (emergencyNorm && !isOwnAlwaysdataLink(emergencyNorm)) pushReserve(emergencyNorm);
+    for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
+      const norm = hardenVless(bridge, reserveLinks.length, rotateFp, operatorFragment);
+      if (norm) pushReserve(norm);
+    }
+    // Extra reserve public nodes (not alwaysdata).
+    for (const l of [...(snapshotPreferredFiltered || []), ...(ownPreferred || [])]) {
+      if (reserveLinks.length >= 40) break;
+      const raw = String(l || "").trim();
+      if (!isSecureVlessLink(raw)) continue;
+      pushReserve(raw);
+    }
+    if (reserveLinks.length > 0) {
+      const reserveCfg = buildBalancerConfig("🐢 Резервный", reserveLinks, {
+        includeAlwaysdata: null,
+        ruDirect: true,
+        checkInterval: "60s",
+        useZapretForOwn: false,
+        fallbackToDirect: true,
+      });
+      pushCfg(reserveCfg);
+    }
   }
 
-  // Emergency bridge for paid/verified users only (critical safety net). Never for trial.
-  if (isPaid && emergencyNorm) {
-    pushCfg(buildDirectGatewayConfig("🐢 Резервный мост (Emergency)", emergencyNorm));
-  }
-
-  if (configs.length === 0 && (alwaysPrimary || (isPaid ? emergencyNorm : ""))) {
-    const fb = alwaysPrimary || (isPaid ? emergencyNorm : "");
-    if (fb) return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резервный путь (Cloudflare)", fb))]);
+  if (configs.length === 0 && (isPaid ? emergencyNorm : "")) {
+    const fb = isPaid ? emergencyNorm : "";
+    if (fb) return JSON.stringify([JSON.parse(buildDirectGatewayConfig("🐢 Резервный", fb))]);
   }
 
   // One JSON config per line (one element = one INCY server line/profile)
@@ -3124,7 +3173,20 @@ small{color:rgba(232,237,246,.6)}
 
 async function ensureTrialAbuseTables(db: D1Database): Promise<void> {
   await db.prepare(`CREATE TABLE IF NOT EXISTS trials (device_id TEXT PRIMARY KEY, subnet_hash TEXT, token_fp TEXT, created_at INTEGER, expires_at INTEGER, plan TEXT)`).run().catch(() => null);
+  // Legacy schema migration (old trials table may miss columns)
+  await db.prepare(`ALTER TABLE trials ADD COLUMN subnet_hash TEXT`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trials ADD COLUMN token_fp TEXT`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trials ADD COLUMN created_at INTEGER`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trials ADD COLUMN expires_at INTEGER`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trials ADD COLUMN plan TEXT`).run().catch(() => null);
   await db.prepare(`CREATE TABLE IF NOT EXISTS trial_claims (claim_key TEXT PRIMARY KEY, tg_id TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL DEFAULT '', subnet_hash TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'trial', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL DEFAULT 0)`).run().catch(() => null);
+  // Legacy schema migration (old trial_claims table may miss columns)
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN tg_id TEXT NOT NULL DEFAULT ''`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN subnet_hash TEXT NOT NULL DEFAULT ''`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN kind TEXT NOT NULL DEFAULT 'trial'`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0`).run().catch(() => null);
+  await db.prepare(`ALTER TABLE trial_claims ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`).run().catch(() => null);
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_claims_tg ON trial_claims(tg_id, kind)`).run().catch(() => null);
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_claims_device ON trial_claims(device_id, kind)`).run().catch(() => null);
 }
@@ -3165,24 +3227,36 @@ async function handleTrial(req: Request, env: Env, ctx?: ExecutionContext): Prom
   const now = Math.floor(Date.now()/1000);
   const tgId = String(body?.tg_id || body?.telegram_id || body?.user_id || "").trim();
   await ensureTrialAbuseTables(db);
-  // #8 anti-abuse
+  // #8 anti-abuse (schema-tolerant: legacy D1 tables may miss columns)
   if (tgId) {
-    const byPair = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND device_id=?2 AND kind='trial' LIMIT 1").bind(tgId, deviceId).first<any>();
-    if (byPair) return json(409, { ok:false, error: "trial_already_used", message: "Trial already used for this Telegram account and device." }, origin);
-    const byTg = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind IN ('trial','trial_tg') LIMIT 1").bind(tgId).first<any>();
-    if (byTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
-    const byDevice = await db.prepare("SELECT claim_key FROM trial_claims WHERE device_id=?1 AND kind IN ('trial','trial_device') LIMIT 1").bind(deviceId).first<any>();
-    if (byDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
+    try {
+      const byPair = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND device_id=?2 AND kind='trial' LIMIT 1").bind(tgId, deviceId).first<any>();
+      if (byPair) return json(409, { ok:false, error: "trial_already_used", message: "Trial already used for this Telegram account and device." }, origin);
+      const byTg = await db.prepare("SELECT claim_key FROM trial_claims WHERE tg_id=?1 AND kind IN ('trial','trial_tg') LIMIT 1").bind(tgId).first<any>();
+      if (byTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
+      const byDevice = await db.prepare("SELECT claim_key FROM trial_claims WHERE device_id=?1 AND kind IN ('trial','trial_device') LIMIT 1").bind(deviceId).first<any>();
+      if (byDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
+    } catch {
+      // fallback to legacy checks below
+    }
     // Legacy fallback: old records without trial_claims rows.
-    const legacyDevice = await db.prepare("SELECT token_fp FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<any>();
-    if (legacyDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
-    const legacyTg = await db.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND plan='trial' LIMIT 1").bind(tgId).first<any>();
-    if (legacyTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
+    try {
+      const legacyDevice = await db.prepare("SELECT token_fp FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<any>();
+      if (legacyDevice) return json(409, { ok:false, error: "trial_already_used_device", message: "Trial already used on this device." }, origin);
+    } catch {}
+    try {
+      const legacyTg = await db.prepare("SELECT license_key FROM bot_licenses WHERE user_id=?1 AND plan='trial' LIMIT 1").bind(tgId).first<any>();
+      if (legacyTg) return json(409, { ok:false, error: "trial_already_used_tg", message: "Trial already used for this Telegram account." }, origin);
+    } catch {}
   } else {
-    const existing = await db.prepare("SELECT token_fp, expires_at FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<{token_fp:string,expires_at:number}>();
-  if (existing) return json(409, { ok:false, error: "trial_already_used", message: "Пробный период уже был использован на этом устройстве." }, origin);
-  const ipCount = await db.prepare("SELECT COUNT(*) as c FROM trials WHERE subnet_hash=?1 AND created_at>=?2").bind(subnetHash, now-86400).first<{c:number}>();
-  if (Number(ipCount?.c||0) >= 2) return json(429, { ok:false, error:"trial_ip_limit", message:"С этого IP уже выдано слишком много пробных периодов." }, origin);
+    try {
+      const existing = await db.prepare("SELECT token_fp, expires_at FROM trials WHERE device_id=?1 LIMIT 1").bind(deviceId).first<{token_fp:string,expires_at:number}>();
+      if (existing) return json(409, { ok:false, error: "trial_already_used", message: "Пробный период уже был использован на этом устройстве." }, origin);
+    } catch {}
+    try {
+      const ipCount = await db.prepare("SELECT COUNT(*) as c FROM trials WHERE subnet_hash=?1 AND created_at>=?2").bind(subnetHash, now-86400).first<{c:number}>();
+      if (Number(ipCount?.c||0) >= 2) return json(429, { ok:false, error:"trial_ip_limit", message:"С этого IP уже выдано слишком много пробных периодов." }, origin);
+    } catch {}
   }
   const subId = crypto.randomUUID().replace(/-/g,"").slice(0,16);
   const payload: Svs1Payload = { v:1, sub: subId, plan, dev: String(body?.device || "any"), iat: now, exp: now + days*86400 };

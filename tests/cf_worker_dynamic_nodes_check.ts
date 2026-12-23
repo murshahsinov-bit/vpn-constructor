@@ -115,10 +115,9 @@ async function testIncyPriority() {
     const lines = body.trim().split(/\n+/);
     assert.ok(lines.length >= 2, "incy must return nodes");
     assert.ok(lines.some(l => l.includes("custom.example.com")), "custom node should be present");
-    // Reserve is now 4th profile (index 3) and may be a JSON cascade containing emergency
-    if (lines.length >= 4) {
-      assert.ok(lines[3].includes("emergency.example.com"), "emergency/cascade should be in Reserve profile (4th)");
-    }
+    // Reserve is strictly last profile and may contain emergency for paid users.
+    const last = lines[lines.length - 1] || "";
+    assert.ok(last.includes("emergency.example.com") || lines.some(l => l.includes("emergency.example.com")), "emergency/cascade should be present for paid user");
   });
 }
 

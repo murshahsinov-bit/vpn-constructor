@@ -619,7 +619,8 @@ ode --check alwaysdata/vless-ws.js OK.
 
 ## Update 2026-12-20 (igareck mirrors + 3 profiles)
 - Parser: scripts/build_free_snapshot.py + scripts/xray_http_validate.py fetch igareck/vpn-configs-for-russia via 4 mirrors cascade (GitHub->Codeberg->GitLab->raw.githack) for general pool (BLACK_VLESS_RUS_mobile.txt, BLACK_SS+All_RUS.txt) and whitelist (Vless-Reality-White-Lists-Rus-Mobile.txt, WHITE-CIDR-RU-checked.txt). Whitelist nodes stored as whitelist_nodes in generated/free_snapshot.json.
-- Source stats: generated/source_stats.json ranks sources by desc f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
+- Source stats: generated/source_stats.json ranks sources by desc 
+f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Subscription profiles (exactly 3): ⚡ Auto · Приоритет (all-in-one, tlshello 1-3/10-20ms + iOS fp, RU direct, TG/AI/video via gateway+Smart-DNS), ⚪ Белые списки (Мобильный режим) (whitelist_nodes for strict mobile restrictions), 🐢 Резервный путь (WARP/reserve fallback).
 - Bot/webapp/site descriptions updated to explain 3 modes (Auto always, White lists on strict mobile restrictions).
 - Checks: python -m py_compile ok; python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK; npx tsc --noEmit (cloudflare) OK.
@@ -789,3 +790,17 @@ ode --check alwaysdata/vless-ws.js OK.
 - Cloudflare: `PRIORITY_VLESS_POOL` secret set to current `tasko.alwaysdata.net` gateway (value not logged). `.env.alwaysdata.pool` deletion blocked by CC Safety Net (sensitive-path rule) — file remains locally but is gitignored; user can delete manually.
 - Checks: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` => 98 passed; `npx tsc --noEmit` (cloudflare) OK.
 - Safety: no secrets/tokens/UUID committed or logged.
+
+﻿## 2026-12-23 — Hotfix 500 / trial Mini App + строгий порядок профилей подписки (INCY/JSON)
+- Диагностика: локальный wrangler dev показал, что `/api/trial` без LICENSE_SECRET даёт 503 (не 500). Живые `/api/public/config` (200), `/api/webapp/auth|profile` с невалидным initData (401), `/sub/auto.txt?token=INVALID` (401) — 500 не воспроизведён на публичных безопасных кейсах. Основная вероятная причина 500 при реальном trial — несовпадение схемы D1 (старые таблицы `trials`/`trial_claims` без колонок) при INSERT/SELECT.
+- `cloudflare/worker.ts` (handleTrial/ensureTrialAbuseTables): добавлена schema-tolerant миграция (`ALTER TABLE ... ADD COLUMN` для trials/trial_claims) + try/catch вокруг anti-abuse SELECT/legacy проверок и IP-limit, чтобы старые D1-схемы не давали 500; новый пользователь без записи в bot_users может активировать trial (handler не зависит от bot_users).
+- `cloudflare/worker.ts` (buildIncyFeed, JSON-профили): перестроен порядок строго:
+  1) `⚡ Авто · Лучший сервер` — balancer leastPing (urlTest) со всеми рабочими узлами всех стран + priority Alwaysdata (tasko.alwaysdata.net); split-routing: РФ напрямую, тяжёлые медиа через leastPing по всем узлам, мессенджеры/AI/дефолт через priority Alwaysdata.
+  2) `⚪ Белый список (Мобильный интернет / жёсткие ограничения)` — только whitelist 443/8443 (igareck/SNI-маскировка под РФ-домены/CDN), leastPing, агрессивная фрагментация tlshello 1-3/10-20ms (`whitelistMode` + zapret dialerProxy на узлах).
+  3) Все страны (без лимита) — отдельный профиль на каждую реальную страну, внутри leastPing по узлам страны; ZZ/«Другие» не создаются.
+  4) `🐢 Резервный` — строго последний: неизвестные по стране узлы + запасные мосты (WARP/CF_VLESS_EMERGENCY_LINKS/резервные публичные); **без tasko.alwaysdata.net**.
+- buildBalancerConfig: в whitelistMode фрагментация применяется к публичным узлам (dialerProxy zapret-desync).
+- vlessOnly URI feed: резерв без Alwaysdata, неизвестные страны уводятся в резерв.
+- Тесты обновлены: `tests/cf_worker_stage2_check.ts`, `tests/cf_worker_dynamic_nodes_check.ts` под новый порядок/имена.
+- Проверки: `python scripts/check_text_hygiene.py` OK; `python -m pytest tests -q` = 98 passed; `cd cloudflare && npx tsc --noEmit` OK.
+- Деплой/пуш: worker задеплоен, коммит запушен в main (см. git log).

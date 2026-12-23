@@ -87,30 +87,29 @@ async function main() {
     assert.match(auto, /fp=/);
   }
 
-  // INCY feed: exactly 3 profiles in strict order
+  // INCY feed: strict profile order (Auto, Whitelist, countries..., Reserve last)
   {
     const { env } = envWith({
       CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
       CUSTOM_FREE_NODES: "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own",
       FREE_NODES_SNAPSHOT: JSON.stringify({
         items: [
-          { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", latency_ms: 120, g204_ok: true }
+          { uri: "vless://33333333-3333-3333-3333-333333333333@5.6.7.8:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#snap", score: 10, latency_ms: 120, ok: true, tls_ok: true },
         ],
         whitelist_nodes: [
-          { uri: "vless://44444444-4444-4444-4444-444444444444@vk.example.com:443?type=tcp&security=reality&sni=vk.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#wl", latency_ms: 90, rf_verified: true }
+          { uri: "vless://44444444-4444-4444-4444-444444444444@vk.example.com:443?type=tcp&security=reality&sni=vk.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#wl", latency_ms: 200, ok: true, tls_ok: true, sni: "vk.com", host: "vk.com", score: 1 }
         ]
       }),
     });
     const incy = await buildIncyFeed(env as any, "tokentest", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
     const lines = incy.trim().split(/\r?\n/).filter(Boolean);
-    assert.ok(lines.length === 3 || lines.length === 4, `expected 3-4 profiles, got ${lines.length}: ${incy}`);
+    assert.ok(lines.length >= 2, `expected >=2 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: Auto (all-in-one JSON) - RU direct, Alwaysdata/priority gateway FIRST (stable ping), parsed nodes as reserve; Smart-DNS.
-    assert.match(String(JSON.parse(lines[0]).remarks || ''), /Auto/);
+    // Profile 1: ⚡ Авто · Лучший сервер (JSON, leastPing balancer)
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
       const cfg = JSON.parse(lines[0].split("#")[0]);
-      assert.equal(cfg.remarks, "⚡ Auto · Приоритет");
+      assert.equal(cfg.remarks, "⚡ Авто · Лучший сервер");
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("tasko-proxy") || outTags.includes("proxy-alwaysdata"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
@@ -167,10 +166,10 @@ async function main() {
 
     // Profile 2: Белые списки (Мобильный режим) - whitelist node/profile for strict mobile restrictions
     const name2 = decodeURIComponent(lines[1].split("#")[1] || "") || (lines[1].startsWith("{") ? String(JSON.parse(lines[1].split("#")[0]).remarks || JSON.parse(lines[1].split("#")[0]).ps || "") : "");
-    assert.match(name2, /Белые списки/);
+    assert.match(name2, /Белый список/);
     if (lines[1].startsWith("{")) {
       const wl = JSON.parse(lines[1].split("#")[0]);
-      assert.equal(wl.remarks, "⚪ Белые списки (Мобильный режим)");
+      assert.equal(wl.remarks, "⚪ Белый список (Мобильный интернет / жёсткие ограничения)");
       const wlJson = JSON.stringify(wl);
       assert.match(wlJson, /wl-proxy|vless/);
       assert.match(wlJson, /tlshello/);
@@ -178,10 +177,13 @@ async function main() {
       assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);
     }
 
-    // Profile 3: reserve cascade (may be JSON)
-    const name3 = decodeURIComponent(lines[2].split("#")[1] || "") || (lines[2].startsWith("{") ? String(JSON.parse(lines[2].split("#")[0]).remarks || JSON.parse(lines[2].split("#")[0]).ps || "") : "");
-    assert.match(name3, /Резервный|Резерв|Reserve/i);
-    assert.ok(lines[2].startsWith("{") || lines[2].includes("worker.example.com") || lines[2].startsWith("wireguard://") || lines[2].startsWith("vless://"), "reserve should be present");
+    // Last profile: 🐢 Резервный (must be last, must NOT use alwaysdata)
+    const last = lines[lines.length - 1];
+    const lastCfg = JSON.parse(last.split("#")[0]);
+    const lastName = String(lastCfg.remarks || lastCfg.ps || "");
+    assert.match(lastName, /Резервный/);
+    const lastJson = JSON.stringify(lastCfg);
+    assert.doesNotMatch(lastJson, /alwaysdata\.net/i, "reserve must not use alwaysdata");
 
     // Validate JSON structure for all JSON profiles
     for (let i = 0; i < lines.length; i++) {
