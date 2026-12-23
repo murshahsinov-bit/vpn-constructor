@@ -97,3 +97,7 @@ protocol-donors/
 # auto-doctor local deps
 tools/doctor/node_modules/
 tools/doctor/.npmrc
+
+# Promo 3D working files
+promo_3d/
+

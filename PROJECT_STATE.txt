@@ -850,3 +850,26 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Checks: tsc --noEmit OK, pytest 98 passed.
 - Deploy: worker `taskovpn-edge` 547ed422-bba4-4ed4-ac0a-3dbb59cd8b97; Pages https://da0631f4.taskovpn-sub.pages.dev.
 - Note: existing users must re-import new link from bot/mini app (old saved taskonet /sub/ or /api/v1/feed links on blocked domain will still timeout in RF). Public seed nodes may show 800+ms ping; add more own/priority nodes to PRIORITY_VLESS_POOL for stable low ping.
+
+## 2026-12-23 Promo 3D TikTok/Shorts (this session)
+- Аудит: подтверждены ключевые офферы (3 дня бесплатно без карты, продление за задания/ролики в Mini App, ⚡ Auto, ⚪ Белые списки, Android/iPhone/Windows/macOS). Тренд-ориентиры учтены: хук в первые 2 сек (боль/контраст), крупные субтитры, быстрый темп/камера, 3D-метафора скорости, CTA "ссылка в описании" без рискованных стоп-слов.
+- Promo assets: изучен promo/taskovpn_banner_overlay.mp4 (720x1280, 5s, 30fps, H.264) — использован как финальная концовка.
+- MCP/OpenCode config: в локальный opencode.json добавлены lender (uvx mcp-for-blender), edge-tts (python -m mcp_edge_tts), fmpeg (uvx ffmpeg-mcp-lite); установлен mcp-edge-tts (pip). Blender в системе не установлен; winget доступен (v1.30.320), но полноценная установка Blender не выполнялась (fallback разрешён задачей).
+- Создано promo_3d/ (в .gitignore): oice.mp3/oice_fast.mp3 (edge-tts, ru-RU-DmitryNeural, rate=+14%, pitch=+2Hz; ускорено до ~16.46s), captions.ass (крупные динамические субтитры, изумруд/фиолет), sfx_bgm.wav (sub hit ~3.2s, break ~7.8s, whoosh ~12.5s, synthwave bed), scene_render.py (Blender-скрипт EEVEE_NEXT, 1080x1920 60fps), 
+ender_scene.py (рабочий fallback Python/Pillow+numpy+ffmpeg, 1080x1920 30fps source), anner_frame.png.
+- Рендер/сборка: scene_3d.mp4 = 1080x1920, 30fps, 16.5s, 495 кадров. Финал promo_3d/TASKO_VPN_TIKTOK_FINAL.mp4 = 1080x1920, 60fps, 21.0s, H.264 High profile, CRF 18, AAC 320kbps, ~9.1MB. Состав: 3D-сцена (0-16.5s) + xfade fadeblack 0.6s @15.8s + оригинальный баннер promo/taskovpn_banner_overlay.mp4 (доклейка до 21s), голос+SFX микс, ASS субтитры вшиты.
+- Контрольные кадры извлечены: promo_3d/frame_hook.png (1.5s), promo_3d/frame_action.png (6.0s), promo_3d/frame_outro.png (18.5s). Модель не поддерживает image-input, визуальная проверка кадров пользователем рекомендована.
+- Примечание: Blender MCP подключён в конфиг, но реальный Blender-рендер не запускался (Blender не установлен); итоговый ролик собран fallback-пайплайном.
+
+## 2026-12-23 (Subscription profiles: balancer + per-user distribution + strict order)
+- Browser research (before code): reviewed Xray routing/balancer/observatory docs (XTLS docs + DeepWiki Xray-core load-balancing) and freedom fragment/noises behavior. Applied: leastPing/leastLoad balancer selection via observatory (probe https://cp.cloudflare.com/generate_204, probeInterval 45-60s), leastLoad settings {expected:2,maxRTT:"2s",tolerance:0.05}, domainStrategy IPIfNonMatch for whitelist/harsh mobile, tlshello fragmentation+noises preserved.
+- cloudflare/worker.ts buildBalancerConfig: added deterministic per-user shuffle (seeded by userIdSeed/token+profile name) so users are distributed across nodes; supports strategy leastPing/leastLoad/roundRobin/random (default leastPing); keeps observatory and IPIfNonMatch in whitelist mode.
+- cloudflare/worker.ts buildIncyFeed (JSON profiles): strict order kept/enforced:
+  1) Auto (best server) first. Includes Alwaysdata (tasko.alwaysdata.net) + own/custom/dynamic/snapshot + all real-country nodes + unknown-country nodes (deduped). No forced single-node default; balancer leastPing + per-user shuffle distributes users. No artificial speed/traffic limits on external nodes.
+  2) White list (mobile internet / harsh restrictions) second. Strict whitelist: only 443/8443 and SNI matching RF-allowed services/CDN (unknown SNI rejected), leastPing, tlshello fragmentation, no Alwaysdata.
+  3) One profile per real country (all found countries), no ZZ/Unknown/Other/Drugie/Prochie/globe. Country profiles contain only that country's nodes, leastPing + per-user shuffle, no Alwaysdata, no speed/traffic limits.
+  4) Reserve last. Unknown/unidentified country nodes + spare bridges (WARP/emergency reserve/public nodes), no Alwaysdata ever, leastPing + per-user shuffle, no speed/traffic limits.
+- Alwaysdata fair-share/overload protection remains server-side only (alwaysdata/vless-ws.js unchanged).
+- Tests updated: tests/cf_worker_stage2_check.ts (encoding-safe assertions + new invariants + deterministic-seed check). Checks: python scripts/check_text_hygiene.py OK; cd cloudflare && npx tsc --noEmit OK; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK; node --experimental-strip-types tests/cf_worker_dynamic_nodes_check.ts OK; python -m pytest tests -q => 98 passed.
+- Deploy: cd cloudflare && npx wrangler deploy --config wrangler.toml OK (taskovpn-edge version 2dde2e2c-6fd5-4cee-806c-a3f37035c3a4). Feed URL unchanged: https://tasko.alwaysdata.net/api/v1/feed?token=...
+- Safety: no secrets/tokens logged or committed; sub/ untouched; 4 family VIP m12 (3650d) licenses untouched.

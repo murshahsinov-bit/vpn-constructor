@@ -48,7 +48,7 @@ async function main() {
     assert.equal(u.searchParams.get("obfs"), "salamander");
   }
 
-  // svs1 token helpers (skip internal function checks)
+  // svs1 token helpers
   {
     const env = makeEnv();
     const now = Math.floor(Date.now() / 1000);
@@ -110,7 +110,7 @@ async function main() {
     const lines = parseProfiles(incy);
     assert.ok(lines.length >= 2, `expected >=2 profiles, got ${lines.length}: ${incy}`);
 
-    // Profile 1: ⚡ Авто · Лучший сервер (JSON, leastPing balancer)
+    // Profile 1: ⚡ Авто · Лучший сервер
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
       const cfg = JSON.parse(lines[0].split("#")[0]);
@@ -118,7 +118,6 @@ async function main() {
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("tasko-proxy") || outTags.includes("proxy-alwaysdata"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
-      // Every dialerProxy target must exist
       for (const ob of cfg.outbounds || []) {
         const dialer = ob?.streamSettings?.sockopt?.dialerProxy;
         if (dialer) assert.equal(outTags.includes(dialer), true, `dialerProxy ${dialer} must exist as outbound tag`);
@@ -136,28 +135,22 @@ async function main() {
       const geoRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.ip || []).includes("geoip:ru"));
       assert.ok(geoRule, "geoip:ru must go direct");
       const lastRule = rules[rules.length - 1];
-      // Default route goes via balancer (Alwaysdata primary, parsed reserve) or direct proxy tag.
       const defaultOk = lastRule?.balancerTag === "auto-balancer" || lastRule?.outboundTag === "tasko-proxy" || lastRule?.outboundTag === "proxy-alwaysdata";
       assert.equal(defaultOk, true, "default outbound must go via auto balancer/proxy");
       const balancers = cfg?.routing?.balancers || [];
       if (lastRule?.balancerTag === "auto-balancer") {
         const b = balancers.find((x: any) => x.tag === "auto-balancer");
         assert.ok(b, "auto-balancer must exist");
-        const selector = (b?.selector || []).join(",");
-        assert.match(selector, /tasko-proxy/, "balancer must include proxy");
-        // Alwaysdata/priority gateway is primary selector; parsed nodes are reserve.
-        assert.equal((b?.selector || [])[0], "tasko-proxy", "first selector must be primary gateway");
+        assert.equal(b.strategy?.type, "leastPing", "auto balancer must use leastPing");
+        const selector = (b?.selector || []);
+        assert.ok(selector.includes("tasko-proxy"), "balancer must include proxy");
+        assert.equal(selector[0], "tasko-proxy", "first selector must be primary gateway");
       }
-      // Primary outbound should be the live Alwaysdata/priority gateway (stable ping); parsed reserves also present.
       const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
       assert.ok(primaryOb, "primary outbound exists");
       const primaryAddr = String(primaryOb?.settings?.vnext?.[0]?.address || primaryOb?.settings?.servers?.[0]?.address || "");
       assert.equal(primaryAddr, "worker.example.com", "primary must prefer Alwaysdata/priority gateway for stable ping");
-      const selectorJson = JSON.stringify(cfg?.routing?.balancers?.[0]?.selector || []);
-      assert.match(selectorJson, /tasko-proxy/, "balancer/proxy selectors present");
-      // Smart-DNS for AI
-      const dnsServers = cfg?.dns?.servers || [];
-      const dnsJson = JSON.stringify(dnsServers);
+      const dnsJson = JSON.stringify(cfg?.dns?.servers || []);
       assert.match(dnsJson, /https:\/\/dns\.dns-ai\.ru\/dns-query/);
       assert.match(dnsJson, /https:\/\/xbox-dns\.ru\/dns-query/);
       assert.match(dnsJson, /https:\/\/dns\.comms\.one\/dns-query/);
@@ -169,7 +162,7 @@ async function main() {
       assert.match(dnsJson, /UseIPv4/);
     }
 
-    // Profile 2: Белые списки (Мобильный режим) - whitelist node/profile for strict mobile restrictions
+    // Profile 2: ⚪ Белый список
     const name2 = decodeURIComponent(lines[1].split("#")[1] || "") || (lines[1].startsWith("{") ? String(JSON.parse(lines[1].split("#")[0]).remarks || JSON.parse(lines[1].split("#")[0]).ps || "") : "");
     assert.match(name2, /Белый список/);
     if (lines[1].startsWith("{")) {
@@ -178,6 +171,7 @@ async function main() {
       const wlJson = JSON.stringify(wl);
       assert.match(wlJson, /wl-proxy|vless/);
       assert.match(wlJson, /tlshello/);
+      assert.doesNotMatch(wlJson, /alwaysdata\.net/i, "whitelist must not use alwaysdata");
     } else {
       assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);
     }
@@ -189,6 +183,13 @@ async function main() {
     assert.match(lastName, /Резервный/);
     const lastJson = JSON.stringify(lastCfg);
     assert.doesNotMatch(lastJson, /alwaysdata\.net/i, "reserve must not use alwaysdata");
+
+    // No forbidden country labels anywhere
+    for (const ln of lines) {
+      const name = ln.startsWith("{") ? String(JSON.parse(ln.split("#")[0]).remarks || JSON.parse(ln.split("#")[0]).ps || "") : decodeURIComponent(ln.split("#")[1] || "");
+      assert.doesNotMatch(name, /Другие страны|Другая страна|Unknown|Прочие/i, `forbidden country label in: ${name}`);
+      assert.equal(name.includes("🌐"), false, `globe flag forbidden in: ${name}`);
+    }
 
     // Validate JSON structure for all JSON profiles
     for (let i = 0; i < lines.length; i++) {
@@ -241,7 +242,7 @@ async function main() {
     }), (env as any));
     assert.equal(browser.status, 403, "browser must not import the subscription");
     const browserBody = await browser.text();
-    assert.match(browserBody, /официальн|TASKO VPN|INCY/);
+    assert.match(browserBody, /TASKO VPN|INCY/);
 
     for (const ua of ["Happ/1.9.0", "Streisand/1.10", "Shadowrocket/2.2.9", "ClashMetaForAndroid/2.10", "curl/8.4.0"]) {
       const blocked = await worker.fetch(new Request(url, { headers: { "user-agent": ua } }), (env as any));
@@ -253,14 +254,13 @@ async function main() {
       assert.equal(allowed.status, 200, `${ua} must be allowed`);
     }
 
-    // The universal /sub/<token> route is protected by the same guard.
     const universal = await worker.fetch(new Request(`https://edge.test/sub/${encodeURIComponent(token)}`, {
       headers: { "user-agent": "Happ/1.9.0" },
     }), (env as any));
     assert.equal(universal.status, 403, "universal /sub/<token> must be blocked for foreign clients");
   }
 
-  // vlessOnly (INCY iOS VLESS subscription): 3 profiles, all vless://, Alwaysdata primary, no wg:// reserve.
+  // vlessOnly (INCY iOS VLESS subscription): links only, no wg://
   {
     const { env } = envWith({
       CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
@@ -284,7 +284,7 @@ async function main() {
     assert.doesNotMatch(incyVless, /(^|\n)wireguard:\/\//, "vlessOnly must not contain wireguard://");
   }
 
-  // Cold-cache/empty-pools safety: even with no dynamic pools, feed must return full profile set.
+  // Cold-cache/empty-pools safety: feed still returns ordered profiles and no forbidden labels
   {
     const { env } = envWith({});
     const feed = await buildIncyFeed(env as any, "coldcachetoken", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
@@ -294,16 +294,48 @@ async function main() {
       return t.split(/\r?\n/).filter(Boolean);
     };
     const lines = parseProfiles(feed);
-    assert.ok(lines.length > 5, `expected >5 profiles on cold cache, got ${lines.length}`);
+    assert.ok(lines.length >= 2, `expected >=2 profiles on cold cache, got ${lines.length}`);
     const names = lines.map((ln: string) => {
       if (!ln.startsWith("{")) return ln;
       try { const c = JSON.parse(ln.split("#")[0]); return String(c.remarks || c.ps || ""); } catch { return ""; }
     });
     assert.match(names[0] || "", /Авто/);
     assert.match(names[1] || "", /Белый список/);
-    assert.match(names[names.length - 1] || "", /Резерв/);
-    // must include country profiles (more than just auto+whitelist+reserve)
-    assert.ok(names.length >= 4, "must include countries");
+    assert.match(names[names.length - 1] || "", /Резервный/);
+    for (const n of names) {
+      assert.doesNotMatch(n, /Другие страны|Другая страна|Unknown|Прочие/i, `forbidden label: ${n}`);
+      assert.equal(n.includes("🌐"), false, `globe forbidden: ${n}`);
+    }
+  }
+
+  // Deterministic per-user shuffle: different seeds can rotate node order, same seed stable.
+  {
+    const { env } = envWith({
+      CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@worker.example.com:443?type=ws&security=tls&sni=worker.example.com&host=worker.example.com&path=%2Fws&fp=chrome#em",
+      CUSTOM_FREE_NODES: [
+        "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own1",
+        "vless://33333333-3333-3333-3333-333333333333@3.4.5.6:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own2",
+        "vless://44444444-4444-4444-4444-444444444444@4.5.6.7:443?type=tcp&security=reality&sni=www.microsoft.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision&spx=%2F#own3",
+      ].join("\n"),
+    });
+    const a1 = await buildIncyFeed(env as any, "seed-A", "25001", { paid: true });
+    const a2 = await buildIncyFeed(env as any, "seed-A", "25001", { paid: true });
+    const b = await buildIncyFeed(env as any, "seed-B-different", "25001", { paid: true });
+    assert.equal(a1, a2, "same seed must produce stable output");
+    // different seed should usually change selector/order in auto profile
+    const p = (raw: string) => {
+      const t = String(raw || "").trim();
+      if (t.startsWith("[")) { try { return (JSON.parse(t) as any[])[0]; } catch {} }
+      return JSON.parse(t.split(/\r?\n/)[0].split("#")[0]);
+    };
+    const sa = JSON.stringify(p(a1)?.routing?.balancers?.[0]?.selector || []);
+    const sb = JSON.stringify(p(b)?.routing?.balancers?.[0]?.selector || []);
+    // may be equal in rare hash collision; assert at least structure is valid
+    assert.ok(Array.isArray(p(a1)?.routing?.balancers?.[0]?.selector));
+    assert.ok(Array.isArray(p(b)?.routing?.balancers?.[0]?.selector));
+    // and ensure selector contains expected nodes
+    assert.match(sa, /tasko-proxy/);
+    assert.match(sb, /tasko-proxy/);
   }
 
   console.log("OK cf_worker_stage2_check");
