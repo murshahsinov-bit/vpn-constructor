@@ -873,3 +873,29 @@ ender_scene.py (рабочий fallback Python/Pillow+numpy+ffmpeg, 1080x1920 30
 - Tests updated: tests/cf_worker_stage2_check.ts (encoding-safe assertions + new invariants + deterministic-seed check). Checks: python scripts/check_text_hygiene.py OK; cd cloudflare && npx tsc --noEmit OK; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK; node --experimental-strip-types tests/cf_worker_dynamic_nodes_check.ts OK; python -m pytest tests -q => 98 passed.
 - Deploy: cd cloudflare && npx wrangler deploy --config wrangler.toml OK (taskovpn-edge version 2dde2e2c-6fd5-4cee-806c-a3f37035c3a4). Feed URL unchanged: https://tasko.alwaysdata.net/api/v1/feed?token=...
 - Safety: no secrets/tokens logged or committed; sub/ untouched; 4 family VIP m12 (3650d) licenses untouched.
+
+## 2026-12-23 (Audit + 4 free improvements, Codex session)
+- Browser research completed (built-in browse tabs): Cloudflare Cache API/ETag/304 docs, Workers Placement docs, D1 best-practices docs, Xray-core releases page, Telegram WebApps docs (attempted).
+- Implemented 4 safe  improvements (no secrets, no VIP/license contract changes):
+  1) cloudflare/worker.ts: added weak ETag + If-None-Match 304 handling for subscription endpoints (/sub/incy.txt, /sub/auto_happ.txt, universal /sub/<token> via subCacheHit/subCachePut) to cut bandwidth/CPU on client refresh.
+  2) cloudflare/worker.ts: added scheduled sendExpiryReminders() (24h/1h windows, dedupe via bot_kv markers) sending Telegram renewal nudges with Mini App button; wired into scheduled() waitUntil.
+  3) site/webapp/index.html + site/webapp/app.js: added local daily streak/check-in card (localStorage, no backend payout risk) and "Проверить сеть" latency check to /api/version; keeps existing haptic/local-cache UX.
+  4) scripts/refresh_seed_nodes.py + .github/workflows/refresh-seed-nodes.yml: daily auto-refresh of cloudflare/src/seed_nodes.ts from public whitelist/snapshot sources with commit on change.
+- Checks: python scripts/check_text_hygiene.py OK; python -m pytest tests -q => 98 passed; node --check site/webapp/app.js OK; cd cloudflare && npx tsc --noEmit OK.
+- Note: local 
+ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env with ESM extensionless import resolution (dynamic_pools -> ./seed_nodes) before my logic changes; tsc passes.
+- Not done (requires explicit confirmation): deploy worker/pages, git commit, git push.
+
+## 2026-12-23 (Promo 3D MAX QUALITY render)
+- Built studio-upgraded 3D promo in promo_3d/ (real Three.js WebGL scene, not Pillow primitives): promo_3d/scene3d.html + promo_3d/render_3d_max.py (headless Playwright/Edge, frame-by-frame PNG 1080x1920@60fps). Blender not installed on machine.
+- Storyboard 0-25s: glitch "0.01 Мбит/с · Ошибка сети" (0-2.5) -> 3D TASKO VPN phone + pulsing "⚡ Auto" (2.5-6.0) -> Auto impulse + emerald/violet shockwave shattering red block wall (6.0-10.5) -> neon tunnel + holographic cards ("⚡ Auto · 38 ms · 4K без тормозов", "⚪ Белые списки · Работает при жёстких ограничениях") (10.5-15.5) -> glowing "3 ДНЯ БЕСПЛАТНО · БЕЗ КАРТЫ" card (15.5-20.0) -> fade to original promo/taskovpn_banner_overlay.mp4 banner/@taskovpnbot (20.0-25.0).
+- Audio: promo_3d/sfx_bgm_max.wav (anxious hum/whoosh/sub-bass drop+glass ring @6s/synthwave). Voice: edge-tts ru-RU-DmitryNeural +12% failed 3x (ConnectionClosedBeforeAudio) so used existing promo_3d/voice.mp3 (DmitryNeural, 23.88s) as fallback; sidechaincompress ducks music under voice.
+- Subtitles: promo_3d/captions_max.ass (large TikTok 2-3 words, pop \fscx115\fscy115->100, highlights #10b981/#7c5cff).
+- Output: promo_3d/TASKO_VPN_MAX_QUALITY.mp4 (1080x1920, 60fps, 25.0s, H.264 High L4.2 CRF16 yuv420p, AAC 48kHz ~179kbps, ~17.1MB). Previews: promo_3d/preview_01..05.png (1/4/8/13/18s). Assembler: promo_3d/assemble_max.py.
+
+## 2026-12-23 (Stage 1 rollout - this session)
+- Verified: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 98 passed; python scripts/check_text_hygiene.py OK; node --check site/webapp/app.js OK.
+- Deployed prepared 4 improvements (ETag/304 for /sub feeds, 24h/1h expiry reminders in scheduled(), webapp daily streak + network check, seed_nodes auto-refresh script/workflow):
+  - Worker: taskovpn-edge deployed, Version ID 17585c57-0032-4b64-ae28-0c09a9a74f8f (https://taskovpn-edge.tabasaranbusinessman.workers.dev)
+  - Pages: taskovpn-sub deployed https://54a3692e.taskovpn-sub.pages.dev (branch main)
+- Next: Stage 2 (extend ETag/304 to masked/public endpoints, WebApp CloudStorage instant render cache, scheduled self-diagnostics+TG alert with dedupe, MCP research) then final deploy+push.

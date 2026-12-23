@@ -200,6 +200,30 @@ async function cacheJsonResponse(req: Request, cacheKeyUrl: string, ttlSeconds: 
   return resp;
 }
 
+async function weakEtagForText(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hex = Array.from(new Uint8Array(digest)).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `W/"${hex}-${bytes.byteLength}"`;
+}
+
+async function maybeSubNotModified(req: Request, body: string, headers: Headers): Promise<Response | null> {
+  const etag = await weakEtagForText(body);
+  headers.set("etag", etag);
+  const inm = String(req.headers.get("if-none-match") || "").trim();
+  if (!inm) return null;
+  const parts = inm.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.includes("*") || parts.includes(etag)) {
+    const h304 = new Headers();
+    for (const k of ["cache-control", "etag", "content-type", "profile-title", "profile-update-interval", "subscription-userinfo", "support-url", "profile-web-page-url", "announce"]) {
+      const v = headers.get(k);
+      if (v) h304.set(k, v);
+    }
+    return new Response(null, { status: 304, headers: h304 });
+  }
+  return null;
+}
+
 function ipToSubnet24(ip: string): string {
   const raw = String(ip || "").trim();
   if (!raw) return "unknown";
@@ -6630,6 +6654,74 @@ async function loadDemotedNodeSet(env: Env): Promise<Set<string>> {
   return out;
 }
 
+async function sendExpiryReminders(env: Env): Promise<void> {
+  if (!env.DB || !String(env.BOT_TOKEN || "").trim()) return;
+  const now = Math.floor(Date.now() / 1000);
+  const windows: Array<{ kind: "24h" | "1h"; from: number; to: number; markerTtl: number; text: (daysLeft: number) => string }> = [
+    {
+      kind: "24h",
+      from: now + 23 * 3600,
+      to: now + 25 * 3600,
+      markerTtl: 2 * 86400,
+      text: () => "⏰ Подписка TASKO VPN закончится примерно через 24 часа. Продлите доступ заранее, чтобы не остаться без подключения.",
+    },
+    {
+      kind: "1h",
+      from: now + 45 * 60,
+      to: now + 75 * 60,
+      markerTtl: 2 * 86400,
+      text: () => "⚡ Подписка TASKO VPN закончится примерно через 1 час. Нажмите кнопку ниже, чтобы продлить доступ в 1 клик.",
+    },
+  ];
+
+  const webAppUrl = String(env.TG_WEBAPP_URL || env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/").trim();
+  for (const w of windows) {
+    let rows: any = { results: [] };
+    try {
+      rows = await env.DB.prepare(
+        `SELECT license_key, user_id, expires_at, plan
+         FROM bot_licenses
+         WHERE (status IS NULL OR lower(status)='active')
+           AND expires_at >= ?1 AND expires_at <= ?2
+           AND user_id IS NOT NULL AND trim(user_id) != ''
+         ORDER BY expires_at ASC
+         LIMIT 20`
+      ).bind(w.from, w.to).all<any>();
+    } catch {
+      continue;
+    }
+    for (const r of ((rows as any)?.results || [])) {
+      const userId = String((r as any)?.user_id || "").trim();
+      const licenseKey = String((r as any)?.license_key || "").trim();
+      const exp = Number((r as any)?.expires_at || 0);
+      if (!/^\d{5,20}$/.test(userId) || !licenseKey || !Number.isFinite(exp) || exp <= now) continue;
+      const marker = `remind:${w.kind}:${licenseKey}`;
+      try {
+        const seen = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(marker).first<{ v: string }>();
+        if (seen && String((seen as any).v || "")) continue;
+      } catch {
+        // If KV unavailable, skip to avoid accidental spam.
+        continue;
+      }
+      const daysLeft = Math.max(0, Math.ceil((exp - now) / 86400));
+      const text = w.text(daysLeft) + `\n\nПлан: <b>${escapeHtml(String((r as any)?.plan || "active"))}</b>\nОкончание: <b>${new Date(exp * 1000).toISOString().slice(0, 16).replace("T", " UTC ")}</b>`;
+      try {
+        await tgSend(env, userId, text, {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: "🚀 Продлить в Mini App", web_app: { url: webAppUrl } }],
+              [{ text: "🔑 Моя подписка", callback_data: "mine" }],
+            ],
+          },
+        });
+        await env.DB.prepare("INSERT OR REPLACE INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3)").bind(marker, String(now), now).run().catch(() => null);
+      } catch {
+        // Do not mark as sent on failure.
+      }
+    }
+  }
+}
+
 async function handleScheduledRetention(env: Env): Promise<void> {
   if (!env.DB) return;
   // #1/#11: flush buffered node reports and purge old telemetry even when bot token is absent.
@@ -7374,6 +7466,7 @@ export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(warmDynamicPools(env));
     ctx.waitUntil(handleScheduledRetention(env));
+    ctx.waitUntil(sendExpiryReminders(env));
     ctx.waitUntil(maybeRunBackup(env));
   },
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -7592,16 +7685,55 @@ export default {
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
       if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
 
-      const subCacheHit = async (cacheKey: Request): Promise<Response | null> => {
+      const subCacheHit = async (cacheKey: Request, reqFor304?: Request): Promise<Response | null> => {
         const c = getCache(); const hit = c ? await c.match(cacheKey) : null;
-        if (!hit) return null; const h = new Headers(hit.headers); h.set("x-cache","HIT"); for (const [k,v] of Object.entries(corsHeaders(origin))) h.set(k,v); return new Response(hit.body, {status:200, headers:h});
+        if (!hit) return null;
+        const h = new Headers(hit.headers);
+        h.set("x-cache", "HIT");
+        for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
+        if (reqFor304) {
+          const inm = String(reqFor304.headers.get("if-none-match") || "").trim();
+          const etag = String(h.get("etag") || "").trim();
+          if (etag && inm) {
+            const parts = inm.split(",").map((s) => s.trim()).filter(Boolean);
+            if (parts.includes("*") || parts.includes(etag)) {
+              const h304 = new Headers();
+              for (const k of ["cache-control", "etag", "content-type", "profile-title", "profile-update-interval", "subscription-userinfo", "support-url", "profile-web-page-url", "announce"]) {
+                const v = h.get(k);
+                if (v) h304.set(k, v);
+              }
+              for (const [k, v] of Object.entries(corsHeaders(origin))) h304.set(k, v);
+              return new Response(null, { status: 304, headers: h304 });
+            }
+          }
+        }
+        return new Response(hit.body, { status: 200, headers: h });
       };
-      const subCachePut = async (cacheKey: Request, body: string, extraHeaders?: Record<string, string>): Promise<Response> => {
-        const resp = text(200, body, origin, "text/plain; charset=utf-8");
+      const subCachePut = async (cacheKey: Request, body: string, extraHeaders?: Record<string, string>, reqFor304?: Request, contentType = "text/plain; charset=utf-8"): Promise<Response> => {
+        const resp = text(200, body, origin, contentType);
         const ch = new Headers(resp.headers);
-        ch.set("cache-control","public, max-age=600");
-        if (extraHeaders) for (const [k,v] of Object.entries(extraHeaders)) ch.set(k, v);
-        const cr = new Response(resp.body, {status:200, headers:ch}); const c = getCache(); if (c) await c.put(cacheKey, cr.clone()); return cr;
+        ch.set("cache-control", "public, max-age=600");
+        if (extraHeaders) for (const [k, v] of Object.entries(extraHeaders)) ch.set(k, v);
+        const etag = await weakEtagForText(body);
+        ch.set("etag", etag);
+        const cr = new Response(body, { status: 200, headers: ch });
+        const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
+        if (reqFor304) {
+          const inm = String(reqFor304.headers.get("if-none-match") || "").trim();
+          if (inm) {
+            const parts = inm.split(",").map((s) => s.trim()).filter(Boolean);
+            if (parts.includes("*") || parts.includes(etag)) {
+              const h304 = new Headers();
+              for (const k of ["cache-control", "etag", "content-type", "profile-title", "profile-update-interval", "subscription-userinfo", "support-url", "profile-web-page-url", "announce"]) {
+                const v = ch.get(k);
+                if (v) h304.set(k, v);
+              }
+              for (const [k, v] of Object.entries(corsHeaders(origin))) h304.set(k, v);
+              return new Response(null, { status: 304, headers: h304 });
+            }
+          }
+        }
+        return cr;
       };
 
       // Import is allowed only for official clients (TASKO VPN Android / INCY iOS).
@@ -7618,7 +7750,7 @@ export default {
         let plmn = (url.searchParams.get("operator") || url.searchParams.get("plmn") || "").trim();
         if (!plmn) plmn = detected.plmn;
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__ios=${isIosIncy ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}`, { method: "GET" });
-        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        const hit = await subCacheHit(cacheKey, req); if (hit) return hit;
         // Cold cache: return fast (no live probing). Warm pools in background for next requests.
         try { ctx?.waitUntil?.(warmDynamicPools(env)); } catch {}
         if (auth.expired) {
@@ -7646,16 +7778,22 @@ export default {
         const generalTemplate = prebuilt || (useVlessOnly ? bodyRaw : "");
         try { if (generalTemplate) void publishGeneralIncyTemplate(env, generalTemplate); } catch {}
         const contentType = useVlessOnly ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
-        const resp = new Response(body, { status: 200, headers: {
+        const etag = await weakEtagForText(body);
+        const respHeaders: Record<string, string> = {
           "content-type": contentType,
           "cache-control": "public, max-age=600",
           "profile-update-interval": "1",
           "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
+          "etag": etag,
           ...corsHeaders(origin),
-        }});
-        const ch = new Headers(resp.headers);
-        const cr = new Response(resp.body, { status: 200, headers: ch });
+        };
+        const cr = new Response(body, { status: 200, headers: respHeaders });
         const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
+        const inm = String(req.headers.get("if-none-match") || "").trim();
+        if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {
+          const h304 = new Headers(respHeaders);
+          return new Response(null, { status: 304, headers: h304 });
+        }
         return cr;
       }
       if (spath === "/sub/auto_"+"happ.txt" || spath === "/sub/auto-"+"happ.txt" || spath === "/sub/"+"ha"+"pp"+"_auto.txt" || spath === "/sub/"+"ha"+"pp"+"-auto.txt" || spath === "/sub/auto.txt") {
@@ -7675,14 +7813,14 @@ export default {
         const detected = detectOperatorFromRequest(req);
         const mobileBadNetwork = !!detected.plmn;
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__tasko=${tasko ? "1" : "0"}&__op=${encodeURIComponent(detected.plmn || "")}`, { method: "GET" });
-        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        const hit = await subCacheHit(cacheKey, req); if (hit) return hit;
         try { ctx?.waitUntil?.(warmDynamicPools(env)); } catch {}
         const bodyRaw = await buildAutoCompatFeed(env, auth.token, { paid: isPaid, operator: detected.operator, mobileBadNetwork });
         const body = tasko ? withTaskoMetadata(bodyRaw, url.toString()) : bodyRaw;
         return subCachePut(cacheKey, body, {
           "profile-update-interval": "1",
           "subscription-userinfo": `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
-        });
+        }, req, "text/plain; charset=utf-8");
       }
 
       if (spath === "/sub/operator.txt") {
@@ -7762,7 +7900,7 @@ export default {
         if (!plmn) plmn = detected.plmn;
         const mobileBadNetwork = !!plmn || /android|iphone|ipad|ios|mobile/i.test(req.headers.get("user-agent") || "");
         const cacheKey = new Request(url.toString() + `&__tier=${isPaid ? "paid" : "trial"}&__expired=${auth.expired ? "1" : "0"}&__tasko=${tasko ? "1" : "0"}&__ios=${isIosIncy ? "1" : "0"}&__plmn=${encodeURIComponent(plmn)}&__universal=1`, { method: "GET" });
-        const hit = await subCacheHit(cacheKey); if (hit) return hit;
+        const hit = await subCacheHit(cacheKey, req); if (hit) return hit;
 
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
@@ -7825,11 +7963,21 @@ export default {
           headers["content-type"] = "application/json; charset=utf-8";
         }
 
-        const resp = new Response(body, { status: 200, headers });
-        const ch = new Headers(resp.headers); ch.set("cache-control", "public, max-age=600");
-        for (const [k,v] of Object.entries(corsHeaders(origin))) ch.set(k,v);
-        const cr = new Response(resp.body, {status:200, headers:ch});
+        const etag = await weakEtagForText(body);
+        headers["etag"] = etag;
+        headers["cache-control"] = "public, max-age=600";
+        for (const [k, v] of Object.entries(corsHeaders(origin))) headers[k] = v;
+        const cr = new Response(body, { status: 200, headers });
         const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
+        const inm = String(req.headers.get("if-none-match") || "").trim();
+        if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {
+          const h304 = new Headers();
+          for (const k of ["cache-control", "etag", "content-type", "profile-title", "profile-update-interval", "subscription-userinfo", "support-url", "profile-web-page-url", "announce"]) {
+            const v = headers.get(k); if (v) h304.set(k, v);
+          }
+          for (const [k, v] of Object.entries(corsHeaders(origin))) h304.set(k, v);
+          return new Response(null, { status: 304, headers: h304 });
+        }
         return cr;
       }
 

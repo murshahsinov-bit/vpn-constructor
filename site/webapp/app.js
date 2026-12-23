@@ -1046,10 +1046,101 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const copyBtn=document.getElementById('copyBtn'); if(copyBtn) copyBtn.disabled=true;
     }
   }
+  function getStreakState() {
+    try {
+      const raw = localStorage.getItem("tasko_daily_streak");
+      const s = raw ? JSON.parse(raw) : {};
+      return {
+        count: Math.max(0, Number(s.count || 0) || 0),
+        lastDate: String(s.lastDate || ""),
+        best: Math.max(0, Number(s.best || 0) || 0),
+      };
+    } catch {
+      return { count: 0, lastDate: "", best: 0 };
+    }
+  }
+
+  function saveStreakState(s) {
+    try { localStorage.setItem("tasko_daily_streak", JSON.stringify(s)); } catch {}
+  }
+
+  function localDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function renderStreak() {
+    const s = getStreakState();
+    const badge = document.getElementById("streakBadge");
+    const text = document.getElementById("streakText");
+    if (badge) badge.textContent = `${Math.max(1, s.count || 1)} дн.`;
+    if (text) {
+      if (!s.lastDate) {
+        text.textContent = "Отметьтесь сегодня, чтобы начать серию. Ежедневный вход помогает не пропустить бесплатные задания и продление.";
+      } else {
+        text.textContent = `Серия: ${s.count} дн. (лучший результат: ${Math.max(s.best, s.count)} дн.). Заходите каждый день и забирайте бесплатные дни в заданиях.`;
+      }
+    }
+  }
+
+  function markDailyStreak(manual = false) {
+    const today = localDateKey();
+    const yesterday = localDateKey(new Date(Date.now() - 86400000));
+    const s = getStreakState();
+    if (s.lastDate === today) {
+      if (manual) { toast("Сегодня уже отмечено"); hapticNotify("success"); }
+      renderStreak();
+      return;
+    }
+    const nextCount = (s.lastDate === yesterday) ? (s.count + 1) : 1;
+    const next = { count: nextCount, lastDate: today, best: Math.max(s.best || 0, nextCount) };
+    saveStreakState(next);
+    renderStreak();
+    if (manual) { toast(`Серия: ${nextCount} дн.`); hapticNotify("success"); }
+  }
+
+  async function runPingCheck() {
+    const out = document.getElementById("pingResult");
+    const btn = document.getElementById("pingCheckBtn");
+    if (btn) btn.disabled = true;
+    if (out) out.textContent = "Проверяю доступность сервисов...";
+    const targets = [
+      { name: "API", url: `${API_BASE}/api/version?_=${Date.now()}` },
+      { name: "Site", url: `${window.location.origin}/webapp/index.html?_=${Date.now()}` },
+    ];
+    const results = [];
+    for (const t of targets) {
+      const t0 = performance.now();
+      try {
+        const r = await fetch(t.url, { method: "GET", cache: "no-store" });
+        const ms = Math.round(performance.now() - t0);
+        results.push(`${t.name}: ${r.ok ? "OK" : "HTTP " + r.status} (${ms} ms)`);
+      } catch {
+        const ms = Math.round(performance.now() - t0);
+        results.push(`${t.name}: ошибка (${ms} ms)`);
+      }
+    }
+    if (out) out.textContent = results.join(" · ");
+    hapticImpact("light");
+    if (btn) btn.disabled = false;
+  }
+
+  function bindGrowthWidgets() {
+    const streakBtn = document.getElementById("streakCheckinBtn");
+    if (streakBtn) streakBtn.addEventListener("click", () => { hapticImpact("light"); markDailyStreak(true); });
+    const pingBtn = document.getElementById("pingCheckBtn");
+    if (pingBtn) pingBtn.addEventListener("click", () => { hapticImpact("light"); runPingCheck().catch(() => { const out = document.getElementById("pingResult"); if (out) out.textContent = "Не удалось выполнить проверку."; }); });
+    markDailyStreak(false);
+    renderStreak();
+  }
+
   function init(){
     try {
       if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor?.("#090D16"); tg.setBackgroundColor?.("#090D16"); }
       bindUI();
+      bindGrowthWidgets();
       loadProfileCache();
       $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device));
       // Instant local render (0ms): defaults + localStorage cache, no blocking network.
