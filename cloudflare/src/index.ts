@@ -41,6 +41,12 @@ app.all("/sub/*", subHandler);
 // Neutral feed aliases (RF TSPU may block /sub/ path signature). Keep /sub/* for compat.
 app.all("/api/v1/feed", subHandler);
 app.all("/api/v1/feed/*", subHandler);
+app.all("/api/v1/sync", subHandler);
+app.all("/api/v1/sync/*", subHandler);
+app.all("/api/v1/bootstrap", subHandler);
+app.all("/api/v1/bootstrap/*", subHandler);
+app.all("/api/v1/data", subHandler);
+app.all("/api/v1/data/*", subHandler);
 app.all("/c/*", subHandler);
 
 // Telegram bot webhook and bot sync

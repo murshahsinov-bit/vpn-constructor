@@ -297,14 +297,14 @@ function _syncSha256Hex(input){
 function buildPrimarySubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  // Neutral masked feed URL (no /sub/ signature for RF TSPU). /sub/* kept for compat.
-  return `${CUSTOM_API_DOMAIN}/api/v1/feed?token=${encodeURIComponent(clean)}`;
+  // RF-safe: alwaysdata.net domain + masked path (avoids taskonet.dpdns.org domain block and /sub/ path signature).
+  return `${ALWAYS_DATA_API}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 function buildReserveSubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  // Alwaysdata proxy serves /sub/* (proxies to worker) and is RF-friendly.
-  return `${ALWAYS_DATA_API}/sub/${encodeURIComponent(clean)}`;
+  // Reserve: custom domain masked feed (works with VPN / when custom domain reachable).
+  return `${CUSTOM_API_DOMAIN}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 function buildUniversalSubUrl(token){ return buildPrimarySubUrl(token); }
 async function buildSubUrl(token){ return buildPrimarySubUrl(token); }

@@ -839,3 +839,14 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Deploy: worker `taskovpn-edge` version `3ca3bd00-c835-4c01-a9e6-4d38dab01ef1`; Pages `taskovpn-sub` https://1a10a0ed.taskovpn-sub.pages.dev.
 - Live: /healthz 200, /api/public/config 200, /api/v1/feed?token=INVALID 401 (instant). Valid-token live request not re-run from this machine (no token; D1 query tooling returned API error / no safe extraction) but local buildIncyFeed (same code) returns JSON array with 9 profiles (Auto, White list, 6 countries, Reserve) in ~26ms.
 - Note: RF "timeout" on old /sub/ links is TSPU path signature block; masked default links are /api/v1/feed?token=... (already deployed earlier). Existing clients with old saved /sub/ links must re-import new link.
+
+
+## 2026-12-23 hotfix: RF domain-block timeout (use alwaysdata.net for subscription feed)
+- User reported still "INTERNET ERROR TIMEOUT" in RF without foreign VPN (with VPN works, ping 800+ on public nodes).
+- Diagnosis: previous masked path fix (/api/v1/feed) avoided /sub/ path signature but primary links still used taskonet.dpdns.org domain, which is blocked by TSPU in RF; VPN bypass confirms domain block.
+- Fix: primary subscription/feed URL now uses RF-safer alwaysdata.net domain + masked path: `https://tasko.alwaysdata.net/api/v1/feed?token=...` (alwaysdata vless-ws.js proxies /api/* to worker). Reserve: `https://taskonet.dpdns.org/api/v1/feed?token=...`.
+- Added extra masked aliases (worker + src/index.ts): `/api/v1/sync`, `/api/v1/bootstrap`, `/api/v1/data` (+ /*). Kept /sub/* and /c/* compat.
+- Updated link generation: `cloudflare/worker.ts` (primarySubUrl/rfSafeFeedLink), `site/webapp/app.js`, `site/app.js`.
+- Checks: tsc --noEmit OK, pytest 98 passed.
+- Deploy: worker `taskovpn-edge` 547ed422-bba4-4ed4-ac0a-3dbb59cd8b97; Pages https://da0631f4.taskovpn-sub.pages.dev.
+- Note: existing users must re-import new link from bot/mini app (old saved taskonet /sub/ or /api/v1/feed links on blocked domain will still timeout in RF). Public seed nodes may show 800+ms ping; add more own/priority nodes to PRIORITY_VLESS_POOL for stable low ping.

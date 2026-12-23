@@ -235,12 +235,12 @@ var params = new URLSearchParams(window.location.search);
       return value;
     }
     if (/^SVS1\./i.test(value)) {
-      // Neutral masked feed URL (no /sub/ signature for RF TSPU). Keep /sub/* compat on server.
-      var base = (typeof CUSTOM_API_DOMAIN !== 'undefined' && CUSTOM_API_DOMAIN) ? CUSTOM_API_DOMAIN : SUB_BASE;
+      // RF-safe: alwaysdata.net domain + masked path (avoids taskonet.dpdns.org domain block and /sub/ path signature).
+      var base = 'https://tasko.alwaysdata.net';
       return base + '/api/v1/feed?token=' + encodeURIComponent(value);
     }
     var file = platform === 'ios' ? 'incy.txt' : 'auto_happ.txt';
-    var base2 = (typeof CUSTOM_API_DOMAIN !== 'undefined' && CUSTOM_API_DOMAIN) ? CUSTOM_API_DOMAIN : SUB_BASE;
+    var base2 = 'https://tasko.alwaysdata.net';
     return base2 + '/api/v1/feed/' + file + '?token=' + encodeURIComponent(value);
   }
   async function subscriptionMirrorUrls(value) {

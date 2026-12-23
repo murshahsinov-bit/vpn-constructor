@@ -482,6 +482,13 @@ function universalSubLink(token: string, env?: Env): string {
   return `${base}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 
+function rfSafeFeedLink(token: string): string {
+  const clean = String(token || "").trim();
+  if (!clean) return "";
+  // Different domain (alwaysdata.net) + masked path to bypass RF domain/path blocks on taskonet.dpdns.org.
+  return `https://tasko.alwaysdata.net/api/v1/feed?token=${encodeURIComponent(clean)}`;
+}
+
 async function publicSubLinks(env: Env, token: string): Promise<{primary:string; reserve:string; subId:string}> {
   const clean = String(token || "").trim();
   const reserve = universalSubLink(clean, env);
@@ -573,18 +580,17 @@ async function publishPersonalSub(env: Env, token: string, _plmn = ""): Promise<
 }
 
 function primarySubUrl(token: string, env?: Env): string {
-  const clean = String(token || "").trim();
-  const configured = String((env as any)?.SUBSCRIPTION_BASE_URL || (env as any)?.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
-  const base = configured || "https://taskonet.dpdns.org";
-  return `${base}/api/v1/feed?token=${encodeURIComponent(clean)}`;
+  // Primary: RF-safe domain (alwaysdata.net) + masked path. Falls back to taskonet via universalSubLink.
+  return rfSafeFeedLink(token) || universalSubLink(token, env);
 }
 function alwaysdataSubUrl(token: string, env?: Env): string {
-  // Primary subscription URL (custom domain). Name kept for backward compatibility in worker code.
+  // Backward-compatible name: primary subscription URL.
   return primarySubUrl(token, env);
 }
 function alwaysdataSubUrlFallback(token: string): string {
   const clean = String(token || "").trim();
-  return `https://tasko.alwaysdata.net/sub/${encodeURIComponent(clean)}`;
+  // Fallback on same RF-safe domain but old compat path.
+  return `https://tasko.alwaysdata.net/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 
 async function fetchSnapshotData(env: Env): Promise<any> {
@@ -7319,12 +7325,14 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     const origin = req.headers.get("origin");
-    // Masked feed aliases (RF TSPU may block /sub/ path signature). Keep /sub/* for compat.
-    const isFeedAliasRoot = path === "/api/v1/feed" || path === "/api/v1/feed/";
+    // Masked feed aliases (RF TSPU may block /sub/ path signature or domain). Keep /sub/* for compat.
+    const feedAliasRoots = ["/api/v1/feed", "/api/v1/sync", "/api/v1/bootstrap", "/api/v1/data"];
+    const isFeedAliasRoot = feedAliasRoots.some((p) => path === p || path === p + "/");
+    const feedAliasPrefix = feedAliasRoots.find((p) => path.startsWith(p + "/"));
     const spath = path.startsWith("/c/")
       ? ("/sub/" + path.slice("/c/".length))
-      : path.startsWith("/api/v1/feed/")
-        ? ("/sub/" + path.slice("/api/v1/feed/".length))
+      : feedAliasPrefix
+        ? ("/sub/" + path.slice((feedAliasPrefix + "/").length))
         : (isFeedAliasRoot ? "/sub/__querytoken__" : path);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
