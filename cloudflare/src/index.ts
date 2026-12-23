@@ -32,12 +32,16 @@ async function isolated(
 // Health / static / public web endpoints
 app.route("/", webappApp);
 
-// Subscription delivery (Cache API + D1 auth) — must never fail hard.
-app.all("/sub/*", async (c) =>
+// Subscription delivery (Cache API + D1 auth) - must never fail hard.
+const subHandler = async (c: any) =>
   await isolated(c, "sub", () => subApp.fetch(c.req.raw, c.env, c.executionCtx), () =>
     new Response("", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }),
-  ),
-);
+  );
+app.all("/sub/*", subHandler);
+// Neutral feed aliases (RF TSPU may block /sub/ path signature). Keep /sub/* for compat.
+app.all("/api/v1/feed", subHandler);
+app.all("/api/v1/feed/*", subHandler);
+app.all("/c/*", subHandler);
 
 // Telegram bot webhook and bot sync
 app.all("/telegram/*", async (c) =>

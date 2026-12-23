@@ -813,3 +813,13 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Checks: `npx tsc --noEmit` OK, `pytest tests -q` 98 passed, `scripts/check_text_hygiene.py` OK, `node --check` for `site/`+`alwaysdata/` JS OK.
 - Deploy: worker `taskovpn-edge` version `b25dbb7c-1b39-42ef-b733-7b0bf7602db7`; Pages `taskovpn-sub` deployed (`https://f8042715.taskovpn-sub.pages.dev`).
 - Note: `.env.alwaysdata.pool` deletion blocked by local safety net (sensitive-path rule); file remains gitignored locally and must be removed manually.
+
+## 2026-12-23 hotfix: masked /api/v1/feed + bundled seed pool (cold cache)
+- Problem (RF prod): /sub/* URL import timed out in RF (TSPU path signature) and cold-cache feed returned only 1 profile because fetchDynamicCountryPools fast-miss returned empty.
+- Added neutral feed aliases handled identically to /sub/*: /api/v1/feed?token=... and /c/<token> (worker routing + cloudflare/src/index.ts + sub.ts mount). /sub/* kept for compat.
+- Default subscription links switched to https://taskonet.dpdns.org/api/v1/feed?token=... (worker primarySubUrl/universalSubLink/alwaysdataSubUrl, site/app.js, site/webapp/app.js+src/app.ts). Webapp reserve fallback uses https://tasko.alwaysdata.net/sub/<token>.
+- Bundled seed pool (no network): cloudflare/src/seed_nodes.ts (25 whitelist + 60 general Reality links). dynamic_pools.ts fast-miss and empty-result/catch now return seeded pools so feed always has full profile set (Auto, White list, countries, Reserve) even on 100% cold cache.
+- Refreshed generated/fast_reality_pool.json via scripts/harvest_fast_reality.py.
+- Tests updated: tests/test_rf_safe_suburl.py aligned to masked feed URL; tests/cf_worker_stage2_check.ts adds cold-cache >5 profiles assertion. Checks: tsc --noEmit OK, pytest 98 passed, text hygiene OK.
+- Deployed: worker taskovpn-edge version 5f547771-1caa-4401-8857-42f4276866ad; Pages taskovpn-sub https://5ed7d269.taskovpn-sub.pages.dev.
+- Note: .env.alwaysdata.pool still exists locally (gitignored; deletion blocked by safety net) — remove manually. Task 2 Accounts 2/3 still pending.

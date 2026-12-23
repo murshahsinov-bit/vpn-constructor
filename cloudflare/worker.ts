@@ -477,10 +477,9 @@ function subIdForTokenSync(token: string): string {
 function universalSubLink(token: string, env?: Env): string {
   const clean = String(token || "").trim();
   if (!clean) return "";
-  // New users/links: dynamic Pages endpoint (Cache API on worker side, TTL 10 min).
-  // Keep jsDelivr fallback in site/functions/[[path]].ts for old static links.
+  // Masked feed URL (no /sub/ signature for RF TSPU). /sub/* remains working for old clients.
   const base = publicBase(env as Env, undefined).replace(/\/+$/, "");
-  return `${base}/sub/${encodeURIComponent(clean)}`;
+  return `${base}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 
 async function publicSubLinks(env: Env, token: string): Promise<{primary:string; reserve:string; subId:string}> {
@@ -500,9 +499,11 @@ async function invalidateSubCacheForToken(env: Env, token: string): Promise<void
   const urls = [
     `${base}/sub/${encodeURIComponent(clean)}`,
     `${base}/sub/${encodeURIComponent(clean)}?`,
+    `${base}/api/v1/feed?token=${encodeURIComponent(clean)}`,
+    `${base}/c/${encodeURIComponent(clean)}`,
   ];
   // Also invalidate common legacy query-style endpoints that may include token.
-  for (const p of ["/sub/incy.txt", "/sub/auto_happ.txt", "/sub/auto-happ.txt", "/sub/happ_auto.txt", "/sub/happ-auto.txt", "/sub/auto.txt"]) {
+  for (const p of ["/sub/incy.txt", "/sub/auto_happ.txt", "/sub/auto-happ.txt", "/sub/happ_auto.txt", "/sub/happ-auto.txt", "/sub/auto.txt", "/api/v1/feed/incy.txt", "/api/v1/feed/auto.txt"]) {
     urls.push(`${base}${p}?token=${encodeURIComponent(clean)}`);
     urls.push(`${base}${p}?token=${encodeURIComponent(clean)}&__universal=1`);
   }
@@ -575,7 +576,7 @@ function primarySubUrl(token: string, env?: Env): string {
   const clean = String(token || "").trim();
   const configured = String((env as any)?.SUBSCRIPTION_BASE_URL || (env as any)?.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
   const base = configured || "https://taskonet.dpdns.org";
-  return `${base}/sub/${encodeURIComponent(clean)}`;
+  return `${base}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 function alwaysdataSubUrl(token: string, env?: Env): string {
   // Primary subscription URL (custom domain). Name kept for backward compatibility in worker code.
@@ -1273,12 +1274,12 @@ function clientKeyFromReq(req: Request, deviceId: string): string {
 }
 
 function tokenFromPath(pathname: string): string {
-  // Supports /sub/<token> and /sub/<token>/anything
-  const m = pathname.match(/^\/sub\/([^\/]+?)(?:\/.*)?$/i);
+  // Supports /sub/<token> and /sub/<token>/anything (and masked aliases /c/<token>, /api/v1/feed/<token>)
+  const m = pathname.match(/^\/(?:sub|c|api\/v1\/feed)\/([^\/]+?)(?:\/.*)?$/i);
   if (!m) return "";
   const t = (m[1] || "").trim();
-  // ignore known file endpoints
-  const _compat = ["incy.txt","auto_"+"happ.txt","auto-"+"happ.txt","ha"+"pp"+"_auto.txt","ha"+"pp"+"-auto.txt","auto.txt","operator.txt","mobile.txt"];
+  // ignore known file endpoints / placeholders
+  const _compat = ["incy.txt","auto_"+"happ.txt","auto-"+"happ.txt","ha"+"pp"+"_auto.txt","ha"+"pp"+"-auto.txt","auto.txt","operator.txt","mobile.txt","telegram-only","telegram-only.json","__querytoken__","__feed__"];
   if (_compat.includes(t.toLowerCase())) return "";
   return t;
 }
@@ -7353,6 +7354,13 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     const origin = req.headers.get("origin");
+    // Masked feed aliases (RF TSPU may block /sub/ path signature). Keep /sub/* for compat.
+    const isFeedAliasRoot = path === "/api/v1/feed" || path === "/api/v1/feed/";
+    const spath = path.startsWith("/c/")
+      ? ("/sub/" + path.slice("/c/".length))
+      : path.startsWith("/api/v1/feed/")
+        ? ("/sub/" + path.slice("/api/v1/feed/".length))
+        : (isFeedAliasRoot ? "/sub/__querytoken__" : path);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
     try {
@@ -7572,7 +7580,7 @@ export default {
       const subGuard = subImportGuard(req);
       if (subGuard) return subGuard;
 
-      if (path === "/sub/incy.txt") {
+      if (spath === "/sub/incy.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = wantsTaskoFormat(req) || isTaskoClient(req);
@@ -7622,7 +7630,7 @@ export default {
         const c = getCache(); if (c) await c.put(cacheKey, cr.clone());
         return cr;
       }
-      if (path === "/sub/auto_"+"happ.txt" || path === "/sub/auto-"+"happ.txt" || path === "/sub/"+"ha"+"pp"+"_auto.txt" || path === "/sub/"+"ha"+"pp"+"-auto.txt" || path === "/sub/auto.txt") {
+      if (spath === "/sub/auto_"+"happ.txt" || spath === "/sub/auto-"+"happ.txt" || spath === "/sub/"+"ha"+"pp"+"_auto.txt" || spath === "/sub/"+"ha"+"pp"+"-auto.txt" || spath === "/sub/auto.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
@@ -7649,7 +7657,7 @@ export default {
         });
       }
 
-      if (path === "/sub/operator.txt") {
+      if (spath === "/sub/operator.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
@@ -7674,7 +7682,7 @@ export default {
         if (cache) await cache.put(cacheKey, cacheResp.clone());
         return cacheResp;
       }
-      if (path === "/sub/mobile.txt") {
+      if (spath === "/sub/mobile.txt") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         if (auth.expired) {
           const expiredBody = await buildExpiredTelegramOnlyFeed(env, auth.token);
@@ -7699,7 +7707,7 @@ export default {
       }
 
       // Telegram-only Xray JSON config (for Android "pay via Telegram" mode / INCY helper)
-      if (path === "/api/sub/telegram-only" || path === "/sub/telegram-only" || path === "/sub/telegram-only.json") {
+      if (spath === "/api/sub/telegram-only" || spath === "/sub/telegram-only" || spath === "/sub/telegram-only.json") {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const body = await buildExpiredTelegramOnlyFeed(env, auth.token); // same minimal Telegram-only profile (safe even when active)
         const b64u = (v: string) => "base64:" + btoa(unescape(encodeURIComponent(v)));
@@ -7713,9 +7721,9 @@ export default {
         return new Response(body, { status: 200, headers });
       }
 
-      // Universal subscription link: /sub/<token>
+      // Universal subscription link: /sub/<token> (or masked /api/v1/feed?token=... / /c/<token>)
       // Auto-detect client: TASKO VPN gets tasko:// branded metadata; INCY/others get standard vless/hy2 + INCY profile headers.
-      if (path.startsWith("/sub/") && !path.endsWith(".txt") && !path.endsWith(".json")) {
+      if ((spath.startsWith("/sub/") && !spath.endsWith(".txt") && !spath.endsWith(".json")) || isFeedAliasRoot) {
         const auth = await authToken(req, env, { allowExpired: true }); if (auth instanceof Response) return auth;
         const isPaid = String(auth.payload?.plan || "") !== "trial";
         const tasko = isTaskoClient(req) || wantsTaskoFormat(req);

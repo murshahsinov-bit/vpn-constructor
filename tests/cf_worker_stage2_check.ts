@@ -279,6 +279,23 @@ async function main() {
     assert.doesNotMatch(incyVless, /(^|\n)wireguard:\/\//, "vlessOnly must not contain wireguard://");
   }
 
+  // Cold-cache/empty-pools safety: even with no dynamic pools, feed must return full profile set.
+  {
+    const { env } = envWith({});
+    const feed = await buildIncyFeed(env as any, "coldcachetoken", "25001", { paid: true, operator: "mts", mobileBadNetwork: true });
+    const lines = feed.trim().split(/\r?\n/).filter(Boolean);
+    assert.ok(lines.length > 5, `expected >5 profiles on cold cache, got ${lines.length}`);
+    const names = lines.map((ln: string) => {
+      if (!ln.startsWith("{")) return ln;
+      try { const c = JSON.parse(ln.split("#")[0]); return String(c.remarks || c.ps || ""); } catch { return ""; }
+    });
+    assert.match(names[0] || "", /Авто/);
+    assert.match(names[1] || "", /Белый список/);
+    assert.match(names[names.length - 1] || "", /Резерв/);
+    // must include country profiles (more than just auto+whitelist+reserve)
+    assert.ok(names.length >= 4, "must include countries");
+  }
+
   console.log("OK cf_worker_stage2_check");
 }
 

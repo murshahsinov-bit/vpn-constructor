@@ -235,12 +235,13 @@ var params = new URLSearchParams(window.location.search);
       return value;
     }
     if (/^SVS1\./i.test(value)) {
-      var sid = await subIdFromToken(value);
-      if (sid) return 'https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/' + sid;
-      return SUB_BASE + '/sub/' + encodeURIComponent(value);
+      // Neutral masked feed URL (no /sub/ signature for RF TSPU). Keep /sub/* compat on server.
+      var base = (typeof CUSTOM_API_DOMAIN !== 'undefined' && CUSTOM_API_DOMAIN) ? CUSTOM_API_DOMAIN : SUB_BASE;
+      return base + '/api/v1/feed?token=' + encodeURIComponent(value);
     }
     var file = platform === 'ios' ? 'incy.txt' : 'auto_happ.txt';
-    return SUB_BASE + '/sub/' + file + '?token=' + encodeURIComponent(value);
+    var base2 = (typeof CUSTOM_API_DOMAIN !== 'undefined' && CUSTOM_API_DOMAIN) ? CUSTOM_API_DOMAIN : SUB_BASE;
+    return base2 + '/api/v1/feed/' + file + '?token=' + encodeURIComponent(value);
   }
   async function subscriptionMirrorUrls(value) {
     var license = extractLicense(value);

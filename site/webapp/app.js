@@ -297,15 +297,14 @@ function _syncSha256Hex(input){
 function buildPrimarySubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  // Primary RF link: GitHub Pages (published from main/sub/<id>). Same id formula as worker publishPersonalSub.
-  const subId = _syncSha256Hex(clean.slice(0,24)).slice(0,16);
-  return `https://murshahsinov-bit.github.io/vpn-constructor/sub/${encodeURIComponent(subId)}`;
+  // Neutral masked feed URL (no /sub/ signature for RF TSPU). /sub/* kept for compat.
+  return `${CUSTOM_API_DOMAIN}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 function buildReserveSubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  const subId = _syncSha256Hex(clean.slice(0,24)).slice(0,16);
-  return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
+  // Alwaysdata proxy serves /sub/* (proxies to worker) and is RF-friendly.
+  return `${ALWAYS_DATA_API}/sub/${encodeURIComponent(clean)}`;
 }
 function buildUniversalSubUrl(token){ return buildPrimarySubUrl(token); }
 async function buildSubUrl(token){ return buildPrimarySubUrl(token); }

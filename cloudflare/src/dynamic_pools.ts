@@ -13,6 +13,8 @@
 // NOTE: cloudflare:sockets connect() is intentionally NOT used here because it can
 // throw in Workers runtime under parallel load. We use a safe fetch-based probe instead.
 
+import { SEED_GENERAL_LINKS, SEED_WHITELIST_LINKS } from "./seed_nodes";
+
 export type DynamicCountryPool = {
   code: string; // ISO-like upper-case code (e.g. DE) or "ZZ" for unknown
   flag: string; // emoji flag or "🌐"
@@ -475,6 +477,24 @@ function buildCountryPools(
   return arr.map(({ _best, _count, ...rest }: any) => rest as DynamicCountryPool);
 }
 
+function buildSeededPools(): DynamicPoolsResult {
+  const probeMap = new Map<string, number>();
+  const probedKeys = new Set<string>();
+  const wl = uniqueLinks(SEED_WHITELIST_LINKS).filter((l) => l.startsWith("vless://")).slice(0, 20);
+  const general = uniqueLinks(SEED_GENERAL_LINKS).filter((l) => l.startsWith("vless://")).slice(0, 120);
+  const countries = buildCountryPools(general, 120, probeMap, probedKeys);
+  const allLiveLinks = uniqueLinks(general).slice(0, 120);
+  return {
+    ok: wl.length > 0 || countries.length > 0 || allLiveLinks.length > 0,
+    fetchedAt: new Date().toISOString(),
+    cache: "MISS",
+    whitelist: wl,
+    countries,
+    allLiveLinks,
+    sources: [{ url: "bundled:seed_nodes", ok: true, count: wl.length + general.length, via: "seed" }],
+  };
+}
+
 export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: boolean }): Promise<DynamicPoolsResult> {
   const fast = opts?.fast === true;
   try {
@@ -493,9 +513,9 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
   }
 
   // Fast mode (user-facing /sub): never block on external fetch/probing on cold cache.
-  // Return empty pools; caller should warm in background (cron/waitUntil).
+  // Return bundled seed pools so feed always has full profile set; caller warms fresh pools in background.
   if (fast) {
-    return { ok: true, cache: "MISS", fetchedAt: new Date().toISOString(), whitelist: [], countries: [], allLiveLinks: [], sources: [] };
+    return buildSeededPools();
   }
 
   const harvestedJobs = HARVESTED_FAST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
@@ -582,7 +602,7 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     .map((x) => x.link)
     .slice(0, 180);
 
-  const result: DynamicPoolsResult = {
+  let result: DynamicPoolsResult = {
     ok: wlLive.length > 0 || countries.some((c) => c.links.length > 0) || allLiveLinks.length > 0,
     fetchedAt: new Date().toISOString(),
     cache: "MISS",
@@ -591,6 +611,16 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     allLiveLinks,
     sources,
   };
+
+  // Never return empty pools: fall back to bundled seed so /sub feed always has full profile set.
+  if (!result.whitelist.length || !result.countries.length || !result.allLiveLinks.length) {
+    const seed = buildSeededPools();
+    if (!result.whitelist.length) result.whitelist = seed.whitelist;
+    if (!result.countries.length) result.countries = seed.countries;
+    if (!result.allLiveLinks.length) result.allLiveLinks = seed.allLiveLinks;
+    if (!result.sources.length) result.sources = seed.sources;
+    result.ok = result.whitelist.length > 0 || result.countries.length > 0 || result.allLiveLinks.length > 0;
+  }
 
   if (cache) {
     try {
@@ -613,16 +643,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
 
   return result;
   } catch {
-    // Never throw: subscription must still return 200 with Alwaysdata fallback.
-    return {
-      ok: false,
-      fetchedAt: new Date().toISOString(),
-      cache: "BYPASS",
-      whitelist: [],
-      countries: [],
-      allLiveLinks: [],
-      sources: [],
-    };
+    // Never throw: subscription must still return 200 with Alwaysdata + bundled seed fallback.
+    return buildSeededPools();
   }
 }
 
