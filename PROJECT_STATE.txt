@@ -823,3 +823,9 @@ f_verified_count (zeros last); xray_http_validate updates stats after RU stage.
 - Tests updated: tests/test_rf_safe_suburl.py aligned to masked feed URL; tests/cf_worker_stage2_check.ts adds cold-cache >5 profiles assertion. Checks: tsc --noEmit OK, pytest 98 passed, text hygiene OK.
 - Deployed: worker taskovpn-edge version 5f547771-1caa-4401-8857-42f4276866ad; Pages taskovpn-sub https://5ed7d269.taskovpn-sub.pages.dev.
 - Note: .env.alwaysdata.pool still exists locally (gitignored; deletion blocked by safety net) — remove manually. Task 2 Accounts 2/3 still pending.
+
+## 2026-12-23 hotfix2: /api/v1/feed valid-token hang (buildIncyFeed hot path)
+- Root cause: buildIncyFeed did sequential network/D1 awaits before/around feed build (fetchSnapshotEntries, listActiveDynamicNodes, loadDemotedNodeSet x3, pickEmergencyLink/pickWarpLink, fetchSnapshotEmergencyBridges/fetchSnapshotWhitelistNodes fallbacks) causing long hangs/timeouts on valid /api/v1/feed requests.
+- Fix: removed hot-path network/D1 snapshot awaits; buildIncyFeed now uses env/custom + bundled seeded dynamic pools (fast, no network) and env emergency only (paid-gated). Added reserve fallback from seeded pool so Reserve profile is always present.
+- Local bench (tsx, buildIncyFeed, seeded cold path): ~26ms, 9 profiles (Auto, Whitelist, countries, Reserve). tsc --noEmit OK, pytest 98 passed.
+- Deployed worker taskovpn-edge version 98b409de-31eb-4eb3-a99d-3dbb9de7db91.

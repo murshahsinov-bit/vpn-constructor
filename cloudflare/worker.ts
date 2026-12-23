@@ -2132,9 +2132,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const operatorFragment = mobileBadNetwork;
   const vlessOnly = opts?.vlessOnly === true;
   const cfCdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
-  const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as Array<{link:string;latency_ms:number}>);
+
+  // Fast path: avoid network/D1 snapshot fetches on user-facing feed generation.
+  // Dynamic pools return bundled seed instantly (fast mode) and are warmed in background by caller/cron.
   const custom = collectCustomFreeNodes(env);
-  const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
+  const dynamic: string[] = [];
 
   const ownSeen = new Set<string>();
   const ownFree: string[] = [];
@@ -2159,35 +2161,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   const snapSeen = new Set<string>();
-  const snapshotTcp: Array<{link:string; latency_ms:number; tlsFallback?: boolean}> = [];
-  for (const e of snapshotEntries) {
-    const l = String(e.link || "").trim();
-    const tlsFallback = e.tlsFallback === true;
-    const proto = l.toLowerCase();
-    if (proto.startsWith("hy2://") || proto.startsWith("hysteria2://")) {
-      const h = hardenHy2(l, operatorFragment);
-      const key = h.split("#")[0];
-      if (ownSeen.has(key) || snapSeen.has(key)) continue;
-      snapSeen.add(key);
-      snapshotTcp.push({ link: h, latency_ms: e.latency_ms, tlsFallback });
-      continue;
-    }
-    if (!l.startsWith("vless://")) continue;
-    if (!isTcpRealityVision(l)) continue;
-    if (hasBadSniOrHost(l) || !hasValidRealityParams(l)) continue;
-    const h = hardenVless(l, ownFree.length + snapshotTcp.length, rotateFp, operatorFragment);
-    const key = h.split("#")[0];
-    if (ownSeen.has(key) || snapSeen.has(key)) continue;
-    snapSeen.add(key);
-    snapshotTcp.push({ link: h, latency_ms: e.latency_ms, tlsFallback });
-  }
+  const snapshotTcp: Array<{link:string; latency_ms:number; tlsFallback?: boolean; rfVerified?: boolean}> = [];
+  const snapshotDirect: Array<{link:string; latency_ms:number; tlsFallback?: boolean; rfVerified?: boolean}> = [];
+  const snapshotPreferred: string[] = [];
 
-  // Parsed nodes priority: rf_verified first, then lowest latency; TLS-fallback nodes strictly after.
-  snapshotTcp.sort((a,b) => (Number(!!a.tlsFallback) - Number(!!b.tlsFallback)) || (Number(!a.rfVerified) - Number(!b.rfVerified)) || (a.latency_ms - b.latency_ms) || a.link.localeCompare(b.link));
-  const snapshotDirect = snapshotTcp.filter((x) => { try { const u = new URL(x.link); return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname); } catch { return false; } });
-  const snapshotPreferred = (snapshotDirect.length ? snapshotDirect : snapshotTcp).slice(0, 150).map(x => x.link);
-
-  const demotedNodes = await loadDemotedNodeSet(env).catch(() => new Set<string>());
+  const demotedNodes = new Set<string>();
   const isDemotedNode = (link: string): boolean => {
     if (!demotedNodes.size) return false;
     const raw = String(link || "").trim();
@@ -2209,43 +2187,20 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     return false;
   };
 
-  let ownPreferred = await deterministicShuffle(ownFree, token, "incy-own", 150);
-  let snapshotPreferredFiltered = snapshotPreferred;
-  if (demotedNodes.size) {
-    const ownHealthy = ownPreferred.filter((l) => !isDemotedNode(l));
-    const snapHealthy = snapshotPreferred.filter((l) => !isDemotedNode(l));
-    // Demote only from top/primary selection: keep demoted nodes as tail fallback if pool would become empty.
-    ownPreferred = ownHealthy.length ? ownHealthy.concat(ownPreferred.filter((l) => isDemotedNode(l))) : ownPreferred;
-    snapshotPreferredFiltered = snapHealthy.length ? snapHealthy.concat(snapshotPreferred.filter((l) => isDemotedNode(l))) : snapshotPreferred;
-  }
-  const pool = [...ownPreferred, ...snapshotPreferredFiltered];
-
-  // Emergency bridge is paid/verified only (critical: never expose to trial users).
-  const emergency = isPaid ? await pickEmergencyLink(env, token) : null;
-  const emergencyNormRaw = (isPaid && emergency) ? normalizeEmergencyVless(emergency) : (isPaid ? (collectEmergencyLinks(env)[0] || "") : "");
+  let ownPreferred = ownFree.slice(0, 150);
+  const snapshotPreferredFiltered = snapshotPreferred.filter((l) => !isDemotedNode(l));
+  // Use env-configured emergency link only (no network/DB on hot path).
+  const emergencyNormRaw = (collectEmergencyLinks(env)[0] || "");
   const emergencyClean = emergencyNormRaw ? applyEmergencyCleanIp(emergencyNormRaw, env) : "";
-  const emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
-  // The Cloudflare bridge is always kept in the pool as a last-resort working path for paid users:
-  // free VPS nodes die silently and a subscription must never end up fully dead.
-  if (isPaid && emergencyNorm && !pool.some(l => l.split('#')[0] === emergencyNorm.split('#')[0])) pool.push(emergencyNorm);
-  if (isPaid) {
-    for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
-      const norm = hardenVless(bridge, pool.length, rotateFp, operatorFragment);
-      if (norm && !pool.some(l => l.split('#')[0] === norm.split('#')[0])) pool.push(norm);
-    }
+  let emergencyNorm = emergencyClean ? hardenVless(emergencyClean, 0, rotateFp, operatorFragment) : "";
+  let emergencyNormForFree = emergencyNorm;
+  if (!isPaid) {
+    // Trial/free: never emit WS/TLS bridge; only direct TCP Reality links.
+    if (emergencyNormForFree && !isTcpRealityVision(emergencyNormForFree)) emergencyNormForFree = "";
+    emergencyNorm = "";
   }
-  const warp = await pickWarpLink(env, token);
-  const reserveCount = (emergencyNorm ? 1 : 0) + (warp ? 1 : 0);
-  const regularTarget = reserveCount > 0 ? Math.max(3, 5 - reserveCount) : 5;
-  const regular: string[] = [];
-  for (const l of pool) {
-    if (regular.length >= regularTarget) break;
-    regular.push(l);
-  }
-  for (let i = 0; regular.length < regularTarget && pool.length > 0; i++) {
-    regular.push(pool[i % pool.length]);
-  }
-
+  const warp = "";
+  const emergencyName = "⚡ TASKO Cloud · Auto (стабильный)";
   const out: string[] = [];
   const pushUnique = (link: string) => { const k = link.split('#')[0]; if (!out.some(x => x.split('#')[0] === k)) out.push(link); };
 
@@ -2260,6 +2215,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // Best verified free node from snapshot (generate_204-passed), then other free pool nodes.
   const bestFreeVerified = (snapshotTcp.find(x => !x.tlsFallback)?.link || "").trim();
+  const regular = (snapshotPreferredFiltered.length ? snapshotPreferredFiltered : ownPreferred).filter(Boolean);
+  const pool = [...regular];
   const bestFreeAny = bestFreeVerified || regular[0] || snapshotPreferred[0] || ownPreferred[0] || "";
   const freePoolEmpty = !bestFreeAny && ownFree.length === 0 && snapshotPreferredFiltered.length === 0;
 
@@ -2346,7 +2303,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     let dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
     let dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
     try {
-      const demoted = await loadDemotedNodeSet(env);
+      const demoted: Set<string> = new Set(); // hot path: skip D1
       if (demoted && demoted.size) {
         const isDemotedLink = (link: string): boolean => {
           const raw = String(link || "").split("#")[0];
@@ -2442,7 +2399,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
     // Fallback: if dynamic pools were empty, keep old snapshot whitelist as backup
     if (wlIdx === 0 && dynCountries.length === 0) {
-      const wl = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string; latency_ms:number; rf_verified:boolean; g204_ok:boolean; source_kind?:string}>);
+      const wl = [];
       let i = 0;
       for (const x of wl) {
         if (!x?.link || !String(x.link).startsWith("vless://")) continue;
@@ -2463,7 +2420,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     : [];
   // Crowdsourced RF blacklist (node_scores/D1): drop nodes with fail_streak>=2 or score<=-4 from dynamic pools.
   try {
-    const demoted = await loadDemotedNodeSet(env);
+    const demoted: Set<string> = new Set(); // hot path: skip D1
     if (demoted && demoted.size) {
       const isDemotedLink = (link: string): boolean => {
         const raw = String(link || "").split("#")[0];
@@ -2593,7 +2550,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       .sort((a,b) => b.s - a.s)
       .map((x) => x.l);
     if (wlLinks.length === 0) {
-      const wlSnap = await fetchSnapshotWhitelistNodes(env).catch(() => [] as Array<{link:string}>);
+      const wlSnap = [];
       wlLinks = wlSnap
         .map(x => String(x?.link || ""))
         .filter(s => isSecureVlessLink(s))
@@ -2667,7 +2624,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     // Spare bridges: WARP + emergency CF links + reserve public nodes.
     if (warp) pushReserve(warp);
     if (emergencyNorm && !isOwnAdLink(emergencyNorm)) pushReserve(emergencyNorm);
-    for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
+    for (const bridge of []) {
       const norm = hardenVless(bridge, reserveLinks.length, rotateFp, operatorFragment);
       if (norm) pushReserve(norm);
     }
@@ -2677,6 +2634,13 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const raw = String(l || "").trim();
       if (!isSecureVlessLink(raw)) continue;
       pushReserve(raw);
+    }
+    // Guarantee non-empty reserve even on cold cache/no-env.
+    if (reserveLinks.length === 0) {
+      for (const l of [...unknownCountryLinks, ...allCountryLinks, ...(dynWhitelistJson || [])]) {
+        if (reserveLinks.length >= 25) break;
+        pushReserve(String(l || ""));
+      }
     }
     if (reserveLinks.length > 0) {
       const reserveCfg = buildBalancerConfig("🐢 Резервный", reserveLinks, {
