@@ -1737,7 +1737,7 @@ function buildAutoPriorityConfig(primaryLinks: string[] | string | null | undefi
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[] }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
@@ -2121,6 +2121,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const rotateFp = mobileBadNetwork;
   const operatorFragment = mobileBadNetwork;
   const vlessOnly = opts?.vlessOnly === true;
+  const cfCdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
   const snapshotEntries = await fetchSnapshotEntries(env).catch(() => [] as Array<{link:string;latency_ms:number}>);
   const custom = collectCustomFreeNodes(env);
   const dynamic = await listActiveDynamicNodes(env).catch(() => [] as string[]);
@@ -2307,20 +2308,20 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const isOwnAlwaysdataLink = (link: string): boolean => {
     try { return new URL(String(link || "").trim()).hostname.toLowerCase().endsWith("alwaysdata.net"); } catch { return /alwaysdata\.net/i.test(String(link || "")); }
   };
-  const cdnBridgeHost = String((env as any).CF_CDN_BRIDGE_HOST || "").trim();
+  const bridgeHost = String((opts as any)?.cdnBridgeHost || (opts as any)?.env?.CF_CDN_BRIDGE_HOST || "").trim();
   const applyCdnBridge = (link: string): string => {
-    if (!cdnBridgeHost) return link;
+    if (!bridgeHost) return link;
     if (!isOwnAlwaysdataLink(link)) return link;
     try {
       const u = new URL(String(link || "").trim());
       if (u.protocol.toLowerCase() !== "vless:") return link;
       const q = parseQuery(u.search);
-      u.hostname = cdnBridgeHost;
+      u.hostname = bridgeHost;
       u.port = "443";
       q.set("security", "tls");
       q.set("type", "ws");
-      q.set("host", cdnBridgeHost);
-      q.set("sni", cdnBridgeHost);
+      q.set("host", bridgeHost);
+      q.set("sni", bridgeHost);
       q.set("encryption", "none");
       q.set("fp", "ios");
       q.set("alpn", "http/1.1");
@@ -2553,6 +2554,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       mediaDomainsViaBalancer: heavyMediaDomains,
       // Prefer Alwaysdata for messengers/AI/default; media goes to leastPing balancer across all nodes.
       balancerSelector: ["tasko-proxy", ...ownReserve.map((_, i) => `node-${i + 1}`), ...countryAll.map((_, i) => `node-${ownReserve.length + i + 1}`)].filter(Boolean),
+      cdnBridgeHost: cfCdnBridgeHost,
     });
     pushCfg(autoCfg);
   }
@@ -2597,6 +2599,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       useZapretForOwn: false,
       whitelistMode: true,
       fallbackToDirect: true,
+      cdnBridgeHost: cfCdnBridgeHost,
     });
     pushCfg(wlCfg);
   }
@@ -2626,12 +2629,16 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         checkInterval: "45s",
         useZapretForOwn: true,
         alwaysdataPosition: "last",
+        cdnBridgeHost: cfCdnBridgeHost,
       });
       pushCfg(cfg);
     }
   }
 
   // 4) 🐢 Резервный — strictly last. Unknown-country nodes + spare bridges. NEVER use tasko.alwaysdata.net.
+  const isOwnAdLink = (link: string): boolean => {
+    try { return new URL(String(link || "").trim()).hostname.toLowerCase().endsWith("alwaysdata.net"); } catch { return /alwaysdata\.net/i.test(String(link || "")); }
+  };
   {
     const reserveLinks: string[] = [];
     const reserveSeen = new Set<string>();
@@ -2641,7 +2648,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const k = raw.split('#')[0];
       if (!k || reserveSeen.has(k)) return;
       // Never include Alwaysdata in Reserve.
-      if (isOwnAlwaysdataLink(raw)) return;
+      if (isOwnAdLink(raw)) return;
       reserveSeen.add(k);
       reserveLinks.push(raw);
     };
@@ -2649,7 +2656,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     for (const l of unknownCountryLinks) pushReserve(l);
     // Spare bridges: WARP + emergency CF links + reserve public nodes.
     if (warp) pushReserve(warp);
-    if (emergencyNorm && !isOwnAlwaysdataLink(emergencyNorm)) pushReserve(emergencyNorm);
+    if (emergencyNorm && !isOwnAdLink(emergencyNorm)) pushReserve(emergencyNorm);
     for (const bridge of await fetchSnapshotEmergencyBridges(env).catch(() => [] as string[])) {
       const norm = hardenVless(bridge, reserveLinks.length, rotateFp, operatorFragment);
       if (norm) pushReserve(norm);
@@ -2668,6 +2675,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         checkInterval: "60s",
         useZapretForOwn: false,
         fallbackToDirect: true,
+        cdnBridgeHost: cfCdnBridgeHost,
       });
       pushCfg(reserveCfg);
     }
@@ -7779,7 +7787,13 @@ export default {
 
       return json(404, { error: "not_found" }, origin);
     } catch (e: any) {
-      return json(500, { error: "internal_error", message: String(e?.message || e) }, origin);
+      const errMsg = String(e?.stack || e?.message || e || "unknown_error");
+      console.error("[worker.500]", errMsg);
+      // Safe diagnostic (no secrets): truncate and redact obvious token-like strings
+      const safe = errMsg
+        .replace(/[A-Za-z0-9_\-]{32,}/g, (m) => m.slice(0, 6) + "…[redacted]")
+        .slice(0, 1200);
+      return json(500, { error: "internal_error", message: String(e?.message || e || "internal_error"), debug: safe }, origin);
     }
   }
 };
