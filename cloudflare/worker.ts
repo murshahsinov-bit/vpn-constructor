@@ -4257,6 +4257,8 @@ async function writeAdminSettings(env: Env, patch: AdminSettings, actor = "admin
 }
 
 function sanitizePublicConfig(cfg: AdminSettings) {
+  // Round to minute so ETag/304 stays effective for clients polling config.
+  const stableUpdatedAt = Math.floor(Date.now() / 60000) * 60;
   return {
     ok: true,
     projectName: cfg.projectName,
@@ -4269,14 +4271,32 @@ function sanitizePublicConfig(cfg: AdminSettings) {
     announcements: cfg.announcements,
     branding: cfg.branding,
     sync: cfg.sync,
-    updatedAt: Math.floor(Date.now() / 1000),
+    updatedAt: stableUpdatedAt,
   };
 }
 
 async function handlePublicConfig(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   const cfg = await readAdminSettings(env);
-  return json(200, sanitizePublicConfig(cfg), origin);
+  const body = JSON.stringify(sanitizePublicConfig(cfg));
+  const etag = await weakEtagForText(body);
+  const inm = String(req.headers.get("if-none-match") || "").trim();
+  const cors = corsHeaders(origin);
+  if (inm) {
+    const parts = inm.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.includes("*") || parts.includes(etag)) {
+      const h = new Headers(cors);
+      h.set("cache-control", "public, max-age=60");
+      h.set("etag", etag);
+      h.set("content-type", "application/json; charset=utf-8");
+      return new Response(null, { status: 304, headers: h });
+    }
+  }
+  const h = new Headers(cors);
+  h.set("cache-control", "public, max-age=60");
+  h.set("etag", etag);
+  h.set("content-type", "application/json; charset=utf-8");
+  return new Response(body, { status: 200, headers: h });
 }
 
 function requireAdminHeader(req: Request, env: Env): boolean {
@@ -6654,6 +6674,100 @@ async function loadDemotedNodeSet(env: Env): Promise<Set<string>> {
   return out;
 }
 
+async function sendWorkerHealthAlert(env: Env): Promise<void> {
+  try {
+    const botToken = String(env.BOT_TOKEN || "").trim();
+    const adminId = String(env.ADMIN_TG_ID || env.ADMIN_TELEGRAM_ID || env.ADMIN_IDS || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)[0] || "";
+    if (!botToken || !adminId) return;
+
+    const now = Math.floor(Date.now() / 1000);
+    const dedupeKey = "health:alert:last_sent_at";
+    const dedupeSec = 2 * 3600;
+    try {
+      if (env.DB) {
+        const seen = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(dedupeKey).first<{ v: string }>();
+        const last = Number((seen as any)?.v || 0);
+        if (Number.isFinite(last) && last > 0 && (now - last) < dedupeSec) return;
+      }
+    } catch {
+      // If dedupe storage unavailable, continue but still attempt alert; better noisy than blind.
+    }
+
+    const base = String(env.PUBLIC_BASE_URL || "https://taskovpn-edge.tabasaranbusinessman.workers.dev").replace(/\/+$/, "");
+    const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
+
+    const timedFetch = async (url: string, init?: RequestInit, timeoutMs = 6000) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort("timeout"), timeoutMs);
+      try { return await fetch(url, { ...init, signal: ctrl.signal }); }
+      finally { clearTimeout(t); }
+    };
+
+    // D1
+    try {
+      if (!env.DB) throw new Error("db_missing");
+      const r: any = await env.DB.prepare("SELECT 1 as ok").first();
+      const ok = Number(r?.ok || 0) === 1;
+      checks.push({ name: "D1", ok, detail: ok ? "ok" : "bad_result" });
+    } catch (e: any) {
+      checks.push({ name: "D1", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
+    }
+
+    // /healthz
+    try {
+      const r = await timedFetch(`${base}/healthz`, { method: "GET" });
+      const txt = await r.text().catch(() => "");
+      checks.push({ name: "/healthz", ok: r.status === 200, detail: `status=${r.status}${r.status === 200 ? "" : ` body=${txt.slice(0, 80)}`}` });
+    } catch (e: any) {
+      checks.push({ name: "/healthz", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
+    }
+
+    // /api/public/config
+    try {
+      const r = await timedFetch(`${base}/api/public/config`, { method: "GET" });
+      const txt = await r.text().catch(() => "");
+      let parsedOk = false;
+      try { const j = JSON.parse(txt); parsedOk = !!j && typeof j === "object"; } catch {}
+      checks.push({ name: "/api/public/config", ok: r.status === 200 && parsedOk, detail: `status=${r.status}${parsedOk ? "" : " invalid_json"}` });
+    } catch (e: any) {
+      checks.push({ name: "/api/public/config", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
+    }
+
+    // dry-check /api/v1/feed (invalid token should return fast 401)
+    try {
+      const r = await timedFetch(`${base}/api/v1/feed?token=INVALID`, { method: "GET" });
+      const ok = r.status === 401 || r.status === 400;
+      checks.push({ name: "/api/v1/feed (dry)", ok, detail: `status=${r.status} (expected 401)` });
+    } catch (e: any) {
+      checks.push({ name: "/api/v1/feed (dry)", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
+    }
+
+    const failed = checks.filter((c) => !c.ok);
+    if (!failed.length) return;
+
+    const lines = [
+      "⚠️ TASKO worker health alert",
+      `time: ${new Date(now * 1000).toISOString().replace("T", " ").slice(0, 19)} UTC`,
+      "",
+      ...checks.map((c) => `${c.ok ? "✅" : "❌"} ${c.name} — ${c.detail}`),
+      "",
+      "dedupe: 2h (bot_kv)",
+    ];
+    const msg = lines.join("\n").slice(0, 3500);
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: adminId, text: msg, disable_web_page_preview: true }),
+    }).catch(() => null);
+
+    try {
+      if (env.DB) {
+        await env.DB.prepare("INSERT OR REPLACE INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3)").bind(dedupeKey, String(now), now).run();
+      }
+    } catch {}
+  } catch {}
+}
+
 async function sendExpiryReminders(env: Env): Promise<void> {
   if (!env.DB || !String(env.BOT_TOKEN || "").trim()) return;
   const now = Math.floor(Date.now() / 1000);
@@ -7467,6 +7581,7 @@ export default {
     ctx.waitUntil(warmDynamicPools(env));
     ctx.waitUntil(handleScheduledRetention(env));
     ctx.waitUntil(sendExpiryReminders(env));
+    ctx.waitUntil(sendWorkerHealthAlert(env));
     ctx.waitUntil(maybeRunBackup(env));
   },
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

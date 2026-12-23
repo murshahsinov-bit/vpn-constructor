@@ -379,25 +379,92 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const parts=[name, uname, id].filter(Boolean);
     $("#userLabel").textContent = parts.join(" · ") || "Откройте в Telegram";
   }
+  const TG_CACHE_KEY = "tasko_boot_cache_v1";
+  function tgStorageApi(){
+    const wa = tg || window.Telegram?.WebApp;
+    return wa?.CloudStorage || wa?.DeviceStorage || null;
+  }
+  function tgCloudGet(key){
+    return new Promise((resolve) => {
+      try {
+        const api = tgStorageApi();
+        if (!api || typeof api.getItem !== "function") return resolve(null);
+        api.getItem(key, (err, value) => {
+          if (err) return resolve(null);
+          resolve(typeof value === "string" ? value : (value == null ? null : String(value)));
+        });
+      } catch { resolve(null); }
+    });
+  }
+  function tgCloudSet(key, value){
+    return new Promise((resolve) => {
+      try {
+        const api = tgStorageApi();
+        if (!api || typeof api.setItem !== "function") return resolve(false);
+        api.setItem(key, String(value), (err) => resolve(!err));
+      } catch { resolve(false); }
+    });
+  }
+  function applyCachedSnapshot(cached){
+    if(!cached || typeof cached !== "object") return false;
+    if(cached.profile && !state.profile) state.profile = cached.profile;
+    if(Array.isArray(cached.plans) && !state.plans.length) state.plans = cached.plans;
+    if(cached.user && !state.user) state.user = cached.user;
+    if(typeof cached.subUrl === "string" && cached.subUrl && !state.subUrl) state.subUrl = cached.subUrl;
+    if(typeof cached.token === "string" && cached.token && !state.token){
+      state.token = cached.token;
+      try { localStorage.setItem("tasko_token", state.token); } catch {}
+    }
+    const lic = getActiveLicense();
+    if(lic?.license_key && !state.token){ state.token = lic.license_key; try { localStorage.setItem("tasko_token", state.token); } catch {} }
+    return true;
+  }
   function loadProfileCache(){
     try{
       const raw = localStorage.getItem("tasko_profile_cache");
       if(!raw) return;
       const cached = JSON.parse(raw);
-      if(cached && typeof cached === "object"){
-        if(cached.profile && !state.profile) state.profile = cached.profile;
-        if(Array.isArray(cached.plans) && !state.plans.length) state.plans = cached.plans;
-        if(cached.user && !state.user) state.user = cached.user;
-        const lic = getActiveLicense();
-        if(lic?.license_key && !state.token){ state.token = lic.license_key; localStorage.setItem("tasko_token", state.token); }
-      }
+      applyCachedSnapshot(cached);
     }catch(e){ console.warn("profile cache load failed", e); }
   }
   function saveProfileCache(){
     try{
-      const payload = { ts: Date.now(), profile: state.profile || null, plans: state.plans || [], user: state.user || null };
+      const lic = getActiveLicense();
+      const exp = Number(lic?.expires_at || 0);
+      const now = Math.floor(Date.now()/1000);
+      const daysLeft = exp ? Math.max(0, Math.ceil((exp-now)/86400)) : null;
+      const feedUrl = (state.token ? buildFeedUrl(state.token) : (state.subUrl || ""));
+      const payload = {
+        ts: Date.now(),
+        profile: state.profile || null,
+        plans: state.plans || [],
+        user: state.user || null,
+        subUrl: state.subUrl || feedUrl || "",
+        token: state.token || lic?.license_key || "",
+        feedUrl: feedUrl || "",
+        daysLeft,
+        expires_at: exp || 0,
+      };
       localStorage.setItem("tasko_profile_cache", JSON.stringify(payload));
+      // Hybrid async mirror to Telegram CloudStorage/DeviceStorage for instant boot on next open.
+      tgCloudSet(TG_CACHE_KEY, JSON.stringify(payload)).catch(()=>{});
     }catch(e){ /* ignore quota/private mode */ }
+  }
+  async function hydrateProfileCacheFromTelegram(){
+    try{
+      const raw = await tgCloudGet(TG_CACHE_KEY);
+      if(!raw) return false;
+      const cached = JSON.parse(raw);
+      if(!cached || typeof cached !== "object") return false;
+      // Only hydrate when local state is empty/stale.
+      const hadProfile = !!state.profile;
+      applyCachedSnapshot(cached);
+      if(!hadProfile && state.profile){
+        try { localStorage.setItem("tasko_profile_cache", JSON.stringify(cached)); } catch {}
+        return true;
+      }
+      return false;
+    }catch{ return false; }
   }
   async function loadProfile(){
     const local = localUserFallback();
@@ -1143,12 +1210,20 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       bindGrowthWidgets();
       loadProfileCache();
       $$(".seg").forEach(b=>b.classList.toggle("active", b.dataset.device===state.device));
-      // Instant local render (0ms): defaults + localStorage cache, no blocking network.
+      // Instant local render (0ms): localStorage cache/defaults, then async Telegram CloudStorage hydrate.
       renderPlans();
       renderStatus();
       renderProfile();
       renderReferral();
       updateConnectUI().catch(()=>{});
+      hydrateProfileCacheFromTelegram().then((ok) => {
+        if (!ok) return;
+        renderPlans();
+        renderStatus();
+        renderProfile();
+        renderReferral();
+        updateConnectUI().catch(()=>{});
+      }).catch(() => {});
       // Background refresh (silent, hard 4s timeout inside api()).
       loadPublicConfig().catch(() => {});
       loadOperator().catch((e) => { console.warn("operator load failed", e); });
