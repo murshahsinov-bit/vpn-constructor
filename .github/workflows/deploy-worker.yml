@@ -94,7 +94,7 @@ jobs:
       - name: Smoke test Worker (health + config + sub route)
         run: |
           set -euo pipefail
-          base="https://taskovpn-edge.murshahsinov-bit.workers.dev"
+          base="https://taskovpn-edge.tabasaranbusinessman.workers.dev"
 
           check_200_json_or_text() {
             local name="$1" url="$2" expect_json="$3"

@@ -52,6 +52,8 @@ ShieldVPN/app/src/main/assets/*.dat
 
 # local deploy secrets
 .secrets/
+.env.alwaysdata.pool
+.env.alwaysdata.*
 
 # Node
 node_modules/
