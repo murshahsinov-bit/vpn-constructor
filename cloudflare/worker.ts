@@ -708,14 +708,31 @@ function buildQuery(m: Map<string, string>): string {
   return Array.from(m.entries()).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
 }
 
-export function hardenVless(link: string, index = 0, rotateFp = false, operatorFragment = false): string {
+function toNativeKeySet(keys?: Set<string> | string[] | null): Set<string> | null {
+  if (!keys) return null;
+  if (keys instanceof Set) return keys;
+  if (Array.isArray(keys)) return new Set(keys.map((x) => String(x || "").trim()).filter(Boolean));
+  return null;
+}
+
+export function isNativeRuNodeLink(link: string, nativeRuKeys?: Set<string> | null): boolean {
+  const raw = String(link || "").trim();
+  if (!raw) return false;
+  if (nativeRuKeys && nativeRuKeys.size > 0) {
+    const key = raw.split("#")[0];
+    if (nativeRuKeys.has(key)) return true;
+  }
+  return isRussianRuSniNode(raw);
+}
+
+export function hardenVless(link: string, index = 0, rotateFp = false, operatorFragment = false, nativeRuKeys?: Set<string> | string[] | null): string {
   try {
     const trimmed = link.trim();
     const u = new URL(trimmed);
     if (u.protocol.toLowerCase() !== "vless:") return trimmed;
-    // RU repo nodes (igareck, zieng2/wl, etc.) are already tuned for RF whitelist filtering:
-    // NEVER rewrite their fp/sni/pbk/sid or wrap them into fragment/noise profiles.
-    if (isRussianRuSniNode(trimmed)) return trimmed;
+    // RU repo nodes (igareck, zieng2/wl, etc.) are already tuned by RF repo authors regardless of SNI:
+    // NEVER rewrite their fp/sni/pbk/sid/params or wrap them into fragment/noise profiles.
+    if (isNativeRuNodeLink(trimmed, toNativeKeySet(nativeRuKeys))) return trimmed;
     const q = parseQuery(u.search);
     const security = (q.get("security") || "").toLowerCase();
     // Preserve client-configured uTLS fp; rotate only when mobile bad network asks for it.
@@ -1808,9 +1825,10 @@ function seededShuffleLinks<T>(items: T[], seed: string): T[] {
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; nativeRuKeys?: Set<string> | string[] | null; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
+  const nativeRuKeySet = toNativeKeySet(opts?.nativeRuKeys);
   const checkInterval = opts?.checkInterval || "45s";
   const whitelistMode = opts?.whitelistMode === true;
   const strategyType = opts?.strategy || "leastPing";
@@ -1833,9 +1851,9 @@ function buildBalancerConfig(
     const key = raw.split("#")[0];
     if (!key || seen.has(key)) return;
     seen.add(key);
-    // Smart rescue ONLY for problematic foreign nodes (non-RU SNI) in whitelist/rescue profiles.
-    // Already-configured RU repo / whitelist links pass through natively unchanged.
-    const nativeRu = isRussianRuSniNode(raw);
+    // Smart rescue ONLY for problematic foreign nodes (not from RF-native repos, non-RU SNI).
+    // Already-configured RU repo / whitelist links pass through natively unchanged (source-based marker wins over SNI).
+    const nativeRu = isNativeRuNodeLink(raw, nativeRuKeySet);
     const useZapret = !!(isOwn && opts?.useZapretForOwn) || (!isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true));
     const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
     if (ob) { outbounds.push(ob); proxyTags.push(tag); }
@@ -2486,6 +2504,11 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
   const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: true }).catch(() => null);
+  const dynNativeRuKeys = new Set<string>(
+    (Array.isArray((dynamicPoolsJson as any)?.nativeRuKeys) ? (dynamicPoolsJson as any).nativeRuKeys : [])
+      .map((k: any) => String(k || "").trim())
+      .filter(Boolean)
+  );
   let dynWhitelistJson = Array.isArray(dynamicPoolsJson?.whitelist) ? (dynamicPoolsJson!.whitelist as string[]) : [];
   let dynCountriesJson = Array.isArray(dynamicPoolsJson?.countries)
     ? (dynamicPoolsJson!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>)
@@ -2600,6 +2623,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       rescueForeign: true,
+      nativeRuKeys: dynNativeRuKeys,
       checkInterval: "45s",
       useZapretForOwn: true,
       alwaysdataPosition: "first",
@@ -2656,6 +2680,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       checkInterval: "45s",
       useZapretForOwn: false,
       whitelistMode: true,
+      nativeRuKeys: dynNativeRuKeys,
       fallbackToDirect: true,
       shuffleSeed: userSeed,
       strategy: "leastPing",
@@ -2688,6 +2713,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         // Alwaysdata is used ONLY in the first "⚡ Авто" profile.
         includeAlwaysdata: null,
         rescueForeign: true,
+        nativeRuKeys: dynNativeRuKeys,
         ruDirect: true,
         checkInterval: "45s",
         useZapretForOwn: false,
@@ -2746,6 +2772,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const reserveCfg = buildBalancerConfig("🐢 Резервный", reserveLinks, {
         includeAlwaysdata: null,
         ruDirect: true,
+        nativeRuKeys: dynNativeRuKeys,
         checkInterval: "60s",
         useZapretForOwn: false,
         fallbackToDirect: false,

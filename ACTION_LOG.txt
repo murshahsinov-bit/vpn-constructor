@@ -201,3 +201,6 @@
 2026-12-24 21:32:53 +03:00 | code | scripts/harvest_fast_reality.py and scripts/refresh_seed_nodes.py: new sources + host:port dedupe; site webapp share switchInlineQuery; admin SVG 7-day chart + pool buttons.
 2026-12-24 21:32:53 +03:00 | test | tsc OK, pytest 98 passed, check_text_hygiene OK, node --check webapp/app.js + admin/admin.js OK.
 2026-12-24 21:32:53 +03:00 | deploy | Worker taskovpn-edge 565454a3-1749-437c-9638-4bb3d56fe5cf; Pages taskovpn-sub published site with admin chart and webapp share button.
+2026-12-24 21:38:46 +03:00 | fix | Source-based native RF link handling: dynamic_pools nativeRuKeys + worker hardenVless/buildBalancerConfig pass RF-repo links (igareck/zieng2/NullCore/etc.) byte-identical regardless of SNI; rescue only for non-native foreign nodes.
+2026-12-24 21:38:46 +03:00 | test | Added tests/cf_worker_ru_native_check.ts + test_cf_worker_ru_native.py; updated stage2 whitelist expectation; pytest 99 passed, tsc/hygiene/node-check OK.
+2026-12-24 21:38:46 +03:00 | deploy | Worker taskovpn-edge redeployed with source-marked native RF links; healthz and invalid feed curl verified.

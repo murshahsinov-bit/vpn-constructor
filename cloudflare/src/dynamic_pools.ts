@@ -29,8 +29,23 @@ export type DynamicPoolsResult = {
   whitelist: string[]; // RF -> world whitelist (vless://), unique, live, sorted by latency
   countries: DynamicCountryPool[]; // grouped general pool, real countries only (no ZZ group), sorted by best latency
   allLiveLinks: string[]; // all live general-pool links (including ZZ) sorted by latency, for AUTO pool
+  nativeRuKeys: string[]; // technical keys (link without #remark) from RF-native repositories; worker must pass them unchanged
   sources: { url: string; ok: boolean; count: number; via?: string }[];
 };
+
+// RF-focused repositories whose links are already tuned by their authors for Russian networks/whitelists.
+// These links must be delivered natively: no fp/sni rewrites, no fragment/noise wrappers, no dialerProxy rescue.
+const RF_NATIVE_REPOS: readonly string[] = [
+  "igareck/vpn-configs-for-russia",
+  "zieng2/wl",
+  "NullCoreDeveloper/cyberportal-mirror",
+  "kort0881/vpn-vless-configs-russia",
+  "aviamastersgh/vpn-free-russia",
+];
+
+export function isRuNativeRepo(repo: string): boolean {
+  return RF_NATIVE_REPOS.includes(String(repo || "").trim());
+}
 
 type FetchCtx = { waitUntil?: (p: Promise<unknown>) => void } | ExecutionContext | undefined;
 
@@ -495,6 +510,7 @@ function buildSeededPools(): DynamicPoolsResult {
     whitelist: wl,
     countries,
     allLiveLinks,
+    nativeRuKeys: Array.from(new Set(wl.map((l) => l.split("#")[0]).filter(Boolean))),
     sources: [{ url: "bundled:seed_nodes", ok: true, count: wl.length + general.length, via: "seed" }],
   };
 }
@@ -508,6 +524,7 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
       const hit = await cache.match(CACHE_KEY);
       if (hit) {
         const data = (await hit.json()) as DynamicPoolsResult;
+        if (!Array.isArray(data.nativeRuKeys)) data.nativeRuKeys = [];
         data.cache = "HIT";
         return data;
       }
@@ -522,9 +539,11 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     return buildSeededPools();
   }
 
-  const harvestedJobs = HARVESTED_FAST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
-  const whitelistJobs = WHITELIST_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
-  const generalJobs = GENERAL_FILES.map((f) => fetchFileViaMirrors(f.repo, f.path, f.limit));
+  const withRepo = (f: { repo: string; path: string; limit: number }) =>
+    fetchFileViaMirrors(f.repo, f.path, f.limit).then((r) => ({ ...r, repo: f.repo }));
+  const harvestedJobs = HARVESTED_FAST_FILES.map(withRepo);
+  const whitelistJobs = WHITELIST_FILES.map(withRepo);
+  const generalJobs = GENERAL_FILES.map(withRepo);
 
   const [harvestedSettled, whitelistSettled, generalSettled] = await Promise.all([
     Promise.allSettled(harvestedJobs),
@@ -536,17 +555,25 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
   const harvestedLinks: string[] = [];
   const whitelistLinks: string[] = [];
   const generalLinks: string[] = [];
+  const nativeRuKeySet = new Set<string>();
+  const rememberNative = (repo: string, links: string[]) => {
+    if (!isRuNativeRepo(repo)) return;
+    for (const l of links) {
+      const key = String(l || "").trim().split("#")[0];
+      if (key) nativeRuKeySet.add(key);
+    }
+  };
 
   for (const r of harvestedSettled) {
-    if (r.status === "fulfilled") { sources.push(r.value.source); harvestedLinks.push(...r.value.links); }
+    if (r.status === "fulfilled") { sources.push(r.value.source); harvestedLinks.push(...r.value.links); rememberNative(r.value.repo, r.value.links); }
     else { sources.push({ url: "harvested:unknown", ok: false, count: 0 }); }
   }
   for (const r of whitelistSettled) {
-    if (r.status === "fulfilled") { sources.push(r.value.source); whitelistLinks.push(...r.value.links); }
+    if (r.status === "fulfilled") { sources.push(r.value.source); whitelistLinks.push(...r.value.links); rememberNative(r.value.repo, r.value.links); }
     else { sources.push({ url: "whitelist:unknown", ok: false, count: 0 }); }
   }
   for (const r of generalSettled) {
-    if (r.status === "fulfilled") { sources.push(r.value.source); generalLinks.push(...r.value.links); }
+    if (r.status === "fulfilled") { sources.push(r.value.source); generalLinks.push(...r.value.links); rememberNative(r.value.repo, r.value.links); }
     else { sources.push({ url: "general:unknown", ok: false, count: 0 }); }
   }
 
@@ -613,6 +640,7 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     whitelist: wlLive,
     countries,
     allLiveLinks,
+    nativeRuKeys: Array.from(nativeRuKeySet),
     sources,
   };
 
@@ -623,6 +651,7 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     if (!result.countries.length) result.countries = seed.countries;
     if (!result.allLiveLinks.length) result.allLiveLinks = seed.allLiveLinks;
     if (!result.sources.length) result.sources = seed.sources;
+    result.nativeRuKeys = Array.from(new Set([...(result.nativeRuKeys || []), ...(seed.nativeRuKeys || [])]));
     result.ok = result.whitelist.length > 0 || result.countries.length > 0 || result.allLiveLinks.length > 0;
   }
 

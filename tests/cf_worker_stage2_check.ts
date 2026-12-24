@@ -170,7 +170,8 @@ async function main() {
       assert.equal(wl.remarks, "⚪ Белый список (Мобильный интернет / жёсткие ограничения)");
       const wlJson = JSON.stringify(wl);
       assert.match(wlJson, /wl-proxy|vless/);
-      assert.match(wlJson, /tlshello/);
+      // RF-native whitelist repo links (igareck etc.) must stay native: no zapret-desync/tlshello wrappers.
+      assert.doesNotMatch(wlJson, /zapret-desync/, "native RF whitelist links must not be wrapped into dialerProxy rescue");
       assert.doesNotMatch(wlJson, /alwaysdata\.net/i, "whitelist must not use alwaysdata");
     } else {
       assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);

@@ -921,3 +921,9 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - Verification: tsc --noEmit OK; pytest 98 passed; check_text_hygiene OK; node --check webapp/app.js + admin/admin.js OK.
 - Deploy: Worker taskovpn-edge version 565454a3-1749-437c-9638-4bb3d56fe5cf; Pages taskovpn-sub deployed from ../site.
 - Notes: pre-existing git ignored/untracked artifacts untouched (opencode.json, .playwright-tg-profile, generated/seed_nodes.json, etc.); 4 VIP m12 licenses untouched.
+
+## 2026-12-24 Follow-up: source-based native RF links
+- Gap fixed: RU-native status is now determined by source repo, not only SNI. dynamic_pools.ts marks links from RF-native repos (igareck/vpn-configs-for-russia, zieng2/wl, NullCoreDeveloper/cyberportal-mirror, kort0881/vpn-vless-configs-russia, aviamastersgh/vpn-free-russia) in nativeRuKeys (also cached; bundled seed whitelist marked too).
+- worker.ts: hardenVless accepts nativeRuKeys and returns source-marked links byte-identical; buildBalancerConfig receives nativeRuKeys for auto/whitelist/country/reserve profiles and skips zapret-desync rescue for native RF links even with foreign SNI. Non-native foreign nodes keep adaptive tlshello/noises rescue.
+- Tests: new tests/cf_worker_ru_native_check.ts + tests/test_cf_worker_ru_native.py verify source classification, byte-identical RU link with foreign SNI, foreign rescue params, and nativeRuKeys in seeded pools. Updated stage2 whitelist expectation: RF-native whitelist links must not carry zapret-desync/tlshello wrappers.
+- Verification: tsc --noEmit OK; pytest 99 passed; check_text_hygiene OK; node --check app.js/admin.js OK.
