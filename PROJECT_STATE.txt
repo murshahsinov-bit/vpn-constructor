@@ -912,3 +912,12 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - Deploy: worker taskovpn-edge Version ID 69def893-8984-4a21-9a6a-5ed091e6f440 (schedule */15 * * * *); Pages taskovpn-sub https://6010e9b0.taskovpn-sub.pages.dev.
 - 304 verification (taskonet.dpdns.org/api/public/config): first 200 + ETag W/"a6171f2d762ff919f68d254f-681" + Cache-Control public,max-age=60; second with If-None-Match returned 304 len2=0.
 - Safety: no secrets/tokens written to repo/logs; opencode.json left uncommitted; VIP family m12 (3650d) licenses untouched; sub/ untouched.
+
+## 2026-12-24 Audit, RF-aware node handling and admin/UX release (deployed)
+- Worker: hardenVless preserves RU-friendly repo/whitelist links natively (no fp/sni/fragment/noise rewrites); foreign nodes get adaptive tlshello fragmentation/noise rescue. buildBalancerConfig adds zapret-desync dialer only for foreign non-RU-SNI nodes in auto/country/whitelist profiles.
+- Sources: harvest_fast_reality.py and refresh_seed_nodes.py extended with zieng2/wl (vless_lite.txt, vless_universal.txt) and NullCoreDeveloper/cyberportal-mirror (cp-042.txt); dedupe now by real host:port. dynamic_pools.ts whitelist/general lists include zieng2/wl.
+- Webapp: referral share button uses Telegram.WebApp.switchInlineQuery with t.me/share/url fallback; label includes bonus days; src/app.ts mirrored with app.js.
+- Admin: /api/admin/overview returns 7-day trend (registrations + active subscriptions); new POST /api/admin/pools/warm and /api/admin/cache/reset; admin panel has vanilla-SVG 7-day chart and one-click pool warm / cache reset buttons.
+- Verification: tsc --noEmit OK; pytest 98 passed; check_text_hygiene OK; node --check webapp/app.js + admin/admin.js OK.
+- Deploy: Worker taskovpn-edge version 565454a3-1749-437c-9638-4bb3d56fe5cf; Pages taskovpn-sub deployed from ../site.
+- Notes: pre-existing git ignored/untracked artifacts untouched (opencode.json, .playwright-tg-profile, generated/seed_nodes.json, etc.); 4 VIP m12 licenses untouched.

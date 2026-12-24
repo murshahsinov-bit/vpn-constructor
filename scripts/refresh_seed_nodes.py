@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +24,10 @@ UA = "taskovpn-seed-refresh/1.0"
 WHITELIST_URLS = [
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
+    # new open whitelist sources (audited 2026-12-24)
+    "https://raw.githubusercontent.com/zieng2/wl/main/vless_lite.txt",
+    "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
+    "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt",
 ]
 
 
@@ -70,14 +75,30 @@ def _load_existing_seed() -> tuple[list[str], list[str]]:
     return grab("SEED_WHITELIST_LINKS"), grab("SEED_GENERAL_LINKS")
 
 
+def _endpoint_key(link: str) -> str:
+    """Real endpoint dedupe key: host:port (fallback to full link without remark)."""
+    try:
+        u = urlsplit(link.strip())
+        host = (u.hostname or "").strip().lower()
+        port = str(u.port or 443)
+        if host:
+            return f"{host}:{port}"
+    except Exception:
+        pass
+    return link.split("#", 1)[0].strip().lower()
+
+
 def _dedupe_keep_order(links: list[str], limit: int) -> list[str]:
     seen = set()
     out = []
     for link in links:
         key = link.strip()
-        if not key.startswith("vless://") or key in seen:
+        if not key.startswith("vless://"):
             continue
-        seen.add(key)
+        ep = _endpoint_key(key)
+        if not ep or ep in seen:
+            continue
+        seen.add(ep)
         out.append(key)
         if len(out) >= limit:
             break

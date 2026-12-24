@@ -710,22 +710,35 @@ function buildQuery(m: Map<string, string>): string {
 
 export function hardenVless(link: string, index = 0, rotateFp = false, operatorFragment = false): string {
   try {
-    const u = new URL(link.trim());
-    if (u.protocol.toLowerCase() !== "vless:") return link.trim();
+    const trimmed = link.trim();
+    const u = new URL(trimmed);
+    if (u.protocol.toLowerCase() !== "vless:") return trimmed;
+    // RU repo nodes (igareck, zieng2/wl, etc.) are already tuned for RF whitelist filtering:
+    // NEVER rewrite their fp/sni/pbk/sid or wrap them into fragment/noise profiles.
+    if (isRussianRuSniNode(trimmed)) return trimmed;
     const q = parseQuery(u.search);
-    q.set("fp", rotateFp ? RU_TLS_FINGERPRINTS[index % RU_TLS_FINGERPRINTS.length] : DEFAULT_FP);
     const security = (q.get("security") || "").toLowerCase();
-    // Reality links: keep/add spiderX when supported (INCY/clients ignore unknown but benefit when present).
-    if (security === "reality" && !q.get("spiderX")) {
+    // Preserve client-configured uTLS fp; rotate only when mobile bad network asks for it.
+    if (rotateFp) {
+      q.set("fp", RU_TLS_FINGERPRINTS[index % RU_TLS_FINGERPRINTS.length]);
+    } else if (!q.get("fp")) {
+      q.set("fp", DEFAULT_FP);
+    }
+    // Reality links: keep/add spiderX when supported; never override configured SNI/pbk/sid.
+    if (security === "reality" && !q.get("spiderX") && !q.get("spx")) {
       q.set("spiderX", "/");
     }
     if (operatorFragment) {
       for (const [k, v] of Object.entries(OPERATOR_FRAGMENT)) q.set(k, v);
     }
-    // Light zapret-desync baseline: soft fragment + light noise hints (for clients that read them)
+    // Foreign nodes (non-RU SNI): smart filtering rescue via adaptive TLS-hello fragmentation + light noise hints.
     if (!q.get("fragment") && !q.get("fragmentPackets")) {
-      q.set("fragment", "1-3,10-30,5-15");
+      q.set("fragment", operatorFragment ? "10-20" : "1-3,10-30,5-15");
       q.set("fragmentPackets", "tlshello");
+      if (operatorFragment) {
+        if (!q.get("fragmentLength")) q.set("fragmentLength", "10-20");
+        if (!q.get("fragmentInterval")) q.set("fragmentInterval", "3-10");
+      }
     }
     if (!q.get("noisesPacket")) q.set("noisesPacket", "10-20");
     if (!q.get("noisesDelay")) q.set("noisesDelay", "5-15");
@@ -1795,7 +1808,7 @@ function seededShuffleLinks<T>(items: T[], seed: string): T[] {
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const checkInterval = opts?.checkInterval || "45s";
@@ -1820,8 +1833,10 @@ function buildBalancerConfig(
     const key = raw.split("#")[0];
     if (!key || seen.has(key)) return;
     seen.add(key);
-    // Aggressive fragmentation for own Alwaysdata links when requested, and for all links in whitelist mode.
-    const useZapret = !!(isOwn && opts?.useZapretForOwn) || (whitelistMode && !isOwn);
+    // Smart rescue ONLY for problematic foreign nodes (non-RU SNI) in whitelist/rescue profiles.
+    // Already-configured RU repo / whitelist links pass through natively unchanged.
+    const nativeRu = isRussianRuSniNode(raw);
+    const useZapret = !!(isOwn && opts?.useZapretForOwn) || (!isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true));
     const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
     if (ob) { outbounds.push(ob); proxyTags.push(tag); }
   };
@@ -2584,6 +2599,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     const autoCfg = buildBalancerConfig("⚡ Авто · Лучший сервер", [...ownReserve, ...countryAll], {
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
+      rescueForeign: true,
       checkInterval: "45s",
       useZapretForOwn: true,
       alwaysdataPosition: "first",
@@ -2671,6 +2687,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const cfg = buildBalancerConfig(nameTrim, links, {
         // Alwaysdata is used ONLY in the first "⚡ Авто" profile.
         includeAlwaysdata: null,
+        rescueForeign: true,
         ruDirect: true,
         checkInterval: "45s",
         useZapretForOwn: false,
@@ -3465,10 +3482,54 @@ async function handleAdminOverview(req: Request, env: Env): Promise<Response> {
       recentUsers = u.results || [];
     } catch {}
   }
+  // 7-day lightweight trend for admin SVG chart (registrations + active subscriptions per day).
+  let trend: Array<{ date: string; label: string; registered: number; active: number }> = [];
+  if (env.DB) {
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const todayStart = Math.floor(nowSec / 86400) * 86400;
+      const start = todayStart - 6 * 86400;
+      const axis: Array<{ day: number; ds: number; de: number; date: string; label: string }> = [];
+      for (let i = 0; i < 7; i++) {
+        const ds = start + i * 86400;
+        const dt = new Date(ds * 1000);
+        axis.push({
+          day: Math.floor(ds / 86400),
+          ds,
+          de: ds + 86399,
+          date: dt.toISOString().slice(0, 10),
+          label: `${String(dt.getUTCDate()).padStart(2, "0")}.${String(dt.getUTCMonth() + 1).padStart(2, "0")}`,
+        });
+      }
+      const regByDay = new Map<number, number>();
+      try {
+        const ur = await env.DB.prepare(`SELECT created_at FROM bot_users WHERE created_at >= ?1`).bind(start).all<any>();
+        for (const r of (ur.results || [])) {
+          const t = Number(r?.created_at || 0);
+          if (t >= start) {
+            const d = Math.floor(t / 86400);
+            regByDay.set(d, (regByDay.get(d) || 0) + 1);
+          }
+        }
+      } catch {}
+      let lics: Array<{ c: number; e: number }> = [];
+      try {
+        const lr = await env.DB.prepare(`SELECT created_at, expires_at FROM bot_licenses WHERE status = 'active' AND created_at <= ?1 AND expires_at > ?2`).bind(todayStart + 86399, start).all<any>();
+        lics = (lr.results || []).map((r: any) => ({ c: Number(r?.created_at || 0), e: Number(r?.expires_at || 0) }));
+      } catch {}
+      trend = axis.map((a) => ({
+        date: a.date,
+        label: a.label,
+        registered: regByDay.get(a.day) || 0,
+        active: lics.filter((x) => x.c <= a.de && x.e > a.ds).length,
+      }));
+    } catch {}
+  }
   return json(200, {
     ok: true,
     generated_at: Math.floor(Date.now() / 1000),
     stats,
+    trend,
     config,
     publicConfig: sanitizePublicConfig(config),
     recent: { payments: recentPayments, licenses: recentLicenses, users: recentUsers },
@@ -3483,6 +3544,56 @@ async function handleAdminOverview(req: Request, env: Env): Promise<Response> {
       snapexWebhookSecretConfigured: !!String((env as any).SNAPEX_WEBHOOK_SECRET || "").trim(),
       snapexApiKeyConfigured: !!String((env as any).SNAPEX_API_KEY || "").trim(),
     },
+  }, origin);
+}
+
+const DYNAMIC_POOLS_CACHE_KEY = "https://dynamic-pools.tasko.internal/v2/countries.json";
+
+async function handleAdminPoolsWarm(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  const started = Date.now();
+  try {
+    const cache = getCache();
+    if (cache) {
+      try { await cache.delete(DYNAMIC_POOLS_CACHE_KEY); } catch {}
+    }
+    const pools = await fetchDynamicCountryPools({ waitUntil: () => {} } as any);
+    const wl = Array.isArray(pools.whitelist) ? pools.whitelist.length : 0;
+    const countries = Array.isArray(pools.countries) ? pools.countries.length : 0;
+    const live = Array.isArray(pools.allLiveLinks) ? pools.allLiveLinks.length : 0;
+    return json(200, {
+      ok: true,
+      action: "warm_pools",
+      whitelist: wl,
+      countries,
+      live,
+      cache: pools.cache,
+      elapsed_ms: Date.now() - started,
+      ts: Math.floor(Date.now() / 1000),
+      message: `Пулы прогреты: ${wl} whitelist / ${live} live`,
+    }, origin);
+  } catch (e: any) {
+    return json(500, { ok: false, error: "warm_pools_failed", detail: String(e?.message || e) }, origin);
+  }
+}
+
+async function handleAdminCacheReset(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  const cache = getCache();
+  let deleted = false;
+  if (cache) {
+    try { deleted = await cache.delete(DYNAMIC_POOLS_CACHE_KEY); } catch { deleted = false; }
+  }
+  return json(200, {
+    ok: true,
+    action: "reset_cache",
+    deleted: !!deleted,
+    ts: Math.floor(Date.now() / 1000),
+    message: deleted ? "Кэш пулов сброшен." : "Кэш пулов уже пуст.",
   }, origin);
 }
 
@@ -7763,6 +7874,8 @@ export default {
       if (path === "/api/admin/promo") return handleAdminPromo(req, env);
       if (path === "/api/admin/config") return handleAdminConfig(req, env);
       if (path === "/api/admin/overview") return handleAdminOverview(req, env);
+      if (path === "/api/admin/pools/warm") return handleAdminPoolsWarm(req, env);
+      if (path === "/api/admin/cache/reset") return handleAdminCacheReset(req, env);
       if (path === "/api/admin/users") return handleAdminUsers(req, env);
       if (path === "/api/admin/licenses") return handleAdminLicenses(req, env);
       if (path === "/api/admin/payments/recheck") return handleAdminPaymentsRecheck(req, env, ctx);

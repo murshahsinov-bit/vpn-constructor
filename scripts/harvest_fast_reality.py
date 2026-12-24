@@ -34,6 +34,10 @@ SOURCES = [
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
+    # new open RF whitelist/Reality sources (audited 2026-12-24): zieng2/wl, NullCoreDeveloper/cyberportal-mirror
+    "https://raw.githubusercontent.com/zieng2/wl/main/vless_lite.txt",
+    "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
+    "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt",
     # other public Reality/VLESS lists
     "https://raw.githubusercontent.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt",
     "https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt",
@@ -83,6 +87,19 @@ def is_fast_reality(link: str) -> bool:
 
 def normalize_key(link: str) -> str:
     return link.split("#", 1)[0].strip()
+
+
+def endpoint_key(link: str) -> str:
+    """Real endpoint dedupe key: host:port (fallback to full link without remark)."""
+    try:
+        u = urlsplit(link.strip())
+        host = (u.hostname or "").strip().lower()
+        port = str(u.port or 443)
+        if host:
+            return f"{host}:{port}"
+    except Exception:
+        pass
+    return normalize_key(link).lower()
 
 
 def extract_sni(link: str) -> str:
@@ -151,7 +168,7 @@ def main() -> int:
                 link = m.group(0).strip().rstrip("),.;]")
                 if not is_fast_reality(link):
                     continue
-                k = normalize_key(link)
+                k = endpoint_key(link)
                 if not k or k in seen:
                     continue
                 seen.add(k)
@@ -195,6 +212,7 @@ def main() -> int:
             "probe": "tcp_connect + tls_handshake(best_effort)",
             "probe_timeout_sec": PROBE_TIMEOUT,
             "top_n": TOP_N,
+            "dedupe": "host:port",
         },
         "stats": {
             "sources_total": len(SOURCES),

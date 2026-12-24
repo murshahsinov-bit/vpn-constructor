@@ -176,6 +176,49 @@
     $('#syncPills').innerHTML = map.map(([name, ok]) => `<span class="pill ${ok ? 'ok' : 'bad'}">${name}</span>`).join('');
   }
 
+  function renderTrendChart(days) {
+    const host = $('#trendChart');
+    if (!host) return;
+    const rows = (Array.isArray(days) ? days : []).slice(-7).map(d => ({
+      label: String(d && d.label || ''),
+      registered: Math.max(0, Number(d && d.registered) || 0),
+      active: Math.max(0, Number(d && d.active) || 0),
+    }));
+    if (!rows.length) {
+      host.innerHTML = '<div class="muted tiny">Нет данных за последние 7 дней.</div>';
+      return;
+    }
+    const W = 680, H = 200, padL = 38, padR = 14, padT = 16, padB = 30;
+    const max = Math.max(1, ...rows.map(r => Math.max(r.registered, r.active)));
+    const stepX = (W - padL - padR) / Math.max(1, rows.length - 1);
+    const x = i => rows.length === 1 ? padL + (W - padL - padR) / 2 : padL + stepX * i;
+    const y = v => padT + (H - padT - padB) * (1 - v / max);
+    const pts = key => rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' ');
+    const grid = [0, 0.5, 1].map(f => `<line x1="${padL}" x2="${W - padR}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="rgba(255,255,255,0.08)" stroke-width="1"></line><text x="${padL - 7}" y="${y(max * f) + 3.5}" text-anchor="end" fill="#8b93b0" font-size="10">${Math.round(max * f)}</text>`).join('');
+    const labels = rows.map((r, i) => `<text x="${x(i)}" y="${H - 9}" text-anchor="middle" fill="#8b93b0" font-size="10">${esc(r.label)}</text>`).join('');
+    const dots = key => rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r[key])}" r="3.2" fill="${key === 'active' ? '#7c5cff' : '#22c55e'}"><title>${esc(r.label)}: ${r[key]}</title></circle>`).join('');
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="График регистраций и активных подписок за 7 дней">${grid}<polyline fill="none" stroke="#22c55e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts('registered')}"></polyline><polyline fill="none" stroke="#7c5cff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts('active')}"></polyline>${dots('registered')}${dots('active')}${labels}</svg><div class="muted tiny"><span style="color:#22c55e">&#9679;</span> Регистрации &nbsp; <span style="color:#7c5cff">&#9679;</span> Активные подписки</div>`;
+  }
+
+  async function runAdminOps(kind) {
+    const isWarm = kind === 'warm';
+    const btn = $(isWarm ? '#warmPoolsBtn' : '#resetCacheBtn');
+    const out = $('#opsResult');
+    if (btn) btn.disabled = true;
+    if (out) out.textContent = isWarm ? 'Прогреваю пулы...' : 'Сбрасываю кэш...';
+    try {
+      const data = await api(isWarm ? '/api/admin/pools/warm' : '/api/admin/cache/reset', { method: 'POST', body: JSON.stringify({}) });
+      const msg = data.message || (isWarm ? 'Пулы прогреты.' : 'Кэш сброшен.');
+      if (out) out.textContent = msg + (data.ts ? ` · ${fmtTs(data.ts)}` : '');
+      setStatus(msg, 'ok');
+    } catch (e) {
+      if (out) out.textContent = e.message;
+      setStatus(e.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function renderOverview(data) {
     state.overview = data;
     const st = data.stats || {};
@@ -190,6 +233,7 @@
     $('#stRevenue30').textContent = `30д: ${fmtMoney(st.payments?.revenue_30d_rub || 0)}`;
     $('#stTrials').textContent = st.trials?.total ?? '—';
     $('#stRefs').textContent = `рефералов: ${st.referrals?.rewarded ?? '—'}`;
+    renderTrendChart(Array.isArray(data.trend) ? data.trend : []);
 
     const sync = data.sync || {};
     renderSyncPills({ bot: sync.bot, miniapp: sync.miniapp, site: sync.site, channel: sync.channel });
@@ -395,6 +439,10 @@
       i.type = i.type === 'password' ? 'text' : 'password';
     });
     $('#refreshBtn').addEventListener('click', () => loadOverview().catch(e => setStatus(e.message, 'err')));
+    const warmPoolsBtn = $('#warmPoolsBtn');
+    if (warmPoolsBtn) warmPoolsBtn.addEventListener('click', () => runAdminOps('warm').catch(e => setStatus(e.message, 'err')));
+    const resetCacheBtn = $('#resetCacheBtn');
+    if (resetCacheBtn) resetCacheBtn.addEventListener('click', () => runAdminOps('reset').catch(e => setStatus(e.message, 'err')));
     $('#pingBtn').addEventListener('click', () => ping().catch(e => setStatus(e.message, 'err')));
     $('#usersSearchBtn').addEventListener('click', () => loadUsers().catch(e => setStatus(e.message, 'err')));
     $('#licensesSearchBtn').addEventListener('click', () => loadLicenses().catch(e => setStatus(e.message, 'err')));

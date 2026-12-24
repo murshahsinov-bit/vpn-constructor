@@ -51,6 +51,8 @@ const MIRROR_PREFIXES = [
 const WHITELIST_FILES: Array<{ repo: string; path: string; limit: number }> = [
   { repo: "igareck/vpn-configs-for-russia", path: "Vless-Reality-White-Lists-Rus-Mobile.txt", limit: 20 },
   { repo: "igareck/vpn-configs-for-russia", path: "WHITE-CIDR-RU-checked.txt", limit: 20 },
+  // Audited open whitelist repo (2026-12-24): lightweight RF whitelist vless list.
+  { repo: "zieng2/wl", path: "vless_lite.txt", limit: 20 },
 ];
 
 const GENERAL_FILES: Array<{ repo: string; path: string; limit: number }> = [
@@ -58,6 +60,8 @@ const GENERAL_FILES: Array<{ repo: string; path: string; limit: number }> = [
   { repo: "kort0881/vpn-vless-configs-russia", path: "output/vless.txt", limit: 60 },
   { repo: "aviamastersgh/vpn-free-russia", path: "verified_configs.txt", limit: 60 },
   { repo: "aviamastersgh/vpn-free-russia", path: "ru_configs.txt", limit: 40 },
+  // Audited open list (2026-12-24): universal RF-friendly vless configs.
+  { repo: "zieng2/wl", path: "vless_universal.txt", limit: 40 },
 ];
 
 // High-priority harvested fast Reality pool (GitHub Actions, every 30 min).

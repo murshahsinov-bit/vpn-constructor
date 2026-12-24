@@ -196,3 +196,8 @@
 2026-12-23 22:24:40 +03:00 | test | Stage3 checks: tsc --noEmit OK; pytest 98 passed; check_text_hygiene.py OK; node --check site/webapp/app.js OK.
 2026-12-23 22:24:40 +03:00 | deploy | Stage3 deploy: worker taskovpn-edge 69def893-8984-4a21-9a6a-5ed091e6f440; pages taskovpn-sub 6010e9b0.taskovpn-sub.pages.dev; curl/Invoke-WebRequest verified 304 on /api/public/config.
 2026-12-23 22:24:40 +03:00 | note | MCP research (no keys): verified @playwright/mcp@0.0.88 (local QA), Cloudflare remote MCP https://mcp.cloudflare.com/mcp (OAuth) and existing cloudflare skills; no secrets added.
+2026-12-24 21:32:53 +03:00 | audit | GitHub searches (3 browse sessions): aviamastersgh known, zieng2/wl + NullCoreDeveloper/cyberportal-mirror + Andrejewild/vless-free-keys-russia found/verified; Xray tlshello fragment + Telegram switchInlineQuery patterns integrated.
+2026-12-24 21:32:53 +03:00 | code | worker.ts: RU-native pass-through in hardenVless + foreign-node rescue in balancer; admin trend + /api/admin/pools/warm + /api/admin/cache/reset; dynamic_pools.ts + zieng2/wl.
+2026-12-24 21:32:53 +03:00 | code | scripts/harvest_fast_reality.py and scripts/refresh_seed_nodes.py: new sources + host:port dedupe; site webapp share switchInlineQuery; admin SVG 7-day chart + pool buttons.
+2026-12-24 21:32:53 +03:00 | test | tsc OK, pytest 98 passed, check_text_hygiene OK, node --check webapp/app.js + admin/admin.js OK.
+2026-12-24 21:32:53 +03:00 | deploy | Worker taskovpn-edge 565454a3-1749-437c-9638-4bb3d56fe5cf; Pages taskovpn-sub published site with admin chart and webapp share button.
