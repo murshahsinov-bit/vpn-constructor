@@ -26,7 +26,6 @@ aviamastersgh/vpn-free-russia/ru_configs	https://raw.githubusercontent.com/aviam
 aviamastersgh/vpn-free-russia/ru_configs@githack	https://raw.githack.com/aviamastersgh/vpn-free-russia/main/ru_configs.txt
 aviamastersgh/vpn-free-russia/ru_configs@jsdelivr	https://cdn.jsdelivr.net/gh/aviamastersgh/vpn-free-russia@main/ru_configs.txt
 # NullCoreDeveloper/v2whitelist (whitelist-oriented sources)
-NullCoreDeveloper/v2whitelist/RKP-white-hubmos	https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl
 NullCoreDeveloper/v2whitelist/CP-042-white	https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt
 
 gh:mrvcoder/V2rayCollector-mixed	https://raw.githubusercontent.com/mrvcoder/V2rayCollector/main/mixed_iran.txt
