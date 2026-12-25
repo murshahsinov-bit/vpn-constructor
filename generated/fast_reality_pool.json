@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "generated_at": "2026-12-25T04:25:59+00:00",
+  "generated_at": "2026-12-25T11:43:22+00:00",
   "source": "harvest_fast_reality.py",
   "criteria": {
     "security": "reality",
@@ -16,15 +16,15 @@
   "stats": {
     "sources_total": 13,
     "sources_ok": 11,
-    "candidates": 342,
-    "live": 320,
+    "candidates": 344,
+    "live": 306,
     "selected": 20
   },
   "sources": [
     {
       "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
       "ok": true,
-      "count": 3
+      "count": 0
     },
     {
       "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt",
@@ -34,12 +34,12 @@
     {
       "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt",
       "ok": true,
-      "count": 1
+      "count": 5
     },
     {
       "url": "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
       "ok": true,
-      "count": 47
+      "count": 27
     },
     {
       "url": "https://raw.githubusercontent.com/zieng2/wl/main/vless_lite.txt",
@@ -54,7 +54,7 @@
     {
       "url": "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-042.txt",
       "ok": true,
-      "count": 68
+      "count": 72
     },
     {
       "url": "https://raw.githubusercontent.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt",
@@ -64,12 +64,12 @@
     {
       "url": "https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt",
       "ok": true,
-      "count": 19
+      "count": 38
     },
     {
       "url": "https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/ru_configs.txt",
       "ok": true,
-      "count": 2
+      "count": 0
     },
     {
       "url": "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/Splitted-By-Protocol/vless.txt",
@@ -90,207 +90,207 @@
     }
   ],
   "links": [
-    "vless://8f9dc380-fa9e-46e1-93c5-016987cbd17c@www.microsoft.com:443?encryption=none&security=reality&type=tcp&sni=microsoft.com&flow=xtls-rprx-vision&fp=chrome&pbk=TsUbtUAeEG2WvSJaS-LOnI9Zx8i-QWI8bfvI212caG4#%E5%8A%A0%E6%8B%BF%E5%A4%A7_122420119",
-    "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2313",
-    "vless://54ee5e59-55a3-4599-83ff-0c67b3f411b2@162.35.96.20:443?security=reality&sni=sheetpeek.com&fp=chrome&flow=xtls-rprx-vision&pbk=pX9uknHGLC9I26TT5kq4bIAljtX2AGWLK23EMgn6xFo&sid=84be686ea1d16478#4Kian-2aa6ff5453",
-    "vless://a2dad423-4dbe-4f04-a84b-2f5870b6a2c3@23.191.200.207:443?encryption=none&flow=xtls-rprx-vision&type=raw&headerType=none&security=reality&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI&sni=dl.google.com#filembad-372",
-    "vless://abca9fbd-7a55-40b6-a9d9-c9b0d1eca27d@45.128.131.26:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#4FreeIran-0fab67980c",
-    "vless://free-fff-aaa@144.172.115.130:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=play.google.com&fp=chrome&pbk=J3weszJosPWej3BTBek01IxVKeLKZtRPiAiru_gCZQc&sid=09d6a64c2628b7ce&type=tcp&headerType=none#@Vip_Security",
+    "vless://64c45dcf-1a6f-4714-9b31-50d6335a8acf@87.120.252.67:443?type=tcp&security=reality&sni=challenge.worldoftanks.eu&fp=chrome&flow=xtls-rprx-vision&pbk=6dc3iKXilOQpA_JFrKlk5-CsFjSmOm_5p0kSQcO9qi4#4FreeIran-33bf3a6664",
+    "vless://48b0e993-c3a4-4f7e-a771-36c64095fb0e@154.40.137.87:443?&security=reality&flow=xtls-rprx-vision&pbk=6f45-R8BVMbqU6BUjTTw-edUuD-Ec3IFVu9jlL-f-ng&sid=93923204863bd5bd&fp=chrome&sni=www.apple.com&type=tcp&headerType=none&path=%2F#4Jadi-983869b914",
+    "vless://df62ed8f-de05-f3e8-a1db-5ff070fda3fd@1.1.1.1:8443/?type=tcp&encryption=none&flow=&sni=rEfErSion.Com&fp=chrome&security=reality&pbk=CZWbmrDdvesNCBlbMBuvHsJiR8Hsxmsd8DWDR_2JrjM&sid=6ba85179e30d4fc2#%40v2rays_ha",
+    "vless://00db64cf-4ea8-1a65-b9f6-97ca00000022@172.67.155.1:443?encryption=none&security=reality&type=ws&path=%2Fsync&sni=ehsan22r.6l-l-gcxlkszilqjjg5fm4tyjftw9sv.workers.dev&flow=xtls-rprx-vision&fp=firefox&pbk=enabled#CF%E4%B8%AD%E8%BD%AC_1225047725",
+    "vless://a33f9fb8-51bb-46d0-8d3a-6b54fdc15943@207.244.243.12:443?alpn=h3&flow=xtls-rprx-vision&fp=chrome&pbk=7pnL_m6XftDfRH5Lue-2zI1a0XWg-xcQd5F8m5lqChg&security=reality&sid=d5f348390b201e86&sni=www.cloudflare.com&type=tcp#4Mohsen-8cf50601ed",
+    "vless://5e4ed168-fa1e-4751-9cdc-e32218ac627e@217.77.1.137:443?flow=xtls-rprx-vision&security=reality&sni=us-cdn.xhttp.dev&fp=firefox&pbk=RHft3k9A1v9U-vt4m5NxZ7CR1tEZDx-IAXdpybHa4gE&sid=4640a2f00a8b7e07#🇺🇸",
+    "vless://5e059bcf-7f0b-47a5-9bc0-258593260b87@3.149.236.103:443?security=reality&encryption=none&pbk=MvEgLTpmxH_m5_gdgGpNcg37hO5UBwpwJIXzN6Ts0CM&headerType=none&fp=chrome&spx=%2F2ba4b843517f4e4&type=tcp&flow=xtls-rprx-vision&sni=www.speedtest.net&sid=110d6896d4138605#4Mohsen-5ddd6351f7",
+    "vless://cdb5ab76-8610-45d9-b22d-dbb351e2b135@5.161.29.23:443?&security=reality&flow=xtls-rprx-vision&pbk=IYPQm99cxRVVB_mrSBDHwfcuuCLBN0VtBmVf7Ad8Gjk&sid=f79125b987dc2e81&fp=chrome&sni=www.python.org&type=tcp&headerType=none&path=%2F#4Nika-d643e58594",
+    "vless://d2147855-9cea-445e-9e04-16e29f5cdbdb@5.161.16.83:443?fp=chrome&pbk=LnZaCOjY8aYSxSHKUiXzZ7gOZPbl4QqDFsJ9KELcQC4&security=reality&sid=bec997b2f7&sni=www.oracle.com&type=raw#4Nika-bf95a83fbb",
+    "vless://26ad8279-18c0-5a62-b515-647dcb3f5d66@152.53.80.155:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=apple.com&fp=chrome&security=reality&pbk=ro3eiurBgnUwqydPbSOgDXZ2iCCAM85_JN2C9UcSoQU&sid=ffffffffff#%F0%9F%93%A590%40oneclickvpnkeys",
+    "vless://0e6cffcf-643a-44e1-b609-a12a052a124e@45.128.131.26:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#4FreeIran-53f700545c",
+    "vless://eb071647-72a6-46be-8e89-ff3d228d52f6@38.180.138.72:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=nyc.cdn.stun.su&fp=chrome&security=reality&pbk=u4S6MmhgEOkPjlLVZ6twDLy-V9JIpLtyj8vDobOVM0w&sid=1c8eebcb20f6d0ce#%F0%9F%87%BA%F0%9F%87%B8%40FREE2CONFIG%20",
     "vless://e1c39d6d-eb1a-4bda-8b50-a3f87a5f2a22@45.128.131.4:443?security=reality&flow=xtls-rprx-vision&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8&sni=api.ashfieldatlas.top#4Kian-378de50e1d",
-    "vless://7c74b0e4-f132-5583-4692-622a7d6b71a4@88.218.44.4:8443?encryption=none&security=reality&sni=download.nvidia.com&fp=chrome&pbk=EG3y7UktGRlzSZZ2oXT_YaO2gVP4ca3Xe6AQ0u9A5DQ&type=grpc&authority=&serviceName=TunService&mode=gun#%F0%9F%87%B3%F0%9F%87%B1%20%E8%8D%B7%E8%98%AD%E4%B8%A8yoyapai.com",
-    "vless://0a6a8462-4fff-43b0-b963-340dab7ed49d@xray1-direct-mci1-fs-ce.freesocks.work:443?encryption=none&flow=xtls-rprx-vision&type=tcp&security=reality&sni=dl.google.com&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI#4Nika-84edb78bef",
-    "vless://8bf3e040-8ac9-5d0e-304f-9b735e145de8@147.78.182.3:8443?mode=gun&security=reality&encryption=none&authority=%2F%3FTELEGRAM--MARAMBASHI--MARAMBASHI&pbk=EG3y7UktGRlzSZZ2oXT_YaO2gVP4ca3Xe6AQ0u9A5DQ&fp=chrome&type=grpc&serviceName=TunService&sni=download.nvidia.com#@Vip_Security",
-    "vless://054f4679-2dfe-4718-af5c-bcaf267f9eee@usa3.mobileemdad.top:443?security=reality&encryption=none&pbk=PjR-SM4fOm2fY4mTqWoqZDRyxontvpailM0gBqUxlUQ&headerType=none&fp=firefox&type=tcp&flow=xtls-rprx-vision&sni=nobitex.ir&sid=9ed2fa#@meliproxyy",
-    "vless://8e6acce9-8b56-7190-d491-7d84f8189e26@5.181.171.2:443?security=reality&encryption=none&pbk=YNGotlyAx3ELUmi4lxOUjiEDmibqf1pPUTE9o3YYT2Y&headerType=none&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=speed.cloudflare.com#%F0%9F%87%B7%F0%9F%87%BA%20Russia%20X",
-    "vless://454431fc-71e2-42b1-b375-5b55dd06666a@ca.monkora.org:443?&security=reality&pbk=aUdvs6o4PHN6jmdkIKBA2rHsN_7l8W2SaDfNgzn-BwU&fp=firefox&sni=ca.monkora.org&type=tcp&headerType=none&host=ca.monkora.org&path=%2F#%E6%AF%94%E5%88%A9%E6%97%B6_122420006",
-    "vless://2af77824-f83d-4f50-9dd0-560bb6e7cd45@107.172.214.195:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=academy.nvidia.com&fp=firefox&pbk=jK8yu9AMtNQ4J_uKE1inAzJr6V5J4GNK3sAN6nZBbUo&type=tcp&headerType=none&host=academy.nvidia.com&path=%2F#4Sarina-04de3dba89",
-    "vless://058a5d84-08f5-486e-97a5-a09f87030206@xray2-direct-mci1-fs-ce.freesocks.work:443?type=tcp&security=reality&sni=dl.google.com&fp=chrome&flow=xtls-rprx-vision&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI#4Kian-67fa4a300a",
-    "vless://bec842aa-3b6c-4947-adc6-95337e911fbe@5.8.93.203:443?mode=auto&path=%2F&security=reality&encryption=none&pbk=iQCvXMQZR-eT2MVmXP7c99cvcle22mVWuKem_345BWM&host=www.samsung.com&fp=chrome&type=xhttp&sni=www.samsung.com#4Sarina-7ae544d8fd",
-    "vless://399dab68-22c4-4c9a-a6ad-0e8ed825924b@hostelers-vocatives.freevideochats.org:443?type=tcp&security=reality&sni=repost.uz&fp=chrome&flow=xtls-rprx-vision&pbk=6dc3iKXilOQpA_JFrKlk5-CsFjSmOm_5p0kSQcO9qi4#4Mohsen-95667e9f01",
-    "vless://454431fc-71e2-42b1-b375-5b55dd06666a@us.monkora.org:443?encryption=none&security=reality&sni=example.org&fp=firefox&pbk=aUdvs6o4PHN6jmdkIKBA2rHsN_7l8W2SaDfNgzn-BwU&type=tcp&headerType=none#4Kian-c0fbc30238",
-    "vless://188bc6f1-36ea-490a-ae77-b652faeacc40@coughed-gongs.freevideochats.org:443?security=reality&type=xhttp&path=%2F&host=www.samsung.com&packetEncoding=xudp&sni=www.samsung.com&fp=chrome&pbk=iQCvXMQZR-eT2MVmXP7c99cvcle22mVWuKem_345BWM&support-x25519mlkem768=true&mode=auto&encryption=none#%F0%9F%87%BA%F0%9F%87%B8US_2535%7C734KB%2Fs%7CM003-260806%20%5Bf0df94e8ce5d%5D",
-    "vless://4913cc53-f5c9-4a46-9a03-b9dd26a94759@164.37.101.245:443?flow=xtls-rprx-vision&security=reality&sni=only-cur4.voxicheck.com&fp=firefox&pbk=_p24twNlnUIdoSiWlNoxSlu95PfQAoLIrxKQU4IBsU4&sid=abcd1234#4Jadi-f0c4a1b7f3"
+    "vless://54ee5e59-55a3-4599-83ff-0c67b3f411b2@162.35.96.20:443?security=reality&sni=sheetpeek.com&fp=chrome&flow=xtls-rprx-vision&pbk=pX9uknHGLC9I26TT5kq4bIAljtX2AGWLK23EMgn6xFo&sid=84be686ea1d16478#4Kian-2aa6ff5453",
+    "vless://1506f2e0-ae12-4718-b5ab-c5609161300e@184.107.178.99:443?security=reality&encryption=none&pbk=EltWI8AOqkN8lMjRycweRRoFRah5hu6xiKtgBmQOdE8&headerType=none&fp=firefox&type=tcp&sni=na2.cdn77.icu&sid=1ed136481e0ede74#%E5%8A%A0%E6%8B%BF%E5%A4%A7_122504102",
+    "vless://abcd27aa-9d2c-479a-8baf-5fdfeb6f2267@85.9.199.30:443?security=reality&encryption=none&sni=usarmy.blog&fp=firefox&pbk=yfpQBJH_aRKHa--3DCWjUMi3l1KFagKP0MYRxyXCumI&sid=19262bbf0eade73f&flow=xtls-rprx-vision#4Nika-73ee248385",
+    "vless://9ec5b632-afaf-4b7f-bd20-9f597b58b184@45.128.131.27:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%2C%20Ashburn%20%7C%20%5BBL%5D",
+    "vless://fbe02c0b-775f-4431-8615-a9497255c876@99.83.138.213:443?security=reality&flow=xtls-rprx-vision&sni=none.felinetest.site&type=tcp&fp=chrome&pbk=fabWUdBWxh7NsMaqOF35petD3ljQbKf6OSDnROV9jDs&sid=6f9deca7#🔒",
+    "vless://a2dad423-4dbe-4f04-a84b-2f5870b6a2c3@23.191.200.207:443?encryption=none&flow=xtls-rprx-vision&type=raw&headerType=none&security=reality&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI&sni=dl.google.com#filembad-372",
+    "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2317"
   ],
   "nodes": [
     {
-      "link": "vless://8f9dc380-fa9e-46e1-93c5-016987cbd17c@www.microsoft.com:443?encryption=none&security=reality&type=tcp&sni=microsoft.com&flow=xtls-rprx-vision&fp=chrome&pbk=TsUbtUAeEG2WvSJaS-LOnI9Zx8i-QWI8bfvI212caG4#%E5%8A%A0%E6%8B%BF%E5%A4%A7_122420119",
-      "host": "www.microsoft.com",
+      "link": "vless://64c45dcf-1a6f-4714-9b31-50d6335a8acf@87.120.252.67:443?type=tcp&security=reality&sni=challenge.worldoftanks.eu&fp=chrome&flow=xtls-rprx-vision&pbk=6dc3iKXilOQpA_JFrKlk5-CsFjSmOm_5p0kSQcO9qi4#4FreeIran-33bf3a6664",
+      "host": "87.120.252.67",
       "port": 443,
-      "sni": "microsoft.com",
-      "tcp_ms": 11.6,
-      "tls_ms": 22.3,
-      "latency_ms": 22.3
+      "sni": "challenge.worldoftanks.eu",
+      "tcp_ms": 5.9,
+      "tls_ms": 16.2,
+      "latency_ms": 16.2
     },
     {
-      "link": "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2313",
-      "host": "47.253.226.114",
+      "link": "vless://48b0e993-c3a4-4f7e-a771-36c64095fb0e@154.40.137.87:443?&security=reality&flow=xtls-rprx-vision&pbk=6f45-R8BVMbqU6BUjTTw-edUuD-Ec3IFVu9jlL-f-ng&sid=93923204863bd5bd&fp=chrome&sni=www.apple.com&type=tcp&headerType=none&path=%2F#4Jadi-983869b914",
+      "host": "154.40.137.87",
+      "port": 443,
+      "sni": "www.apple.com",
+      "tcp_ms": 3.2,
+      "tls_ms": 17.1,
+      "latency_ms": 17.1
+    },
+    {
+      "link": "vless://df62ed8f-de05-f3e8-a1db-5ff070fda3fd@1.1.1.1:8443/?type=tcp&encryption=none&flow=&sni=rEfErSion.Com&fp=chrome&security=reality&pbk=CZWbmrDdvesNCBlbMBuvHsJiR8Hsxmsd8DWDR_2JrjM&sid=6ba85179e30d4fc2#%40v2rays_ha",
+      "host": "1.1.1.1",
+      "port": 8443,
+      "sni": "rEfErSion.Com",
+      "tcp_ms": 6.3,
+      "tls_ms": 18.6,
+      "latency_ms": 18.6
+    },
+    {
+      "link": "vless://00db64cf-4ea8-1a65-b9f6-97ca00000022@172.67.155.1:443?encryption=none&security=reality&type=ws&path=%2Fsync&sni=ehsan22r.6l-l-gcxlkszilqjjg5fm4tyjftw9sv.workers.dev&flow=xtls-rprx-vision&fp=firefox&pbk=enabled#CF%E4%B8%AD%E8%BD%AC_1225047725",
+      "host": "172.67.155.1",
+      "port": 443,
+      "sni": "ehsan22r.6l-l-gcxlkszilqjjg5fm4tyjftw9sv.workers.dev",
+      "tcp_ms": 2.4,
+      "tls_ms": 20.3,
+      "latency_ms": 20.3
+    },
+    {
+      "link": "vless://a33f9fb8-51bb-46d0-8d3a-6b54fdc15943@207.244.243.12:443?alpn=h3&flow=xtls-rprx-vision&fp=chrome&pbk=7pnL_m6XftDfRH5Lue-2zI1a0XWg-xcQd5F8m5lqChg&security=reality&sid=d5f348390b201e86&sni=www.cloudflare.com&type=tcp#4Mohsen-8cf50601ed",
+      "host": "207.244.243.12",
       "port": 443,
       "sni": "www.cloudflare.com",
-      "tcp_ms": 30.1,
-      "tls_ms": 64.2,
-      "latency_ms": 64.2
+      "tcp_ms": 8.6,
+      "tls_ms": 26.2,
+      "latency_ms": 26.2
     },
     {
-      "link": "vless://54ee5e59-55a3-4599-83ff-0c67b3f411b2@162.35.96.20:443?security=reality&sni=sheetpeek.com&fp=chrome&flow=xtls-rprx-vision&pbk=pX9uknHGLC9I26TT5kq4bIAljtX2AGWLK23EMgn6xFo&sid=84be686ea1d16478#4Kian-2aa6ff5453",
-      "host": "162.35.96.20",
+      "link": "vless://5e4ed168-fa1e-4751-9cdc-e32218ac627e@217.77.1.137:443?flow=xtls-rprx-vision&security=reality&sni=us-cdn.xhttp.dev&fp=firefox&pbk=RHft3k9A1v9U-vt4m5NxZ7CR1tEZDx-IAXdpybHa4gE&sid=4640a2f00a8b7e07#🇺🇸",
+      "host": "217.77.1.137",
       "port": 443,
-      "sni": "sheetpeek.com",
-      "tcp_ms": 34.2,
-      "tls_ms": 67.3,
-      "latency_ms": 67.3
+      "sni": "us-cdn.xhttp.dev",
+      "tcp_ms": 8.5,
+      "tls_ms": 27.3,
+      "latency_ms": 27.3
     },
     {
-      "link": "vless://a2dad423-4dbe-4f04-a84b-2f5870b6a2c3@23.191.200.207:443?encryption=none&flow=xtls-rprx-vision&type=raw&headerType=none&security=reality&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI&sni=dl.google.com#filembad-372",
-      "host": "23.191.200.207",
+      "link": "vless://5e059bcf-7f0b-47a5-9bc0-258593260b87@3.149.236.103:443?security=reality&encryption=none&pbk=MvEgLTpmxH_m5_gdgGpNcg37hO5UBwpwJIXzN6Ts0CM&headerType=none&fp=chrome&spx=%2F2ba4b843517f4e4&type=tcp&flow=xtls-rprx-vision&sni=www.speedtest.net&sid=110d6896d4138605#4Mohsen-5ddd6351f7",
+      "host": "3.149.236.103",
       "port": 443,
-      "sni": "dl.google.com",
-      "tcp_ms": 22.3,
-      "tls_ms": 70.9,
-      "latency_ms": 70.9
+      "sni": "www.speedtest.net",
+      "tcp_ms": 10.4,
+      "tls_ms": 29.6,
+      "latency_ms": 29.6
     },
     {
-      "link": "vless://abca9fbd-7a55-40b6-a9d9-c9b0d1eca27d@45.128.131.26:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#4FreeIran-0fab67980c",
+      "link": "vless://cdb5ab76-8610-45d9-b22d-dbb351e2b135@5.161.29.23:443?&security=reality&flow=xtls-rprx-vision&pbk=IYPQm99cxRVVB_mrSBDHwfcuuCLBN0VtBmVf7Ad8Gjk&sid=f79125b987dc2e81&fp=chrome&sni=www.python.org&type=tcp&headerType=none&path=%2F#4Nika-d643e58594",
+      "host": "5.161.29.23",
+      "port": 443,
+      "sni": "www.python.org",
+      "tcp_ms": 18.3,
+      "tls_ms": 41.2,
+      "latency_ms": 41.2
+    },
+    {
+      "link": "vless://d2147855-9cea-445e-9e04-16e29f5cdbdb@5.161.16.83:443?fp=chrome&pbk=LnZaCOjY8aYSxSHKUiXzZ7gOZPbl4QqDFsJ9KELcQC4&security=reality&sid=bec997b2f7&sni=www.oracle.com&type=raw#4Nika-bf95a83fbb",
+      "host": "5.161.16.83",
+      "port": 443,
+      "sni": "www.oracle.com",
+      "tcp_ms": 16.2,
+      "tls_ms": 41.6,
+      "latency_ms": 41.6
+    },
+    {
+      "link": "vless://26ad8279-18c0-5a62-b515-647dcb3f5d66@152.53.80.155:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=apple.com&fp=chrome&security=reality&pbk=ro3eiurBgnUwqydPbSOgDXZ2iCCAM85_JN2C9UcSoQU&sid=ffffffffff#%F0%9F%93%A590%40oneclickvpnkeys",
+      "host": "152.53.80.155",
+      "port": 443,
+      "sni": "apple.com",
+      "tcp_ms": 19.0,
+      "tls_ms": 45.4,
+      "latency_ms": 45.4
+    },
+    {
+      "link": "vless://0e6cffcf-643a-44e1-b609-a12a052a124e@45.128.131.26:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#4FreeIran-53f700545c",
       "host": "45.128.131.26",
       "port": 443,
       "sni": "blueridgelink.top",
-      "tcp_ms": 35.6,
-      "tls_ms": 74.0,
-      "latency_ms": 74.0
+      "tcp_ms": 18.4,
+      "tls_ms": 45.9,
+      "latency_ms": 45.9
     },
     {
-      "link": "vless://free-fff-aaa@144.172.115.130:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=play.google.com&fp=chrome&pbk=J3weszJosPWej3BTBek01IxVKeLKZtRPiAiru_gCZQc&sid=09d6a64c2628b7ce&type=tcp&headerType=none#@Vip_Security",
-      "host": "144.172.115.130",
+      "link": "vless://eb071647-72a6-46be-8e89-ff3d228d52f6@38.180.138.72:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=nyc.cdn.stun.su&fp=chrome&security=reality&pbk=u4S6MmhgEOkPjlLVZ6twDLy-V9JIpLtyj8vDobOVM0w&sid=1c8eebcb20f6d0ce#%F0%9F%87%BA%F0%9F%87%B8%40FREE2CONFIG%20",
+      "host": "38.180.138.72",
       "port": 443,
-      "sni": "play.google.com",
-      "tcp_ms": 35.5,
-      "tls_ms": 77.7,
-      "latency_ms": 77.7
+      "sni": "nyc.cdn.stun.su",
+      "tcp_ms": 20.0,
+      "tls_ms": 46.6,
+      "latency_ms": 46.6
     },
     {
       "link": "vless://e1c39d6d-eb1a-4bda-8b50-a3f87a5f2a22@45.128.131.4:443?security=reality&flow=xtls-rprx-vision&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8&sni=api.ashfieldatlas.top#4Kian-378de50e1d",
       "host": "45.128.131.4",
       "port": 443,
       "sni": "api.ashfieldatlas.top",
-      "tcp_ms": 41.9,
-      "tls_ms": 83.5,
-      "latency_ms": 83.5
+      "tcp_ms": 16.2,
+      "tls_ms": 47.5,
+      "latency_ms": 47.5
     },
     {
-      "link": "vless://7c74b0e4-f132-5583-4692-622a7d6b71a4@88.218.44.4:8443?encryption=none&security=reality&sni=download.nvidia.com&fp=chrome&pbk=EG3y7UktGRlzSZZ2oXT_YaO2gVP4ca3Xe6AQ0u9A5DQ&type=grpc&authority=&serviceName=TunService&mode=gun#%F0%9F%87%B3%F0%9F%87%B1%20%E8%8D%B7%E8%98%AD%E4%B8%A8yoyapai.com",
-      "host": "88.218.44.4",
-      "port": 8443,
-      "sni": "download.nvidia.com",
-      "tcp_ms": 34.7,
-      "tls_ms": 85.4,
-      "latency_ms": 85.4
+      "link": "vless://54ee5e59-55a3-4599-83ff-0c67b3f411b2@162.35.96.20:443?security=reality&sni=sheetpeek.com&fp=chrome&flow=xtls-rprx-vision&pbk=pX9uknHGLC9I26TT5kq4bIAljtX2AGWLK23EMgn6xFo&sid=84be686ea1d16478#4Kian-2aa6ff5453",
+      "host": "162.35.96.20",
+      "port": 443,
+      "sni": "sheetpeek.com",
+      "tcp_ms": 21.0,
+      "tls_ms": 48.3,
+      "latency_ms": 48.3
     },
     {
-      "link": "vless://0a6a8462-4fff-43b0-b963-340dab7ed49d@xray1-direct-mci1-fs-ce.freesocks.work:443?encryption=none&flow=xtls-rprx-vision&type=tcp&security=reality&sni=dl.google.com&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI#4Nika-84edb78bef",
-      "host": "xray1-direct-mci1-fs-ce.freesocks.work",
+      "link": "vless://1506f2e0-ae12-4718-b5ab-c5609161300e@184.107.178.99:443?security=reality&encryption=none&pbk=EltWI8AOqkN8lMjRycweRRoFRah5hu6xiKtgBmQOdE8&headerType=none&fp=firefox&type=tcp&sni=na2.cdn77.icu&sid=1ed136481e0ede74#%E5%8A%A0%E6%8B%BF%E5%A4%A7_122504102",
+      "host": "184.107.178.99",
+      "port": 443,
+      "sni": "na2.cdn77.icu",
+      "tcp_ms": 21.3,
+      "tls_ms": 50.9,
+      "latency_ms": 50.9
+    },
+    {
+      "link": "vless://abcd27aa-9d2c-479a-8baf-5fdfeb6f2267@85.9.199.30:443?security=reality&encryption=none&sni=usarmy.blog&fp=firefox&pbk=yfpQBJH_aRKHa--3DCWjUMi3l1KFagKP0MYRxyXCumI&sid=19262bbf0eade73f&flow=xtls-rprx-vision#4Nika-73ee248385",
+      "host": "85.9.199.30",
+      "port": 443,
+      "sni": "usarmy.blog",
+      "tcp_ms": 24.2,
+      "tls_ms": 51.9,
+      "latency_ms": 51.9
+    },
+    {
+      "link": "vless://9ec5b632-afaf-4b7f-bd20-9f597b58b184@45.128.131.27:443?flow=xtls-rprx-vision&security=reality&sni=blueridgelink.top&fp=firefox&pbk=r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs&sid=a8#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%2C%20Ashburn%20%7C%20%5BBL%5D",
+      "host": "45.128.131.27",
+      "port": 443,
+      "sni": "blueridgelink.top",
+      "tcp_ms": 20.0,
+      "tls_ms": 52.2,
+      "latency_ms": 52.2
+    },
+    {
+      "link": "vless://fbe02c0b-775f-4431-8615-a9497255c876@99.83.138.213:443?security=reality&flow=xtls-rprx-vision&sni=none.felinetest.site&type=tcp&fp=chrome&pbk=fabWUdBWxh7NsMaqOF35petD3ljQbKf6OSDnROV9jDs&sid=6f9deca7#🔒",
+      "host": "99.83.138.213",
+      "port": 443,
+      "sni": "none.felinetest.site",
+      "tcp_ms": 24.4,
+      "tls_ms": 53.9,
+      "latency_ms": 53.9
+    },
+    {
+      "link": "vless://a2dad423-4dbe-4f04-a84b-2f5870b6a2c3@23.191.200.207:443?encryption=none&flow=xtls-rprx-vision&type=raw&headerType=none&security=reality&fp=chrome&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI&sni=dl.google.com#filembad-372",
+      "host": "23.191.200.207",
       "port": 443,
       "sni": "dl.google.com",
-      "tcp_ms": 41.6,
-      "tls_ms": 90.4,
-      "latency_ms": 90.4
+      "tcp_ms": 14.0,
+      "tls_ms": 55.2,
+      "latency_ms": 55.2
     },
     {
-      "link": "vless://8bf3e040-8ac9-5d0e-304f-9b735e145de8@147.78.182.3:8443?mode=gun&security=reality&encryption=none&authority=%2F%3FTELEGRAM--MARAMBASHI--MARAMBASHI&pbk=EG3y7UktGRlzSZZ2oXT_YaO2gVP4ca3Xe6AQ0u9A5DQ&fp=chrome&type=grpc&serviceName=TunService&sni=download.nvidia.com#@Vip_Security",
-      "host": "147.78.182.3",
-      "port": 8443,
-      "sni": "download.nvidia.com",
-      "tcp_ms": 31.9,
-      "tls_ms": 91.4,
-      "latency_ms": 91.4
-    },
-    {
-      "link": "vless://054f4679-2dfe-4718-af5c-bcaf267f9eee@usa3.mobileemdad.top:443?security=reality&encryption=none&pbk=PjR-SM4fOm2fY4mTqWoqZDRyxontvpailM0gBqUxlUQ&headerType=none&fp=firefox&type=tcp&flow=xtls-rprx-vision&sni=nobitex.ir&sid=9ed2fa#@meliproxyy",
-      "host": "usa3.mobileemdad.top",
+      "link": "vless://055a1ce8-2a16-4a0d-a2c2-22826c9b2413@47.253.226.114:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc&security=reality&sni=www.cloudflare.com&type=raw#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20%E2%80%94%20%2317",
+      "host": "47.253.226.114",
       "port": 443,
-      "sni": "nobitex.ir",
-      "tcp_ms": 67.8,
-      "tls_ms": 98.1,
-      "latency_ms": 98.1
-    },
-    {
-      "link": "vless://8e6acce9-8b56-7190-d491-7d84f8189e26@5.181.171.2:443?security=reality&encryption=none&pbk=YNGotlyAx3ELUmi4lxOUjiEDmibqf1pPUTE9o3YYT2Y&headerType=none&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=speed.cloudflare.com#%F0%9F%87%B7%F0%9F%87%BA%20Russia%20X",
-      "host": "5.181.171.2",
-      "port": 443,
-      "sni": "speed.cloudflare.com",
-      "tcp_ms": 34.5,
-      "tls_ms": 99.1,
-      "latency_ms": 99.1
-    },
-    {
-      "link": "vless://454431fc-71e2-42b1-b375-5b55dd06666a@ca.monkora.org:443?&security=reality&pbk=aUdvs6o4PHN6jmdkIKBA2rHsN_7l8W2SaDfNgzn-BwU&fp=firefox&sni=ca.monkora.org&type=tcp&headerType=none&host=ca.monkora.org&path=%2F#%E6%AF%94%E5%88%A9%E6%97%B6_122420006",
-      "host": "ca.monkora.org",
-      "port": 443,
-      "sni": "ca.monkora.org",
-      "tcp_ms": 75.1,
-      "tls_ms": 99.4,
-      "latency_ms": 99.4
-    },
-    {
-      "link": "vless://2af77824-f83d-4f50-9dd0-560bb6e7cd45@107.172.214.195:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=academy.nvidia.com&fp=firefox&pbk=jK8yu9AMtNQ4J_uKE1inAzJr6V5J4GNK3sAN6nZBbUo&type=tcp&headerType=none&host=academy.nvidia.com&path=%2F#4Sarina-04de3dba89",
-      "host": "107.172.214.195",
-      "port": 443,
-      "sni": "academy.nvidia.com",
-      "tcp_ms": 48.5,
-      "tls_ms": 115.1,
-      "latency_ms": 115.1
-    },
-    {
-      "link": "vless://058a5d84-08f5-486e-97a5-a09f87030206@xray2-direct-mci1-fs-ce.freesocks.work:443?type=tcp&security=reality&sni=dl.google.com&fp=chrome&flow=xtls-rprx-vision&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI#4Kian-67fa4a300a",
-      "host": "xray2-direct-mci1-fs-ce.freesocks.work",
-      "port": 443,
-      "sni": "dl.google.com",
-      "tcp_ms": 71.7,
-      "tls_ms": 122.4,
-      "latency_ms": 122.4
-    },
-    {
-      "link": "vless://bec842aa-3b6c-4947-adc6-95337e911fbe@5.8.93.203:443?mode=auto&path=%2F&security=reality&encryption=none&pbk=iQCvXMQZR-eT2MVmXP7c99cvcle22mVWuKem_345BWM&host=www.samsung.com&fp=chrome&type=xhttp&sni=www.samsung.com#4Sarina-7ae544d8fd",
-      "host": "5.8.93.203",
-      "port": 443,
-      "sni": "www.samsung.com",
-      "tcp_ms": 29.5,
-      "tls_ms": 134.1,
-      "latency_ms": 134.1
-    },
-    {
-      "link": "vless://399dab68-22c4-4c9a-a6ad-0e8ed825924b@hostelers-vocatives.freevideochats.org:443?type=tcp&security=reality&sni=repost.uz&fp=chrome&flow=xtls-rprx-vision&pbk=6dc3iKXilOQpA_JFrKlk5-CsFjSmOm_5p0kSQcO9qi4#4Mohsen-95667e9f01",
-      "host": "hostelers-vocatives.freevideochats.org",
-      "port": 443,
-      "sni": "repost.uz",
-      "tcp_ms": 82.4,
-      "tls_ms": 145.2,
-      "latency_ms": 145.2
-    },
-    {
-      "link": "vless://454431fc-71e2-42b1-b375-5b55dd06666a@us.monkora.org:443?encryption=none&security=reality&sni=example.org&fp=firefox&pbk=aUdvs6o4PHN6jmdkIKBA2rHsN_7l8W2SaDfNgzn-BwU&type=tcp&headerType=none#4Kian-c0fbc30238",
-      "host": "us.monkora.org",
-      "port": 443,
-      "sni": "example.org",
-      "tcp_ms": 83.5,
-      "tls_ms": 157.6,
-      "latency_ms": 157.6
-    },
-    {
-      "link": "vless://188bc6f1-36ea-490a-ae77-b652faeacc40@coughed-gongs.freevideochats.org:443?security=reality&type=xhttp&path=%2F&host=www.samsung.com&packetEncoding=xudp&sni=www.samsung.com&fp=chrome&pbk=iQCvXMQZR-eT2MVmXP7c99cvcle22mVWuKem_345BWM&support-x25519mlkem768=true&mode=auto&encryption=none#%F0%9F%87%BA%F0%9F%87%B8US_2535%7C734KB%2Fs%7CM003-260806%20%5Bf0df94e8ce5d%5D",
-      "host": "coughed-gongs.freevideochats.org",
-      "port": 443,
-      "sni": "www.samsung.com",
-      "tcp_ms": 88.7,
-      "tls_ms": 200.5,
-      "latency_ms": 200.5
-    },
-    {
-      "link": "vless://4913cc53-f5c9-4a46-9a03-b9dd26a94759@164.37.101.245:443?flow=xtls-rprx-vision&security=reality&sni=only-cur4.voxicheck.com&fp=firefox&pbk=_p24twNlnUIdoSiWlNoxSlu95PfQAoLIrxKQU4IBsU4&sid=abcd1234#4Jadi-f0c4a1b7f3",
-      "host": "164.37.101.245",
-      "port": 443,
-      "sni": "only-cur4.voxicheck.com",
-      "tcp_ms": 99.2,
-      "tls_ms": 203.5,
-      "latency_ms": 203.5
+      "sni": "www.cloudflare.com",
+      "tcp_ms": 22.8,
+      "tls_ms": 55.7,
+      "latency_ms": 55.7
     }
   ]
 }
