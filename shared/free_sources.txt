@@ -3,11 +3,7 @@
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS_mobile.txt
 igareck/vpn-configs-for-russia/BLACK_VLESS_RUS_mobile@gitlab	https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS_mobile.txt
-igareck/vpn-configs-for-russia/BLACK_SS+All_RUS	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_SS+All_RUS.txt
-igareck/vpn-configs-for-russia/BLACK_SS+All_RUS@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_SS+All_RUS.txt
 # igareck/vpn-configs-for-russia (white lists for strict mobile / whitelist_nodes)
-igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile	https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt
-igareck/vpn-configs-for-russia/Vless-Reality-White-Lists-Rus-Mobile@codeberg	https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/Vless-Reality-White-Lists-Rus-Mobile.txt
 # kort0881/vpn-vless-configs-russia (actual VLESS/Reality subs)
 kort0881/vpn-vless-configs-russia/output-vless	https://raw.githubusercontent.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
 kort0881/vpn-vless-configs-russia/output-vless@githack	https://raw.githack.com/kort0881/vpn-vless-configs-russia/main/output/vless.txt
