@@ -54,6 +54,12 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshLicense() = controller.refreshLicense()
 
+    fun refreshAppProfile(silent: Boolean = false) = controller.refreshAppProfile(silent)
+
+    fun applyAppProfile(profile: ShieldAppAuthApi.AppProfile) = controller.applyAppProfile(profile)
+
+    fun logoutApp() = controller.logoutApp()
+
     fun refreshSubscription() = controller.refreshSubscription()
 
     fun refreshServers() = controller.refreshServers()

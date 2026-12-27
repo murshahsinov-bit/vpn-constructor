@@ -98,12 +98,17 @@ object ShieldRepository {
         // The panel is asked with the signed licence token only. There is no
         // account login in the app: the activation link from the bot is the only
         // credential, so a missing licence must never fall back to `?user=`.
+        // The panel is asked with the signed licence token only. There is no
+        // account login in the app: the activation link from the bot is the only
+        // credential, so a missing licence must never fall back to `?user=`.
         val license = ShieldLicense.cached()
-        if (license != null && !license.isActive) {
-            error("Срок подписки истёк. Продлите её в боте и активируйте новую ссылку.")
+        val appFeedUrl = ShieldPrefs.appFeedUrl()?.trim().orEmpty()
+        val appSession = ShieldPrefs.appSessionToken()?.trim().orEmpty()
+        val appActive = appSession.isNotBlank() && (ShieldPrefs.appExpiresAt() <= 0L || ShieldPrefs.appExpiresAt() > (System.currentTimeMillis() / 1000L))
+        if (license != null && !license.isActive && !appActive) {
+            error("Срок доступа истёк. Продлите подписку в профиле.")
         }
-        // Operator-aware Auto: сначала подсказка по IP/ASN от панели (без
-        // разрешения на SIM), затем PLMN SIM после явного opt-in как fallback.
+        // Operator-aware Auto: подсказка по IP/ASN от панели, затем PLMN SIM после opt-in.
         val detectedPlmn = ShieldOperatorDetector.detectByNetwork(AngApplication.application)
             .ifBlank {
                 if (ShieldPrefs.isOperatorOptIn()) {
@@ -114,10 +119,13 @@ object ShieldRepository {
             }
         if (detectedPlmn.isNotBlank()) ShieldPrefs.setOperatorPlmn(detectedPlmn)
         val operatorPlmn = ShieldPrefs.operatorPlmn().ifBlank { detectedPlmn }
-        val subscriptionUrl = license?.let { ShieldConfig.licenseSubscriptionUrl(it.token, operatorPlmn) }
-            ?.takeIf { it.isNotBlank() }
-            ?: error("Вставьте ссылку активации из бота, чтобы загрузить подписку")
-        if (subscriptionUrl.isBlank()) error("Не удалось построить адрес подписки")
+        val subscriptionUrl = when {
+            appFeedUrl.isNotBlank() && appActive -> appFeedUrl
+            license != null -> ShieldConfig.licenseSubscriptionUrl(license.token, operatorPlmn).takeIf { it.isNotBlank() }.orEmpty()
+            appFeedUrl.isNotBlank() -> appFeedUrl
+            else -> ""
+        }
+        if (subscriptionUrl.isBlank()) error("Нужен вход или активная ссылка подписки")
 
         val stored = MmkvManager.decodeSubscription(ShieldConfig.SUBSCRIPTION_ID)
         val created = stored == null

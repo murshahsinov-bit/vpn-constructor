@@ -26,6 +26,8 @@ android {
         versionName = "1.1.0"
 
         buildConfigField("String", "PANEL_URL", "\"$panelUrl\"")
+        val googleWebClientId = (properties["GOOGLE_WEB_CLIENT_ID"] as? String)?.trim().orEmpty()
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
         // One universal APK for phones (arm64 + armeabi-v7a): the Xray core is ~33 MB per
         // ABI, so bundling every ABI would produce a ~150 MB file.
@@ -214,6 +216,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.coil.compose)
+
+    // App auth (Google ID token via Credential Manager)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

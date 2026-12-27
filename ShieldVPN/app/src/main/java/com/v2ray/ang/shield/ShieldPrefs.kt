@@ -208,4 +208,57 @@ object ShieldPrefs {
             MmkvManager.encodeSettings(ShieldConfig.PREF_MASKING_MODE, mode.key)
         }
     }
+
+    // ---------------------------------------------------------------- app auth
+
+    fun appSessionToken(): String? =
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_APP_SESSION_TOKEN)?.takeIf { it.isNotBlank() }
+
+    fun setAppSessionToken(value: String?) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_SESSION_TOKEN, value ?: "")
+    }
+
+    fun appEmail(): String? =
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_APP_EMAIL)?.takeIf { it.isNotBlank() }
+
+    fun setAppEmail(value: String?) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_EMAIL, value ?: "")
+    }
+
+    fun appUserId(): String? =
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_APP_USER_ID)?.takeIf { it.isNotBlank() }
+
+    fun setAppUserId(value: String?) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_USER_ID, value ?: "")
+    }
+
+    fun appFeedUrl(): String? =
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_APP_FEED_URL)?.takeIf { it.isNotBlank() }
+
+    fun setAppFeedUrl(value: String?) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_FEED_URL, value ?: "")
+    }
+
+    fun appPlan(): String? =
+        MmkvManager.decodeSettingsString(ShieldConfig.PREF_APP_PLAN)?.takeIf { it.isNotBlank() }
+
+    fun setAppPlan(value: String?) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_PLAN, value ?: "")
+    }
+
+    fun appExpiresAt(): Long =
+        MmkvManager.decodeSettingsLong(ShieldConfig.PREF_APP_EXPIRES_AT, 0L)
+
+    fun setAppExpiresAt(value: Long) {
+        MmkvManager.encodeSettings(ShieldConfig.PREF_APP_EXPIRES_AT, value)
+    }
+
+    fun clearAppSession() {
+        setAppSessionToken(null)
+        setAppEmail(null)
+        setAppUserId(null)
+        setAppFeedUrl(null)
+        setAppPlan(null)
+        setAppExpiresAt(0L)
+    }
 }

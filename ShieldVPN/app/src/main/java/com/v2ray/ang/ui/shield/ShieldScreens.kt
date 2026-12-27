@@ -186,6 +186,8 @@ internal fun ShieldScreen(
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
     onRunDiagnostics: suspend () -> String,
     onBatteryOptimization: () -> Unit,
+    onOpenAccount: () -> Unit = {},
+    onOpenMenu: () -> Unit = {},
 ) {
     var showCountryPicker by rememberSaveable { mutableStateOf(false) }
     var showServerPicker by rememberSaveable { mutableStateOf(false) }
@@ -250,7 +252,10 @@ internal fun ShieldScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onOpenMenu) {
+                    Text("☰", color = TextPrimary, fontSize = 20.sp)
+                }
+                Column(modifier = Modifier.weight(1f).clickable { onOpenAccount() }) {
                     Text(
                         text = stringResource(R.string.app_name),
                         color = TextPrimary,
@@ -263,9 +268,17 @@ internal fun ShieldScreen(
                         color = CardBg,
                         border = BorderStroke(1.dp, BorderQuiet),
                     ) {
+                        val planLabel = when {
+                            state.appSessionActive -> {
+                                val days = ((state.appExpiresAt - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0) / 86400).toInt()
+                                val plan = (state.appPlan ?: "trial").lowercase()
+                                if (plan.contains("trial") || plan == "free") "ТРИАЛ • ${days} дн." else "PRO • ${days} дн."
+                            }
+                            else -> licenseLabel(state.license)
+                        }
                         Text(
-                            text = licenseLabel(state.license),
-                            color = if (state.license?.isActive == true) Accent else Warning,
+                            text = planLabel,
+                            color = if (state.appSessionActive || state.license?.isActive == true) Accent else Warning,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             style = TextStyle(fontFeatureSettings = "tnum"),

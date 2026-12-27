@@ -162,6 +162,14 @@ object ShieldConfig {
     /** Smart split: keep common RU apps outside VPN by package (addDisallowedApplication). */
     const val PREF_SMART_RU_BYPASS = "shield_smart_ru_bypass"
 
+    /** App account auth (email OTP / Google). */
+    const val PREF_APP_SESSION_TOKEN = "shield_app_session_token"
+    const val PREF_APP_EMAIL = "shield_app_email"
+    const val PREF_APP_USER_ID = "shield_app_user_id"
+    const val PREF_APP_FEED_URL = "shield_app_feed_url"
+    const val PREF_APP_PLAN = "shield_app_plan"
+    const val PREF_APP_EXPIRES_AT = "shield_app_expires_at"
+
     /**
      * Domains routed through the VPN for stable media delivery.
      * Kept as technical routing rules; not exposed as user-facing marketing text.

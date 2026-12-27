@@ -83,6 +83,14 @@ data class ShieldUiState(
     val needsActivation: Boolean = true,
     /** Human-readable reason for [needsActivation] or the last activation error. */
     val licenseMessage: String? = null,
+    /** Mobile app account (email/google auth). */
+    val appEmail: String? = null,
+    val appUserId: String? = null,
+    val appPlan: String? = null,
+    val appExpiresAt: Long = 0L,
+    val appSessionActive: Boolean = false,
+    val appBusy: Boolean = false,
+    val appMessage: String? = null,
     /** Country rows for the picker: fastest reachable node per country. */
     val countries: List<ShieldCountry> = emptyList(),
     /** Nodes behind each country row, keyed by [ShieldCountry.key]. */
@@ -412,22 +420,120 @@ class ShieldVpnController(private val context: Context) {
      * that would block the first screen on a network request and make the app feel
      * stuck on slow/offline networks. The user can tap "Trial" manually.
      */
+    private fun loadAppProfileFromPrefs(): ShieldUiState.() -> ShieldUiState = {
+        val email = ShieldPrefs.appEmail()
+        val userId = ShieldPrefs.appUserId()
+        val plan = ShieldPrefs.appPlan()
+        val exp = ShieldPrefs.appExpiresAt()
+        val token = ShieldPrefs.appSessionToken()
+        val active = !token.isNullOrBlank() && (exp <= 0L || exp > (System.currentTimeMillis() / 1000L))
+        copy(
+            appEmail = email,
+            appUserId = userId,
+            appPlan = plan,
+            appExpiresAt = exp,
+            appSessionActive = active,
+        )
+    }
+
     fun ensureLicense() {
         if (licenseJob?.isActive == true) return
         licenseJob = scope.launch {
             val cached = withContext(Dispatchers.IO) { runCatching { ShieldLicense.cached() }.getOrNull() }
+            val appToken = ShieldPrefs.appSessionToken()
+            val appExp = ShieldPrefs.appExpiresAt()
+            val appActive = !appToken.isNullOrBlank() && (appExp <= 0L || appExp > (System.currentTimeMillis() / 1000L))
             if (cached != null && cached.isActive) {
                 _state.update {
-                    it.copy(license = cached, licenseBusy = false, needsActivation = false)
+                    it.copy(license = cached, licenseBusy = false, needsActivation = false).let { st -> loadAppProfileFromPrefs()(st) }
                 }
                 ensureSubscription()
                 revalidateLicense()
+                if (appActive) refreshAppProfile(silent = true)
                 return@launch
             }
-            // No active local license: show activation screen right away (no network).
-            _state.update {
-                it.copy(license = cached, licenseBusy = false, needsActivation = true)
+            if (appActive) {
+                _state.update {
+                    it.copy(license = cached, licenseBusy = false, needsActivation = false).let { st -> loadAppProfileFromPrefs()(st) }
+                }
+                ensureSubscription()
+                refreshAppProfile(silent = true)
+                return@launch
             }
+            // No active local license/session: show auth/activation screen right away (no network).
+            _state.update {
+                it.copy(license = cached, licenseBusy = false, needsActivation = true).let { st -> loadAppProfileFromPrefs()(st) }
+            }
+        }
+    }
+
+    fun refreshAppProfile(silent: Boolean = false) {
+        val token = ShieldPrefs.appSessionToken() ?: return
+        scope.launch {
+            if (!silent) _state.update { it.copy(appBusy = true, appMessage = null) }
+            val res = withContext(Dispatchers.IO) { runCatching { ShieldAppAuthApi.me(token) }.getOrNull() }
+            if (res != null && res.ok && res.data != null) {
+                val p = res.data
+                ShieldPrefs.setAppEmail(p.email)
+                ShieldPrefs.setAppUserId(p.id)
+                ShieldPrefs.setAppPlan(p.planCode.ifBlank { p.plan })
+                ShieldPrefs.setAppExpiresAt(p.expiresAt)
+                if (p.feedUrl.isNotBlank()) ShieldPrefs.setAppFeedUrl(p.feedUrl)
+                _state.update {
+                    it.copy(
+                        appBusy = false,
+                        appMessage = null,
+                        appEmail = p.email,
+                        appUserId = p.id,
+                        appPlan = p.planCode.ifBlank { p.plan },
+                        appExpiresAt = p.expiresAt,
+                        appSessionActive = p.active,
+                        needsActivation = if (p.active) false else it.needsActivation,
+                    )
+                }
+                if (p.active) ensureSubscription()
+            } else {
+                if (!silent) _state.update { it.copy(appBusy = false, appMessage = res?.error ?: "Не удалось обновить профиль") }
+                else _state.update { it.copy(appBusy = false) }
+            }
+        }
+    }
+
+    fun applyAppProfile(profile: ShieldAppAuthApi.AppProfile) {
+        ShieldPrefs.setAppSessionToken(profile.sessionToken)
+        ShieldPrefs.setAppEmail(profile.email)
+        ShieldPrefs.setAppUserId(profile.id)
+        ShieldPrefs.setAppPlan(profile.planCode.ifBlank { profile.plan })
+        ShieldPrefs.setAppExpiresAt(profile.expiresAt)
+        if (profile.feedUrl.isNotBlank()) ShieldPrefs.setAppFeedUrl(profile.feedUrl)
+        _state.update {
+            it.copy(
+                appBusy = false,
+                appMessage = null,
+                appEmail = profile.email,
+                appUserId = profile.id,
+                appPlan = profile.planCode.ifBlank { profile.plan },
+                appExpiresAt = profile.expiresAt,
+                appSessionActive = profile.active,
+                needsActivation = false,
+            )
+        }
+        refreshSubscription()
+    }
+
+    fun logoutApp() {
+        ShieldPrefs.clearAppSession()
+        _state.update {
+            it.copy(
+                appEmail = null,
+                appUserId = null,
+                appPlan = null,
+                appExpiresAt = 0L,
+                appSessionActive = false,
+                appBusy = false,
+                appMessage = null,
+                needsActivation = (it.license?.isActive != true),
+            )
         }
     }
 

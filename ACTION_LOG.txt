@@ -225,3 +225,11 @@
 2026-12-27 15:41:28 +03:00 | fix | sendWorkerHealthAlert: feed dry-check now sends User-Agent INCY/1.0 and treats 401/403/400 as expected guard responses (prevents false Telegram alerts). tsc+pytest(100)+hygiene OK. Worker af91c97e deployed. alwaysdata restart not possible (no admin session); / still returns old plain ok.
 2026-12-27 16:47:30 +03:00 | fix | Bot menu card URLs switched to https://taskonet.dpdns.org/assets/bot (v2) because alwaysdata still serves old process; Telegram can fetch taskonet. Worker 333e6ee6 deployed.
 2026-12-27 17:04:38 +03:00 | fix | Bot menu card URLs switched to raw.githubusercontent.com (v3) because taskonet dpdns may be unreachable for Telegram media fetch; raw returns 200 image/png.
+2026-12-27 21:27:42 +03:00 | note | Started autonomous auth/billing modernization: read PROJECT_STATE, loaded skills, cloned vendor/auth-refs (better-auth,next-auth,supertokens-core,fastapi-users,logto), inspected worker/pay/auth flows
+2026-12-27 22:24:59 | add | cloudflare/migrations/0014_app_auth.sql (app_users,email_otp_codes) + app auth endpoints /api/app/auth/email/send|verify|google, /api/app/me, app session/feed response
+2026-12-27 22:24:59 | change | cloudflare/worker.ts: app_user_id support in /api/pay/create + paid webhook/license sync to app_users/bot_licenses; wrangler d1 migration 0014 applied remote
+2026-12-27 22:24:59 | add | ShieldVPN ShieldAppAuthApi.kt + ShieldAuthScreen.kt + ShieldAccountScreens.kt (email OTP, Google ID token, account, premium, payment polling)
+2026-12-27 22:24:59 | change | ShieldVPN ShieldPrefs/Config/Repository/ViewModel/Controller/Activity: app session state, feed_url subscription, drawer/menu, premium/payment flow, palette update
+2026-12-27 22:24:59 | test | cloudflare tsc --noEmit OK; python -m pytest tests -q => 100 passed; python scripts/check_text_hygiene.py OK; wrangler deploy taskovpn-edge 899e0f53 OK
+2026-12-27 22:24:59 | test | ShieldVPN: testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL; assemblePlaystoreRelease arm64-v8a running
+2026-12-27 22:25:55 | test | ShieldVPN assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a => BUILD SUCCESSFUL (TaskoVPN_1.1.0_arm64-v8a.apk)

@@ -60,6 +60,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -206,8 +212,8 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
         // Connect as soon as the licence gate is passed and the daemon has
         // reported whether a tunnel is already up.
-        LaunchedEffect(state.initialized, state.license) {
-            if (autoConnectAllowed && state.initialized && state.license?.isActive == true) {
+        LaunchedEffect(state.initialized, state.license, state.appSessionActive) {
+            if (autoConnectAllowed && state.initialized && (state.license?.isActive == true || state.appSessionActive)) {
                 maybeAutoConnect()
             }
         }
@@ -218,61 +224,142 @@ class ShieldActivity : HelperBaseComponentActivity() {
             viewModel.ensureLicense()
         }
 
-        if (state.needsActivation && state.license?.isActive != true) {
-            ShieldActivationScreen(
-                state = state,
-                onActivate = viewModel::activateLicense,
-                onTrial = viewModel::claimTrial,
-                onBuy = ::openBot,
-                onTelegramOnlyPayment = {
-                    viewModel.connectTelegramOnlyForPayment()
-                    openBot()
-                },
-            )
+        var showLegacyActivation by remember { mutableStateOf(false) }
+        if (state.needsActivation && state.license?.isActive != true && !state.appSessionActive) {
+            if (showLegacyActivation) {
+                ShieldActivationScreen(
+                    state = state,
+                    onActivate = viewModel::activateLicense,
+                    onTrial = viewModel::claimTrial,
+                    onBuy = ::openBot,
+                    onTelegramOnlyPayment = {
+                        viewModel.connectTelegramOnlyForPayment()
+                        openBot()
+                    },
+                )
+            } else {
+                ShieldAuthScreen(
+                    busy = state.appBusy || state.licenseBusy,
+                    message = state.appMessage ?: state.licenseMessage,
+                    onClose = { showLegacyActivation = true },
+                    onAuthed = { profile -> viewModel.applyAppProfile(profile) },
+                )
+            }
             return
         }
 
-        Box(Modifier.fillMaxSize()) {
-            ShieldScreen(
-                state = state,
-                update = update,
-                updateDownloading = updateDownloading,
-                updateReadyToInstall = updateReadyToInstall,
-                onToggle = {
-                    when (state.status) {
-                        ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
-                        else -> requestConnect(null, gateAd = true)
-                    }
-                },
-                onOpenSettings = {
-                    startActivity(Intent(this@ShieldActivity, SettingsActivity::class.java))
-                },
-                onRetry = { requestConnect(null, gateAd = true) },
-                onOpenBot = ::openBot,
-                onSelectAuto = {
-                    viewModel.setAutoMode(true)
-                    requestConnect(null, gateAd = true)
-                },
-                onSelectCountry = { country ->
-                    if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
-                },
-                onSelectServer = { guid ->
-                    // Ручный «спасательный» узел, но без выхода из Auto: следующий
-                    // запуск всё равно выберет самый быстрый доступный сервер.
-                    viewModel.connect(guid, keepAuto = true)
-                },
-                onTelegram = viewModel::openTelegram,
-                onDismissUpdate = viewModel::dismissUpdate,
-                onDownloadUpdate = { info ->
-                    if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
-                    else viewModel.startUpdateDownload(info)
-                },
-                onRunDiagnostics = { viewModel.diagnoseAndRecover() },
-                onBatteryOptimization = { openBatteryOptimizationSettings() },
-            )
+        var showAccount by remember { mutableStateOf(false) }
+        var showPremium by remember { mutableStateOf(false) }
+        var showAuth by remember { mutableStateOf(false) }
+        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+        val scope = rememberCoroutineScope()
 
-            if (showAdInterstitial.value) {
-                ShieldAdInterstitial(onFinish = { proceedAfterAd() })
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = CardBg) {
+                    Spacer(Modifier.height(16.dp))
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text(if (state.appSessionActive) (state.appEmail ?: "Аккаунт") else "Войти", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(if (state.appSessionActive) "ID: ${state.appUserId ?: "—"}" else "Синхронизация подписки и оплаты", color = TextMuted, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NavigationDrawerItem(label = { Text("Мой аккаунт") }, selected = false, onClick = { scope.launch { drawerState.close() }; if (state.appSessionActive) showAccount = true else showAuth = true }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Выбрать сервер") }, selected = false, onClick = { scope.launch { drawerState.close() } }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Умный прокси") }, selected = false, onClick = { scope.launch { drawerState.close() }; startActivity(Intent(this@ShieldActivity, SettingsActivity::class.java)) }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Поделиться приложением") }, selected = false, onClick = {
+                        scope.launch { drawerState.close() }
+                        val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "TASKO VPN — https://t.me/taskovpnbot") }
+                        startActivity(Intent.createChooser(share, "Поделиться"))
+                    }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Вопросы и ответы") }, selected = false, onClick = { scope.launch { drawerState.close() }; openBot() }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Настройки") }, selected = false, onClick = { scope.launch { drawerState.close() }; startActivity(Intent(this@ShieldActivity, SettingsActivity::class.java)) }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    NavigationDrawerItem(label = { Text("Поддержка @shakhsinovvv") }, selected = false, onClick = { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/shakhsinovvv"))) } }, colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = TextPrimary))
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.padding(16.dp).fillMaxWidth().background(Brush.horizontalGradient(listOf(AccentBlue.copy(alpha=0.35f), Accent.copy(alpha=0.25f))), RoundedCornerShape(16.dp)).clickable { scope.launch { drawerState.close() }; showPremium = true }.padding(16.dp)) {
+                        Text("Попробуйте Премиум без рекламы", color = TextPrimary, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                ShieldScreen(
+                    state = state,
+                    update = update,
+                    updateDownloading = updateDownloading,
+                    updateReadyToInstall = updateReadyToInstall,
+                    onToggle = {
+                        when (state.status) {
+                            ShieldStatus.Connected, ShieldStatus.Connecting -> viewModel.disconnect()
+                            else -> requestConnect(null, gateAd = true)
+                        }
+                    },
+                    onOpenSettings = {
+                        startActivity(Intent(this@ShieldActivity, SettingsActivity::class.java))
+                    },
+                    onRetry = { requestConnect(null, gateAd = true) },
+                    onOpenBot = ::openBot,
+                    onSelectAuto = {
+                        viewModel.setAutoMode(true)
+                        requestConnect(null, gateAd = true)
+                    },
+                    onSelectCountry = { country ->
+                        if (country.bestGuid.isNotBlank()) viewModel.connect(country.bestGuid)
+                    },
+                    onSelectServer = { guid ->
+                        viewModel.connect(guid, keepAuto = true)
+                    },
+                    onTelegram = viewModel::openTelegram,
+                    onDismissUpdate = viewModel::dismissUpdate,
+                    onDownloadUpdate = { info ->
+                        if (viewModel.updateReadyToInstall.value) viewModel.installDownloadedUpdate()
+                        else viewModel.startUpdateDownload(info)
+                    },
+                    onRunDiagnostics = { viewModel.diagnoseAndRecover() },
+                    onBatteryOptimization = { openBatteryOptimizationSettings() },
+                    onOpenAccount = { if (state.appSessionActive) showAccount = true else showAuth = true },
+                    onOpenMenu = { scope.launch { drawerState.open() } },
+                )
+
+                if (showAuth) {
+                    Box(Modifier.fillMaxSize()) {
+                        ShieldAuthScreen(
+                            busy = state.appBusy || state.licenseBusy,
+                            message = state.appMessage ?: state.licenseMessage,
+                            onClose = { showAuth = false },
+                            onAuthed = { profile -> viewModel.applyAppProfile(profile); showAuth = false; showAccount = true },
+                        )
+                    }
+                }
+                if (showAccount) {
+                    Surface(Modifier.fillMaxSize(), color = ScreenTop) {
+                        ShieldAccountScreen(
+                            email = state.appEmail ?: ShieldPrefs.appEmail(),
+                            userId = state.appUserId ?: ShieldPrefs.appUserId(),
+                            plan = state.appPlan ?: ShieldPrefs.appPlan(),
+                            expiresAt = if (state.appExpiresAt > 0) state.appExpiresAt else ShieldPrefs.appExpiresAt(),
+                            active = state.appSessionActive || (ShieldPrefs.appExpiresAt() > System.currentTimeMillis() / 1000L),
+                            onBack = { showAccount = false },
+                            onOpenPremium = { showPremium = true },
+                            onLogout = { viewModel.logoutApp(); showAccount = false },
+                            onSupport = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/shakhsinovvv"))) } },
+                        )
+                    }
+                }
+                if (showPremium) {
+                    Surface(Modifier.fillMaxSize(), color = ScreenTop) {
+                        ShieldPremiumScreen(
+                            appUserId = state.appUserId ?: ShieldPrefs.appUserId(),
+                            onBack = { showPremium = false },
+                            onPaymentSuccess = { viewModel.refreshAppProfile(); viewModel.refreshSubscription() },
+                        )
+                    }
+                }
+
+                if (showAdInterstitial.value) {
+                    ShieldAdInterstitial(onFinish = { proceedAfterAd() })
+                }
             }
         }
     }
@@ -419,17 +506,19 @@ class ShieldActivity : HelperBaseComponentActivity() {
 
 // ---------------------------------------------------------------------- design
 
-internal val ScreenTop = Color(0xFF090D16)
-internal val ScreenBottom = Color(0xFF0C1322)
-internal val CardBg = Color(0xFF111827)
-internal val CardBorder = Color.White.copy(alpha = 0.08f)
-internal val BorderQuiet = Color.White.copy(alpha = 0.08f)
-internal val Accent = Color(0xFF10B981)
-internal val AccentDeep = Color(0xFF042F2E)
-internal val Neutral = Color(0xFF64748B)
-internal val CtaInk = Color(0xFF042F2E)
-internal val TextPrimary = Color(0xFFF8FAFC)
-internal val TextMuted = Color.White.copy(alpha = 0.6f)
+internal val ScreenTop = Color(0xFF131221)
+internal val ScreenBottom = Color(0xFF1B1A2E)
+internal val CardBg = Color(0xFF222038)
+internal val CardBorder = Color.White.copy(alpha = 0.10f)
+internal val BorderQuiet = Color.White.copy(alpha = 0.10f)
+internal val Accent = Color(0xFF00E5A8)
+internal val AccentBlue = Color(0xFF2563EB)
+internal val AccentPurple = Color(0xFF7C5CFF)
+internal val AccentDeep = Color(0xFF0B2A3A)
+internal val Neutral = Color(0xFF8A90A8)
+internal val CtaInk = Color(0xFF04131A)
+internal val TextPrimary = Color(0xFFF6F7FB)
+internal val TextMuted = Color.White.copy(alpha = 0.64f)
 internal val Danger = Color(0xFFF87171)
 internal val Warning = Color(0xFFF59E0B)
 

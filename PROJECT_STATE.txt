@@ -984,3 +984,13 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - Checks: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 100 passed; python scripts/check_text_hygiene.py OK; node --check site/app.js webapp/app.js alwaysdata/vless-ws.js OK.
 - Deploy: worker taskovpn-edge 6b95d266-cc67-41dc-8475-c1ce3fa1f230; pages taskovpn-sub https://16e62cdf.taskovpn-sub.pages.dev.
 - Caution: ADB device 9b010059305331323800b48455645c was not connected during this session; alwaysdata process may need pull/restart to load pushed vless-ws.js.
+
+
+## 2026-12-27 22:25:18 (autonomous app auth + billing + modern UI)
+- cloudflare/migrations/0014_app_auth.sql: added app_users (email/google_sub unique, auth_provider, plan_code, expires_at, session_token) and email_otp_codes (code_hash, expires_at, attempts) with indexes; applied to remote D1 taskovpn-edge.
+- cloudflare/worker.ts: added /api/app/auth/email/send (rate-limit 60s, 6-digit OTP, SHA-256 hash, TTL 10m, Brevo/Resend HTTP API, MAIL_FROM), /api/app/auth/email/verify (max 5 attempts, first registration grants 3-day trial + feed_url), /api/app/auth/google (tokeninfo verification, aud/iss/exp checks, 3-day trial for new users), /api/app/me (Bearer session). New users get bot_license feed token (app:<id>) for /api/v1/feed.
+- Payments: /api/pay/create accepts app_user_id (Bearer session required) and builds order taskopay|plan|app:<userId>|ts|rand; webhook/license issuance path extends app_users.plan_code/expires_at and syncs bot_licenses for feed access.
+- Checks/deploy: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 100 passed; python scripts/check_text_hygiene.py OK; npx wrangler deploy --config cloudflare/wrangler.toml => taskovpn-edge version 899e0f53-d272-4685-b6d5-f266a7808bb5.
+- ShieldVPN (Android): added ShieldAppAuthApi.kt, ShieldAuthScreen.kt (email OTP + Google ID token via Credential Manager), ShieldAccountScreens.kt (account + premium/tariffs + pay create + CustomTab/browser + /api/app/me polling every 3s). Updated ShieldPrefs/Config/Repository/ViewModel/ShieldVpnController for app session/feed_url/subscription bootstrap and logout. ShieldActivity wired drawer/menu, account/premium/auth overlays, new palette (#131221/#1B1A2E/#222038/#00E5A8/#2563EB/#7C5CFF).
+- Android build: ./gradlew.bat testPlaystoreDebugUnitTest --tests "com.v2ray.ang.shield.*" => BUILD SUCCESSFUL. Release APK build (assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a) was started; confirm artifact at ShieldVPN/app/build/outputs/apk/playstore/release/.
+- Notes: vendor/auth-refs cloned (depth=1, blob:none) for reference only and remains gitignored. No secrets/tokens committed.

@@ -3844,7 +3844,15 @@ async function handleAdminPaymentsRecheck(req: Request, env: Env, ctx?: Executio
           item.action = "already_processed";
         } else {
           const days = planDays(plan);
-          const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+          let lic: any;
+          if (String(userId).startsWith("app:")) {
+            await applyPaidPlanToAppUser(env, userId, plan, days);
+            const appId = String(userId).slice(4);
+            const appLic = await getActiveAppLicense(env, appId);
+            lic = { token: String(appLic?.license_key || "") };
+          } else {
+            lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+          }
           await env.DB.prepare("UPDATE payments SET status='paid', amount_rub=?1, user_id=?2, plan=?3, payload_json=?4, updated_at=?5 WHERE tx_id=?6")
             .bind(amount, userId, plan, JSON.stringify({ ...data, license_issued: true, license_key: lic.token, rechecked_at: now }).slice(0, 20000), now, txId).run().catch(() => null);
           await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','paid',?4,?5,?5)")
@@ -4060,7 +4068,15 @@ async function handleSnapexWebhook(req: Request, env: Env, ctx?: ExecutionContex
     try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
     if (!alreadyIssued) {
       const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      let lic: any;
+      if (String(userId).startsWith("app:")) {
+        await applyPaidPlanToAppUser(env, userId, plan, days);
+        const appId = String(userId).slice(4);
+        const appLic = await getActiveAppLicense(env, appId);
+        lic = { token: String(appLic?.license_key || "") };
+      } else {
+        lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      }
       await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
         .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
       await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'snapex',?2,?3,'RUB','paid',?4,?5,?5)")
@@ -4112,7 +4128,15 @@ async function handleCrystalPayWebhook(req: Request, env: Env, ctx?: ExecutionCo
     try { const pj = JSON.parse((existing as any)?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
     if (!alreadyIssued) {
       const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      let lic: any;
+      if (String(userId).startsWith("app:")) {
+        await applyPaidPlanToAppUser(env, userId, plan, days);
+        const appId = String(userId).slice(4);
+        const appLic = await getActiveAppLicense(env, appId);
+        lic = { token: String(appLic?.license_key || "") };
+      } else {
+        lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      }
       await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
         .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token }).slice(0, 20000), now, txId).run().catch(() => null);
       await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'crystalpay',?2,?3,'RUB','paid',?4,?5,?5)")
@@ -4180,7 +4204,15 @@ async function handleXrocketWebhook(req: Request, env: Env, ctx?: ExecutionConte
     try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!pj.license_issued; } catch {}
     if (!alreadyIssued) {
       const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      let lic: any;
+      if (String(userId).startsWith("app:")) {
+        await applyPaidPlanToAppUser(env, userId, plan, days);
+        const appId = String(userId).slice(4);
+        const appLic = await getActiveAppLicense(env, appId);
+        lic = { token: String(appLic?.license_key || "") };
+      } else {
+        lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      }
       await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3")
         .bind(JSON.stringify({ ...body, license_issued: true, license_key: lic.token, xrocket_webhook_id: webhookId || undefined }).slice(0, 20000), now, txId).run().catch(() => null);
       await env.DB.prepare("INSERT OR IGNORE INTO payments_log(user_id,provider,provider_payment_id,amount,currency,status,license_id,created_at,updated_at) VALUES(?1,'xrocket',?2,?3,'RUB','paid',?4,?5,?5)")
@@ -5708,6 +5740,382 @@ function handleConnectRedirect(req: Request, env: Env): Response {
   });
 }
 
+
+function normalizeEmail(raw: unknown): string {
+  return String(raw || "").trim().toLowerCase();
+}
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let out = 0;
+  for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return out === 0;
+}
+function randomOtpCode(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000;
+  return String(n).padStart(6, "0");
+}
+function makeAppSessionToken(): string {
+  const a = crypto.randomUUID().replace(/-/g, "");
+  const b = crypto.randomUUID().replace(/-/g, "");
+  return `app_${a}${b}`;
+}
+
+async function getAppUserBySession(env: Env, req: Request): Promise<any | null> {
+  const auth = String(req.headers.get("authorization") || "");
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  const token = String(m?.[1] || "").trim();
+  if (!token || !env.DB) return null;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE session_token=?1 LIMIT 1"
+    ).bind(token).first<any>();
+    return row || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getActiveAppLicense(env: Env, appUserId: string): Promise<any | null> {
+  if (!env.DB) return null;
+  const uid = `app:${String(appUserId || "").trim()}`;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT license_key, plan, status, expires_at, updated_at FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') ORDER BY updated_at DESC LIMIT 1"
+    ).bind(uid).first<any>();
+    return row || null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureAppLicense(env: Env, appUserId: string, planCode: string, days: number, source: string): Promise<{ token: string; expires_at: number } | null> {
+  const uid = `app:${String(appUserId || "").trim()}`;
+  if (!uid || uid === "app:") return null;
+  const existing = await getActiveAppLicense(env, appUserId);
+  const now = Math.floor(Date.now() / 1000);
+  if (existing?.license_key) {
+    const baseExp = Math.max(now, Number(existing.expires_at || 0));
+    const newExp = baseExp + Math.max(1, days) * 86400;
+    try {
+      await env.DB.prepare("UPDATE bot_licenses SET plan=?1, status='active', expires_at=?2, updated_at=?3 WHERE license_key=?4")
+        .bind(normalizePlan(planCode || "m1"), newExp, now, String(existing.license_key)).run();
+      await invalidateSubCacheForToken(env, String(existing.license_key)).catch(() => null);
+    } catch {}
+    return { token: String(existing.license_key), expires_at: newExp };
+  }
+  try {
+    const lic = await issueLicenseToken(env, normalizePlan(planCode || "m1"), Math.max(1, days), uid, "app", undefined, source);
+    return { token: lic.token, expires_at: Number(lic.payload?.exp || (now + Math.max(1, days) * 86400)) };
+  } catch {
+    return null;
+  }
+}
+
+async function buildAppUserResponse(env: Env, user: any): Promise<any> {
+  const now = Math.floor(Date.now() / 1000);
+  const appUserId = String(user?.id || "");
+  let planCode = String(user?.plan_code || "trial");
+  let expiresAt = Number(user?.expires_at || 0);
+  let lic = await getActiveAppLicense(env, appUserId);
+  // Self-heal: if app user exists but no license token yet (or expired plan metadata drifted), align from license.
+  if (!lic && expiresAt > now) {
+    const days = Math.max(1, Math.ceil((expiresAt - now) / 86400));
+    const created = await ensureAppLicense(env, appUserId, planCode, days, "app_heal");
+    if (created) {
+      lic = { license_key: created.token, plan: planCode, status: "active", expires_at: created.expires_at };
+      expiresAt = created.expires_at;
+    }
+  }
+  if (lic?.license_key) {
+    const licExp = Number(lic.expires_at || 0);
+    if (licExp > 0) expiresAt = licExp;
+    const licPlan = String(lic.plan || "");
+    if (licPlan) planCode = licPlan;
+  }
+  const daysLeft = Math.max(0, Math.ceil((expiresAt - now) / 86400));
+  const active = expiresAt > now;
+  const feedUrl = lic?.license_key ? universalSubLink(String(lic.license_key), env) : "";
+  return {
+    id: appUserId,
+    email: String(user?.email || ""),
+    plan: active ? (planCode || "trial") : "expired",
+    plan_code: planCode || "trial",
+    expires_at: expiresAt,
+    days_left: active ? daysLeft : 0,
+    active,
+    session_token: String(user?.session_token || ""),
+    feed_url: feedUrl,
+  };
+}
+
+async function sendOtpEmail(env: Env, toEmail: string, code: string): Promise<{ ok: boolean; error?: string }> {
+  const from = String((env as any).MAIL_FROM || (env as any).EMAIL_FROM || "TASKO VPN <no-reply@tasko.app>").trim();
+  const subject = "Код входа в TASKO VPN";
+  const text = `Ваш код входа: ${code}\n\nКод действует 10 минут. Если вы не запрашивали код, просто проигнорируйте это письмо.`;
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.5;color:#111"><h2 style="margin:0 0 12px">TASKO VPN</h2><p>Ваш код входа:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0">${code}</p><p style="color:#555">Код действует 10 минут.</p><p style="color:#777;font-size:12px">Если вы не запрашивали код, просто проигнорируйте это письмо.</p></div>`;
+
+  const brevoKey = String((env as any).BREVO_API_KEY || "").trim();
+  if (brevoKey) {
+    const senderMatch = from.match(/^(.*)<([^>]+)>$/);
+    const senderName = (senderMatch?.[1] || "TASKO VPN").trim().replace(/^"|"$/g, "") || "TASKO VPN";
+    const senderEmail = (senderMatch?.[2] || from).trim();
+    const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "content-type": "application/json", "api-key": brevoKey, "accept": "application/json" },
+      body: JSON.stringify({ sender: { name: senderName, email: senderEmail }, to: [{ email: toEmail }], subject, textContent: text, htmlContent: html }),
+    });
+    if (resp.ok) return { ok: true };
+    return { ok: false, error: "email_send_failed" };
+  }
+
+  const resendKey = String((env as any).RESEND_API_KEY || "").trim();
+  if (resendKey) {
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "content-type": "application/json", "authorization": `Bearer ${resendKey}` },
+      body: JSON.stringify({ from, to: [toEmail], subject, text, html }),
+    });
+    if (resp.ok) return { ok: true };
+    return { ok: false, error: "email_send_failed" };
+  }
+
+  return { ok: false, error: "mail_provider_not_configured" };
+}
+
+async function handleAppAuthEmailSend(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json" }, origin); }
+  const email = normalizeEmail(body?.email);
+  if (!isValidEmail(email)) return json(400, { ok: false, error: "invalid_email" }, origin);
+  if (!env.DB) return json(503, { ok: false, error: "db_not_configured" }, origin);
+
+  const now = Math.floor(Date.now() / 1000);
+  const ip = getTrustedClientIp(req) || "unknown";
+  const ipKey = `appotp:ip:${ip}`;
+  try {
+    if (env.DB) {
+      // lightweight IP rate limit via bot_kv
+      const ipRow = await env.DB.prepare("SELECT v, expires_at FROM bot_kv WHERE k=?1 LIMIT 1").bind(ipKey).first<any>();
+      const prevTs = Number(ipRow?.v || 0);
+      const exp = Number(ipRow?.expires_at || 0);
+      if (prevTs && exp > now && (now - prevTs) < 60) return json(429, { ok: false, error: "rate_limited", retry_after_sec: 60 - (now - prevTs) }, origin);
+      await env.DB.prepare("INSERT INTO bot_kv(k,v,expires_at,updated_at) VALUES(?1,?2,?3,?4) ON CONFLICT(k) DO UPDATE SET v=excluded.v, expires_at=excluded.expires_at, updated_at=excluded.updated_at")
+        .bind(ipKey, String(now), now + 120, now).run().catch(() => null);
+    }
+  } catch {}
+
+  try {
+    const recent = await env.DB.prepare("SELECT created_at FROM email_otp_codes WHERE email=?1 ORDER BY created_at DESC LIMIT 1").bind(email).first<any>();
+    const last = Number(recent?.created_at || 0);
+    if (last && (now - last) < 60) return json(429, { ok: false, error: "rate_limited", retry_after_sec: 60 - (now - last) }, origin);
+  } catch {}
+
+  const code = randomOtpCode();
+  const codeHash = await sha256Hex(`${email}:${code}`);
+  try {
+    await env.DB.prepare("INSERT INTO email_otp_codes(email, code_hash, expires_at, attempts, created_at, consumed_at) VALUES(?1,?2,?3,0,?4,NULL)")
+      .bind(email, codeHash, now + 10 * 60, now).run();
+  } catch (e: any) {
+    return json(500, { ok: false, error: "otp_store_failed" }, origin);
+  }
+
+  const sent = await sendOtpEmail(env, email, code);
+  if (!sent.ok) {
+    const status = sent.error === "mail_provider_not_configured" ? 503 : 502;
+    return json(status, { ok: false, error: sent.error || "email_send_failed" }, origin);
+  }
+  return json(200, { ok: true, email, expires_in_sec: 600 }, origin);
+}
+
+async function handleAppAuthEmailVerify(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json" }, origin); }
+  const email = normalizeEmail(body?.email);
+  const code = String(body?.code || "").trim();
+  if (!isValidEmail(email)) return json(400, { ok: false, error: "invalid_email" }, origin);
+  if (!/^\d{6}$/.test(code)) return json(400, { ok: false, error: "invalid_code_format" }, origin);
+  if (!env.DB) return json(503, { ok: false, error: "db_not_configured" }, origin);
+
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare(
+    "SELECT id, email, code_hash, expires_at, attempts, consumed_at FROM email_otp_codes WHERE email=?1 ORDER BY created_at DESC LIMIT 1"
+  ).bind(email).first<any>();
+  if (!row) return json(400, { ok: false, error: "code_not_found" }, origin);
+  if (row.consumed_at) return json(400, { ok: false, error: "code_already_used" }, origin);
+  if (Number(row.expires_at || 0) < now) return json(400, { ok: false, error: "code_expired" }, origin);
+  const attempts = Number(row.attempts || 0);
+  if (attempts >= 5) return json(429, { ok: false, error: "too_many_attempts" }, origin);
+
+  const expected = String(row.code_hash || "");
+  const actual = await sha256Hex(`${email}:${code}`);
+  if (!timingSafeEqualStr(expected, actual)) {
+    try { await env.DB.prepare("UPDATE email_otp_codes SET attempts=attempts+1 WHERE id=?1").bind(row.id).run(); } catch {}
+    return json(400, { ok: false, error: "invalid_code", attempts_left: Math.max(0, 4 - attempts) }, origin);
+  }
+
+  try { await env.DB.prepare("UPDATE email_otp_codes SET consumed_at=?1 WHERE id=?2").bind(now, row.id).run(); } catch {}
+
+  let user = await env.DB.prepare("SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE email=?1 LIMIT 1").bind(email).first<any>();
+  let isNew = false;
+  if (!user) {
+    isNew = true;
+    const id = crypto.randomUUID();
+    const sessionToken = makeAppSessionToken();
+    const expiresAt = now + 3 * 86400;
+    const planCode = "trial";
+    await env.DB.prepare(
+      "INSERT INTO app_users(id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at) VALUES(?1,?2,NULL,'email',?3,?4,?5,?6,?6)"
+    ).bind(id, email, planCode, expiresAt, sessionToken, now).run();
+    await ensureAppLicense(env, id, planCode, 3, "app_trial_email");
+    user = await env.DB.prepare("SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE id=?1 LIMIT 1").bind(id).first<any>();
+  } else {
+    // refresh session token on successful login
+    const sessionToken = makeAppSessionToken();
+    await env.DB.prepare("UPDATE app_users SET session_token=?1, updated_at=?2, auth_provider=CASE WHEN auth_provider='google' THEN 'google' ELSE 'email' END WHERE id=?3")
+      .bind(sessionToken, now, user.id).run();
+    user.session_token = sessionToken;
+    // ensure trial/licence exists if somehow missing
+    const activeLic = await getActiveAppLicense(env, String(user.id));
+    if (!activeLic && Number(user.expires_at || 0) > now) {
+      const days = Math.max(1, Math.ceil((Number(user.expires_at || 0) - now) / 86400));
+      await ensureAppLicense(env, String(user.id), String(user.plan_code || "trial"), days, "app_trial_email_heal");
+    }
+  }
+
+  const profile = await buildAppUserResponse(env, user);
+  return json(200, { ok: true, is_new_user: isNew, user: profile }, origin);
+}
+
+async function handleAppAuthGoogle(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, origin);
+  let body: any = {};
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "invalid_json" }, origin); }
+  const idToken = String(body?.id_token || body?.idToken || body?.credential || "").trim();
+  if (!idToken) return json(400, { ok: false, error: "id_token_required" }, origin);
+  if (!env.DB) return json(503, { ok: false, error: "db_not_configured" }, origin);
+
+  let info: any = null;
+  try {
+    const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.error || data.error_description) {
+      return json(401, { ok: false, error: "invalid_google_token" }, origin);
+    }
+    info = data;
+  } catch {
+    return json(502, { ok: false, error: "google_tokeninfo_failed" }, origin);
+  }
+
+  const sub = String(info.sub || "").trim();
+  const email = normalizeEmail(info.email);
+  const emailVerified = String(info.email_verified || "").toLowerCase() === "true";
+  const aud = String(info.aud || "").trim();
+  const iss = String(info.iss || "").trim();
+  const exp = Number(info.exp || 0);
+  const now = Math.floor(Date.now() / 1000);
+
+  if (!sub || !email || !emailVerified) return json(401, { ok: false, error: "google_token_missing_claims" }, origin);
+  if (!(iss === "accounts.google.com" || iss === "https://accounts.google.com")) return json(401, { ok: false, error: "invalid_google_issuer" }, origin);
+  if (!exp || exp < now) return json(401, { ok: false, error: "google_token_expired" }, origin);
+
+  const allowedAud = [
+    String((env as any).GOOGLE_ANDROID_CLIENT_ID || "").trim(),
+    String((env as any).GOOGLE_WEB_CLIENT_ID || "").trim(),
+    String((env as any).GOOGLE_CLIENT_ID || "").trim(),
+  ].filter(Boolean);
+  if (allowedAud.length > 0 && !allowedAud.includes(aud)) {
+    return json(401, { ok: false, error: "google_token_audience_mismatch" }, origin);
+  }
+
+  // Find by google_sub first, then by email (link account).
+  let user = await env.DB.prepare("SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE google_sub=?1 LIMIT 1").bind(sub).first<any>();
+  let isNew = false;
+  if (!user) {
+    const byEmail = await env.DB.prepare("SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE email=?1 LIMIT 1").bind(email).first<any>();
+    if (byEmail) {
+      const sessionToken = makeAppSessionToken();
+      await env.DB.prepare("UPDATE app_users SET google_sub=?1, session_token=?2, updated_at=?3, auth_provider='google' WHERE id=?4")
+        .bind(sub, sessionToken, now, byEmail.id).run();
+      user = { ...byEmail, google_sub: sub, session_token: sessionToken, auth_provider: "google", updated_at: now };
+      const activeLic = await getActiveAppLicense(env, String(user.id));
+      if (!activeLic && Number(user.expires_at || 0) > now) {
+        const days = Math.max(1, Math.ceil((Number(user.expires_at || 0) - now) / 86400));
+        await ensureAppLicense(env, String(user.id), String(user.plan_code || "trial"), days, "app_google_link_heal");
+      }
+    } else {
+      isNew = true;
+      const id = crypto.randomUUID();
+      const sessionToken = makeAppSessionToken();
+      const expiresAt = now + 3 * 86400;
+      const planCode = "trial";
+      await env.DB.prepare(
+        "INSERT INTO app_users(id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at) VALUES(?1,?2,?3,'google',?4,?5,?6,?7,?7)"
+      ).bind(id, email, sub, planCode, expiresAt, sessionToken, now).run();
+      await ensureAppLicense(env, id, planCode, 3, "app_trial_google");
+      user = await env.DB.prepare("SELECT id,email,google_sub,auth_provider,plan_code,expires_at,session_token,created_at,updated_at FROM app_users WHERE id=?1 LIMIT 1").bind(id).first<any>();
+    }
+  } else {
+    const sessionToken = makeAppSessionToken();
+    await env.DB.prepare("UPDATE app_users SET session_token=?1, updated_at=?2, email=COALESCE(NULLIF(?3,''), email) WHERE id=?4")
+      .bind(sessionToken, now, email, user.id).run();
+    user.session_token = sessionToken;
+    user.email = email || user.email;
+  }
+
+  const profile = await buildAppUserResponse(env, user);
+  return json(200, { ok: true, is_new_user: isNew, user: profile }, origin);
+}
+
+async function applyPaidPlanToAppUser(env: Env, rawUserId: string, planId: string, days: number): Promise<void> {
+  if (!env.DB) return;
+  const m = String(rawUserId || "").trim().match(/^app:(.+)$/);
+  if (!m) return;
+  const appUserId = String(m[1] || "").trim();
+  if (!appUserId) return;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const row = await env.DB.prepare("SELECT id, plan_code, expires_at FROM app_users WHERE id=?1 LIMIT 1").bind(appUserId).first<any>();
+    if (!row?.id) return;
+    const base = Math.max(now, Number(row.expires_at || 0));
+    const newExp = base + Math.max(1, Number(days || 0)) * 86400;
+    const normalizedPlan = normalizePlan(planId || "m1");
+    await env.DB.prepare("UPDATE app_users SET plan_code=?1, expires_at=?2, updated_at=?3 WHERE id=?4")
+      .bind(normalizedPlan, newExp, now, appUserId).run();
+    // Keep feed/license token in sync (set exact expiry, avoid double extension).
+    const existingLic = await getActiveAppLicense(env, appUserId);
+    if (existingLic?.license_key) {
+      await env.DB.prepare("UPDATE bot_licenses SET plan=?1, status='active', expires_at=?2, updated_at=?3, user_id=?4 WHERE license_key=?5")
+        .bind(normalizedPlan, newExp, now, `app:${appUserId}`, String(existingLic.license_key)).run();
+      await invalidateSubCacheForToken(env, String(existingLic.license_key)).catch(() => null);
+    } else {
+      const issued = await issueLicenseToken(env, normalizedPlan, Math.max(1, Math.ceil((newExp - now) / 86400)), `app:${appUserId}`, "app", undefined, "app_paid");
+      // Align exact expiry.
+      await env.DB.prepare("UPDATE bot_licenses SET expires_at=?1, updated_at=?2 WHERE license_key=?3").bind(newExp, now, issued.token).run().catch(() => null);
+      await invalidateSubCacheForToken(env, String(issued.token)).catch(() => null);
+    }
+  } catch {
+    // non-blocking
+  }
+}
+
+async function handleAppMe(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (req.method !== "GET" && req.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, origin);
+  if (!env.DB) return json(503, { ok: false, error: "db_not_configured" }, origin);
+  const user = await getAppUserBySession(env, req);
+  if (!user) return json(401, { ok: false, error: "unauthorized" }, origin);
+  const profile = await buildAppUserResponse(env, user);
+  // Do not expose session_token again unnecessarily? It is useful for client but we already have it; keep it.
+  return json(200, { ok: true, user: profile }, origin);
+}
 async function handleWebappAuth(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
@@ -5866,6 +6274,7 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
     const cardSubProvider = parseCardSubProvider(rawSubProvider);
     const initData = String(body?.initData || body?.init_data || "").trim();
     let userId = String(body?.user_id || body?.userId || body?.tg_id || "").trim();
+    let appUserId = String(body?.app_user_id || body?.appUserId || "").trim();
 
     if (!planId) return json(400, { ok: false, error: "invalid_plan", provider_brand: "TASKO VPN" }, origin);
     if (!method) return json(400, { ok: false, error: "invalid_method", provider_brand: "TASKO VPN" }, origin);
@@ -5884,9 +6293,22 @@ async function handlePayCreate(req: Request, env: Env): Promise<Response> {
       const v = await validateTelegramInitData(initData, botToken, 86400 * 7);
       if (v.ok && v.user?.id) userId = String(v.user.id);
     }
+
+    // Mobile app account payment: require a valid app session for the same app_user_id.
+    if (appUserId) {
+      const appUser = await getAppUserBySession(env, req);
+      const sessId = String(appUser?.id || "").trim();
+      if (!appUser || !sessId || sessId !== appUserId) {
+        return json(401, { ok: false, error: "app_unauthorized", provider_brand: "TASKO VPN" }, origin);
+      }
+      userId = `app:${appUserId}`;
+    }
+
     if (!userId) return json(400, { ok: false, error: "user_id_required", provider_brand: "TASKO VPN" }, origin);
 
-    const orderId = buildOrderId(plan.id, userId);
+    const orderId = appUserId
+      ? `taskopay|${plan.id}|app:${appUserId}|${Date.now()}|${Math.random().toString(36).slice(2, 8)}`
+      : buildOrderId(plan.id, userId);
     const selectedSubProvider = method === "crypto" ? cryptoSubProvider : ((method === "card" || method === "sbp") ? cardSubProvider : null);
     const created = await createTaskoPayPayment({
       env,
@@ -6772,7 +7194,15 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
     try { const pj = JSON.parse(existing?.payload_json || "{}"); alreadyIssued = !!(pj.license_issued || pj.issued_license_key); } catch {}
     if (!alreadyIssued && userId) {
       const days = planDays(plan);
-      const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      let lic: any;
+      if (String(userId).startsWith("app:")) {
+        await applyPaidPlanToAppUser(env, userId, plan, days);
+        const appId = String(userId).slice(4);
+        const appLic = await getActiveAppLicense(env, appId);
+        lic = { token: String(appLic?.license_key || "") };
+      } else {
+        lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+      }
       const sub = universalSubLink(String(lic.token || ""), env);
       try { await publishPersonalSub(env, String(lic.token || ""), ""); } catch {}
       try {
@@ -7375,7 +7805,15 @@ async function handleTelegramWebhook(req: Request, env: Env, ctx?: ExecutionCont
         try { const pj = JSON.parse(existing?.payload_json||"{}"); alreadyIssued = !!pj.license_issued; } catch {}
         if (!alreadyIssued && userId) {
           const days = planDays(plan);
-          const lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+          let lic: any;
+          if (String(userId).startsWith("app:")) {
+            await applyPaidPlanToAppUser(env, userId, plan, days);
+            const appId = String(userId).slice(4);
+            const appLic = await getActiveAppLicense(env, appId);
+            lic = { token: String(appLic?.license_key || "") };
+          } else {
+            lic = await issueLicenseToken(env, plan, days, userId, "any", undefined, "paid");
+          }
           try {
             const pj = { license_issued: true, license_key: lic.token, invoice_payload: payload, total_amount: sp.total_amount, currency: sp.currency };
             await env.DB.prepare("UPDATE payments SET payload_json=?1, updated_at=?2 WHERE tx_id=?3").bind(JSON.stringify(pj).slice(0,20000), Math.floor(Date.now()/1000), txId).run().catch(()=>null);
@@ -8434,6 +8872,10 @@ export default {
       }
       if (path === "/api/ai/ask") return handleAiAsk(req, env);
       if (path === "/connect") return handleConnectRedirect(req, env);
+      if (path === "/api/app/auth/email/send") return handleAppAuthEmailSend(req, env);
+      if (path === "/api/app/auth/email/verify") return handleAppAuthEmailVerify(req, env);
+      if (path === "/api/app/auth/google") return handleAppAuthGoogle(req, env);
+      if (path === "/api/app/me") return handleAppMe(req, env);
       if (path === "/api/webapp/auth") return handleWebappAuth(req, env);
       if (path === "/api/webapp/profile" || path === "/api/me" || path === "/api/bootstrap") return handleWebappProfile(req, env);
       if (path === "/api/webapp/tasks") return handleWebappTasks(req, env);
