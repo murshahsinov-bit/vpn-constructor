@@ -13,7 +13,7 @@
 // NOTE: cloudflare:sockets connect() is intentionally NOT used here because it can
 // throw in Workers runtime under parallel load. We use a safe fetch-based probe instead.
 
-import { SEED_GENERAL_LINKS, SEED_WHITELIST_LINKS } from "./seed_nodes";
+import { SEED_GENERAL_LINKS, SEED_WHITELIST_LINKS } from "./seed_nodes.ts";
 
 export type DynamicCountryPool = {
   code: string; // ISO-like upper-case code (e.g. DE) or "ZZ" for unknown
@@ -50,7 +50,7 @@ export function isRuNativeRepo(repo: string): boolean {
 type FetchCtx = { waitUntil?: (p: Promise<unknown>) => void } | ExecutionContext | undefined;
 
 const CACHE_TTL_SEC = 10 * 60; // 10 minutes
-const CACHE_KEY = "https://dynamic-pools.tasko.internal/v2/countries.json";
+const CACHE_KEY = "https://dynamic-pools.tasko.internal/v3/countries.json";
 const FETCH_TIMEOUT_MS = 3500;
 const PROBE_TIMEOUT_MS = 1200;
 const PROBE_BATCH = 25;
@@ -580,7 +580,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
   // Harvested fast Reality pool is highest priority (pre-probed by CI, freshest/fastest).
   const harvestedUnique = preRankByLikelySpeed(uniqueLinks(harvestedLinks)).slice(0, 30);
   // Pre-rank by likely speed (port/Reality/TLS/SNI) so fastest candidates go first even before probing.
-  const whitelistUnique = preRankByLikelySpeed(uniqueLinks([...harvestedUnique, ...whitelistLinks])).slice(0, 80);
+  // Whitelist must come from live RF whitelist repos only; the harvested snapshot can contain stale entries that outrank SNI-dependent native nodes.
+  const whitelistUnique = preRankByLikelySpeed(uniqueLinks(whitelistLinks)).slice(0, 80);
   const generalUnique = preRankByLikelySpeed(uniqueLinks([...harvestedUnique, ...generalLinks])).slice(0, 500);
 
   // Probe top likely-fast unique candidates in batches of 10 (Workers subrequest limit). Others kept as unknown-latency.
@@ -588,7 +589,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
   const probeMap = await probeNodesLatency(probeCandidates, PROBE_TIMEOUT_MS);
   const probedKeys = new Set(probeCandidates.map((l) => l.split("#")[0]));
 
-  // Whitelist: drop probed-dead; keep probed-alive (sorted by latency) then unprobed.
+  // Whitelist: fetch-based probe cannot validate SNI-dependent Reality/TLS endpoints and can
+  // false-negative live RF whitelist nodes, so keep all port-valid candidates; probed-alive first.
   const wlLive = whitelistUnique
     .map((link) => {
       const key = link.split("#")[0];
@@ -596,13 +598,24 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
       const wasProbed = probedKeys.has(key);
       return { link, latencyMs, wasProbed };
     })
-    .filter((x) => (x.wasProbed ? typeof x.latencyMs === "number" : true))
     .sort((a, b) => {
-      const la = typeof a.latencyMs === "number" ? a.latencyMs : Number.POSITIVE_INFINITY;
-      const lb = typeof b.latencyMs === "number" ? b.latencyMs : Number.POSITIVE_INFINITY;
-      if (la !== lb) return la - lb;
-      const sa = fastNodeScore(a.link);
-      const sb = fastNodeScore(b.link);
+      // Ignore fetch-to-IP probe latency for the whitelist: plain HTTPS IPs answer fetch even when
+      // they are not valid SNI-dependent Reality/VLESS endpoints, which used to push live nodes out.
+      const sr = (link: string): number => {
+        try {
+          const u = new URL(link); const q = u.searchParams;
+          const net = (q.get("type") || q.get("net") || "tcp").toLowerCase();
+          const sec = (q.get("security") || "").toLowerCase();
+          const port = Number(u.port || 443);
+          let r = 0;
+          if (port === 443 || port === 8443) r += 20;
+          if (sec === "reality") r += 20; else if (sec === "tls") r += 5;
+          if (net === "tcp" || net === "grpc") r += 15; else if (net === "raw") r += 4; else if (net === "ws") r += 6;
+          return r;
+        } catch { return 0; }
+      };
+      const sa = fastNodeScore(a.link) + sr(a.link);
+      const sb = fastNodeScore(b.link) + sr(b.link);
       if (sa !== sb) return sb - sa;
       return a.link.localeCompare(b.link);
     })
@@ -663,12 +676,8 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
           "cache-control": `public, max-age=${CACHE_TTL_SEC}`,
         },
       });
-      const put = cache.put(CACHE_KEY, resp);
-      if (ctx && typeof (ctx as any).waitUntil === "function") {
-        (ctx as any).waitUntil(put);
-      } else {
-        void put.catch(() => null);
-      }
+      // Await the write so admin warm/refresh requests persist the pools before returning.
+      await cache.put(CACHE_KEY, resp).catch(() => null);
     } catch {
       // ignore cache write errors
     }

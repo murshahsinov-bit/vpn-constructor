@@ -182,13 +182,16 @@ async function main() {
       assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);
     }
 
-    // Last profile: 🐢 Резервный (must be last, must NOT use alwaysdata)
+    // Last profile: 🐢 Резервный (must be last; own priority gateway fallback is allowed only as last selector node)
     const last = lines[lines.length - 1];
     const lastCfg = JSON.parse(last.split("#")[0]);
     const lastName = String(lastCfg.remarks || lastCfg.ps || "");
     assert.match(lastName, /Резервный/);
-    const lastJson = JSON.stringify(lastCfg);
-    assert.doesNotMatch(lastJson, /alwaysdata\.net/i, "reserve must not use alwaysdata");
+    const reserveBal = (lastCfg.routing?.balancers || [])[0];
+    const reserveSel: string[] = Array.isArray(reserveBal?.selector) ? reserveBal.selector : [];
+    if (reserveSel.includes("tasko-proxy")) {
+      assert.equal(reserveSel[reserveSel.length - 1], "tasko-proxy", "reserve own gateway must be last selector fallback");
+    }
 
     // No forbidden country labels anywhere
     for (const ln of lines) {
@@ -212,9 +215,15 @@ async function main() {
         const bal = (cfg.routing?.balancers || [])[0];
         const hasOwnGateway = (cfg.outbounds || []).some((o: any) => o.tag === "tasko-proxy");
         if (hasOwnGateway && !String(cfg.remarks || "").startsWith("⚡")) {
-          // Country profiles: country nodes remain the selector; own gateway is fallback-only.
-          assert.equal((bal?.selector || []).includes("tasko-proxy"), false, `profile ${i + 1} own gateway must be fallback-only`);
-          assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} fallbackTag must point to own gateway`);
+          // Whitelist/country profiles: native/country nodes remain in selector, own gateway is last selectable healthy fallback.
+          const sel = bal?.selector || [];
+          assert.equal(sel.includes("tasko-proxy"), true, `profile ${i + 1} own gateway must be selectable`);
+          assert.equal(sel[sel.length - 1], "tasko-proxy", `profile ${i + 1} own gateway must be last selector`);
+          if (String(cfg.remarks || "").startsWith("⚪")) {
+            assert.equal(bal?.fallbackTag, "direct", `profile ${i + 1} whitelist fallbackTag must be direct`);
+          } else {
+            assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} fallbackTag must point to own gateway`);
+          }
         }
       } else {
         assert.match(raw, /^(vless|vmess|trojan|ss|hy2|hysteria2|wg|socks5?|wireguard):\/\//, `profile ${i + 1} must be JSON or supported link`);

@@ -1885,8 +1885,9 @@ function buildBalancerConfig(
   // while balancer (leastPing/leastLoad) still picks the fastest healthy node.
   const inputLinks = opts?.shuffleSeed ? seededShuffleLinks((links || []).slice(), `${opts.shuffleSeed}|${name}`) : (links || []);
   let idx = 0;
+  const maxSelectorNodes = adPos === "last" && own.startsWith("vless://") ? 39 : 40;
   for (const l of inputLinks) {
-    if (proxyTags.length >= 40) break;
+    if (proxyTags.length >= maxSelectorNodes) break;
     const tag = `node-${++idx}`;
     addLink(String(l || ""), tag, false);
   }
@@ -2427,7 +2428,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   if (vlessOnly) {
     // INCY/iOS VLESS subscription: dynamic pools (CF cache 15m) + own Alwaysdata gateway.
-    const dynamicPools = await fetchDynamicCountryPools(undefined, { fast: true }).catch(() => null);
+    const dynamicPools = await fetchDynamicCountryPools(undefined, { fast: false }).catch(() => null);
     let dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
     let dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
     try {
@@ -2541,7 +2542,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
-  const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: true }).catch(() => null);
+  const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: false }).catch(() => null);
   const dynNativeRuKeys = new Set<string>(
     (Array.isArray((dynamicPoolsJson as any)?.nativeRuKeys) ? (dynamicPoolsJson as any).nativeRuKeys : [])
       .map((k: any) => String(k || "").trim())
@@ -2678,44 +2679,28 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   // 2) ⚪ Белый список (Мобильный интернет / жёсткие ограничения) — only verified whitelist nodes (443/8443), leastPing, aggressive fragmentation.
   let preferredWhitelistLinks: string[] = [];
   {
-    const wlSniPreferred = (link: string): number => {
+    const wlPortAllowed = (link: string): boolean => {
       try {
-        const u = new URL(String(link||""));
+        const u = new URL(String(link || ""));
         const port = String(u.port || "443");
-        if (port !== "443" && port !== "8443") return -1;
-        const q = u.searchParams;
-        const sni = String(q.get("sni") || q.get("host") || u.hostname || "").toLowerCase();
-        let score = 0;
-        if (port === "443") score += 3;
-        const sniHost = sni.split(/[\/?#]/)[0].toLowerCase().replace(/^\.+|\.+$/g, "");
-        if (!sniHost) return -1;
-        const ruAllowed = /(^|\.|-)(ru|su|xn--p1ai)$/.test(sniHost) || /(yandex|vk\.com|vkvideo|ok\.ru|sber|tinkoff|gosuslugi|mail\.ru|ozon|wildberries|avito|kaspersky|2gis|megafon|mts\.ru|beeline|rutube|dzen)/.test(sniHost);
-        const majorCdn = /(cloudflare|google|gstatic|googleapis|ytimg|googlevideo|microsoft|apple|icloud|akamai|fastly|amazonaws|cloudfront|cdn)/.test(sniHost);
-        if (ruAllowed) score += 8;
-        if (majorCdn) score += 4;
-        // For strict whitelist mode keep only nodes with SNI that looks like RF-allowed service/CDN.
-        if (!ruAllowed && !majorCdn) return -1;
-        return score;
-      } catch { return -1; }
+        return port === "443" || port === "8443";
+      } catch { return false; }
     };
-    let wlLinks = dynWhitelistJson
+    // Preserve dynamic-pool order (probed-alive/latency first). Keep unknown SNI nodes from
+    // audited RF whitelist repos: strict SNI regex dropped live native 443/8443 reality nodes.
+    let wlLinks = (dynWhitelistJson || [])
       .filter((l) => isSecureVlessLink(String(l || "")))
-      .map((l) => ({ l: String(l||""), s: wlSniPreferred(String(l||"")) }))
-      .filter((x) => x.s >= 0) // strict: 443/8443 + SNI under RF-allowed service/CDN
-      .sort((a,b) => b.s - a.s)
-      .map((x) => x.l);
-    // Fallback: keep strict 443/8443 whitelist nodes only (no unknown SNI).
+      .map((l) => String(l || ""))
+      .filter(wlPortAllowed);
     if (wlLinks.length === 0) {
       wlLinks = (dynWhitelistJson || [])
         .filter((l) => isSecureVlessLink(String(l || "")))
-        .map((l) => ({ l: String(l||""), s: wlSniPreferred(String(l||"")) }))
-        .filter((x) => x.s >= 0)
-        .sort((a,b) => b.s - a.s)
-        .map((x) => x.l);
+        .map((l) => String(l || ""));
     }
     preferredWhitelistLinks = wlLinks.slice(0, 3);
     const wlCfg = buildBalancerConfig("⚪ Белый список (Мобильный интернет / жёсткие ограничения)", wlLinks, {
-      includeAlwaysdata: null,
+      includeAlwaysdata: alwaysPrimary || alwaysdataFallback || null,
+      alwaysdataPosition: "last",
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: false,
@@ -2752,7 +2737,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const cfg = buildBalancerConfig(nameTrim, links, {
         // Country nodes are preferred; own priority gateway is fallback-only if every country node fails.
         includeAlwaysdata: alwaysPrimary || null,
-        alwaysdataFallbackOnly: true,
+        alwaysdataFallbackOnly: false,
         rescueForeign: true,
         nativeRuKeys: dynNativeRuKeys,
         ruDirect: true,
@@ -2785,6 +2770,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       reserveSeen.add(k);
       reserveLinks.push(raw);
     };
+    // Prefer verified live native RF whitelist nodes first so first-server latency probes work.
+    for (const l of preferredWhitelistLinks) pushReserve(l);
     // Unidentified-country nodes go to Reserve (not to a "Другие" profile).
     for (const l of unknownCountryLinks) pushReserve(l);
     // Spare bridges: WARP + emergency CF links + reserve public nodes (no Alwaysdata).
@@ -2809,14 +2796,14 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         pushReserve(String(l || ""));
       }
     }
-    // Last-resort native whitelist nodes in Reserve too (never Alwaysdata): the same RF-tuned 443/8443
-    // whitelist links used by profile 2, so Reserve works even when emergency/public nodes are blocked.
-    for (const l of preferredWhitelistLinks) pushReserve(l);
+    // Last-resort native whitelist fallback in Reserve too (never Alwaysdata).
     const reserveFallbackLink = preferredWhitelistLinks.find((l) => isSecureVlessLink(l) && !isOwnAdLink(l)) || "";
     if (reserveLinks.length > 0) {
       const reserveCfg = buildBalancerConfig("🐢 Резервный", reserveLinks, {
-        includeAlwaysdata: null,
-        // Last-resort native whitelist node when reserve/emergency nodes are unreachable (never Alwaysdata).
+        // Last-resort own priority gateway in selector (last) so Reserve stays pingable/usable when public/emergency nodes are dead.
+        includeAlwaysdata: alwaysPrimary || alwaysdataFallback || null,
+        alwaysdataPosition: "last",
+        // Last-resort native whitelist node when reserve/emergency nodes are unreachable.
         fallbackLink: reserveFallbackLink || null,
         ruDirect: true,
         nativeRuKeys: dynNativeRuKeys,
