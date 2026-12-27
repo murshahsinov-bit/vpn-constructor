@@ -4200,7 +4200,7 @@ async function handleXrocketWebhook(req: Request, env: Env, ctx?: ExecutionConte
 async function handleStarsWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   // Telegram Stars payments are delivered to /telegram/webhook as successful_payment updates.
   // This endpoint accepts the same update shape for explicit webhook routing.
-  return handleTelegramWebhook(req, env);
+  return handleTelegramWebhook(req, env, ctx);
 }
 
 async function notifyPaidUser(env: Env, userId: string, plan: string, days: number, token: string): Promise<void> {
@@ -6202,7 +6202,7 @@ export function requiredSubMessage(missing: Array<{title:string;chat:string}>) {
 async function requireTelegramSubscription(env: Env, chatId: number | string, userId: string, opts?: { force?: boolean; silentOk?: boolean }) {
   const st = await getRequiredSubStatus(env, userId, opts);
   if (st.ok) return st;
-  await tgSend(env, chatId, requiredSubMessage(st.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
+  await tgSendMenuCard(env, chatId, "menu_subcheck.png", requiredSubMessage(st.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
   return st;
 }
 
@@ -6265,6 +6265,11 @@ function tgBannerUrl(name: string): string {
   return `${TG_SITE_URL.replace(/\/+$/, "")}/banners/${name}?v=3`;
 }
 
+function tgMenuMediaUrl(name: string): string {
+  const base = "https://tasko.alwaysdata.net";
+  return `${base}/assets/bot/${name}?v=1`;
+}
+
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {
   return await tgApi(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
 }
@@ -6282,6 +6287,35 @@ async function tgSendPhoto(env: Env, chatId: number | string, photoUrl: string, 
     // fallback to text if Telegram can't fetch photo
     return await tgSend(env, chatId, caption, extra);
   }
+}
+
+async function tgSendMenuCard(env: Env, chatId: number | string, mediaName: string, caption: string, extra: any = {}) {
+  const url = tgMenuMediaUrl(mediaName);
+  const isGif = /\.gif($|\?)/i.test(mediaName);
+  const method = isGif ? "sendAnimation" : "sendPhoto";
+  const payload: any = { chat_id: chatId, caption, parse_mode: "HTML", ...extra };
+  payload[isGif ? "animation" : "photo"] = url;
+  try {
+    const r = await tgApi(env, method, payload);
+    if (r?.ok) return r;
+  } catch {}
+  return await tgSendPhoto(env, chatId, url, caption, extra);
+}
+
+async function tgEditMenuCard(env: Env, chatId: number | string, msgId: number, mediaName: string, caption: string, extra: any = {}, opts?: { isPhotoMsg?: boolean }) {
+  const url = tgMenuMediaUrl(mediaName);
+  const isGif = /\.gif($|\?)/i.test(mediaName);
+  const media: any = { type: isGif ? "animation" : "photo", media: url, caption: String(caption || "").slice(0, 1024), parse_mode: "HTML" };
+  try {
+    const r = await tgApi(env, "editMessageMedia", { chat_id: chatId, message_id: msgId, media, ...(extra.reply_markup ? { reply_markup: extra.reply_markup } : {}) });
+    if (r?.ok) return r;
+  } catch {}
+  // fallback: try caption edit then send new card
+  try {
+    const r2 = await tgApi(env, "editMessageCaption", { chat_id: chatId, message_id: msgId, caption: String(caption || "").slice(0, 1024), parse_mode: "HTML", ...(extra.reply_markup ? { reply_markup: extra.reply_markup } : {}) });
+    if (r2?.ok) return r2;
+  } catch {}
+  return await tgSendMenuCard(env, chatId, mediaName, caption, extra);
 }
 async function tgAnswer(env: Env, id: string, text = "") {
   return await tgApi(env, "answerCallbackQuery", { callback_query_id: id, text: text || undefined });
@@ -6431,17 +6465,65 @@ async function tgAdminCommand(env: Env, chatId: number, rawArgs: string) {
     return tgSend(env, chatId, keys.length ? `Отозвано лицензий: ${keys.length}.` : "Активные лицензии не найдены.");
   }
 
-  if (command === "broadcast") {
+  if (command === "broadcast" || command === "broadcast_users" || command === "broadcast_chats") {
     const text = args.slice(command.length).trim();
-    if (!text) return tgSend(env, chatId, "Формат: /admin broadcast Текст сообщения");
-    if (!env.DB) return tgSend(env, chatId, "D1 недоступна.");
-    const rows = await env.DB.prepare("SELECT user_id FROM bot_users WHERE is_blocked=0 ORDER BY user_id LIMIT 100").all<{user_id:string}>();
-    const ids = (rows.results || []).map(r => String(r.user_id || "")).filter(Boolean);
-    let sent = 0;
-    for (const id of ids) {
-      try { const r = await tgSend(env, id, text); if (r?.ok) sent++; } catch {}
+    if (!text) return tgSend(env, chatId, "\u0424\u043e\u0440\u043c\u0430\u0442: /admin broadcast_users <\u0442\u0435\u043c\u0430/\u0442\u0435\u043a\u0441\u0442> | /admin broadcast_chats <\u0442\u0435\u043c\u0430/\u0442\u0435\u043a\u0441\u0442>");
+    if (!env.DB) return tgSend(env, chatId, "D1 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u0430.");
+
+    let msgText = String(text).trim();
+    try {
+      const aiPrompt = "\u0421\u0434\u0435\u043b\u0430\u0439 \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0439, \u043f\u043e\u043b\u0435\u0437\u043d\u044b\u0439 \u0438 \u0430\u043a\u043a\u0443\u0440\u0430\u0442\u043d\u044b\u0439 \u043f\u043e\u0441\u0442 \u0434\u043b\u044f Telegram \u043e TASKO VPN (\u0431\u0435\u0437 \u0441\u043f\u0430\u043c\u0430, \u0431\u0435\u0437 \u043a\u0430\u043f\u0441\u043b\u043e\u043a\u0430, 3-6 \u0441\u0442\u0440\u043e\u043a, \u0441 \u044d\u043c\u043e\u0434\u0437\u0438 \u0443\u043c\u0435\u0440\u0435\u043d\u043d\u043e). \u0422\u0435\u043c\u0430: " + text;
+      const ai = await askTaskoAi(env, aiPrompt, `admin:broadcast:${String(chatId)}`);
+      if (ai && String(ai).trim().length > 20) msgText = String(ai).trim();
+    } catch {}
+    msgText = String(msgText).slice(0, 3500);
+
+    if (command === "broadcast_chats") {
+      const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind("broadcast:chats").first<any>();
+      let ids: string[] = [];
+      try { ids = JSON.parse(String(row?.v || "[]")); } catch { ids = []; }
+      ids = (Array.isArray(ids) ? ids : []).map((x:any)=>String(x||"").trim()).filter((id:string)=>id && /^-\d+$/.test(id));
+      let sent = 0; let skipped = 0;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        try {
+          const info = await tgApi(env, "getChat", { chat_id: id });
+          const type = String(info?.result?.type || "").toLowerCase();
+          const uname = String(info?.result?.username || "").toLowerCase();
+          if (!(type === "group" || type === "supergroup") || uname === "taskovpn_official") { skipped++; continue; }
+          try {
+            const prevKey = `broadcast:last:${id}`;
+            const prev = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(prevKey).first<any>();
+            const prevId = parseInt(String((prev as any)?.v || "0"), 10) || 0;
+            if (prevId) await tgApi(env, "deleteMessage", { chat_id: id, message_id: prevId });
+          } catch {}
+          const r = await tgSend(env, id, msgText, { disable_web_page_preview: true });
+          const mid = (r as any)?.result?.message_id;
+          if (r?.ok) {
+            sent++;
+            if (mid) {
+              await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+                .bind(`broadcast:last:${id}`, String(mid), Math.floor(Date.now()/1000)).run().catch(()=>null);
+            }
+          }
+        } catch { skipped++; }
+        if ((i + 1) % 25 === 0) await new Promise((r) => setTimeout(r, 1100));
+      }
+      return tgSend(env, chatId, `\u0420\u0430\u0441\u0441\u044b\u043b\u043a\u0430 \u043f\u043e \u0447\u0430\u0442\u0430\u043c \u0433\u043e\u0442\u043e\u0432\u0430. \u041e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e: ${sent}. \u041f\u0440\u043e\u043f\u0443\u0449\u0435\u043d\u043e: ${skipped}.`);
     }
-    return tgSend(env, chatId, `Рассылка завершена. Отправлено: ${sent}/${ids.length}.`);
+
+    const rows = await env.DB.prepare("SELECT user_id FROM bot_users WHERE is_blocked=0 ORDER BY user_id DESC LIMIT 1000").all<{user_id:string}>();
+    const ids = (rows.results || []).map(r => String(r.user_id || "")).filter(Boolean);
+    let sent = 0; let failed = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      try {
+        const r = await tgSend(env, id, msgText, { disable_web_page_preview: true });
+        if (r?.ok) sent++; else failed++;
+      } catch { failed++; }
+      if ((i + 1) % 25 === 0) await new Promise((r) => setTimeout(r, 1100));
+    }
+    return tgSend(env, chatId, `\u0420\u0430\u0441\u0441\u044b\u043b\u043a\u0430 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f\u043c \u0433\u043e\u0442\u043e\u0432\u0430. \u041e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e: ${sent}/${ids.length}. \u041e\u0448\u0438\u0431\u043e\u043a: ${failed}.`);
   }
 
   if (command === "promo") {
@@ -6557,7 +6639,7 @@ async function tgHandleStart(env: Env, chatId: number, from: any) {
     "Тарифы: 59 / 149 / 249 / 399 ₽.",
     "Поддержка: @shakhsinovvv"
   ].join("\n");
-  await tgSendPhoto(env, chatId, tgBannerUrl("welcome.png"), text, { reply_markup: tgMainKeyboard(webAppUrl) });
+  await tgSendMenuCard(env, chatId, "menu_main.png", text, { reply_markup: tgMainKeyboard(webAppUrl) });
 }
 
 function escapeHtml(s: string) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -7234,7 +7316,7 @@ async function handleScheduledRetention(env: Env): Promise<void> {
   } catch {}
 }
 
-async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> {
+async function handleTelegramWebhook(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   let update: any = {};
   try { update = await req.json(); } catch { return json(400, { error: "invalid_json" }); }
@@ -7335,22 +7417,111 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const text = String(msg.text || "").trim();
       const from = msg.from || {};
       if (!chatId) return json(200, { ok: true });
-      // Group/supergroup: ignore ordinary messages. Explicit bot-mentioned commands get a DM redirect only.
+      // Group/supergroup moderation + silent mode.
       if (chatType === "group" || chatType === "supergroup") {
+        const chatUsername = String((msg.chat as any)?.username || "").toLowerCase();
+        const isOfficialChannelGroup = chatUsername === "taskovpn_official";
+        const tgDeleteMsg = async (cId: any, mId: any) => { try { await tgApi(env, "deleteMessage", { chat_id: cId, message_id: mId }); } catch {} };
+        const scheduleDeleteMsg = (cId: any, mId: any, ms: number) => {
+          const p = (async () => { try { await new Promise((r) => setTimeout(r, ms)); await tgDeleteMsg(cId, mId); } catch {} })();
+          try { (ctx as any)?.waitUntil?.(p); } catch {}
+        };
+
+        // Auto-delete Telegram service junk.
+        if (msg.new_chat_members || msg.left_chat_member || msg.pinned_message || msg.new_chat_photo || msg.new_chat_title) {
+          await tgDeleteMsg(chatId, msg.message_id);
+          return json(200, { ok: true, ignored: "group_service_deleted" });
+        }
+
+        // Save known group chats for /broadcast_chats (never channels).
+        try {
+          if (env.DB) {
+            const key = "broadcast:chats";
+            const row = await env.DB.prepare("SELECT v,updated_at FROM bot_kv WHERE k=?1 LIMIT 1").bind(key).first<any>();
+            const arr = (() => { try { return JSON.parse(String(row?.v || "[]")); } catch { return []; } })();
+            const list = Array.isArray(arr) ? arr.map((x:any)=>String(x||"").trim()).filter(Boolean) : [];
+            const cid = String(chatId);
+            if (cid && !list.includes(cid)) {
+              list.push(cid);
+              const capped = list.slice(-500);
+              await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+                .bind(key, JSON.stringify(capped), Math.floor(Date.now()/1000)).run().catch(()=>null);
+            }
+          }
+        } catch {}
+
         const mentionedCmd = /^\/[a-z0-9_]+@([A-Za-z0-9_]+)(?:\s|$)/.exec(text);
         const mentionedToBot = !!(mentionedCmd && String(mentionedCmd[1] || "").toLowerCase() === "taskovpnbot");
-        if (!mentionedToBot) return json(200, { ok: true, ignored: "group_non_command" });
-        await tgSend(env, chatId, "\ud83d\udc4b \u0423\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043e\u043c \u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u043c\u0438 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043b\u0438\u0447\u043d\u044b\u0445 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f\u0445 \u0431\u043e\u0442\u0430.", {
-          reply_markup: { inline_keyboard: [[{ text: "\ud83d\ude80 \u041f\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u0431\u043e\u0442\u0430", url: "https://t.me/taskovpnbot?start=from_chat" }]] }
-        }).catch(() => null);
-        return json(200, { ok: true, ignored: "group_command_redirect" });
+
+        // Explicit bot commands in group: delete command and redirect to DM.
+        if (mentionedToBot) {
+          scheduleDeleteMsg(chatId, msg.message_id, 5000);
+          const warn = await tgSend(env, chatId, "\ud83d\udc4b \u0423\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043e\u043c \u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u043c\u0438 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043b\u0438\u0447\u043d\u044b\u0445 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f\u0445 \u0431\u043e\u0442\u0430.", {
+            reply_markup: { inline_keyboard: [[{ text: "\ud83d\ude80 \u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0431\u043e\u0442\u0430 \u0432 \u043b\u0438\u0447\u043a\u0435", url: "https://t.me/taskovpnbot?start=from_chat" }]] }
+          }).catch(() => null);
+          const warnId = (warn as any)?.result?.message_id;
+          if (warnId) scheduleDeleteMsg(chatId, warnId, 15000);
+          return json(200, { ok: true, ignored: "group_command_redirect" });
+        }
+
+        // Anti-spam / forbidden promo links / flood for non-admin members.
+        if (!isOfficialChannelGroup && text) {
+          let isAdmin = false;
+          try {
+            const cm = await tgApi(env, "getChatMember", { chat_id: chatId, user_id: from.id });
+            const st = String(cm?.result?.status || "").toLowerCase();
+            isAdmin = ["administrator", "creator"].includes(st);
+          } catch { isAdmin = false; }
+
+          if (!isAdmin) {
+            const lower = text.toLowerCase();
+            const tgLinks = (lower.match(/(?:https?:\/\/)?t\.me\/[a-z0-9_\/+?-]+/g) || []);
+            const hasForbiddenLink = tgLinks.some((u) => !/(?:t\.me\/taskovpn|t\.me\/taskovpnbot|t\.me\/cifra_dvizh|t\.me\/\+)/i.test(u));
+            const hasSpamWords = /(free\s*crypto|airdrop|casino|\u043a\u0430\u0437\u0438\u043d\u043e|\u0437\u0430\u0440\u0430\u0431\u043e\u0442(?:\u043e\u043a|\u0430\u0439)|\u0438\u043d\u0432\u0435\u0441\u0442\u0438\u0446|\u043f\u043e\u0440\u043d\u043e|xxx)/i.test(lower);
+            const repeated = /(.)\1{9,}/.test(lower);
+            const tooManyMentions = ((lower.match(/@[a-z0-9_]{4,}/g) || []).length >= 5);
+            const isFlood = text.length > 1200 || tooManyMentions || repeated;
+            const reason = hasForbiddenLink ? "\u0437\u0430\u043f\u0440\u0435\u0449\u0451\u043d\u043d\u0430\u044f \u0441\u0441\u044b\u043b\u043a\u0430/\u0440\u0435\u043a\u043b\u0430\u043c\u0430" : hasSpamWords ? "\u0441\u043f\u0430\u043c/\u0437\u0430\u043f\u0440\u0435\u0449\u0451\u043d\u043d\u044b\u0439 \u043a\u043e\u043d\u0442\u0435\u043d\u0442" : isFlood ? "\u0444\u043b\u0443\u0434" : "";
+            if (reason) {
+              await tgDeleteMsg(chatId, msg.message_id);
+              const uid = String(from.id || "0");
+              const strikeKey = `mod:strikes:${chatId}:${uid}`;
+              let strikes = 0;
+              try {
+                if (env.DB) {
+                  const row = await env.DB.prepare("SELECT v FROM bot_kv WHERE k=?1 LIMIT 1").bind(strikeKey).first<any>();
+                  strikes = Math.max(0, parseInt(String(row?.v || "0"), 10) || 0) + 1;
+                  await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+                    .bind(strikeKey, String(strikes), Math.floor(Date.now()/1000)).run().catch(()=>null);
+                } else { strikes = 1; }
+              } catch { strikes = strikes || 1; }
+
+              if (strikes >= 3) {
+                try { await tgApi(env, "banChatMember", { chat_id: chatId, user_id: from.id }); } catch {}
+                const banMsg = await tgSend(env, chatId, `\u26d4 ${escapeHtml(String(from.first_name || "\u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c"))}: \u0431\u0430\u043d \u0437\u0430 \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u044f (3/3).`).catch(() => null);
+                const banId = (banMsg as any)?.result?.message_id;
+                if (banId) scheduleDeleteMsg(chatId, banId, 15000);
+                try { if (env.DB) await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(strikeKey).run().catch(()=>null); } catch {}
+              } else {
+                const warnMsg = await tgSend(env, chatId, `\u26a0\ufe0f ${escapeHtml(String(from.first_name || "\u0423\u0447\u0430\u0441\u0442\u043d\u0438\u043a"))}, \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u043e (${escapeHtml(reason)}). \u041f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435 ${strikes}/3.`).catch(() => null);
+                const warnId = (warnMsg as any)?.result?.message_id;
+                if (warnId) scheduleDeleteMsg(chatId, warnId, 12000);
+              }
+              return json(200, { ok: true, moderated: true });
+            }
+          }
+        }
+
+        // No ordinary replies in groups.
+        return json(200, { ok: true, ignored: "group_non_command" });
       }
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
       const isStartCmd = text.startsWith("/start");
       ensureBotUser(env, from, { force: isStartCmd }).catch(() => {});
-      if (text.startsWith("/admin")) {
+      if (text.startsWith("/admin") || text.startsWith("/broadcast_users") || text.startsWith("/broadcast_chats")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
-          await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
+          const adminCmd = text.startsWith("/admin") ? text.replace(/^\/admin\s*/i, "") : text.replace(/^\//, "");
+          await tgAdminCommand(env, chatId, adminCmd);
         } else {
           await tgSend(env, chatId, "Нет доступа.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
@@ -7367,7 +7538,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             const mref0 = arg0.match(/^(?:ref_|ref)(\d+)$/i);
             if (mref0) { try { await bindReferral(env, mref0[1], String(from.id)); } catch {} }
           }
-          await tgSend(env, chatId, requiredSubMessage(subGateMsg.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
+          await tgSendMenuCard(env, chatId, "menu_subcheck.png", requiredSubMessage(subGateMsg.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
           return json(200, { ok: true });
         }
       }
@@ -7393,9 +7564,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         await tgHandleStart(env, chatId, from);
         return json(200, { ok: true });
       }
-      if (text.startsWith("/admin")) {
+      if (text.startsWith("/admin") || text.startsWith("/broadcast_users") || text.startsWith("/broadcast_chats")) {
         if (await isAdminUser(env, from.id, String(from?.username||""))) {
-          await tgAdminCommand(env, chatId, text.replace(/^\/admin\s*/i, ""));
+          const adminCmd = text.startsWith("/admin") ? text.replace(/^\/admin\s*/i, "") : text.replace(/^\//, "");
+          await tgAdminCommand(env, chatId, adminCmd);
         } else {
           await tgSend(env, chatId, "Выберите действие.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
@@ -7441,7 +7613,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         await setAiDialogMode(env, String(from.id || ""), false).catch(() => undefined);
       }
       if (isMenu) { await tgHandleStart(env, chatId, from); return json(200, { ok: true }); }
-      if (isBuy) { await tgSendPhoto(env, chatId, tgBannerUrl("plans.png"), "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
+      if (isBuy) { await tgSendMenuCard(env, chatId, "menu_tariffs.png", "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444:\n\n59 / 149 / 249 / 399 \u20bd", { reply_markup: tgPlansKeyboard() }); return json(200, { ok: true }); }
       if (isMine) {
         const uid = String(from.id);
         const lic = await tgGetUserLicense(env, uid);
@@ -7511,10 +7683,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         const profileKb = profileConnect
           ? [[{text:"⚡ Подключить", url: profileConnect}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]]
           : [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]];
-        await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), text, { reply_markup: { inline_keyboard: profileKb } });
+        await tgSendMenuCard(env, chatId, "menu_sub.png", text, { reply_markup: { inline_keyboard: profileKb } });
         return json(200, { ok: true });
       }
-      if (isHelp) { await tgSendPhoto(env, chatId, tgBannerUrl("guide.png"), "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u041e\u0444\u0435\u0440\u0442\u0430/\u0432\u043e\u0437\u0432\u0440\u0430\u0442: \u0432\u043e\u0437\u0432\u0440\u0430\u0442 Telegram Stars \u2014 \u0442\u043e\u043b\u044c\u043a\u043e \u0437\u0432\u0451\u0437\u0434\u0430\u043c\u0438; \u0434\u043b\u044f CryptoPay/\u0421\u0411\u041f/\u043a\u0430\u0440\u0442 \u2014 \u043f\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u0412\u043e\u043f\u0440\u043e\u0441\u044b: " + TG_SUPPORT_URL + "\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:webAppUrl}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
+      if (isHelp) { await tgSendMenuCard(env, chatId, "menu_faq.png", "\u041a\u0430\u043a \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f:\n1. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 TASKO VPN.\n2. \u0410\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0439\u0442\u0435 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u043f\u043b\u0430\u0442\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444.\n3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f \u0432 INCY\u00bb \u043d\u0430 iPhone \u0438\u043b\u0438 Android.\n\n\u041e\u0444\u0435\u0440\u0442\u0430/\u0432\u043e\u0437\u0432\u0440\u0430\u0442: \u0432\u043e\u0437\u0432\u0440\u0430\u0442 Telegram Stars \u2014 \u0442\u043e\u043b\u044c\u043a\u043e \u0437\u0432\u0451\u0437\u0434\u0430\u043c\u0438; \u0434\u043b\u044f CryptoPay/\u0421\u0411\u041f/\u043a\u0430\u0440\u0442 \u2014 \u043f\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u0412\u043e\u043f\u0440\u043e\u0441\u044b: " + TG_SUPPORT_URL + "\n\n\u0421\u0430\u0439\u0442: " + TG_SITE_URL, { reply_markup: { inline_keyboard: [[{text:"\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043c\u0438\u043d\u0438-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435", web_app:{url:webAppUrl}}],[{text:"\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043b\u0438\u0435\u043d\u0442", callback_data:"downloads"}],[{text:"\u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430", url:TG_SUPPORT_URL}]] } }); return json(200, { ok: true }); }
       if (isTrial) {
         const uidTrial = String(from.id);
         let hasTrial = false;
@@ -7597,7 +7769,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         } else {
           const miss = st.missing.map((m) => m.title).join(", ") || "\u043a\u0430\u043d\u0430\u043b/\u0447\u0430\u0442";
           await tgAnswer(env, cb.id, `\u0415\u0449\u0451 \u043d\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u0430\u043d\u044b: ${miss}`, { show_alert: true } as any).catch(() => null);
-          await tgSend(env, chatId, requiredSubMessage(st.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
+          await tgSendMenuCard(env, chatId, "menu_subcheck.png", requiredSubMessage(st.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
         }
         return json(200, { ok: true });
       }
@@ -7613,16 +7785,29 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
 
       const isPhotoMsg = Array.isArray((cb.message as any)?.photo) && (cb.message as any).photo.length > 0;
       const photoMenuNoEdit = isPhotoMsg && ["trial", "get_trial", "my_sub", "sub", "buy", "ref", "promo", "faq", "mine"].includes(dataRaw);
-      const safeEdit = async (text: string, extra: any = {}) => {
-        // For photo-menu actions Telegram rejects editMessageText; send a new message to guarantee delivery.
-        if (photoMenuNoEdit) {
-          try { return await tgSend(env, chatId, text, extra); } catch { return null; }
-        }
+      const menuMediaForData = (d: string): string => {
+        if (d === "menu") return "menu_main.png";
+        if (d === "buy" || d.startsWith("plan:") || d.startsWith("pay:") || d.startsWith("paymenu:")) return "menu_tariffs.png";
+        if (d === "mine" || d === "sub" || d === "my_sub") return "menu_sub.png";
+        if (d === "trial" || d === "get_trial") return "menu_trial.png";
+        if (d === "ref" || d === "referrals") return "menu_ref.png";
+        if (d === "promo") return "menu_promo.png";
+        if (d === "faq" || d === "help" || d === "support" || d === "downloads") return "menu_faq.png";
+        if (d === "subcheck:verify") return "menu_subcheck.png";
+        return "menu_main.png";
+      };
+      const safeEdit = async (text: string, extra: any = {}, mediaName?: string) => {
+        const media = mediaName || menuMediaForData(dataRaw || data);
+        // Prefer changing the existing card (photo/animation + caption + buttons) in place.
+        try {
+          const r = await tgEditMenuCard(env, chatId, msgId, media, text, extra, { isPhotoMsg });
+          if (r?.ok) return r;
+        } catch {}
         try {
           const r = await tgEdit(env, chatId, msgId, text, extra, { preferCaption: isPhotoMsg });
           if (r?.ok) return r;
         } catch {}
-        try { return await tgSend(env, chatId, text, extra); } catch { return null; }
+        try { return await tgSendMenuCard(env, chatId, media, text, extra); } catch { return null; }
       };
       const safeAnswer = async (text: string) => { try { await tgAnswer(env, cb.id, text); } catch {} };
 
@@ -8307,7 +8492,7 @@ export default {
         }
       }
       if (path === "/api/subgram/webhook" || path === "/webhook/subgram") return handleSubgramWebhook(req, env);
-      if (path === "/telegram/webhook") return handleTelegramWebhook(req, env);
+      if (path === "/telegram/webhook") return handleTelegramWebhook(req, env, ctx);
 
       const subCacheHit = async (cacheKey: Request, reqFor304?: Request): Promise<Response | null> => {
         const c = getCache(); const hit = c ? await c.match(cacheKey) : null;
