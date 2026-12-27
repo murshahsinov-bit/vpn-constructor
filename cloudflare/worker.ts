@@ -7331,9 +7331,16 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
     }
     if (msg) {
       const chatId = msg.chat?.id;
+      const chatType = String(msg.chat?.type || "").toLowerCase();
       const text = String(msg.text || "").trim();
       const from = msg.from || {};
       if (!chatId) return json(200, { ok: true });
+      // Group/supergroup: ignore ordinary messages. Only explicit bot-mentioned commands are allowed.
+      if (chatType === "group" || chatType === "supergroup") {
+        const mentionedCmd = /^\/[a-z0-9_]+@([A-Za-z0-9_]+)(?:\s|$)/.exec(text);
+        const mentionedToBot = !!(mentionedCmd && String(mentionedCmd[1] || "").toLowerCase() === "taskovpnbot");
+        if (!mentionedToBot) return json(200, { ok: true, ignored: "group_non_command" });
+      }
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
       const isStartCmd = text.startsWith("/start");
       ensureBotUser(env, from, { force: isStartCmd }).catch(() => {});
@@ -7346,16 +7353,19 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         return json(200, { ok: true });
       }
       // Mandatory subscription gate for /start and all user actions (fail-open on Telegram API errors).
-      const subGateMsg = await getRequiredSubStatus(env, String(from.id || chatId));
-      if (!subGateMsg.ok) {
-        if (isStartCmd) {
-          const parts0 = text.split(/\s+/);
-          const arg0 = (parts0[1] || "").trim();
-          const mref0 = arg0.match(/^(?:ref_|ref)(\d+)$/i);
-          if (mref0) { try { await bindReferral(env, mref0[1], String(from.id)); } catch {} }
+      // Skip in groups/supergroups to avoid chat spam; groups are already limited to explicit @bot commands.
+      if (chatType === "private") {
+        const subGateMsg = await getRequiredSubStatus(env, String(from.id || chatId));
+        if (!subGateMsg.ok) {
+          if (isStartCmd) {
+            const parts0 = text.split(/\s+/);
+            const arg0 = (parts0[1] || "").trim();
+            const mref0 = arg0.match(/^(?:ref_|ref)(\d+)$/i);
+            if (mref0) { try { await bindReferral(env, mref0[1], String(from.id)); } catch {} }
+          }
+          await tgSend(env, chatId, requiredSubMessage(subGateMsg.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
+          return json(200, { ok: true });
         }
-        await tgSend(env, chatId, requiredSubMessage(subGateMsg.missing), { reply_markup: requiredSubKeyboard() }).catch(() => null);
-        return json(200, { ok: true });
       }
 
       if (text.startsWith("/start")) {
