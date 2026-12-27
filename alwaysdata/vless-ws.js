@@ -29,7 +29,7 @@ const MAX_CONNS_TOTAL = Math.max(10, Number(process.env.MAX_CONNS_TOTAL || 80));
 const SOCKET_BUF_SIZE = Math.max(16 * 1024, Number(process.env.SOCKET_BUF_SIZE || 64 * 1024));
 // RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
 // Proxy target for /api/*,/sub/*,/connect/* RF fallback. Prefer custom Worker domain; keep workers.dev as manual override if needed.
-const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://taskonet.dpdns.org').replace(/\/+$/, '');
+const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://tasko.alwaysdata.net').replace(/\/+$/, '');
 // RF bypass for blocked *.workers.dev SNI: client connects to /ws2 here and we transparently proxy WS to CF relay.
 const RELAY_WS_HOST = String(process.env.RELAY_WS_HOST || 'taskovpn-relay-3.shakhsinovmurad.workers.dev').trim();
 const RELAY_WS_PATH = String(process.env.RELAY_WS_PATH || '/ws').trim() || '/ws';
@@ -427,7 +427,7 @@ function rewriteProxiedLocation(value, req) {
     const base = `${reqProto}://${reqHost || 'tasko.alwaysdata.net'}`;
     const u = new URL(raw, API_PROXY_ORIGIN);
     const host = u.hostname.toLowerCase();
-    const blocked = host === 'taskonet.dpdns.org' || host.endsWith('.pages.dev') || host.endsWith('.workers.dev') || host === 'murshahsinov-bit.github.io';
+    const blocked = host.endsWith('.workers.dev') || host === 'murshahsinov-bit.github.io';
     if (blocked) {
       return base + u.pathname + u.search + u.hash;
     }
@@ -439,7 +439,7 @@ function rewriteProxiedLocation(value, req) {
   }
 }
 
-function proxyToEdge(req, res) {
+function proxyToEdge(req, res, opts = {}) {
   let target;
   try {
     target = new URL(req.url || '/', API_PROXY_ORIGIN);
@@ -503,6 +503,7 @@ function proxyToEdge(req, res) {
       try { res.destroy(); } catch (_) {}
       return;
     }
+    if (opts && opts.allowLocalFallback && serveLocalFallback(req, res)) return;
     res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ ok: false, error: 'proxy_error', message: String(err && err.message || err) }));
   });
@@ -516,13 +517,44 @@ function proxyToEdge(req, res) {
   }
 }
 
+const fs = require('fs');
+const path = require('path');
+const SITE_ROOT = path.resolve(__dirname, '..', 'site');
+const MIME = { '.html':'text/html; charset=utf-8', '.js':'application/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.svg':'image/svg+xml', '.webp':'image/webp', '.ico':'image/x-icon', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json; charset=utf-8' };
+
+function serveLocalFallback(req, res) {
+  try {
+    const p = String((req.url || '/').split('?')[0] || '/');
+    let rel = p === '/' ? '/index.html' : p;
+    // prevent path traversal
+    const safe = path.normalize(rel).replace(/^([\\/])+/, '');
+    let file = path.join(SITE_ROOT, safe);
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    // try /webapp -> /webapp/index.html etc already handled
+    if (!fs.existsSync(file)) {
+      // try adding .html
+      const htmlTry = file + '.html';
+      if (fs.existsSync(htmlTry)) file = htmlTry;
+    }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
+    const ext = path.extname(file).toLowerCase();
+    const data = fs.readFileSync(file);
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-store' : 'public, max-age=300' });
+    res.end(data);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 const server = http.createServer((req, res) => {
-  if (req.url === '/' || req.url === '/health') {
+  const pathOnly = String(req.url || '/').split('?')[0];
+  if (pathOnly === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('ok');
     return;
   }
-  if (req.url === '/stats') {
+  if (pathOnly === '/stats') {
     const body = JSON.stringify({
       ok: true,
       activeConnections,
@@ -533,9 +565,8 @@ const server = http.createServer((req, res) => {
     res.end(body);
     return;
   }
-  const pathOnly = String(req.url || '/').split('?')[0];
   if (shouldProxyPath(pathOnly)) {
-    proxyToEdge(req, res);
+    proxyToEdge(req, res, { allowLocalFallback: true });
     return;
   }
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

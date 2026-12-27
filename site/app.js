@@ -6,7 +6,7 @@
   // Можно переопределить через window.__TASKO_CUSTOM_API_DOMAIN__ или TASKO_CONFIG.customApiDomain.
     // Primary API base: custom Worker domain. Fallbacks: Alwaysdata proxy, workers.dev, origin.
   // Can be overridden via window.__TASKO_CUSTOM_API_DOMAIN__ or TASKO_CONFIG.customApiDomain.
-  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || 'https://taskonet.dpdns.org').trim().replace(/\/+$/, '');
+  var CUSTOM_API_DOMAIN = String(window.__TASKO_CUSTOM_API_DOMAIN__ || (window.TASKO_CONFIG && window.TASKO_CONFIG.customApiDomain) || 'https://tasko.alwaysdata.net').trim().replace(/\/+$/, '');
   if (CUSTOM_API_DOMAIN && !/^https?:\/\//i.test(CUSTOM_API_DOMAIN)) CUSTOM_API_DOMAIN = 'https://' + CUSTOM_API_DOMAIN.replace(/^\/+/, '');
 
   var BOT_URL = 'https://t.me/taskovpnbot';
@@ -15,7 +15,7 @@
     window.location.origin,
     'https://tasko.alwaysdata.net',
     CUSTOM_API_DOMAIN,
-    'https://taskonet.dpdns.org',
+    'https://tasko.alwaysdata.net',
     "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
   ].filter(function (v, i, a) { return v && /^https?:/i.test(v) && a.indexOf(v) === i; });
 var params = new URLSearchParams(window.location.search);

@@ -4,7 +4,7 @@
   const tg = window.Telegram?.WebApp;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
-  const CANONICAL_BASE = "https://taskonet.dpdns.org";
+  const CANONICAL_BASE = "https://tasko.alwaysdata.net";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const BOT_URL = "https://t.me/taskovpnbot";
   function apiBase(){ const h=(location.hostname||"").toLowerCase(); if(h.endsWith(".pages.dev") || h.endsWith(".github.io")) return WORKER_BASE; return ""; }

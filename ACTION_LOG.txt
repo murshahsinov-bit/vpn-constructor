@@ -233,3 +233,6 @@
 2026-12-27 22:24:59 | test | cloudflare tsc --noEmit OK; python -m pytest tests -q => 100 passed; python scripts/check_text_hygiene.py OK; wrangler deploy taskovpn-edge 899e0f53 OK
 2026-12-27 22:24:59 | test | ShieldVPN: testPlaystoreDebugUnitTest --tests com.v2ray.ang.shield.* BUILD SUCCESSFUL; assemblePlaystoreRelease arm64-v8a running
 2026-12-27 22:25:55 | test | ShieldVPN assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a => BUILD SUCCESSFUL (TaskoVPN_1.1.0_arm64-v8a.apk)
+2026-12-27 22:34:27 | fix | Regenerated site/assets/bot/menu_*.png with Cyrillic-capable Segoe UI fonts (no ???); removed reserve mirror links/domains from worker/site/webapp/admin/wrangler; alwaysdata.net primary only
+2026-12-27 22:34:27 | change | alwaysdata/vless-ws.js serves /,/webapp,/admin,/assets,/static via proxy+local site fallback (no redirect to mirrors); health/stats/ws/ws2 local
+2026-12-27 22:34:27 | deploy | wrangler deploy taskovpn-edge ca7a6176-5443-4fa1-8381-bfad6a4ec198; pages deploy taskovpn-sub https://f8ceedce.taskovpn-sub.pages.dev; tests/tsc/hygiene OK

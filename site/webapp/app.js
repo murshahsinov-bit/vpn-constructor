@@ -5,14 +5,14 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   // Собственный РФ-доступный API-домен (Alwaysdata проксирует /api/* и /sub/* на Cloudflare Worker).
   // Это единственное место для Mini App: при смене домена обновите только эту константу (или window.__TASKO_CUSTOM_API_DOMAIN__).
-    // Primary API base: custom Worker domain (taskonet.dpdns.org). Fallbacks: Alwaysdata proxy, workers.dev, static mirrors.
-  const CUSTOM_API_DOMAIN = "https://taskonet.dpdns.org";
+    // Primary API base: alwaysdata.net (same origin / direct).
+  const CUSTOM_API_DOMAIN = "https://tasko.alwaysdata.net";
   const ALWAYS_DATA_API = "https://tasko.alwaysdata.net";
 
-  const CANONICAL_BASE = (window.location && /^https?:/i.test(window.location.origin) ? window.location.origin : "https://taskonet.dpdns.org");
+  const CANONICAL_BASE = (window.location && /^https?:/i.test(window.location.origin) ? window.location.origin : "https://tasko.alwaysdata.net");
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
-  const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
+  const GITHUB_PAGES_MIRROR_BASE = "";
   const BOT_URL = "https://t.me/taskovpnbot";
   const MIRROR_MANIFEST_PATHS = [
     "./active_mirrors.json",
@@ -57,13 +57,13 @@
       if (!out.includes(b)) out.push(b);
     };
     const cfg = (window.TASKO_CONFIG && typeof window.TASKO_CONFIG === "object") ? window.TASKO_CONFIG : {};
-    // 1) same-origin first (tasko.alwaysdata.net when proxied in RF mobile, or taskonet direct)
+    // 1) same-origin first (tasko.alwaysdata.net).
     push(window.location && window.location.origin);
     // 2) Alwaysdata RF fallback/proxy primary
     push(typeof ALWAYS_DATA_API !== "undefined" ? ALWAYS_DATA_API : "https://tasko.alwaysdata.net");
     // 3) custom/worker domains
     push(window.__TASKO_CUSTOM_API_DOMAIN__ || cfg.customApiDomain || cfg.CUSTOM_API_DOMAIN || window.CUSTOM_API_DOMAIN || CUSTOM_API_DOMAIN);
-    push("https://taskonet.dpdns.org");
+    push("https://tasko.alwaysdata.net");
     push(WORKER_BASE);
     // 4) static fallback via jsdelivr (only for GET-mappable static resources; POST will fail over to previous)
     push(JSDELIVR_STATIC_BASE);
@@ -233,7 +233,7 @@
     } else {
       for (const b of API_BASE_URLS) pushBase(b);
     }
-    // If running on static hosting (GitHub Pages / pages.dev) and no explicit base, prefer worker/custom cascade; same-origin has no /api.
+    // If running on static hosting and no explicit base, prefer worker/custom cascade.
     if (!bases.length && (host.endsWith(".github.io") || host.endsWith(".pages.dev"))) pushBase(WORKER_BASE);
     if (!bases.length) pushBase("");
 
@@ -252,7 +252,7 @@
 
     // Static fallbacks (jsdelivr / GitHub Pages mirror) can only serve GET static files; skip for mutating/API calls.
     const filteredBases = bases.filter((b) => {
-      const isStaticOnly = b.includes("cdn.jsdelivr.net") || b.includes("github.io/taskovpn-mirror");
+      const isStaticOnly = b.includes("cdn.jsdelivr.net");
       if (isStaticOnly && method !== "GET") return false;
       return true;
     });
@@ -314,7 +314,7 @@ function _syncSha256Hex(input){
 function buildPrimarySubUrl(token){
   const clean = String(token || "").trim();
   if (!clean) return CANONICAL_BASE;
-  // RF-safe: alwaysdata.net domain + masked path (avoids taskonet.dpdns.org domain block and /sub/ path signature).
+  // RF-safe: alwaysdata.net domain + masked path.
   return `${ALWAYS_DATA_API}/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 function buildReserveSubUrl(token){
@@ -809,8 +809,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     bindImport("#importIncyBtn","incy");
     bindImport("#importV2rayBtn","v2ray");
     bindImport("#importHpBtn","hp");
-    const copyReserveBtn=$("#copyReserveBtn"); if(copyReserveBtn) copyReserveBtn.addEventListener("click", async ()=>{ const v=String(state.reserveSubUrl||"").trim(); if(!v) return; try{ await navigator.clipboard.writeText(v); toast("Резервная ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервная ссылка скопирована"); } });
-    const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
+const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);
     const trialInline=$("#trialBtnInline"); if(trialInline) trialInline.addEventListener("click", activateTrial);
     const choosePlanBtn=$("#choosePlanBtn"); if(choosePlanBtn) choosePlanBtn.addEventListener("click", ()=>setScreen("plans"));

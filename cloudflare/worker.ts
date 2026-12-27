@@ -84,7 +84,6 @@ function corsHeaders(origin: string | null): Record<string, string> {
       const u = new URL(origin);
       const host = (u.hostname || "").toLowerCase();
       if (
-        host.endsWith(".pages.dev") ||
         host.endsWith(".workers.dev") ||
         host === "localhost" ||
         host === "127.0.0.1"
@@ -439,7 +438,7 @@ async function buildIncySubscriptionContent(env: Env, token: string, plmn = ""):
 }
 
 function githubPagesSubUrl(subId: string): string {
-  return `https://murshahsinov-bit.github.io/vpn-constructor/sub/${encodeURIComponent(subId)}`;
+  return `https://tasko.alwaysdata.net/sub/${encodeURIComponent(subId)}`;
 }
 function jsdelivrSubUrl(subId: string): string {
   return `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/${encodeURIComponent(subId)}`;
@@ -509,7 +508,7 @@ function universalSubLink(token: string, env?: Env): string {
 function rfSafeFeedLink(token: string): string {
   const clean = String(token || "").trim();
   if (!clean) return "";
-  // Different domain (alwaysdata.net) + masked path to bypass RF domain/path blocks on taskonet.dpdns.org.
+  // Same primary domain (alwaysdata.net) + masked path.
   return `https://tasko.alwaysdata.net/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 
@@ -604,7 +603,7 @@ async function publishPersonalSub(env: Env, token: string, _plmn = ""): Promise<
 }
 
 function primarySubUrl(token: string, env?: Env): string {
-  // Primary: RF-safe domain (alwaysdata.net) + masked path. Falls back to taskonet via universalSubLink.
+  // Primary: alwaysdata.net masked path.
   return rfSafeFeedLink(token) || universalSubLink(token, env);
 }
 function alwaysdataSubUrl(token: string, env?: Env): string {
@@ -1370,7 +1369,7 @@ function isIncyClient(req: Request): boolean {
 // Everything else (browsers, third-party clients) receives a short friendly explanation instead of the config.
 export const SUB_IMPORT_RESTRICTED_TEXT =
   "Импорт этой подписки поддерживается только в официальных приложениях TASKO VPN (Android) и INCY (iOS).\n" +
-  "Скачать приложение: https://taskonet.dpdns.org/#download\n";
+  "Скачать приложение: https://tasko.alwaysdata.net/#download\n";
 
 const OFFICIAL_SUB_UA_MARKERS = ["incy", "taskovpn", "shieldvpn", "tasko/", "v2rayng"];
 
@@ -2286,7 +2285,7 @@ async function fetchPrebuiltIncyFeedText(env: Env): Promise<string> {
   const mirrors = [
     "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/sub/incy.txt",
     "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/sub/incy.txt",
-    "https://murshahsinov-bit.github.io/vpn-constructor/sub/incy.txt",
+    "https://tasko.alwaysdata.net/sub/incy.txt",
   ];
   for (const u of mirrors) {
     try {
@@ -3054,11 +3053,11 @@ async function getTelegramWebhookInfo(env: Env): Promise<any> {
 }
 
 function resolveWebhookFailoverOrigin(env: Env, currentOrigin: string): string {
-  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://taskonet.dpdns.org").trim().replace(/\/+$/, "");
+  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://tasko.alwaysdata.net").trim().replace(/\/+$/, "");
   const primary = String((env as any).WEBHOOK_PRIMARY_ORIGIN || currentOrigin || "").trim().replace(/\/+$/, "");
-  // If we are already on fallback, keep it; otherwise prefer explicit pages.dev fallback.
+  // Prefer alwaysdata primary origin.
   if (currentOrigin.replace(/\/+$/, "") === explicit) return explicit;
-  // Default reserve is pages.dev per #7.
+  // Default origin is alwaysdata.net.
   return explicit || primary || currentOrigin;
 }
 
@@ -3097,7 +3096,7 @@ async function handleHealth(req: Request, env: Env): Promise<Response> {
   const force = String(new URL(req.url).searchParams.get("fix_webhook") || "").trim() === "1";
   let webhook = await ensureTelegramWebhook(env, origin, force).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
 
-  // #7: failover - if primary workers.dev webhook is unhealthy, switch to reserve pages.dev.
+  // Webhook origin failover (alwaysdata primary).
   try {
     const info = await getTelegramWebhookInfo(env);
     const currentUrl = String((info as any)?.result?.url || "").trim();
@@ -3390,7 +3389,7 @@ async function ensureTrialAbuseTables(db: D1Database): Promise<void> {
   await db.prepare(`ALTER TABLE trials ADD COLUMN created_at INTEGER`).run().catch(() => null);
   await db.prepare(`ALTER TABLE trials ADD COLUMN expires_at INTEGER`).run().catch(() => null);
   await db.prepare(`ALTER TABLE trials ADD COLUMN plan TEXT`).run().catch(() => null);
-  await db.prepare(`CREATE TABLE IF NOT EXISTS trial_claims (claim_key TEXT PRIMARY KEY, tg_id TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL DEFAULT '', subnet_hash TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'trial', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL DEFAULT 0)`).run().catch(() => null);
+  await db.prepare(`CREATE TABLE IF NOT EXISTS trial_claims (claim_key TEXT PRIMARY KEY, tg_id TEXT NOT NULL DEFAULT  device_id TEXT NOT NULL DEFAULT  subnet_hash TEXT NOT NULL DEFAULT  kind TEXT NOT NULL DEFAULT 'trial', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL DEFAULT 0)`).run().catch(() => null);
   // Legacy schema migration (old trial_claims table may miss columns)
   await db.prepare(`ALTER TABLE trial_claims ADD COLUMN tg_id TEXT NOT NULL DEFAULT ''`).run().catch(() => null);
   await db.prepare(`ALTER TABLE trial_claims ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`).run().catch(() => null);
@@ -3480,9 +3479,9 @@ async function handleTrial(req: Request, env: Env, ctx?: ExecutionContext): Prom
     await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2,?3,?4,'trial',?5,?6)")
       .bind(claimKey, tgId || "", deviceId, subnetHash, now, Number(payload.exp || 0)).run();
     if (tgId) {
-      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2,'','', 'trial_tg',?3,?4)")
+      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2, 'trial_tg',?3,?4)")
         .bind(`trial_tg:${tgId}`, tgId, now, Number(payload.exp || 0)).run();
-      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,'',?2,?3,'trial_device',?4,?5)")
+      await db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,tg_id,device_id,subnet_hash,kind,created_at,expires_at) VALUES(?1,?2,?3,'trial_device',?4,?5)")
         .bind(`trial_device:${deviceId}`, deviceId, subnetHash, now, Number(payload.exp || 0)).run();
     }
   } catch {}
@@ -3809,7 +3808,7 @@ async function handleAdminPaymentsRecheck(req: Request, env: Env, ctx?: Executio
     `SELECT tx_id, provider, status, amount_rub, user_id, plan, payload_json, created_at, updated_at
      FROM payments
      WHERE provider='snapex' AND created_at >= ?1
-       AND LOWER(COALESCE(status,'')) NOT IN ('paid','success','succeeded','confirmed','completed')
+       AND LOWER(COALESCE(status)) NOT IN ('paid','success','succeeded','confirmed','completed')
      ORDER BY updated_at DESC LIMIT 50`
   ).bind(since).all<any>().catch(() => ({ results: [] as any[] }));
   const items: any[] = [];
@@ -4446,7 +4445,7 @@ const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   channelUrl: "https://t.me/taskovpn_official",
   channelId: "@taskovpn_official",
   webappUrl: "https://tasko.alwaysdata.net/webapp/",
-  siteUrl: "https://taskonet.dpdns.org/",
+  siteUrl: "https://tasko.alwaysdata.net/",
   botUsername: "taskovpnbot",
   featureFlags: {
     trialEnabled: true,
@@ -5105,7 +5104,7 @@ async function ensureMonetizationTables(env: Env) {
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_balances (tg_id TEXT PRIMARY KEY, balance_rub INTEGER NOT NULL DEFAULT 0, total_earned_rub INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id TEXT NOT NULL, amount_rub INTEGER NOT NULL, method TEXT NOT NULL, requisites TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS offerwall_claims (tg_id TEXT NOT NULL, provider TEXT NOT NULL, task_id TEXT NOT NULL, days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, provider, task_id))`).run(); } catch {}
-  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS task_claims (tg_id TEXT NOT NULL, task_id TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '', days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, task_id))`).run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS task_claims (tg_id TEXT NOT NULL, task_id TEXT NOT NULL, provider TEXT NOT NULL DEFAULT  days_added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tg_id, task_id))`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_payout_requests_tg ON payout_requests(tg_id)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_offerwall_claims_tg ON offerwall_claims(tg_id)`).run(); } catch {}
   try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_task_claims_tg ON task_claims(tg_id)`).run(); } catch {}
@@ -5198,7 +5197,7 @@ async function hasActivePaidLicense(env: Env, userId: string): Promise<boolean> 
   const now = Math.floor(Date.now() / 1000);
   try {
     const row = await env.DB.prepare(
-      "SELECT 1 as ok FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') AND expires_at>?2 AND lower(coalesce(plan,''))!='trial' LIMIT 1"
+      "SELECT 1 as ok FROM bot_licenses WHERE user_id=?1 AND (status IS NULL OR lower(status)='active') AND expires_at>?2 AND lower(coalesce(plan))!='trial' LIMIT 1"
     ).bind(uid, now).first<any>();
     return !!row?.ok;
   } catch { return false; }
@@ -6064,7 +6063,7 @@ async function handleAppAuthGoogle(req: Request, env: Env): Promise<Response> {
     }
   } else {
     const sessionToken = makeAppSessionToken();
-    await env.DB.prepare("UPDATE app_users SET session_token=?1, updated_at=?2, email=COALESCE(NULLIF(?3,''), email) WHERE id=?4")
+    await env.DB.prepare("UPDATE app_users SET session_token=?1, updated_at=?2, email=COALESCE(NULLIF(?3), email) WHERE id=?4")
       .bind(sessionToken, now, email, user.id).run();
     user.session_token = sessionToken;
     user.email = email || user.email;
@@ -6533,7 +6532,7 @@ async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Respo
 
 const TG_WEBAPP_URL = "https://tasko.alwaysdata.net/webapp/";
 const TG_SITE_URL = "https://tasko.alwaysdata.net/";
-const TG_SITE_URL_RESERVE = "https://taskonet.dpdns.org/";
+const TG_SITE_URL_RESERVE = "https://tasko.alwaysdata.net/";
 const TG_SUPPORT_URL = "https://t.me/shakhsinovvv";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
 
@@ -7449,8 +7448,8 @@ async function flushNodeReportBuffer(env: Env, force = false): Promise<{flushed:
         node TEXT NOT NULL,
         ok INTEGER NOT NULL,
         latency_ms INTEGER NOT NULL DEFAULT 0,
-        reason TEXT NOT NULL DEFAULT '',
-        ip TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT 
+        ip TEXT NOT NULL DEFAULT 
         created_at INTEGER NOT NULL
       )`).run().catch(() => null);
       NR_STATE.tableReady = true;
@@ -8602,9 +8601,9 @@ async function warmDynamicPools(env: Env): Promise<void> {
 }
 
 const WORKER_SITE_ORIGINS = [
-  { base: "https://taskovpn-sub.pages.dev", prefix: "" }, // Cloudflare Pages (same network)
+  { base: "https://tasko.alwaysdata.net", prefix: "" }, // Cloudflare Pages (same network)
   { base: "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main", prefix: "/site" }, // raw GitHub
-  { base: "https://murshahsinov-bit.github.io/vpn-constructor", prefix: "/site" }, // GitHub Pages
+  { base: "https://tasko.alwaysdata.net", prefix: "" }, // Alwaysdata primary
 ];
 const WORKER_SITE_ASSET_RE = /\.(?:js|css|json|png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest|map|woff2?|ttf)$/i;
 
@@ -8658,7 +8657,7 @@ async function fetchWorkerSiteOrigin(url: string, ms: number): Promise<Response>
 
 async function serveSiteStaticForWorker(req: Request, assetPath: string): Promise<Response | null> {
   const cache = getCache();
-  const cacheKey = new Request("https://taskonet.dpdns.org" + assetPath, { method: "GET" });
+  const cacheKey = new Request("https://tasko.alwaysdata.net" + assetPath, { method: "GET" });
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) {
@@ -8720,7 +8719,7 @@ export default {
         : (isFeedAliasRoot ? "/sub/__querytoken__" : path);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
-    // Direct static site serving on taskonet.dpdns.org (no redirects to pages.dev/github.io)
+    // Direct static site serving on alwaysdata.net/tasko primary domain
     if (req.method === "GET" || req.method === "HEAD") {
       const _siteAsset = resolveSiteAssetPathForWorker(path);
       const _isApiLike = path.startsWith("/api/") || path.startsWith("/sub/") || path.startsWith("/telegram/") || path.startsWith("/webhook/") || path.startsWith("/download/") || path === "/healthz" || path.startsWith("/c/") || path.startsWith("/bot");
@@ -8797,8 +8796,8 @@ export default {
               node TEXT NOT NULL,
               ok INTEGER NOT NULL,
               latency_ms INTEGER NOT NULL DEFAULT 0,
-              reason TEXT NOT NULL DEFAULT '',
-              ip TEXT NOT NULL DEFAULT '',
+              reason TEXT NOT NULL DEFAULT 
+              ip TEXT NOT NULL DEFAULT 
               created_at INTEGER NOT NULL
             )`).run().catch(() => null);
             NR_STATE.tableReady = true;
@@ -9163,7 +9162,7 @@ export default {
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["profile-update-interval"] = "1";
           headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpnbot";
-          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/";
+          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://tasko.alwaysdata.net/";
           headers["announce"] = b64u(expiredMsg);
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           const resp = new Response(expiredBody, { status: 200, headers });
@@ -9193,7 +9192,7 @@ export default {
         headers["profile-title"] = b64u("TASKO VPN");
         headers["profile-update-interval"] = "1";
         headers["support-url"] = env.SUPPORT_URL || "https://t.me/shakhsinovvv";
-        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/";
+        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://tasko.alwaysdata.net/";
         headers["announce"] = b64u("TASKO VPN: подписка обновляется автоматически каждый час.");
         headers["subscription-userinfo"] = `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`;
 
@@ -9204,7 +9203,7 @@ export default {
             "#profile-update-interval: 1",
             `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
             "#support-url: " + (env.SUPPORT_URL || "https://t.me/shakhsinovvv"),
-            "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/"),
+            "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://tasko.alwaysdata.net/"),
           ].join("\n");
           const feedWithProfile = profileLines + "\n" + feed;
           body = tasko ? withTaskoMetadata(feedWithProfile, selfCanonical) : feedWithProfile;
