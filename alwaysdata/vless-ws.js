@@ -408,13 +408,35 @@ class WsConnection {
   }
 }
 
+function isLocalOnlyPath(urlPath) {
+  const p = String(urlPath || '/').split('?')[0];
+  return p === '/health' || p === '/stats' || p === WS_PATH || p === RELAY2_PATH;
+}
+
 function shouldProxyPath(urlPath) {
-  const p = String(urlPath || '/');
-  return (
-    p === '/api' || p.startsWith('/api/') ||
-    p === '/sub' || p.startsWith('/sub/') ||
-    p === '/connect' || p.startsWith('/connect/')
-  );
+  // Proxy site + API + static assets through alwaysdata so RF mobile clients only see tasko.alwaysdata.net.
+  return !isLocalOnlyPath(urlPath);
+}
+
+function rewriteProxiedLocation(value, req) {
+  const raw = String(value || '').trim();
+  if (!raw) return raw;
+  try {
+    const reqHost = String((req.headers && req.headers['x-forwarded-host']) || req.headers.host || 'tasko.alwaysdata.net').split(',')[0].trim();
+    const reqProto = String((req.headers && req.headers['x-forwarded-proto']) || 'https').split(',')[0].trim() || 'https';
+    const base = `${reqProto}://${reqHost || 'tasko.alwaysdata.net'}`;
+    const u = new URL(raw, API_PROXY_ORIGIN);
+    const host = u.hostname.toLowerCase();
+    const blocked = host === 'taskonet.dpdns.org' || host.endsWith('.pages.dev') || host.endsWith('.workers.dev') || host === 'murshahsinov-bit.github.io';
+    if (blocked) {
+      return base + u.pathname + u.search + u.hash;
+    }
+    // Keep relative-like same-origin rewrites on our origin.
+    if (host === String(reqHost || '').toLowerCase()) return base + u.pathname + u.search + u.hash;
+    return raw;
+  } catch (_) {
+    return raw;
+  }
 }
 
 function proxyToEdge(req, res) {
@@ -460,6 +482,10 @@ function proxyToEdge(req, res) {
     for (const [k, v] of Object.entries(upRes.headers || {})) {
       const lk = k.toLowerCase();
       if (hopByHop.has(lk) || lk === 'content-length') continue;
+      if (lk === 'location') {
+        outHeaders[k] = rewriteProxiedLocation(Array.isArray(v) ? v[0] : v, req);
+        continue;
+      }
       outHeaders[k] = v;
     }
     // Preserve origin content-length when present for non-chunked responses.

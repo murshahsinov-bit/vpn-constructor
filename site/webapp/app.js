@@ -9,7 +9,7 @@
   const CUSTOM_API_DOMAIN = "https://taskonet.dpdns.org";
   const ALWAYS_DATA_API = "https://tasko.alwaysdata.net";
 
-  const CANONICAL_BASE = "https://taskonet.dpdns.org";
+  const CANONICAL_BASE = (window.location && /^https?:/i.test(window.location.origin) ? window.location.origin : "https://taskonet.dpdns.org");
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
   const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
@@ -57,12 +57,13 @@
       if (!out.includes(b)) out.push(b);
     };
     const cfg = (window.TASKO_CONFIG && typeof window.TASKO_CONFIG === "object") ? window.TASKO_CONFIG : {};
-    // 1) primary custom domain (or runtime override)
+    // 1) same-origin first (tasko.alwaysdata.net when proxied in RF mobile, or taskonet direct)
+    push(window.location && window.location.origin);
+    // 2) Alwaysdata RF fallback/proxy primary
+    push(typeof ALWAYS_DATA_API !== "undefined" ? ALWAYS_DATA_API : "https://tasko.alwaysdata.net");
+    // 3) custom/worker domains
     push(window.__TASKO_CUSTOM_API_DOMAIN__ || cfg.customApiDomain || cfg.CUSTOM_API_DOMAIN || window.CUSTOM_API_DOMAIN || CUSTOM_API_DOMAIN);
     push("https://taskonet.dpdns.org");
-    // 2) Alwaysdata RF fallback proxy
-    push(typeof ALWAYS_DATA_API !== "undefined" ? ALWAYS_DATA_API : "https://tasko.alwaysdata.net");
-    // 3) workers.dev direct
     push(WORKER_BASE);
     // 4) static fallback via jsdelivr (only for GET-mappable static resources; POST will fail over to previous)
     push(JSDELIVR_STATIC_BASE);

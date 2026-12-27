@@ -403,7 +403,7 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     reserveUrl = getReserveSubUrl(subId);
   } catch {}
   // Primary subscription URL for RF: GitHub Pages (jsDelivr remains reserve mirror).
-  const webUrl = primaryUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskonet.dpdns.org/";
+  const webUrl = primaryUrl || env.BOT_SITE_URL || "https://tasko.alwaysdata.net/";
   const lines: string[] = [
     "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
     "#profile-description: " + b64MetaUtf8("Адаптивная маскировка · Автовыбор лучшего сервера"),
@@ -4413,7 +4413,7 @@ const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   supportUrl: "https://t.me/taskovpn_help",
   channelUrl: "https://t.me/taskovpn_official",
   channelId: "@taskovpn_official",
-  webappUrl: "https://taskonet.dpdns.org/webapp/",
+  webappUrl: "https://tasko.alwaysdata.net/webapp/",
   siteUrl: "https://taskonet.dpdns.org/",
   botUsername: "taskovpnbot",
   featureFlags: {
@@ -4921,7 +4921,7 @@ async function verifyMiniAppSig(env: Env, userId: string, sig: string): Promise<
 }
 
 async function signedMiniAppUrl(env: Env, userId: string): Promise<string> {
-  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://taskonet.dpdns.org/webapp/").trim();
+  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://tasko.alwaysdata.net/webapp/").trim();
   const uid = String(userId || "").trim();
   if (!uid) return base;
   const sig = await miniAppSig(env, uid);
@@ -6084,8 +6084,9 @@ async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Respo
   }
 }
 
-const TG_WEBAPP_URL = "https://taskonet.dpdns.org/webapp/";
-const TG_SITE_URL = "https://taskonet.dpdns.org/";
+const TG_WEBAPP_URL = "https://tasko.alwaysdata.net/webapp/";
+const TG_SITE_URL = "https://tasko.alwaysdata.net/";
+const TG_SITE_URL_RESERVE = "https://taskonet.dpdns.org/";
 const TG_SUPPORT_URL = "https://t.me/taskovpn_help";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
 
@@ -7032,7 +7033,7 @@ async function sendExpiryReminders(env: Env): Promise<void> {
     },
   ];
 
-  const webAppUrl = String(env.TG_WEBAPP_URL || env.BOT_SITE_URL || "https://taskonet.dpdns.org/webapp/").trim();
+  const webAppUrl = String(env.TG_WEBAPP_URL || env.BOT_SITE_URL || "https://tasko.alwaysdata.net/webapp/").trim();
   for (const w of windows) {
     let rows: any = { results: [] };
     try {
@@ -7536,10 +7537,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
                 const created = await tgCreateTaskoPay(env, planId, parseInt(uid,10) || 0, "crypto", 0, "", "snapex" as any);
                 url = created?.url || null;
               } else if (method === "cryptopay") {
-                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskonet.dpdns.org").trim() } as any);
+                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://tasko.alwaysdata.net").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               } else if (method === "xrocket") {
-                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskonet.dpdns.org").trim() } as any);
+                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://tasko.alwaysdata.net").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               }
             } catch {}

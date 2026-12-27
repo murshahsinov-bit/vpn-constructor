@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_API_BASE = 'https://taskonet.dpdns.org';
+  const DEFAULT_API_BASE = (window.location && /^https?:/i.test(window.location.origin) ? window.location.origin : 'https://taskonet.dpdns.org');
   const TOKEN_KEY = 'tasko_admin_token';
   const API_BASE_KEY = 'tasko_admin_api_base';
   const $ = (s) => document.querySelector(s);

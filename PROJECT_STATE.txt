@@ -967,3 +967,10 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - Checks: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 99 passed; python scripts/check_text_hygiene.py OK; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK (+ ru_native/tasko_pay/tasks_ad_reward/payment_webhooks TS checks OK).
 - Deploy: npx wrangler deploy --config cloudflare/wrangler.toml => taskovpn-edge version f29dadaa-bea5-4e9f-ba2f-d85bfb99ec53 (https://taskovpn-edge.tabasaranbusinessman.workers.dev). Live checks: https://taskonet.dpdns.org/healthz => 200 {"status":"ok"...}; https://tasko.alwaysdata.net/api/v1/feed?token=INVALID_TEST => 403 import-guard message (expected).
 - Safety: no secrets/tokens/UUIDs logged or committed; sub/ files untouched; 4 VIP m12 (3650d) licenses untouched.
+
+## 2026-12-27 (RF mobile: serve site/webapp via tasko.alwaysdata.net, no dpdns redirect)
+- alwaysdata/vless-ws.js: transparent proxy for site/API/static paths to CF Worker origin (API_PROXY_ORIGIN default taskonet) while keeping /health,/stats,/ws,/ws2 local. Rewrites upstream Location redirects away from taskonet/pages.dev/workers.dev to alwaysdata same-origin so RF mobile browser sees only tasko.alwaysdata.net.
+- cloudflare/worker.ts + cloudflare/wrangler.toml: BOT_SITE_URL/TG_WEBAPP_URL primary set to https://tasko.alwaysdata.net/ and /webapp/ (taskonet kept as reserve mirror/fallback in code paths where applicable).
+- site/app.js, site/webapp/app.js, site/admin/admin.js: same-origin API base preferred first (RF mobile on alwaysdata).
+- Checks: tsc --noEmit OK; pytest 99 passed; text hygiene OK. Worker deployed taskovpn-edge version f772d32b-5bf2-47a9-a66c-97bc417e879b.
+- Pending verification: push main (alwaysdata auto-pull) then ADB phone (9b010059305331323800b48455645c) mobile-network/no-VPN check of https://tasko.alwaysdata.net/ and Telegram Mini App.

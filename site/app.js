@@ -12,12 +12,12 @@
   var BOT_URL = 'https://t.me/taskovpnbot';
   var API_BASE = window.location.origin;
   var API_FALLBACK_BASES = [
+    window.location.origin,
+    'https://tasko.alwaysdata.net',
     CUSTOM_API_DOMAIN,
     'https://taskonet.dpdns.org',
-    'https://tasko.alwaysdata.net',
-    "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
-    window.location.origin
-  ].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    "https://taskovpn-edge.tabasaranbusinessman.workers.dev"
+  ].filter(function (v, i, a) { return v && /^https?:/i.test(v) && a.indexOf(v) === i; });
 var params = new URLSearchParams(window.location.search);
   var siteAuth = params.get('auth') || '';
 
