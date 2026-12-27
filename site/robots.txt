@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://murshahsinov-bit.github.io/vpn-constructor/site/sitemap.xml
+Sitemap: https://taskonet.dpdns.org/sitemap.xml

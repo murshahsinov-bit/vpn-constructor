@@ -403,7 +403,7 @@ async function buildSubMetaLines(env: Env, token: string): Promise<string[]> {
     reserveUrl = getReserveSubUrl(subId);
   } catch {}
   // Primary subscription URL for RF: GitHub Pages (jsDelivr remains reserve mirror).
-  const webUrl = primaryUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
+  const webUrl = primaryUrl || env.PUBLIC_BASE_URL || env.SUBSCRIPTION_BASE_URL || "https://taskonet.dpdns.org/";
   const lines: string[] = [
     "#profile-title: " + b64MetaUtf8("⚡ TASKO VPN · GhostStream"),
     "#profile-description: " + b64MetaUtf8("Адаптивная маскировка · Автовыбор лучшего сервера"),
@@ -1370,7 +1370,7 @@ function isIncyClient(req: Request): boolean {
 // Everything else (browsers, third-party clients) receives a short friendly explanation instead of the config.
 export const SUB_IMPORT_RESTRICTED_TEXT =
   "Импорт этой подписки поддерживается только в официальных приложениях TASKO VPN (Android) и INCY (iOS).\n" +
-  "Скачать приложение: https://murshahsinov-bit.github.io/vpn-constructor/site/#download\n";
+  "Скачать приложение: https://taskonet.dpdns.org/#download\n";
 
 const OFFICIAL_SUB_UA_MARKERS = ["incy", "taskovpn", "shieldvpn", "tasko/", "v2rayng"];
 
@@ -2989,7 +2989,7 @@ async function getTelegramWebhookInfo(env: Env): Promise<any> {
 }
 
 function resolveWebhookFailoverOrigin(env: Env, currentOrigin: string): string {
-  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim().replace(/\/+$/, "");
+  const explicit = String((env as any).WEBHOOK_FALLBACK_ORIGIN || (env as any).PAGES_ORIGIN || "https://taskonet.dpdns.org").trim().replace(/\/+$/, "");
   const primary = String((env as any).WEBHOOK_PRIMARY_ORIGIN || currentOrigin || "").trim().replace(/\/+$/, "");
   // If we are already on fallback, keep it; otherwise prefer explicit pages.dev fallback.
   if (currentOrigin.replace(/\/+$/, "") === explicit) return explicit;
@@ -4348,8 +4348,8 @@ const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   supportUrl: "https://t.me/taskovpn_help",
   channelUrl: "https://t.me/taskovpn_official",
   channelId: "@taskovpn_official",
-  webappUrl: "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/",
-  siteUrl: "https://murshahsinov-bit.github.io/vpn-constructor/site/",
+  webappUrl: "https://taskonet.dpdns.org/webapp/",
+  siteUrl: "https://taskonet.dpdns.org/",
   botUsername: "taskovpnbot",
   featureFlags: {
     trialEnabled: true,
@@ -4856,7 +4856,7 @@ async function verifyMiniAppSig(env: Env, userId: string, sig: string): Promise<
 }
 
 async function signedMiniAppUrl(env: Env, userId: string): Promise<string> {
-  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/").trim();
+  const base = String((env as any).TG_WEBAPP_URL || TG_WEBAPP_URL || "https://taskonet.dpdns.org/webapp/").trim();
   const uid = String(userId || "").trim();
   if (!uid) return base;
   const sig = await miniAppSig(env, uid);
@@ -6019,8 +6019,8 @@ async function handleWebappCryptobotCheck(req: Request, env: Env): Promise<Respo
   }
 }
 
-const TG_WEBAPP_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/";
-const TG_SITE_URL = "https://murshahsinov-bit.github.io/vpn-constructor/site/";
+const TG_WEBAPP_URL = "https://taskonet.dpdns.org/webapp/";
+const TG_SITE_URL = "https://taskonet.dpdns.org/";
 const TG_SUPPORT_URL = "https://t.me/taskovpn_help";
 const TG_BOT_URL = "https://t.me/taskovpnbot";
 
@@ -6967,7 +6967,7 @@ async function sendExpiryReminders(env: Env): Promise<void> {
     },
   ];
 
-  const webAppUrl = String(env.TG_WEBAPP_URL || env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/webapp/").trim();
+  const webAppUrl = String(env.TG_WEBAPP_URL || env.BOT_SITE_URL || "https://taskonet.dpdns.org/webapp/").trim();
   for (const w of windows) {
     let rows: any = { results: [] };
     try {
@@ -7471,10 +7471,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
                 const created = await tgCreateTaskoPay(env, planId, parseInt(uid,10) || 0, "crypto", 0, "", "snapex" as any);
                 url = created?.url || null;
               } else if (method === "cryptopay") {
-                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim() } as any);
+                const inv = await createCryptoPayInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskonet.dpdns.org").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               } else if (method === "xrocket") {
-                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site").trim() } as any);
+                const inv = await createXrocketInvoice(env, { plan: plan as any, planId, amountRub: plan.price_rub, userId: uid, orderId: `tg|${planId}|${uid}|${Date.now()}`, description: `TASKO VPN - ${plan.title}`, origin: (env.BOT_SITE_URL || "https://taskonet.dpdns.org").trim() } as any);
                 url = (inv as any)?.paymentUrl || (inv as any)?.url || null;
               }
             } catch {}
@@ -7755,6 +7755,102 @@ async function warmDynamicPools(env: Env): Promise<void> {
   }
 }
 
+const WORKER_SITE_ORIGINS = [
+  { base: "https://taskovpn-sub.pages.dev", prefix: "" }, // Cloudflare Pages (same network)
+  { base: "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main", prefix: "/site" }, // raw GitHub
+  { base: "https://murshahsinov-bit.github.io/vpn-constructor", prefix: "/site" }, // GitHub Pages
+];
+const WORKER_SITE_ASSET_RE = /\.(?:js|css|json|png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest|map|woff2?|ttf)$/i;
+
+function resolveSiteAssetPathForWorker(pathname: string): string | null {
+  let p = pathname || "/";
+  if (p === "/" || p === "/index.html") return "/index.html";
+  if (p === "/webapp" || p === "/webapp/") return "/webapp/index.html";
+  if (p === "/admin" || p === "/admin/") return "/admin/index.html";
+  if (p.startsWith("/webapp/") || p.startsWith("/admin/") || p.startsWith("/vendor/") || p.startsWith("/assets/") || p.startsWith("/portal/") || p.startsWith("/banners/") || p.startsWith("/functions/")) {
+    return p;
+  }
+  if (WORKER_SITE_ASSET_RE.test(p) || p === "/terms.html" || p === "/google45bbfa2ceee5bbd5.html" || p === "/obtainium-taskovpn.json" || p === "/sitemap.xml" || p === "/robots.txt") {
+    return p;
+  }
+  return null;
+}
+
+function siteContentTypeForWorker(path: string): string {
+  const p = path.toLowerCase();
+  if (p.endsWith(".html")) return "text/html; charset=utf-8";
+  if (p.endsWith(".js")) return "application/javascript; charset=utf-8";
+  if (p.endsWith(".css")) return "text/css; charset=utf-8";
+  if (p.endsWith(".json") || p.endsWith(".webmanifest")) return "application/json; charset=utf-8";
+  if (p.endsWith(".svg")) return "image/svg+xml";
+  if (p.endsWith(".png")) return "image/png";
+  if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+  if (p.endsWith(".webp")) return "image/webp";
+  if (p.endsWith(".ico")) return "image/x-icon";
+  if (p.endsWith(".xml")) return "application/xml; charset=utf-8";
+  if (p.endsWith(".txt")) return "text/plain; charset=utf-8";
+  if (p.endsWith(".map")) return "application/json; charset=utf-8";
+  if (p.endsWith(".woff2")) return "font/woff2";
+  if (p.endsWith(".woff")) return "font/woff";
+  if (p.endsWith(".ttf")) return "font/ttf";
+  return "application/octet-stream";
+}
+
+async function fetchWorkerSiteOrigin(url: string, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, {
+      signal: controller.signal,
+      headers: { "user-agent": "taskovpn-edge-static/1.0" },
+      redirect: "follow",
+    } as any);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function serveSiteStaticForWorker(req: Request, assetPath: string): Promise<Response | null> {
+  const cache = getCache();
+  const cacheKey = new Request("https://taskonet.dpdns.org" + assetPath, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const h = new Headers(hit.headers);
+      h.set("x-cache", "HIT");
+      h.set("access-control-allow-origin", "*");
+      if (req.method === "HEAD") return new Response(null, { status: hit.status, headers: h });
+      return new Response(hit.body, { status: hit.status, headers: h });
+    }
+  }
+  let upstream: Response | null = null;
+  for (const origin of WORKER_SITE_ORIGINS) {
+    try {
+      const url = origin.base + origin.prefix + assetPath;
+      const resp = await Promise.race([
+        fetchWorkerSiteOrigin(url, 2000),
+        new Promise<Response>((_, rej) => setTimeout(() => rej(new Error("timeout")), 2100)),
+      ]);
+      if (resp.ok) { upstream = resp; break; }
+    } catch {}
+  }
+  if (!upstream) return null;
+  const body = await Promise.race([
+    upstream.arrayBuffer(),
+    new Promise<ArrayBuffer>((_, rej) => setTimeout(() => rej(new Error("body-timeout")), 2000)),
+  ]);
+  const headers = new Headers();
+  headers.set("content-type", siteContentTypeForWorker(assetPath));
+  headers.set("cache-control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+  headers.set("x-cache", "MISS");
+  headers.set("access-control-allow-origin", "*");
+  headers.set("x-content-type-options", "nosniff");
+  const resp = new Response(body, { status: 200, headers });
+  if (cache) { try { await cache.put(cacheKey, resp.clone()); } catch {} }
+  if (req.method === "HEAD") return new Response(null, { status: 200, headers });
+  return resp;
+}
+
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(warmDynamicPools(env));
@@ -7777,6 +7873,16 @@ export default {
         ? ("/sub/" + path.slice((feedAliasPrefix + "/").length))
         : (isFeedAliasRoot ? "/sub/__querytoken__" : path);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+
+    // Direct static site serving on taskonet.dpdns.org (no redirects to pages.dev/github.io)
+    if (req.method === "GET" || req.method === "HEAD") {
+      const _siteAsset = resolveSiteAssetPathForWorker(path);
+      const _isApiLike = path.startsWith("/api/") || path.startsWith("/sub/") || path.startsWith("/telegram/") || path.startsWith("/webhook/") || path.startsWith("/download/") || path === "/healthz" || path.startsWith("/c/") || path.startsWith("/bot");
+      if (_siteAsset && !_isApiLike) {
+        const _staticResp = await serveSiteStaticForWorker(req, _siteAsset);
+        if (_staticResp) return _staticResp;
+      }
+    }
 
     try {
       if (path === "/healthz") return handleHealth(req, env);
@@ -8207,7 +8313,7 @@ export default {
           headers["profile-title"] = b64u("⛔ Срок закончился · @taskovpnbot");
           headers["profile-update-interval"] = "1";
           headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpnbot";
-          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
+          headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/";
           headers["announce"] = b64u(expiredMsg);
           headers["subscription-userinfo"] = `upload=0; download=0; total=0; expire=${auth.payload?.exp || 0}`;
           const resp = new Response(expiredBody, { status: 200, headers });
@@ -8237,7 +8343,7 @@ export default {
         headers["profile-title"] = b64u("TASKO VPN");
         headers["profile-update-interval"] = "1";
         headers["support-url"] = env.SUPPORT_URL || "https://t.me/taskovpn_help";
-        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/";
+        headers["profile-web-page-url"] = env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/";
         headers["announce"] = b64u("TASKO VPN: подписка обновляется автоматически каждый час.");
         headers["subscription-userinfo"] = `upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`;
 
@@ -8248,7 +8354,7 @@ export default {
             "#profile-update-interval: 1",
             `#subscription-userinfo: upload=0; download=0; total=1099511627776; expire=${auth.payload?.exp || 0}`,
             "#support-url: " + (env.SUPPORT_URL || "https://t.me/taskovpn_help"),
-            "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://murshahsinov-bit.github.io/vpn-constructor/site/"),
+            "#profile-web-page-url: " + (env.PUBLIC_BASE_URL || "https://taskonet.dpdns.org/"),
           ].join("\n");
           const feedWithProfile = profileLines + "\n" + feed;
           body = tasko ? withTaskoMetadata(feedWithProfile, selfCanonical) : feedWithProfile;

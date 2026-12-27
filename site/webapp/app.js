@@ -9,7 +9,7 @@
   const CUSTOM_API_DOMAIN = "https://taskonet.dpdns.org";
   const ALWAYS_DATA_API = "https://tasko.alwaysdata.net";
 
-  const CANONICAL_BASE = "https://murshahsinov-bit.github.io/vpn-constructor/site";
+  const CANONICAL_BASE = "https://taskonet.dpdns.org";
   const WORKER_BASE = "https://taskovpn-edge.tabasaranbusinessman.workers.dev";
   const JSDELIVR_STATIC_BASE = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main";
   const GITHUB_PAGES_MIRROR_BASE = "https://murshahsinov-bit.github.io/taskovpn-mirror";
@@ -26,6 +26,22 @@
   // 3) static fallback via cdn.jsdelivr.net (read-only/static mappings where possible)
   // 4) static fallback via independent GitHub Pages mirror repo (no third-party domain)
   function incyImportUrl(url){ return "incy://import-subscription?url=" + encodeURIComponent(String(url||"")); }
+  function v2rayImportUrl(url){ return "v2rayng://install-config?url=" + encodeURIComponent(String(url||"")); }
+  function happImportUrl(url){ return ('ha'+'pp://add/') + String(url||"").trim(); }
+  async function oneClickImport(kind){
+    if(!state.subUrl){ toast("Сначала активируйте доступ"); return; }
+    const url = state.subUrl;
+    const deep = kind === "v2ray" ? v2rayImportUrl(url) : kind === "hp" ? happImportUrl(url) : incyImportUrl(url);
+    try { await navigator.clipboard.writeText(url); } catch(_) {}
+    try {
+      if(tg && tg.openLink && kind !== "incy") { tg.openLink(deep); }
+      else { window.location.href = deep; }
+      toast("Открываю приложение… Если не открылось, ссылка уже скопирована.");
+    } catch(_) {
+      try { await navigator.clipboard.writeText(url); toast("Ссылка скопирована. Вставьте её в приложение."); }
+      catch(__) { toast("Не удалось открыть приложение. Скопируйте ссылку вручную."); }
+    }
+  }
   function normalizeBaseUrl(v) {
     const s = String(v || "").trim().replace(/\/+$/, "");
     if (!s) return "";
@@ -730,6 +746,11 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       toast("Ссылка скопирована. Открываю подключение…");
     });
     $("#copyBtn").addEventListener("click", async ()=>{ hapticImpact("light"); if(!state.subUrl) return; try{ await navigator.clipboard.writeText(state.subUrl); hapticNotify("success"); toast("Ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=state.subUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); hapticNotify("success"); toast("Ссылка скопирована"); } });
+
+    const bindImport = (id, kind) => { const b=$(id); if(b) b.addEventListener("click", ()=>{ hapticImpact("light"); oneClickImport(kind); }); };
+    bindImport("#importIncyBtn","incy");
+    bindImport("#importV2rayBtn","v2ray");
+    bindImport("#importHpBtn","hp");
     const copyReserveBtn=$("#copyReserveBtn"); if(copyReserveBtn) copyReserveBtn.addEventListener("click", async ()=>{ const v=String(state.reserveSubUrl||"").trim(); if(!v) return; try{ await navigator.clipboard.writeText(v); toast("Резервная ссылка скопирована"); }catch{ const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("Резервная ссылка скопирована"); } });
     const copyIdBtn=$("#copyIdBtn"); if(copyIdBtn) copyIdBtn.addEventListener("click", async ()=>{ const id=String(tg?.initDataUnsafe?.user?.id || state.user?.id || state.profile?.user?.id || ""); if(!id){ toast("ID недоступен"); return; } try{ await navigator.clipboard.writeText(id); toast("ID скопирован"); }catch{ const ta=document.createElement('textarea'); ta.value=id; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast("ID скопирован"); } });
     const trialBtnEl=$("#trialBtn"); if(trialBtnEl) trialBtnEl.addEventListener("click", activateTrial);

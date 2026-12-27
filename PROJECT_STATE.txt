@@ -948,3 +948,11 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - Code fix: cloudflare/src/dynamic_pools.ts import changed to "./seed_nodes.ts" (extension) so node --experimental-strip-types stage2 check works in CI.
 - Checks: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 99 passed; python scripts/check_text_hygiene.py OK; node --experimental-strip-types tests/cf_worker_stage2_check.ts OK.
 - Pending this session: deploy worker/pages and push main (per task), if approved by flow.
+
+## 2026-12-27 (taskonet direct static serving + 3 UX/perf fixes, deployed)
+- Cloudflare Worker (src/index.ts + worker.ts): direct static serving/proxy for site on taskonet.dpdns.org (/, /webapp/, /admin/, static assets) via caches.default with origin fallback (Pages then raw.githubusercontent then GitHub Pages), AbortSignal+race timeout 2000ms, no redirects to pages.dev/github.io. /healthz remains worker JSON.
+- Links/vars: BOT_SITE_URL/TG_WEBAPP_URL/SITE links switched to https://taskonet.dpdns.org (/webapp/) in cloudflare/worker.ts, cloudflare/wrangler.toml, site/index.html, site/terms.html, site/robots.txt, site/sitemap.xml, site/webapp app files.
+- Site UX: status block loads https://taskonet.dpdns.org/api/public/config (no eternal loading indicator) + existing status fallback; /site?token=... auto-fills and auto-loads cabinet via /api/site/session. One-click deep-link import buttons (incy://, v2rayng://, ha+pp:// scheme) with clipboard fallback on site and webapp.
+- harvest_fast_reality.py: drop nodes with handshake/latency >450ms; sort strictly by min latency.
+- Checks: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 99 passed; python scripts/check_text_hygiene.py OK; node --check site/app.js && node --check site/webapp/app.js OK.
+- Deploy: worker taskovpn-edge version 4db3c0ed-6e89-43ac-adbe-8d3bdb77f1b5; pages taskovpn-sub https://b4d16dba.taskovpn-sub.pages.dev. Verified: taskonet.dpdns.org/ => 200, /healthz => 200, /webapp/ => 200, /admin/ => 200, /app.js => 200.

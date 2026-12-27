@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#090D16">
   <title>TASKO VPN — защищённое соединение и стабильный доступ в сеть</title>
   <meta name="description" content="TASKO VPN — защищённое соединение, шифрование трафика и интеллектуальная маршрутизация. Пробный период 3 дня.">
-  <link rel="canonical" href="https://murshahsinov-bit.github.io/vpn-constructor/site/">
+  <link rel="canonical" href="https://taskonet.dpdns.org/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TASKO VPN">
   <meta property="og:title" content="TASKO VPN — защищённое соединение и стабильный доступ в сеть">
   <meta property="og:description" content="Защищённое соединение, шифрование трафика и интеллектуальная маршрутизация.">
-  <meta property="og:url" content="https://murshahsinov-bit.github.io/vpn-constructor/site/">
-  <meta property="og:image" content="https://murshahsinov-bit.github.io/vpn-constructor/site/og.png">
+  <meta property="og:url" content="https://taskonet.dpdns.org/">
+  <meta property="og:image" content="https://taskonet.dpdns.org/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <script type="application/ld+json">
@@ -25,16 +25,16 @@
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Android, iOS",
         "description": "Коммерческий VPN-сервис с автоматическим выбором узла по задержке и единым личным кабинетом.",
-        "url": "https://murshahsinov-bit.github.io/vpn-constructor/site/",
-        "image": "https://murshahsinov-bit.github.io/vpn-constructor/site/og.png"
+        "url": "https://taskonet.dpdns.org/",
+        "image": "https://taskonet.dpdns.org/og.png"
       },
       {
         "@type": "WebSite",
         "name": "TASKO VPN",
-        "url": "https://murshahsinov-bit.github.io/vpn-constructor/site/",
+        "url": "https://taskonet.dpdns.org/",
         "potentialAction": {
           "@type": "SearchAction",
-          "target": "https://murshahsinov-bit.github.io/vpn-constructor/site/?q={search_term_string}",
+          "target": "https://taskonet.dpdns.org/?q={search_term_string}",
           "query-input": "required name=search_term_string"
         }
       }
@@ -251,7 +251,17 @@
         <pre id="guide-steps" class="guide__steps" aria-live="polite"></pre>
       </div>
     </div>
-    <p class="muted import-hint">Ссылка подписки отображается только в боте, мини-приложении или личном кабинете после активации пробного периода или оплаты.</p>
+    <div class="card" style="margin-top:16px;padding:16px;">
+      <h3 style="margin:0 0 8px 0;">Быстрый импорт в 1 клик</h3>
+      <p class="muted" style="margin:0 0 12px 0;">Если ссылка уже есть в личном кабинете, откройте её сразу в нужном приложении. Если приложение не открылось — ссылка скопируется в буфер обмена.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" id="site-import-incy" type="button">Открыть в INCY</button>
+        <button class="btn btn-secondary btn-sm" id="site-import-v2ray" type="button">Открыть в V2RayNG</button>
+        <button class="btn btn-secondary btn-sm" id="site-import-hp" type="button">Открыть в Ha&#112;p</button>
+      </div>
+      <p id="site-import-result" class="result" aria-live="polite"></p>
+    </div>
+        <p class="muted import-hint">Ссылка подписки отображается только в боте, мини-приложении или личном кабинете после активации пробного периода или оплаты.</p>
     <p id="import-result" class="result" aria-live="polite"></p>
   </section>
 

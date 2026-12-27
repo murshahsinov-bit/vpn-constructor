@@ -198,8 +198,18 @@ def main() -> int:
                 if r:
                     results.append(r)
 
-    # sort by latency (fastest first), prefer TLS-success
-    results.sort(key=lambda x: (0 if x.get("tls_ms") is not None else 1, float(x.get("latency_ms", 99999))))
+    # Drop slow servers: handshake/latency > 450 ms, then sort strictly by min ping.
+    filtered: list[dict] = []
+    for x in results:
+        hs = x.get("tls_ms")
+        latency = float(x.get("latency_ms", 99999))
+        handshake = float(hs) if hs is not None else latency
+        if handshake > 450:
+            continue
+        x["handshake_ms"] = round(handshake, 1)
+        filtered.append(x)
+    results = filtered
+    results.sort(key=lambda x: (float(x.get("latency_ms", 99999)), float(x.get("handshake_ms", 99999))))
     top = results[:TOP_N]
 
     out = {

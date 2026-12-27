@@ -29,6 +29,130 @@ async function isolated(
   }
 }
 
+const SITE_ORIGINS = [
+  { base: "https://taskovpn-sub.pages.dev", prefix: "" }, // Cloudflare Pages (same network)
+  { base: "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main", prefix: "/site" }, // raw GitHub
+  { base: "https://murshahsinov-bit.github.io/vpn-constructor", prefix: "/site" }, // GitHub Pages
+];
+const SITE_ASSET_RE = /\.(?:js|css|json|png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest|map|woff2?|ttf)$/i;
+
+function resolveSiteAssetPath(pathname: string): string | null {
+  let p = pathname || "/";
+  if (p === "/" || p === "/index.html") return "/index.html";
+  if (p === "/webapp" || p === "/webapp/") return "/webapp/index.html";
+  if (p === "/admin" || p === "/admin/") return "/admin/index.html";
+  // Direct paths
+  if (p.startsWith("/webapp/") || p.startsWith("/admin/") || p.startsWith("/vendor/") || p.startsWith("/assets/") || p.startsWith("/portal/") || p.startsWith("/banners/") || p.startsWith("/functions/")) {
+    return p;
+  }
+  // Top-level static files from site/
+  if (SITE_ASSET_RE.test(p) || p === "/terms.html" || p === "/google45bbfa2ceee5bbd5.html" || p === "/obtainium-taskovpn.json" || p === "/sitemap.xml" || p === "/robots.txt") {
+    return p;
+  }
+  return null;
+}
+
+function siteContentType(path: string): string {
+  const p = path.toLowerCase();
+  if (p.endsWith(".html")) return "text/html; charset=utf-8";
+  if (p.endsWith(".js")) return "application/javascript; charset=utf-8";
+  if (p.endsWith(".css")) return "text/css; charset=utf-8";
+  if (p.endsWith(".json") || p.endsWith(".webmanifest")) return "application/json; charset=utf-8";
+  if (p.endsWith(".svg")) return "image/svg+xml";
+  if (p.endsWith(".png")) return "image/png";
+  if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+  if (p.endsWith(".webp")) return "image/webp";
+  if (p.endsWith(".ico")) return "image/x-icon";
+  if (p.endsWith(".xml")) return "application/xml; charset=utf-8";
+  if (p.endsWith(".txt")) return "text/plain; charset=utf-8";
+  if (p.endsWith(".map")) return "application/json; charset=utf-8";
+  if (p.endsWith(".woff2")) return "font/woff2";
+  if (p.endsWith(".woff")) return "font/woff";
+  if (p.endsWith(".ttf")) return "font/ttf";
+  return "application/octet-stream";
+}
+
+async function fetchWithHardTimeout(url: string, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, {
+      signal: controller.signal,
+      headers: { "user-agent": "taskovpn-edge-static/1.0" },
+      redirect: "follow",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchSiteOrigin(assetPath: string): Promise<Response | null> {
+  for (const origin of SITE_ORIGINS) {
+    try {
+      const url = origin.base + origin.prefix + assetPath;
+      const resp = await Promise.race([
+        fetchWithHardTimeout(url, 2000),
+        new Promise<Response>((_, rej) => setTimeout(() => rej(new Error("timeout")), 2100)),
+      ]);
+      if (resp.ok) return resp;
+    } catch (_) {
+      // try next origin
+    }
+  }
+  return null;
+}
+
+async function serveSiteStatic(req: Request): Promise<Response | null> {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const url = new URL(req.url);
+  const assetPath = resolveSiteAssetPath(url.pathname);
+  if (!assetPath) return null;
+
+  const cache = (globalThis as any).caches?.default;
+  const cacheKey = new Request("https://taskonet.dpdns.org" + assetPath, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const h = new Headers(hit.headers);
+      h.set("x-cache", "HIT");
+      h.set("access-control-allow-origin", "*");
+      if (req.method === "HEAD") return new Response(null, { status: hit.status, headers: h });
+      return new Response(hit.body, { status: hit.status, headers: h });
+    }
+  }
+
+  const upstream = await fetchSiteOrigin(assetPath);
+  if (!upstream) return null;
+  const body = await Promise.race([
+    upstream.arrayBuffer(),
+    new Promise<ArrayBuffer>((_, rej) => setTimeout(() => rej(new Error("body-timeout")), 2000)),
+  ]);
+  const headers = new Headers();
+  headers.set("content-type", siteContentType(assetPath));
+  headers.set("cache-control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+  headers.set("x-cache", "MISS");
+  headers.set("access-control-allow-origin", "*");
+  headers.set("x-content-type-options", "nosniff");
+  const resp = new Response(body, { status: 200, headers });
+  if (cache) {
+    try { await cache.put(cacheKey, resp.clone()); } catch (_) { /* no-op */ }
+  }
+  if (req.method === "HEAD") return new Response(null, { status: 200, headers });
+  return resp;
+}
+
+// Direct static site serving on taskonet (no redirects to pages.dev/github.io)
+app.use("*", async (c, next) => {
+  const p = new URL(c.req.url).pathname;
+  // Never intercept API/sub/webhook/telegram/download/healthz/control routes
+  if (p.startsWith("/api/") || p.startsWith("/sub/") || p.startsWith("/telegram/") || p.startsWith("/webhook/") || p.startsWith("/download/") || p === "/healthz" || p.startsWith("/bot") ) {
+    return next();
+  }
+  const staticResp = await serveSiteStatic(c.req.raw);
+  if (staticResp) return staticResp;
+  return next();
+});
+
 // Health / static / public web endpoints
 app.route("/", webappApp);
 
