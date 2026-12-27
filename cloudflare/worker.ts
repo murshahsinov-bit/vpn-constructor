@@ -6266,8 +6266,9 @@ function tgBannerUrl(name: string): string {
 }
 
 function tgMenuMediaUrl(name: string): string {
-  const base = "https://tasko.alwaysdata.net";
-  return `${base}/assets/bot/${name}?v=1`;
+  // Telegram servers fetch media server-side; taskonet is reachable for Telegram (alwaysdata may be stale/not restarted).
+  const base = "https://taskonet.dpdns.org";
+  return `${base}/assets/bot/${name}?v=2`;
 }
 
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {
