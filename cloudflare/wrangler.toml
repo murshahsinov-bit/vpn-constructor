@@ -18,7 +18,7 @@ PUBLIC_BASE_URL = "https://taskonet.dpdns.org"
 BOT_SITE_URL = "https://tasko.alwaysdata.net/"
 SUBSCRIPTION_BASE_URL = "https://taskonet.dpdns.org"
 TG_WEBAPP_URL = "https://tasko.alwaysdata.net/webapp/"
-SUPPORT_URL = "https://t.me/taskovpn_help"
+SUPPORT_URL = "https://t.me/shakhsinovvv"
 # Monetization / ads (set real values via `wrangler secret put ...` or dashboard)
 # GRAMADS_TOKEN = ""
 # SUBGRAM_API_KEY = ""

@@ -17,7 +17,7 @@ def test_bot_faq_reply_button_and_callback_present():
     assert "Как подключиться" in t
     assert "Скачать клиент" in t
     assert "ИИ-помощник" in t
-    assert "Поддержка @taskovpn_help" in t or "TG_SUPPORT_URL" in t
+    assert "Поддержка @shakhsinovvv" in t or "TG_SUPPORT_URL" in t
     # Docs button removed from FAQ
     assert 'callback_data: "docs"' not in t.split("function tgFaqKeyboard")[1].split("function tgIsSubscribed")[0]
     assert 'data === "docs"' not in t
@@ -27,7 +27,7 @@ def test_bot_faq_reply_button_and_callback_present():
 def test_ai_offtopic_guard_present():
     t = Path("cloudflare/worker.ts").read_text(encoding="utf-8")
     ai = Path("cloudflare/src/ai.ts").read_text(encoding="utf-8")
-    refusal = "Я отвечаю только на вопросы по настройке, подключению и тарифам TASKO VPN. Если нужна помощь с сервисом — задайте вопрос по теме или напишите в поддержку @taskovpn_help."
+    refusal = "Я отвечаю только на вопросы по настройке, подключению и тарифам TASKO VPN. Если нужна помощь с сервисом — задайте вопрос по теме или напишите в поддержку @shakhsinovvv."
     assert refusal in t
     assert refusal in ai
     assert "isOfftopicAiRequest" in t

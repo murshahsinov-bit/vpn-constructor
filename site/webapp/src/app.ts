@@ -516,9 +516,9 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const res = await api("/api/ai/ask", {method:"POST", body:{ initData: state.initData||"", message:q, question:q, tg_id:tgId, context:"webapp" }});
       const answer = String(res?.answer || res?.error || "Не удалось получить ответ. Попробуйте позже.");
       appendAiMsg("bot", answer);
-      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @taskovpn_help." : "Если вопрос срочный, напишите @taskovpn_help.";
+      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @shakhsinovvv." : "Если вопрос срочный, напишите @shakhsinovvv.";
     }catch(e){
-      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @taskovpn_help.");
+      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @shakhsinovvv.");
       if(hint) hint.textContent="Ошибка соединения.";
     }finally{
       if(btn) btn.disabled=false;

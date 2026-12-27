@@ -384,6 +384,60 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
   function renderProfile(){ const u = tg?.initDataUnsafe?.user || state.user || state.profile?.user || null; const name=[u?.first_name,u?.last_name].filter(Boolean).join(" ")||u?.username||"Пользователь"; const uname=u?.username?`@${u.username}`:"@user"; const id=u?.id?String(u.id):"—"; const an=$("#accountName"); if(an) an.textContent=name; const au=$("#accountUser"); if(au) au.textContent=uname; const ai=$("#accountId"); if(ai) ai.textContent=id; setUserLabel(u); const pill=$("#accountPill"); const lic=getActiveLicense(); if(pill){ if(lic){ const exp=Number(lic.expires_at||0); const active=!exp || exp>Math.floor(Date.now()/1000); pill.textContent=active?"Активна":"Истекла"; pill.className=`status-pill ${active?"ok":"warn"}`; } else { pill.textContent="Нет подписки"; pill.className="status-pill"; } } }
+
+  function getSubCheck(){
+    const c = state.profile?.subscription_check || null;
+    if (!c || typeof c !== 'object') return { ok:true, missing:[], required:[] };
+    return c;
+  }
+  function renderSubGate(){
+    const card = $("#subGateCard");
+    if (!card) return;
+    const check = getSubCheck();
+    const required = !check.ok;
+    card.style.display = required ? '' : 'none';
+    const missing = Array.isArray(check.missing) ? check.missing : [];
+    const req = Array.isArray(check.required) ? check.required : [];
+    const byKey = (k)=> (missing.find(x=>x.key===k) || req.find(x=>x.key===k) || null);
+    const ch = byKey('taskovpn_official') || {url:'https://t.me/taskovpn_official', title:'\u043a\u0430\u043d\u0430\u043b TASKO VPN'};
+    const chat = byKey('cifra_dvizh') || {url:'https://t.me/cifra_dvizh', title:'\u0447\u0430\u0442 \u0426\u0438\u0444\u0440\u043e\u0432\u043e\u0439 \u0414\u0432\u0438\u0436'};
+    const a1 = $("#subGateChannelBtn"); if (a1) a1.href = ch.url || 'https://t.me/taskovpn_official';
+    const a2 = $("#subGateChatBtn"); if (a2) a2.href = chat.url || 'https://t.me/cifra_dvizh';
+    const miss = $("#subGateMissing");
+    if (miss) miss.textContent = missing.length ? ('\u041d\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442: ' + missing.map(m=>m.title || m.chat).join(', ')) : '\u041f\u043e\u0434\u043f\u0438\u0448\u0438\u0442\u0435\u0441\u044c \u043d\u0430 \u043e\u0431\u0430 \u0440\u0435\u0441\u0443\u0440\u0441\u0430 \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443.';
+    const txt = $("#subGateText");
+    if (txt) txt.textContent = '\u0414\u043b\u044f \u0434\u043e\u0441\u0442\u0443\u043f\u0430 \u043a \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e\u043c\u0443 \u0441\u0435\u0440\u0432\u0438\u0441\u0443 \u043f\u043e\u0434\u043f\u0438\u0448\u0438\u0442\u0435\u0441\u044c \u043d\u0430 \u043a\u0430\u043d\u0430\u043b \u0438 \u0447\u0430\u0442, \u0437\u0430\u0442\u0435\u043c \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443\u00bb.';
+    const access = $("#accessBlock"); if (access && required) access.style.display = 'none';
+    const noAccess = $("#noAccessBlock"); if (noAccess && required) noAccess.style.display = 'none';
+  }
+  async function checkSubscriptionGate(force){
+    try{
+      const btn = $("#subGateCheckBtn");
+      if (btn) { btn.disabled = true; btn.textContent = '\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c...'; }
+      const prof = await api("/api/webapp/profile", {method:"POST", body:{initData:state.initData,start_param:state.startParam,u:state.u,sig:state.sig, force_check: !!force}, timeoutMs:8000});
+      if (prof && (prof.ok !== false)) {
+        state.profile = { ...(state.profile||{}), ...prof };
+        saveCache();
+      }
+      renderProfile(); renderStatus(); renderSubGate();
+      const check = getSubCheck();
+      if (check.ok) {
+        toast('\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0430');
+        const card=$("#subGateCard"); if(card) card.style.display='none';
+        const access=$("#accessBlock"); if(access) access.style.display='';
+        const noAccess=$("#noAccessBlock"); if(noAccess) noAccess.style.display='';
+      } else {
+        const missing = Array.isArray(check.missing) ? check.missing : [];
+        const names = missing.map(m=>m.title||m.chat).filter(Boolean).join(', ');
+        toast(names ? ('\u0415\u0449\u0451 \u043d\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u0430\u043d\u044b: ' + names) : '\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u043f\u043e\u043a\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430');
+      }
+    } catch(e) {
+      toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.');
+    } finally {
+      const btn = $("#subGateCheckBtn");
+      if (btn) { btn.disabled = false; btn.textContent = '\u2705 \u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443'; }
+    }
+  }
   function localUserFallback(){
     const u = tg?.initDataUnsafe?.user || null;
     if (!u) return null;
@@ -489,7 +543,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     const hasSigned = !!(state.u && state.sig);
     if(!state.initData && !hasSigned){
       if (local) { setUserLabel(local); } else { $("#userLabel").textContent="Откройте в Telegram"; }
-      renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
+      renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile(); renderSubGate();
       return;
     }
     try {
@@ -514,7 +568,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       console.warn("profile load failed", e);
       // keep local/cache fallback visible; server data unavailable
     }
-    renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile();
+    renderStatus(); renderPlans(); await updateConnectUI(); renderReferral(); renderProfile(); renderSubGate();
   }
   async function activateTrial(){
     const btn=$("#trialBtn") || $("#trialBtnInline");
@@ -725,6 +779,9 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     $$(".tab").forEach(b=>b.addEventListener("click",()=>{ hapticImpact("light"); setScreen(b.dataset.screen); }));
     $$(".seg").forEach(b=>b.addEventListener("click",()=>{ $$(".seg").forEach(x=>x.classList.remove("active")); b.classList.add("active"); state.device=b.dataset.device; if(state.token||getActiveLicense()?.license_key) updateConnectUI(); }));
     $("#refreshBtn").addEventListener("click", async ()=>{ toast("Обновляю..."); try{ await loadProfile(); }catch{ toast("Не удалось обновить"); } });
+
+    const subGateCheckBtn = $("#subGateCheckBtn");
+    if (subGateCheckBtn) subGateCheckBtn.addEventListener("click", ()=>{ checkSubscriptionGate(true).catch(()=>{}); });
     $("#connectBtn").addEventListener("click", async ()=>{
       hapticImpact("light");
       if(!state.subUrl){ setScreen("plans"); toast("Сначала оформите доступ"); return; }
@@ -982,9 +1039,9 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       const res = await api("/api/ai/ask", {method:"POST", body:{ initData: state.initData||"", message:q, question:q, tg_id:tgId, context:"webapp" }});
       const answer = String(res?.answer || res?.error || "Не удалось получить ответ. Попробуйте позже.");
       appendAiMsg("bot", answer);
-      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @taskovpn_help." : "Если вопрос срочный, напишите @taskovpn_help.";
+      if(hint) hint.textContent = res?.ok ? "Ответы носят справочный характер. По возвратам и сложным сбоям — @shakhsinovvv." : "Если вопрос срочный, напишите @shakhsinovvv.";
     }catch(e){
-      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @taskovpn_help.");
+      appendAiMsg("bot", "Не удалось связаться с помощником. Попробуйте позже или напишите @shakhsinovvv.");
       if(hint) hint.textContent="Ошибка соединения.";
     }finally{
       if(btn) btn.disabled=false;
@@ -1252,7 +1309,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       loadProfile().catch((e) => { console.error(e); const u = localUserFallback(); if(!u && !state.user) $("#userLabel").textContent="TASKO VPN"; });
     } catch(e) {
       console.error("init failed", e);
-      try { bindUI(); renderPlans(); renderStatus(); renderProfile(); renderReferral(); } catch(_) {}
+      try { bindUI(); renderPlans(); renderStatus(); renderProfile(); renderReferral(); renderSubGate(); } catch(_) {}
     }
   }
   init();

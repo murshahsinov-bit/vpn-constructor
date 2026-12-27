@@ -974,3 +974,13 @@ ode --experimental-strip-types tests/cf_worker_stage2_check.ts fails in this env
 - site/app.js, site/webapp/app.js, site/admin/admin.js: same-origin API base preferred first (RF mobile on alwaysdata).
 - Checks: tsc --noEmit OK; pytest 99 passed; text hygiene OK. Worker deployed taskovpn-edge version f772d32b-5bf2-47a9-a66c-97bc417e879b.
 - Pending verification: push main (alwaysdata auto-pull) then ADB phone (9b010059305331323800b48455645c) mobile-network/no-VPN check of https://tasko.alwaysdata.net/ and Telegram Mini App.
+
+## 2026-12-27 (Mandatory channel/chat subscription + support/contact + alwaysdata primary)
+- Bot (cloudflare/worker.ts): mandatory subscription gate for @taskovpn_official and @cifra_dvizh. getChatMember checks both resources; access-gating for /start and user actions/callbacks; callback `subcheck:verify` re-checks and shows alert/missing list; fail-open on Telegram API/network errors; positive result cached in bot_kv for 15 min (`subcheck:v1:<uid>`).
+- Webapp: /api/webapp/auth and /api/webapp/profile return subscription_check/subscription_required; site/webapp has subscription gate banner with channel/chat buttons + "????????? ????????" action.
+- Support contact replaced everywhere (@taskovpn_help -> @shakhsinovvv) incl. worker/ai.ts/site pages/webapp/wrangler SUPPORT_URL/tests.
+- Primary bot/site/miniapp links use https://tasko.alwaysdata.net/ + /webapp/ (taskonet reserve kept). alwaysdata/vless-ws.js proxies site/webapp/admin/static with Location rewrite.
+- Promo asset: promo_3d/AVATAR_CIFRA_DVIZH.png (1024x1024) generated for @cifra_dvizh.
+- Checks: cd cloudflare && npx tsc --noEmit OK; python -m pytest tests -q => 100 passed; python scripts/check_text_hygiene.py OK; node --check site/app.js webapp/app.js alwaysdata/vless-ws.js OK.
+- Deploy: worker taskovpn-edge 6b95d266-cc67-41dc-8475-c1ce3fa1f230; pages taskovpn-sub https://16e62cdf.taskovpn-sub.pages.dev.
+- Caution: ADB device 9b010059305331323800b48455645c was not connected during this session; alwaysdata process may need pull/restart to load pushed vless-ws.js.
