@@ -6266,9 +6266,9 @@ function tgBannerUrl(name: string): string {
 }
 
 function tgMenuMediaUrl(name: string): string {
-  // Telegram servers fetch media server-side; taskonet is reachable for Telegram (alwaysdata may be stale/not restarted).
-  const base = "https://taskonet.dpdns.org";
-  return `${base}/assets/bot/${name}?v=2`;
+  // Telegram servers fetch media server-side; use GitHub raw (globally reachable).
+  const base = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/site/assets/bot";
+  return `${base}/${name}?v=3`;
 }
 
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {
