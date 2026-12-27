@@ -7335,11 +7335,15 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
       const text = String(msg.text || "").trim();
       const from = msg.from || {};
       if (!chatId) return json(200, { ok: true });
-      // Group/supergroup: ignore ordinary messages. Only explicit bot-mentioned commands are allowed.
+      // Group/supergroup: ignore ordinary messages. Explicit bot-mentioned commands get a DM redirect only.
       if (chatType === "group" || chatType === "supergroup") {
         const mentionedCmd = /^\/[a-z0-9_]+@([A-Za-z0-9_]+)(?:\s|$)/.exec(text);
         const mentionedToBot = !!(mentionedCmd && String(mentionedCmd[1] || "").toLowerCase() === "taskovpnbot");
         if (!mentionedToBot) return json(200, { ok: true, ignored: "group_non_command" });
+        await tgSend(env, chatId, "\ud83d\udc4b \u0423\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043e\u043c \u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u043c\u0438 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043b\u0438\u0447\u043d\u044b\u0445 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f\u0445 \u0431\u043e\u0442\u0430.", {
+          reply_markup: { inline_keyboard: [[{ text: "\ud83d\ude80 \u041f\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u0431\u043e\u0442\u0430", url: "https://t.me/taskovpnbot?start=from_chat" }]] }
+        }).catch(() => null);
+        return json(200, { ok: true, ignored: "group_command_redirect" });
       }
       const webAppUrl = await signedMiniAppUrl(env, String(from?.id || chatId));
       const isStartCmd = text.startsWith("/start");
