@@ -6266,9 +6266,9 @@ function tgBannerUrl(name: string): string {
 }
 
 function tgMenuMediaUrl(name: string): string {
-  // Telegram servers fetch media server-side; use GitHub raw (globally reachable).
-  const base = "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/site/assets/bot";
-  return `${base}/${name}?v=3`;
+  // Telegram servers fetch media server-side; jsDelivr is stable/public and Telegram-friendly.
+  const base = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@d1345e13/site/assets/bot";
+  return `${base}/${name}?v=4`;
 }
 
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {
