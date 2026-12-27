@@ -3693,6 +3693,13 @@ async function handleAdminUsers(req: Request, env: Env): Promise<Response> {
   }
 }
 
+
+function maskToken(v: unknown): string {
+  const s = String(v ?? "");
+  if (!s) return "";
+  return s.length <= 8 ? "••••" : `${s.slice(0, 3)}••••${s.slice(-4)}`;
+}
+
 async function handleAdminLicenses(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   if (!requireAdminHeader(req, env)) return json(403, { error: "forbidden" }, origin);
