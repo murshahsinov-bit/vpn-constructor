@@ -148,6 +148,11 @@ async function main() {
       }
       const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
       assert.ok(primaryOb, "primary outbound exists");
+      assert.equal(primaryOb?.streamSettings?.sockopt?.dialerProxy, undefined, "primary gateway must stay native (no rescue dialerProxy)");
+      for (const ob of cfg.outbounds || []) {
+        const ws = ob?.streamSettings?.network === "ws" ? ob.streamSettings.wsSettings : null;
+        if (ws) assert.ok(ws.host, "wsSettings must set independent host for modern Xray");
+      }
       const primaryAddr = String(primaryOb?.settings?.vnext?.[0]?.address || primaryOb?.settings?.servers?.[0]?.address || "");
       assert.equal(primaryAddr, "worker.example.com", "primary must prefer Alwaysdata/priority gateway for stable ping");
       const dnsJson = JSON.stringify(cfg?.dns?.servers || []);
@@ -200,6 +205,17 @@ async function main() {
         assert.equal(typeof cfg, "object");
         assert.equal(Array.isArray(cfg.outbounds), true, `profile ${i + 1} outbounds`);
         assert.equal(Array.isArray(cfg.routing?.rules), true, `profile ${i + 1} routing.rules`);
+        for (const ob of cfg.outbounds || []) {
+          const ws = ob?.streamSettings?.network === "ws" ? ob.streamSettings.wsSettings : null;
+          if (ws) assert.ok(ws.host, `profile ${i + 1} ws outbound must set wsSettings.host`);
+        }
+        const bal = (cfg.routing?.balancers || [])[0];
+        const hasOwnGateway = (cfg.outbounds || []).some((o: any) => o.tag === "tasko-proxy");
+        if (hasOwnGateway && !String(cfg.remarks || "").startsWith("⚡")) {
+          // Country profiles: country nodes remain the selector; own gateway is fallback-only.
+          assert.equal((bal?.selector || []).includes("tasko-proxy"), false, `profile ${i + 1} own gateway must be fallback-only`);
+          assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} fallbackTag must point to own gateway`);
+        }
       } else {
         assert.match(raw, /^(vless|vmess|trojan|ss|hy2|hysteria2|wg|socks5?|wireguard):\/\//, `profile ${i + 1} must be JSON or supported link`);
       }

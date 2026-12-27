@@ -1543,7 +1543,8 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
   const streamSettings: any = { network, security };
 
   if (network === "ws") {
-    streamSettings.wsSettings = { path, headers: { Host: hostHeader } };
+    // Xray 26 deprecates headers.Host in favor of independent wsSettings.host; keep both for older cores.
+    streamSettings.wsSettings = { path, host: hostHeader, headers: { Host: hostHeader } };
   } else if (network === "grpc") {
     streamSettings.grpcSettings = { serviceName: q.serviceName || q.path || "" };
   } else if (network === "xhttp" || network === "splithttp") {
@@ -1619,7 +1620,7 @@ function buildVlessWsOutbound(link: string, tag = "proxy", fragment?: { packets:
   const streamSettings: any = {
     network,
     security,
-    wsSettings: network === "ws" ? { path, headers: { Host: hostHeader } } : undefined,
+    wsSettings: network === "ws" ? { path, host: hostHeader, headers: { Host: hostHeader } } : undefined,
     tlsSettings: security === "tls" ? { serverName: sni, allowInsecure: false, fingerprint: fp, ...(alpn.length ? { alpn } : {}) } : undefined,
   };
   if (fragment || dialerProxy) {
@@ -1825,7 +1826,7 @@ function seededShuffleLinks<T>(items: T[], seed: string): T[] {
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; nativeRuKeys?: Set<string> | string[] | null; alwaysdataPosition?: "first" | "last"; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; nativeRuKeys?: Set<string> | string[] | null; alwaysdataPosition?: "first" | "last"; alwaysdataFallbackOnly?: boolean; fallbackLink?: string | null; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const nativeRuKeySet = toNativeKeySet(opts?.nativeRuKeys);
@@ -1844,24 +1845,36 @@ function buildBalancerConfig(
   const outbounds: any[] = [];
   const proxyTags: string[] = [];
   const seen = new Set<string>();
+  const tagByKey = new Map<string, string>();
 
-  const addLink = (link: string, tag: string, isOwn: boolean) => {
+  const addLink = (link: string, tag: string, isOwn: boolean, includeInSelector = true) => {
     const raw = String(link || "").trim();
     if (!raw.startsWith("vless://")) return;
     const key = raw.split("#")[0];
-    if (!key || seen.has(key)) return;
+    if (!key || seen.has(key)) return false;
     seen.add(key);
-    // Smart rescue ONLY for problematic foreign nodes (not from RF-native repos, non-RU SNI).
-    // Already-configured RU repo / whitelist links pass through natively unchanged (source-based marker wins over SNI).
+    // Smart rescue ONLY for problematic foreign nodes (not from RF-native repos, non-RU SNI, not own priority gateways).
+    // Already-configured RU repo / whitelist / own gateway links stay native regardless of SNI.
     const nativeRu = isNativeRuNodeLink(raw, nativeRuKeySet);
-    const useZapret = !!(isOwn && opts?.useZapretForOwn) || (!isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true));
+    const useZapret = !isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true);
     const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
-    if (ob) { outbounds.push(ob); proxyTags.push(tag); }
+    if (ob) {
+      outbounds.push(ob);
+      tagByKey.set(key, tag);
+      if (includeInSelector) proxyTags.push(tag);
+      return true;
+    }
+    return false;
   };
 
   const own = String(opts?.includeAlwaysdata || "").trim();
   const adPos = opts?.alwaysdataPosition || "first";
-  if (own.startsWith("vless://") && adPos === "first") addLink(own, "tasko-proxy", true);
+  const ownFallbackOnly = opts?.alwaysdataFallbackOnly === true;
+  let ownFallbackTag = "";
+  if (own.startsWith("vless://") && adPos === "first") {
+    addLink(own, "tasko-proxy", true, !ownFallbackOnly);
+    if (ownFallbackOnly) ownFallbackTag = "tasko-proxy";
+  }
 
   // Deterministic per-user rotation: different users get different node order,
   // while balancer (leastPing/leastLoad) still picks the fastest healthy node.
@@ -1873,7 +1886,23 @@ function buildBalancerConfig(
     addLink(String(l || ""), tag, false);
   }
 
-  if (own.startsWith("vless://") && adPos === "last") addLink(own, "tasko-proxy", true);
+  if (own.startsWith("vless://") && adPos === "last") {
+    addLink(own, "tasko-proxy", true, !ownFallbackOnly);
+    if (ownFallbackOnly) ownFallbackTag = "tasko-proxy";
+  }
+
+  // Explicit resilient fallback outbound (e.g. native whitelist node for Reserve),
+  // NOT added to balancer selector: only used when all selected nodes fail health checks.
+  let fallbackLinkTag = "";
+  const fallbackLink = String(opts?.fallbackLink || "").trim();
+  if (fallbackLink.startsWith("vless://")) {
+    const fbKey = fallbackLink.split("#")[0];
+    if (fbKey && tagByKey.has(fbKey)) {
+      fallbackLinkTag = tagByKey.get(fbKey) || "";
+    } else if (addLink(fallbackLink, "reserve-fallback", true, false)) {
+      fallbackLinkTag = "reserve-fallback";
+    }
+  }
 
   const zapretOut: any = {
     tag: "zapret-desync",
@@ -1911,11 +1940,15 @@ function buildBalancerConfig(
       // Default: balancer picks the fastest healthy node (leastPing/leastLoad) and distributes users.
       rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
     }
+  } else if (fallbackLinkTag) {
+    rules.push({ type: "field", network: "tcp,udp", outboundTag: fallbackLinkTag });
   } else {
     rules.push({ type: "field", network: "tcp,udp", outboundTag: "direct" });
   }
 
-  const fallbackTag = (opts?.fallbackToDirect || whitelistMode) ? "direct" : (proxyTags.includes("tasko-proxy") ? "tasko-proxy" : (proxyTags[0] || undefined));
+  const fallbackTag = (opts?.fallbackToDirect || whitelistMode)
+    ? "direct"
+    : (fallbackLinkTag || ownFallbackTag || (proxyTags.includes("tasko-proxy") ? "tasko-proxy" : (proxyTags[0] || undefined)));
   const balancerSelector = (Array.isArray(opts?.balancerSelector) && opts!.balancerSelector!.length)
     ? opts!.balancerSelector!.filter((t) => proxyTags.includes(t))
     : proxyTags;
@@ -2625,7 +2658,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       rescueForeign: true,
       nativeRuKeys: dynNativeRuKeys,
       checkInterval: "45s",
-      useZapretForOwn: true,
+      useZapretForOwn: false,
       alwaysdataPosition: "first",
       // Balancer selects fastest healthy node and distributes users (no forced single-node default).
       preferAlwaysdataDirect: false,
@@ -2638,6 +2671,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // 2) ⚪ Белый список (Мобильный интернет / жёсткие ограничения) — only verified whitelist nodes (443/8443), leastPing, aggressive fragmentation.
+  let preferredWhitelistLinks: string[] = [];
   {
     const wlSniPreferred = (link: string): number => {
       try {
@@ -2674,6 +2708,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         .sort((a,b) => b.s - a.s)
         .map((x) => x.l);
     }
+    preferredWhitelistLinks = wlLinks.slice(0, 3);
     const wlCfg = buildBalancerConfig("⚪ Белый список (Мобильный интернет / жёсткие ограничения)", wlLinks, {
       includeAlwaysdata: null,
       ruDirect: true,
@@ -2710,8 +2745,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const nameTrim = name.trim();
       if (!nameTrim) continue;
       const cfg = buildBalancerConfig(nameTrim, links, {
-        // Alwaysdata is used ONLY in the first "⚡ Авто" profile.
-        includeAlwaysdata: null,
+        // Country nodes are preferred; own priority gateway is fallback-only if every country node fails.
+        includeAlwaysdata: alwaysPrimary || null,
+        alwaysdataFallbackOnly: true,
         rescueForeign: true,
         nativeRuKeys: dynNativeRuKeys,
         ruDirect: true,
@@ -2768,9 +2804,15 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         pushReserve(String(l || ""));
       }
     }
+    // Last-resort native whitelist nodes in Reserve too (never Alwaysdata): the same RF-tuned 443/8443
+    // whitelist links used by profile 2, so Reserve works even when emergency/public nodes are blocked.
+    for (const l of preferredWhitelistLinks) pushReserve(l);
+    const reserveFallbackLink = preferredWhitelistLinks.find((l) => isSecureVlessLink(l) && !isOwnAdLink(l)) || "";
     if (reserveLinks.length > 0) {
       const reserveCfg = buildBalancerConfig("🐢 Резервный", reserveLinks, {
         includeAlwaysdata: null,
+        // Last-resort native whitelist node when reserve/emergency nodes are unreachable (never Alwaysdata).
+        fallbackLink: reserveFallbackLink || null,
         ruDirect: true,
         nativeRuKeys: dynNativeRuKeys,
         checkInterval: "60s",
