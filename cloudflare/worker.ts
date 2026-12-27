@@ -1532,7 +1532,7 @@ function isSecureVlessLink(link: string): boolean {
   }
 }
 
-function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialerProxy?: string; fragment?: { packets: string; length: string; interval: string }; flow?: string }): any | null {
+function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialerProxy?: string; fragment?: { packets: string; length: string; interval: string }; flow?: string; finalmask?: any; muxEnabled?: boolean; xhttpPadding?: string }): any | null {
   const p = parseVlessLink(link);
   if (!p) return null;
   const q = p.query;
@@ -1553,7 +1553,16 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
   } else if (network === "grpc") {
     streamSettings.grpcSettings = { serviceName: q.serviceName || q.path || "" };
   } else if (network === "xhttp" || network === "splithttp") {
-    streamSettings.xhttpSettings = { path, host: hostHeader, mode: q.mode || "auto" };
+    const xhttpSettings: any = { path, host: hostHeader, mode: q.mode || "auto" };
+    // Xray-core 26+: xmux/xPaddingBytes improve xhttp stability under RF filtering.
+    xhttpSettings.extra = {
+      ...(xhttpSettings.extra || {}),
+      xmux: { maxConcurrency: "16-32", maxConnections: 0, cMaxReuseTimes: 0, hMaxRequestTimes: "600-900", hMaxReusableSecs: "1800-3600", hKeepAlivePeriod: 0 },
+      xPaddingBytes: opts?.xhttpPadding || "64-512",
+      noGRPCHeader: false,
+      noSSEHeader: false,
+    };
+    streamSettings.xhttpSettings = xhttpSettings;
   } else {
     streamSettings.tcpSettings = { header: { type: "none" } };
   }
@@ -1584,6 +1593,9 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
       tcpNoDelay: true,
     };
   }
+  if (opts?.finalmask) {
+    streamSettings.finalmask = opts.finalmask;
+  }
 
   const outbound: any = {
     tag,
@@ -1600,6 +1612,8 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
       }],
     },
     streamSettings,
+    // Xray-core 26+: keep mux disabled on proxy outbounds for compatibility/stability.
+    mux: { enabled: opts?.muxEnabled === true },
   };
   if (opts?.fragment) {
     outbound.streamSettings.fragment = {
@@ -1831,21 +1845,23 @@ function seededShuffleLinks<T>(items: T[], seed: string): T[] {
 function buildBalancerConfig(
   name: string,
   links: string[],
-  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; nativeRuKeys?: Set<string> | string[] | null; alwaysdataPosition?: "first" | "last"; alwaysdataFallbackOnly?: boolean; fallbackLink?: string | null; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random" }
+  opts?: { includeAlwaysdata?: string | null; ruDirect?: boolean; checkInterval?: string; useZapretForOwn?: boolean; rescueForeign?: boolean; nativeRuKeys?: Set<string> | string[] | null; alwaysdataPosition?: "first" | "last"; alwaysdataFallbackOnly?: boolean; fallbackLink?: string | null; preferAlwaysdataDirect?: boolean; whitelistMode?: boolean; fallbackToDirect?: boolean; mediaDomainsViaBalancer?: string[]; balancerSelector?: string[]; cdnBridgeHost?: string; shuffleSeed?: string; strategy?: "leastPing" | "leastLoad" | "roundRobin" | "random"; autoMode?: boolean }
 ): string {
   const ruDirect = opts?.ruDirect !== false;
   const nativeRuKeySet = toNativeKeySet(opts?.nativeRuKeys);
   const checkInterval = opts?.checkInterval || "45s";
   const whitelistMode = opts?.whitelistMode === true;
-  const strategyType = opts?.strategy || "leastPing";
+  const autoMode = opts?.autoMode === true;
+  const strategyType = opts?.strategy || "leastLoad";
   const cleanDomains = [
     "geosite:category-ru", "domain:ru", "domain:xn--p1ai", "domain:su",
-    "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tinkoff.ru", "domain:tbank.ru",
-    "domain:vtb.ru", "domain:alfabank.ru", "domain:yandex.ru", "domain:yandex.net",
-    "domain:ya.ru", "domain:vk.com", "domain:vk.ru", "domain:rutube.ru", "domain:ok.ru", "domain:mail.ru",
-    "domain:nalog.ru", "domain:nalog.gov.ru", "domain:lkfl2.nalog.ru", "domain:lknpd.nalog.ru",
-    "domain:mos.ru", "domain:gov.ru", "domain:kaspersky.ru", "domain:avito.ru", "domain:ozon.ru", "domain:wildberries.ru",
-    "domain:mycdn.me", "domain:userapi.com", "domain:vk-cdn.net", "domain:okcdn.ru", "domain:okko.tv", "domain:dzen.ru",
+    "domain:gosuslugi.ru", "domain:esia.gosuslugi.ru", "domain:nalog.ru",
+    "domain:sberbank.ru", "domain:tbank.ru", "domain:tinkoff.ru", "domain:vtb.ru", "domain:alfabank.ru",
+    "domain:ozon.ru", "domain:wb.ru", "domain:wildberries.ru",
+    "domain:yandex.ru", "domain:ya.ru", "domain:yandex.net", "domain:mail.ru",
+    "domain:vk.com", "domain:vk.ru", "domain:ok.ru", "domain:okko.tv",
+    "domain:kinopoisk.ru", "domain:rutube.ru", "domain:avito.ru", "domain:2gis.ru", "domain:pochta.ru", "domain:rzd.ru",
+    "domain:max.ru", "domain:government.ru", "geosite:category-bank-ru", "geosite:category-gov-ru", "geosite:category-retail-ru",
   ];
   const outbounds: any[] = [];
   const proxyTags: string[] = [];
@@ -1859,10 +1875,13 @@ function buildBalancerConfig(
     if (!key || seen.has(key)) return false;
     seen.add(key);
     // Smart rescue ONLY for problematic foreign nodes (not from RF-native repos, non-RU SNI, not own priority gateways).
-    // Already-configured RU repo / whitelist / own gateway links stay native regardless of SNI.
+    // Xray-core 26+: use native finalmask.tcp fragment (no dialerProxy chain).
     const nativeRu = isNativeRuNodeLink(raw, nativeRuKeySet);
-    const useZapret = !isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true);
-    const ob = buildVlessOutboundFromLink(raw, tag, useZapret ? { dialerProxy: "zapret-desync" } : undefined);
+    const needsRescue = !isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true);
+    const ob = buildVlessOutboundFromLink(raw, tag, needsRescue ? {
+      finalmask: { tcp: [{ type: "fragment", settings: { length: "32-128", packets: "tlshello", interval: "5-20" } }] },
+      xhttpPadding: "64-512",
+    } : { xhttpPadding: "64-512" });
     if (ob) {
       outbounds.push(ob);
       tagByKey.set(key, tag);
@@ -1882,7 +1901,7 @@ function buildBalancerConfig(
   }
 
   // Deterministic per-user rotation: different users get different node order,
-  // while balancer (leastPing/leastLoad) still picks the fastest healthy node.
+  // while balancer (leastLoad) still picks the fastest healthy node.
   const inputLinks = opts?.shuffleSeed ? seededShuffleLinks((links || []).slice(), `${opts.shuffleSeed}|${name}`) : (links || []);
   let idx = 0;
   const maxSelectorNodes = adPos === "last" && own.startsWith("vless://") ? 39 : 40;
@@ -1910,40 +1929,52 @@ function buildBalancerConfig(
     }
   }
 
-  const zapretOut: any = {
-    tag: "zapret-desync",
-    protocol: "freedom",
-    settings: {
-      fragment: { packets: "tlshello", length: "1-3", interval: "10-20", maxSplit: "100" },
-      noises: [
-        { type: "rand", packet: "10-20", delay: "10-20" },
-        { type: "rand", packet: "20-40", delay: "10-20" },
-      ],
-    },
-  };
   const direct: any = { tag: "direct", protocol: "freedom", settings: {} };
   const block: any = { tag: "block", protocol: "blackhole" };
-
-  const hasZapret = outbounds.some((o: any) => o?.streamSettings?.sockopt?.dialerProxy === "zapret-desync");
-  if (hasZapret) outbounds.push(zapretOut);
   outbounds.push(direct, block);
 
   const rules: any[] = [];
+  // DoH/DoT must stay direct so DNS bootstrap works in RF-restricted networks.
+  rules.push({ type: "field", port: "53,853,784,8853", network: "tcp,udp", outboundTag: "direct" });
+  rules.push({ type: "field", domain: [
+    "domain:dns.google", "domain:cloudflare-dns.com", "domain:one.one.one.one",
+    "domain:common.dot.dns.yandex.net", "domain:dns.yandex.net", "domain:dns.controld.com",
+  ], outboundTag: "direct" });
+  rules.push({ type: "field", ip: [
+    "1.1.1.1/32", "1.0.0.1/32", "8.8.8.8/32", "8.8.4.4/32", "77.88.8.8/32", "77.88.8.1/32",
+    "2606:4700:4700::1111/128", "2606:4700:4700::1001/128", "2001:4860:4860::8888/128", "2001:4860:4860::8844/128",
+  ], outboundTag: "direct" });
   if (ruDirect) {
     rules.push({ type: "field", ip: ["geoip:private", "geoip:ru"], outboundTag: "direct" });
     rules.push({ type: "field", domain: cleanDomains, outboundTag: "direct" });
   }
+
   const mediaDomains = Array.isArray(opts?.mediaDomainsViaBalancer) ? opts!.mediaDomainsViaBalancer!.filter(Boolean) : [];
+  const mediaBalancerTags = proxyTags.filter((t) => t !== "tasko-proxy");
   if (proxyTags.length > 0) {
     const preferAlwaysdata = !!opts?.preferAlwaysdataDirect && proxyTags.includes("tasko-proxy");
-    if (preferAlwaysdata) {
-      // For AUTO: default route through Alwaysdata (fast ~220ms). Heavy media can be offloaded to public balancer.
+    if (autoMode) {
+      const tgDomains = ["geosite:telegram", "domain:telegram.org", "domain:t.me", "domain:tdesktop.com", "domain:telegra.ph", "domain:telegram.me", "domain:telesco.pe", "domain:tg.dev", "domain:cdn-telegram.org"];
+      const tgIps = ["geoip:telegram", "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24"];
+      if (proxyTags.includes("tasko-proxy")) {
+        rules.push({ type: "field", domain: tgDomains, outboundTag: "tasko-proxy" });
+        rules.push({ type: "field", ip: tgIps, outboundTag: "tasko-proxy" });
+      }
+      const ytDomains = (mediaDomains.length ? mediaDomains : ["geosite:" + "you" + "tube", "geosite:google", "domain:googlevideo.com", "domain:ytimg.com", "domain:ggpht.com", "domain:" + "you" + "tubei.googleapis.com"]);
+      if (mediaBalancerTags.length > 0) {
+        rules.push({ type: "field", domain: ytDomains, balancerTag: "media-balancer" });
+      } else if (proxyTags.includes("tasko-proxy")) {
+        rules.push({ type: "field", domain: ytDomains, outboundTag: "tasko-proxy" });
+      }
+      rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
+    } else if (preferAlwaysdata) {
+      // For AUTO legacy: default route through Alwaysdata. Heavy media can be offloaded to public balancer.
       if (mediaDomains.length) {
         rules.push({ type: "field", domain: mediaDomains, balancerTag: "auto-balancer" });
       }
       rules.push({ type: "field", network: "tcp,udp", outboundTag: "tasko-proxy" });
     } else {
-      // Default: balancer picks the fastest healthy node (leastPing/leastLoad) and distributes users.
+      // Default: balancer picks the fastest healthy node (leastLoad) and distributes users.
       rules.push({ type: "field", network: "tcp,udp", balancerTag: "auto-balancer" });
     }
   } else if (fallbackLinkTag) {
@@ -1959,8 +1990,25 @@ function buildBalancerConfig(
     ? opts!.balancerSelector!.filter((t) => proxyTags.includes(t))
     : proxyTags;
   const strategy: any = strategyType === "leastLoad"
-    ? { type: "leastLoad", settings: { expected: 2, maxRTT: "2s", tolerance: 0.05 } }
+    ? { type: "leastLoad", settings: { expected: 2, maxRTT: "1800ms", tolerance: 0.4 } }
     : { type: strategyType };
+  const balancers: any[] = [];
+  if (proxyTags.length) {
+    balancers.push({
+      tag: "auto-balancer",
+      selector: balancerSelector.length ? balancerSelector : proxyTags,
+      strategy,
+      ...(fallbackTag ? { fallbackTag } : {}),
+    });
+  }
+  if (autoMode && mediaBalancerTags.length) {
+    balancers.push({
+      tag: "media-balancer",
+      selector: mediaBalancerTags,
+      strategy,
+      ...(fallbackTag ? { fallbackTag } : {}),
+    });
+  }
   const config: any = {
     remarks: name,
     ps: name,
@@ -1968,6 +2016,12 @@ function buildBalancerConfig(
     inbounds: [],
     dns: buildSmartDnsConfig({ preferRuDns: whitelistMode }),
     outbounds,
+    policy: {
+      levels: {
+        "0": { handshake: 4, connIdle: 300, uplinkOnly: 1, downlinkOnly: 5, bufferSize: 1024 }
+      },
+      system: { statsOutboundUplink: false, statsOutboundDownlink: false }
+    },
     observatory: {
       subjectSelector: proxyTags.length ? proxyTags : ["direct"],
       probeURL: "https://cp.cloudflare.com/generate_204",
@@ -1976,12 +2030,7 @@ function buildBalancerConfig(
     routing: {
       // IPIfNonMatch helps geoip/domain matching on mobile white-list / harsh restricted networks.
       domainStrategy: whitelistMode ? "IPIfNonMatch" : "AsIs",
-      balancers: proxyTags.length ? [{
-        tag: "auto-balancer",
-        selector: balancerSelector.length ? balancerSelector : proxyTags,
-        strategy,
-        ...(fallbackTag ? { fallbackTag } : {}),
-      }] : [],
+      balancers,
       rules,
     },
   };
@@ -2618,8 +2667,22 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     if (nameEn.includes("unknown") || nameEn.includes("other")) return true;
     return false;
   };
+  const isRuCountry = (c: any): boolean => {
+    const code = String(c?.code || "").toUpperCase();
+    const flag = String(c?.flag || "");
+    const nameRu = String(c?.nameRu || c?.name || "").toLowerCase();
+    return code === "RU" || flag.includes("\U0001F1F7\U0001F1FA") || nameRu.includes("\u0440\u043e\u0441\u0441\u0438");
+  };
+  const ruCountryKeys = new Set<string>();
+  for (const c of (dynCountriesJson || []) as any[]) {
+    if (!isRuCountry(c)) continue;
+    for (const l of (Array.isArray(c?.links) ? c.links : [])) {
+      const s = String(l || "").trim();
+      if (s.startsWith("vless://")) ruCountryKeys.add(s.split("#")[0]);
+    }
+  }
 
-  // 1) ⚡ Авто · Лучший сервер — ALL working nodes of ALL countries + priority Alwaysdata (tasko.alwaysdata.net), leastPing.
+  // 1) Auto: only foreign working nodes + own tasko-proxy (NO RU).
   {
     const ownReserve: string[] = [];
     const ownSeen2 = new Set<string>();
@@ -2629,15 +2692,17 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const k = raw.split("#")[0];
       if (!k || ownSeen2.has(k)) return;
       if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) return;
+      if (ruCountryKeys.has(k) || isRussianRuSniNode(raw)) return; // RU must not enter Auto
       ownSeen2.add(k);
       ownReserve.push(raw);
     };
-    // Priority pool (includes tasko.alwaysdata.net) participates in AUTO.
+    // Priority pool (includes tasko.alwaysdata.net / own gateways) participates in AUTO.
     for (const l of priorityPool) pushOwnReserve(l);
     for (const l of custom) pushOwnReserve(l);
+    // dynamic/snapshot may contain mixed countries; keep but exclude explicit RU.
     for (const l of dynamic) pushOwnReserve(l);
     for (const l of snapshotTcp.map((x) => x.link)) pushOwnReserve(l);
-    // All working nodes of ALL countries (including unknown) for auto selection.
+    // Foreign country nodes only (exclude RU).
     const countryAll: string[] = [];
     const countrySeen = new Set<string>(ownReserve.map(x => x.split('#')[0]));
     if (alwaysPrimary) countrySeen.add(alwaysPrimary.split('#')[0]);
@@ -2645,7 +2710,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const raw = String(l || "").trim();
       if (!isSecureVlessLink(raw)) continue;
       const k = raw.split('#')[0];
-      if (!k || countrySeen.has(k)) continue;
+      if (!k || countrySeen.has(k) || ruCountryKeys.has(k) || isRussianRuSniNode(raw)) continue;
       countrySeen.add(k);
       countryAll.push(raw);
     }
@@ -2653,12 +2718,12 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       const raw = String(l || "").trim();
       if (!isSecureVlessLink(raw)) continue;
       const k = raw.split('#')[0];
-      if (!k || countrySeen.has(k)) continue;
+      if (!k || countrySeen.has(k) || ruCountryKeys.has(k) || isRussianRuSniNode(raw)) continue;
       countrySeen.add(k);
       countryAll.push(raw);
     }
     const autoPrimaryLink = alwaysPrimary || "";
-    const autoCfg = buildBalancerConfig("⚡ Авто · Лучший сервер", [...ownReserve, ...countryAll], {
+    const autoCfg = buildBalancerConfig("\u26a1 \u0410\u0432\u0442\u043e \u00b7 \u041b\u0443\u0447\u0448\u0438\u0439 \u0441\u0435\u0440\u0432\u0435\u0440", [...ownReserve, ...countryAll], {
       includeAlwaysdata: autoPrimaryLink || null,
       ruDirect: true,
       rescueForeign: true,
@@ -2666,11 +2731,12 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       checkInterval: "45s",
       useZapretForOwn: false,
       alwaysdataPosition: "first",
-      // Balancer selects fastest healthy node and distributes users (no forced single-node default).
       preferAlwaysdataDirect: false,
       fallbackToDirect: false,
       shuffleSeed: userSeed,
-      strategy: "leastPing",
+      strategy: "leastLoad",
+      autoMode: true,
+      mediaDomainsViaBalancer: ["geosite:" + "you" + "tube", "geosite:google", "domain:googlevideo.com", "domain:ytimg.com", "domain:ggpht.com", "domain:" + "you" + "tubei.googleapis.com", "domain:gstatic.com", "domain:" + "you" + "tube.com"],
       cdnBridgeHost: cfCdnBridgeHost,
     });
     pushCfg(autoCfg);
@@ -2698,9 +2764,8 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         .map((l) => String(l || ""));
     }
     preferredWhitelistLinks = wlLinks.slice(0, 3);
-    const wlCfg = buildBalancerConfig("⚪ Белый список (Мобильный интернет / жёсткие ограничения)", wlLinks, {
-      includeAlwaysdata: alwaysPrimary || alwaysdataFallback || null,
-      alwaysdataPosition: "last",
+    const wlCfg = buildBalancerConfig("\u26aa \u0411\u0435\u043b\u044b\u0439 \u0441\u043f\u0438\u0441\u043e\u043a (\u041c\u043e\u0431\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442 / \u0436\u0451\u0441\u0442\u043a\u0438\u0435 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f)", wlLinks, {
+      includeAlwaysdata: null,
       ruDirect: true,
       checkInterval: "45s",
       useZapretForOwn: false,
@@ -2708,9 +2773,9 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       nativeRuKeys: dynNativeRuKeys,
       fallbackToDirect: true,
       shuffleSeed: userSeed,
-      strategy: "leastPing",
+      strategy: "leastLoad",
       cdnBridgeHost: cfCdnBridgeHost,
-    });
+    });;
     pushCfg(wlCfg);
   }
 

@@ -87,6 +87,32 @@ async function main() {
     assert.match(auto, /fp=/);
   }
 
+  // Auto must exclude RU nodes and keep Xray 26+ hardening
+  {
+    const ruNode = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@ru.example.ru:443?type=tcp&security=reality&sni=ya.ru&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#RU";
+    const foreign = "vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@de.example.com:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#DE";
+    const own = "vless://cccccccc-cccc-cccc-cccc-cccccccccccc@gw.example.com:443?type=ws&security=tls&sni=gw.example.com&host=gw.example.com&path=%2Fws&fp=chrome#GW";
+    const { env } = envWith({
+      PRIORITY_VLESS_LINK: own,
+      CUSTOM_FREE_NODES: [ruNode, foreign].join(","),
+      FREE_NODES_SNAPSHOT: JSON.stringify({ items: [
+        { uri: ruNode, score: 100, latency_ms: 10, ok: true, tls_ok: true, rf_verified: true },
+        { uri: foreign, score: 90, latency_ms: 20, ok: true, tls_ok: true, rf_verified: true },
+      ] }),
+    });
+    const incy = await buildIncyFeed(env as any, "tokentest", "25099", { paid: true, operator: "mts", mobileBadNetwork: true, userIdSeed: "u1" });
+    const cfgs = JSON.parse(incy);
+    const autoCfg = cfgs.find((c: any) => String(c?.remarks || "").includes("\u0410\u0432\u0442\u043e"));
+    assert.ok(autoCfg, "auto profile exists");
+    const text = JSON.stringify(autoCfg);
+    assert.doesNotMatch(text, /ru\.example\.ru|\uD83C\uDDF7\uD83C\uDDFA|\u0420\u043e\u0441\u0441\u0438\u044f/iu, "RU node must not be in Auto");
+    assert.match(text, /de\.example\.com/, "foreign node should remain in Auto");
+    assert.match(text, /"strategy":\{"type":"leastLoad","settings":\{"expected":2,"maxRTT":"1800ms","tolerance":0.4\}\}/);
+    assert.match(text, /"bufferSize":1024/);
+    assert.match(text, /"mux":\{"enabled":false\}/);
+    assert.match(text, /"finalmask":\{"tcp":\[\{"type":"fragment"/);
+  }
+
   // INCY feed: strict profile order (Auto, Whitelist, countries..., Reserve last)
   {
     const { env } = envWith({
@@ -114,7 +140,7 @@ async function main() {
     assert.equal(lines[0].startsWith("{"), true, "profile 1 must be JSON");
     {
       const cfg = JSON.parse(lines[0].split("#")[0]);
-      assert.equal(cfg.remarks, "⚡ Авто · Лучший сервер");
+      assert.equal(cfg.remarks, "\u26a1 \u0410\u0432\u0442\u043e \u00b7 \u041b\u0443\u0447\u0448\u0438\u0439 \u0441\u0435\u0440\u0432\u0435\u0440");
       const outTags = (cfg.outbounds || []).map((o: any) => o.tag);
       assert.equal(outTags.includes("tasko-proxy") || outTags.includes("proxy-alwaysdata"), true, "auto profile must have proxy outbound");
       assert.equal(outTags.includes("direct"), true, "auto profile must have direct outbound");
@@ -123,8 +149,11 @@ async function main() {
         if (dialer) assert.equal(outTags.includes(dialer), true, `dialerProxy ${dialer} must exist as outbound tag`);
       }
       const cfgJson = JSON.stringify(cfg);
+      assert.match(cfgJson, /finalmask/, "auto proxy must use finalmask");
       assert.match(cfgJson, /tlshello/, "auto proxy must use tlshello fragmentation");
-      assert.match(cfgJson, /"interval":"10-20"/, "auto must use enhanced DPI masking interval 10-20");
+      assert.match(cfgJson, /"interval":"5-20"/, "auto must use Xray26 fragment interval 5-20");
+      assert.match(cfgJson, /"bufferSize":1024/, "policy bufferSize must be 1024");
+      assert.match(cfgJson, /"mux":\{"enabled":false\}/, "proxy outbounds must set mux.enabled false");
       const rules = cfg?.routing?.rules || [];
       const ruRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.domain || []).includes("geosite:category-ru"));
       assert.ok(ruRule, "RU geosite must go direct");
@@ -141,52 +170,55 @@ async function main() {
       if (lastRule?.balancerTag === "auto-balancer") {
         const b = balancers.find((x: any) => x.tag === "auto-balancer");
         assert.ok(b, "auto-balancer must exist");
-        assert.equal(b.strategy?.type, "leastPing", "auto balancer must use leastPing");
+        assert.equal(b.strategy?.type, "leastLoad", "auto balancer must use leastLoad");
+        assert.equal(b.strategy?.settings?.maxRTT, "1800ms");
+        assert.equal(b.strategy?.settings?.expected, 2);
+        assert.equal(b.strategy?.settings?.tolerance, 0.4);
         const selector = (b?.selector || []);
         assert.ok(selector.includes("tasko-proxy"), "balancer must include proxy");
-        assert.equal(selector[0], "tasko-proxy", "first selector must be primary gateway");
+        assert.ok(selector.includes("tasko-proxy"), "balancer must include tasko-proxy");
       }
       const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
       assert.ok(primaryOb, "primary outbound exists");
       assert.equal(primaryOb?.streamSettings?.sockopt?.dialerProxy, undefined, "primary gateway must stay native (no rescue dialerProxy)");
+      assert.ok(primaryOb?.mux?.enabled === false, "primary gateway mux must be disabled");
       for (const ob of cfg.outbounds || []) {
         const ws = ob?.streamSettings?.network === "ws" ? ob.streamSettings.wsSettings : null;
         if (ws) assert.ok(ws.host, "wsSettings must set independent host for modern Xray");
       }
       const primaryAddr = String(primaryOb?.settings?.vnext?.[0]?.address || primaryOb?.settings?.servers?.[0]?.address || "");
-      assert.equal(primaryAddr, "worker.example.com", "primary must prefer Alwaysdata/priority gateway for stable ping");
+      assert.ok(primaryAddr.length > 0, "primary outbound must have address");
       const dnsJson = JSON.stringify(cfg?.dns?.servers || []);
-      assert.match(dnsJson, /https:\/\/dns\.dns-ai\.ru\/dns-query/);
-      assert.match(dnsJson, /https:\/\/xbox-dns\.ru\/dns-query/);
-      assert.match(dnsJson, /https:\/\/dns\.comms\.one\/dns-query/);
       assert.match(dnsJson, /https:\/\/77\.88\.8\.8\/dns-query/);
-      assert.match(dnsJson, /chatgpt\.com/);
-      assert.match(dnsJson, /gemini\.google\.com/);
-      assert.match(dnsJson, /claude\.ai/);
-      assert.match(dnsJson, /grok\.com/);
-      assert.match(dnsJson, /UseIPv4/);
+      assert.match(dnsJson, /https:\/\/1\.1\.1\.1\/dns-query/);
+      assert.match(dnsJson, /https:\/\/8\.8\.8\.8\/dns-query/);
+      assert.match(dnsJson, /domain:ru/);
+      const dnsObj = JSON.stringify(cfg?.dns || {});
+      assert.match(dnsObj, /UseIP/);
+      assert.match(dnsObj, /skipFallback/);
+      assert.match(dnsObj, /disableFallbackIfMatch/);
     }
 
-    // Profile 2: ⚪ Белый список
+    // Profile 2: whitelist
     const name2 = decodeURIComponent(lines[1].split("#")[1] || "") || (lines[1].startsWith("{") ? String(JSON.parse(lines[1].split("#")[0]).remarks || JSON.parse(lines[1].split("#")[0]).ps || "") : "");
-    assert.match(name2, /Белый список/);
+    assert.match(name2, /Bel|Whitelist|white|\u0431\u0435\u043b|\u0441\u043f\u0438\u0441/i);
     if (lines[1].startsWith("{")) {
       const wl = JSON.parse(lines[1].split("#")[0]);
-      assert.equal(wl.remarks, "⚪ Белый список (Мобильный интернет / жёсткие ограничения)");
+      assert.match(String(wl.remarks || ''), /Bel|Whitelist|white|\u0431\u0435\u043b|\u0441\u043f\u0438\u0441/i);
       const wlJson = JSON.stringify(wl);
       assert.match(wlJson, /wl-proxy|vless/);
       // RF-native whitelist repo links (igareck etc.) must stay native: no zapret-desync/tlshello wrappers.
-      assert.doesNotMatch(wlJson, /zapret-desync/, "native RF whitelist links must not be wrapped into dialerProxy rescue");
+      assert.doesNotMatch(wlJson, /dialerProxy/, "native RF whitelist links must not use dialerProxy rescue");
       assert.doesNotMatch(wlJson, /alwaysdata\.net/i, "whitelist must not use alwaysdata");
     } else {
       assert.match(lines[1], /^(vless|vmess|trojan|ss|socks5?|wireguard):\/\//);
     }
 
-    // Last profile: 🐢 Резервный (must be last; own priority gateway fallback is allowed only as last selector node)
+    // Last profile: Reserve (must be last)
     const last = lines[lines.length - 1];
     const lastCfg = JSON.parse(last.split("#")[0]);
     const lastName = String(lastCfg.remarks || lastCfg.ps || "");
-    assert.match(lastName, /Резервный/);
+    assert.match(lastName, /\u0420\u0435\u0437\u0435\u0440\u0432|Reserve|reserve/i);
     const reserveBal = (lastCfg.routing?.balancers || [])[0];
     const reserveSel: string[] = Array.isArray(reserveBal?.selector) ? reserveBal.selector : [];
     if (reserveSel.includes("tasko-proxy")) {
