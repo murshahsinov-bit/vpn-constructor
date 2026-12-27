@@ -7167,11 +7167,11 @@ async function sendWorkerHealthAlert(env: Env): Promise<void> {
       checks.push({ name: "/api/public/config", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
     }
 
-    // dry-check /api/v1/feed (invalid token should return fast 401)
+    // dry-check /api/v1/feed (invalid token should return fast 401/403 guard response)
     try {
-      const r = await timedFetch(`${base}/api/v1/feed?token=INVALID`, { method: "GET" });
-      const ok = r.status === 401 || r.status === 400;
-      checks.push({ name: "/api/v1/feed (dry)", ok, detail: `status=${r.status} (expected 401)` });
+      const r = await timedFetch(`${base}/api/v1/feed?token=INVALID`, { method: "GET", headers: { "User-Agent": "INCY/1.0" } });
+      const ok = r.status === 401 || r.status === 403 || r.status === 400;
+      checks.push({ name: "/api/v1/feed (dry)", ok, detail: `status=${r.status} (expected 401/403)` });
     } catch (e: any) {
       checks.push({ name: "/api/v1/feed (dry)", ok: false, detail: String(e?.message || e || "error").slice(0, 120) });
     }
