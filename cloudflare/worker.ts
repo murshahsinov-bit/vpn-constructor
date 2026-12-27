@@ -617,6 +617,11 @@ function alwaysdataSubUrlFallback(token: string): string {
   return `https://tasko.alwaysdata.net/api/v1/feed?token=${encodeURIComponent(clean)}`;
 }
 
+function botConnectUrl(token: string): string {
+  const clean = String(token || "").trim();
+  return `https://tasko.alwaysdata.net/connect?token=${encodeURIComponent(clean)}`;
+}
+
 async function fetchSnapshotData(env: Env): Promise<any> {
   const url = (env.SNAPSHOT_URL || "https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/generated/free_snapshot.json").trim();
   const ttl = Math.max(120, Math.min(300, parseInt(env.SNAPSHOT_TTL_SECONDS || "180", 10) || 180));
@@ -4146,7 +4151,7 @@ async function notifyPaidUser(env: Env, userId: string, plan: string, days: numb
   let reserve = primary;
   try { const sid = await subFileIdForToken(token); primary = githubPagesSubUrl(sid); reserve = jsdelivrSubUrl(sid); } catch { primary = universalSubLink(token, env); reserve = primary; }
   const direct = buildDirectVlessQuickStartLink(env, token);
-  const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+  const connectUrl = botConnectUrl(token);
   const msg = `✅ Оплата получена. Доступ TASKO VPN активирован.\n\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дн.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>`;
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
@@ -5582,7 +5587,7 @@ function handleConnectRedirect(req: Request, env: Env): Response {
       if (parsed.protocol === "https:" || parsed.protocol === "http:") subUrl = parsed.toString();
     } catch {}
   } else if (/^[A-Za-z0-9._~-]{6,256}$/.test(subRaw)) {
-    subUrl = `${publicBase(env, req)}/api/sub/${encodeURIComponent(subRaw)}`;
+    subUrl = alwaysdataSubUrl(subRaw);
   }
 
   const isAndroid = os === "android";
@@ -6538,7 +6543,7 @@ async function processCryptoBotPaidUpdate(env: Env, body: any, raw: string, orig
           let reserve = sub;
           primary = alwaysdataSubUrl(String(lic.token || "")); reserve = universalSubLink(String(lic.token || ""), env);
           const msg = `✅ Оплата получена. Подписка TASKO VPN активирована.\nТариф: ${plan.toUpperCase()}\nСрок: ${days} дней\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n${primary}`;
-          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false, reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}]] } }) });
+          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ chat_id: userId, text: msg, disable_web_page_preview: false, reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:botConnectUrl(String((lic as any)?.token || (lic as any)?.license_key || ""))}]] } }) });
         }
       } catch {}
     } else {
@@ -7256,7 +7261,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
           const direct = buildDirectVlessQuickStartLink(env, token);
           const exp = expUnix ? new Date(expUnix*1000).toISOString().slice(0,10) : "-";
-          const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+          const connectUrl = botConnectUrl(token);
           await tgSendPhoto(env, chatId, tgBannerUrl("account.png"), `🔗 <b>Моя подписка</b>\nТариф: <b>${escapeHtml(String(lic.plan||"-"))}</b>\nСтатус: ${escapeHtml(String(lic.status||"active"))}\nДействует до: ${exp}\n\n<b>Универсальная ссылка</b> (iPhone, Android, Windows, macOS — 4 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:connectUrl}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}],[{text:"💳 Продлить", callback_data:"buy"}]] } });
         } else {
           const expired = !!(lic?.license_key) && !isActive;
@@ -7307,7 +7312,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           subLine
         ].join("\n");
         const profileConnect = (lic?.license_key && String(lic.status||"active")==="active" && Number(lic.expires_at||0) > Math.floor(Date.now()/1000)) ? (()=>{
-          try { return `incy://import-subscription?url=${encodeURIComponent(universalSubLink(String(lic.license_key||""), env))}`; } catch { return ""; }
+          try { return botConnectUrl(String(lic.license_key||"")); } catch { return ""; }
         })() : "";
         const profileKb = profileConnect
           ? [[{text:"⚡ Подключить", url: profileConnect}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}],[{text:"Рефералы", callback_data:"ref"}]]
@@ -7339,7 +7344,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
             primary = alwaysdataSubUrl(token); reserve = universalSubLink(token, env);
             direct = buildDirectVlessQuickStartLink(env, token);
           }
-          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
+          await tgSend(env, chatId, `Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS — 3 режима внутри):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:botConnectUrl(String((lic as any)?.token || (lic as any)?.license_key || ""))}],[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Моя подписка", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Пробный период выдаётся 1 раз на связку Telegram + устройство (ANDROID_ID).\n\nОткройте мини-приложение в Telegram с Android-устройства или активируйте триал в приложении TASKO VPN — так устройство привяжется корректно.", { reply_markup: { inline_keyboard: [[{text:"Открыть мини-приложение", web_app:{url:webAppUrl}}],[{text:"Скачать Android", callback_data:"downloads"}],[{text:"Назад", callback_data:"menu"}]] } });
         }
@@ -7361,7 +7366,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const token = String(lic.license_key || "");
           let primary = universalSubLink(token, env);
           primary = alwaysdataSubUrl(token);
-          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — включайте всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков оператора.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны работает автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу списка.\n\nПодписка автообновляется (каждый час).`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
+          await tgSend(env, chatId, `⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — включайте всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков оператора.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны работает автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу списка.\n\nПодписка автообновляется (каждый час).`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:botConnectUrl(String((lic as any)?.token || (lic as any)?.license_key || ""))}],[{text:"Открыть мини-приложение (TASKO VPN)", web_app:{url:webAppUrl}}],[{text:"Мой доступ", callback_data:"mine"}]] } });
         } else {
           await tgSend(env, chatId, "Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка.", { reply_markup: tgMainKeyboard(typeof webAppUrl !== "undefined" ? webAppUrl : TG_WEBAPP_URL) });
         }
@@ -7496,7 +7501,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           const token = String(lic.license_key || "");
           publishPersonalSub(env, token, "").catch(()=>null);
           const primary = alwaysdataSubUrl(token);
-          const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+          const connectUrl = botConnectUrl(token);
           const daysLeft = Math.max(1, Math.ceil((Number(lic.expires_at||0)*1000 - Date.now()) / 86400000));
           const textMsg = `🔑 <b>Моя подписка</b>\n\nСтатус: <b>Активна</b>${lic?.plan ? ` (${escapeHtml(String(lic.plan))})` : ""}\nОсталось: <b>${daysLeft} дн.</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\nРефералы: приглашено ${ref.invited}, оплатили ${ref.paid}, бонус ${ref.bonus_days} дн.`;
           await safeEdit(textMsg, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url: connectUrl}], [{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}], [{text:"🎁 Получить бесплатные дни", callback_data:"subgram_tasks"}], [{text:"👥 Рефералы", callback_data:"ref"}], [{text:"⬅️ В меню", callback_data:"menu"}]] } });
@@ -7519,7 +7524,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
           if (lic?.license_key) {
             const token = String(lic.license_key);
             const primary = alwaysdataSubUrl(token);
-            const connectUrl = `incy://import-subscription?url=${encodeURIComponent(primary)}`;
+            const connectUrl = botConnectUrl(token);
             await safeEdit(`Пробный период уже активирован для этого Telegram-аккаунта.\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url: connectUrl}],[{text:"🔑 Моя подписка", callback_data:"mine"}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
           } else {
             await safeEdit("Пробный период уже использован для этого Telegram-аккаунта.", { reply_markup: { inline_keyboard: [[{text:"💳 Купить подписку", callback_data:"buy"}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
@@ -7540,7 +7545,7 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
         if (lic?.license_key && String(lic.status||"active") === "active") {
           const token = String(lic.license_key || "");
           const primary = alwaysdataSubUrl(token);
-          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу.\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN. Подписка автообновляется каждый час.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:`incy://import-subscription?url=${encodeURIComponent(primary)}`}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
+          await safeEdit(`⚡ <b>Подключение</b>\n\nУниверсальная ссылка (iPhone, Android, Windows, macOS):\n<code>${escapeHtml(primary)}</code>\n\n<b>Профили в подписке:</b>\n• <b>⚡ АВТО</b> — всегда (основной): РФ напрямую, остальное через самый быстрый узел (автовыбор).\n• <b>⚪ Белые списки (РФ → Мир)</b> — сразу под АВТО: для жёстких мобильных ограничений/белых списков.\n• <b>Страны (авто)</b> — список стран формируется и обновляется автоматически; внутри каждой страны автовыбор самого быстрого сервера.\n• <b>🐢 Резерв</b> — запасной прямой шлюз внизу.\n\nНажмите «⚡ Подключить» или скопируйте ссылку и импортируйте в INCY / TASKO VPN. Подписка автообновляется каждый час.`, { reply_markup: { inline_keyboard: [[{text:"⚡ Подключить", url:botConnectUrl(String((lic as any)?.token || (lic as any)?.license_key || ""))}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"🔑 Моя подписка", callback_data:"mine"}]] } });
         } else {
           await safeEdit("Сначала активируйте пробный период или оформите подписку — после этого здесь появится универсальная ссылка для подключения.", { reply_markup: { inline_keyboard: [[{text:"🎁 Пробный период", callback_data:"trial"}],[{text:"🚀 Открыть Mini App", web_app:{url:webAppUrl}}],[{text:"⬅️ В меню", callback_data:"menu"}]] } });
         }

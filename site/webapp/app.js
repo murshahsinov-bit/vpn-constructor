@@ -747,7 +747,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
       buy(planId, method);
     });
     $("#copyRefBtn").addEventListener("click", async ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; try{ await navigator.clipboard.writeText(link); toast("Ссылка скопирована"); }catch{ toast("Не удалось скопировать"); } });
-    $("#shareRefBtn").addEventListener("click", ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; const shareText="TASKO VPN — быстрый доступ к сети. Подключайся по моей ссылке и получи бонусные дни"; const wa=tg||window.Telegram?.WebApp; try{ if(wa?.switchInlineQuery){ wa.switchInlineQuery(`${shareText}: ${link}`, ["users","groups","channels"]); toast("Выберите чат для отправки"); return; } }catch{} const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`; if(wa?.openTelegramLink) wa.openTelegramLink(url); else window.open(url,"_blank"); });
+    $("#shareRefBtn").addEventListener("click", ()=>{ const link=$("#refLink").textContent; if(!link||link.startsWith("Откройте")) return; const shareText="TASKO VPN — быстрый доступ к сети. Подключайся по моей ссылке и получи бонусные дни"; const wa=tg||window.Telegram?.WebApp; const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`; try{ if(wa?.openTelegramLink){ wa.openTelegramLink(url); toast("Выберите чат для отправки"); return; } }catch{} try{ if(wa?.switchInlineQuery){ wa.switchInlineQuery(`${shareText}: ${link}`, true); toast("Выберите чат для отправки"); return; } }catch{} window.open(url,"_blank"); });
     $$(".doc-btn").forEach(b=>b.addEventListener("click",()=>openDoc(b.dataset.doc)));
     $("#docModalClose").addEventListener("click", closeDoc);
     $("#docModal").addEventListener("click", (e)=>{ if(e.target.id==="docModal") closeDoc(); });
@@ -1175,7 +1175,7 @@ async function buildSubUrl(token){ return buildPrimarySubUrl(token); }
     if (out) out.textContent = "Проверяю доступность сервисов...";
     const targets = [
       { name: "API", url: `${API_BASE}/api/version?_=${Date.now()}` },
-      { name: "Site", url: `${window.location.origin}/webapp/index.html?_=${Date.now()}` },
+      { name: "Site", url: new URL("./index.html?_=" + Date.now(), window.location.href).toString() },
     ];
     const results = [];
     for (const t of targets) {
