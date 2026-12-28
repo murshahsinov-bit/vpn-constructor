@@ -549,6 +549,66 @@ function serveLocalFallback(req, res) {
   }
 }
 
+function timingSafeEqualStr(a, b) {
+  const aa = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (aa.length !== bb.length) return false;
+  try { return crypto.timingSafeEqual(aa, bb); } catch (_) { return false; }
+}
+
+function isAuthorizedReload(req) {
+  const secret = String(process.env.ADMIN_RELOAD_SECRET || process.env.VLESS_UUID || '').trim();
+  if (!secret) return false;
+  const auth = String((req.headers && req.headers['authorization']) || '').trim();
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  return timingSafeEqualStr(m[1].trim(), secret);
+}
+
+async function handleAdminReload(req, res) {
+  if (String(req.method || 'GET').toUpperCase() !== 'POST') {
+    res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }));
+    return;
+  }
+  if (!isAuthorizedReload(req)) {
+    res.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
+    return;
+  }
+  try {
+    const srcUrl = String(process.env.RELOAD_SOURCE_URL || 'https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/alwaysdata/vless-ws.js').trim();
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(new Error('timeout')), 8000);
+    let r;
+    try {
+      r = await fetch(srcUrl, { signal: ac.signal, headers: { 'user-agent': 'taskovpn-alwaysdata-reload/1.0' } });
+    } finally {
+      clearTimeout(timer);
+    }
+    const content = (r && r.ok) ? await r.text() : '';
+    // Hard validation before overwrite (prevents reboot loop on bad upstream payload)
+    const valid = !!(r && r.status === 200 && content.length > 1000 && content.includes('createServer') && content.includes('VLESS_UUID'));
+    if (!valid) {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid_upstream_payload' }));
+      return;
+    }
+    const target = __filename;
+    const tmp = target + '.tmp';
+    fs.writeFileSync(tmp, content, 'utf8');
+    fs.renameSync(tmp, target);
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, reloading: true }));
+    setTimeout(() => process.exit(0), 500);
+  } catch (_) {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'reload_failed' }));
+    }
+  }
+}
+
 const server = http.createServer((req, res) => {
   const pathOnly = String(req.url || '/').split('?')[0];
   if (pathOnly === '/health') {
@@ -565,6 +625,17 @@ const server = http.createServer((req, res) => {
     });
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(body);
+    return;
+  }
+  if (pathOnly === '/admin/reload') {
+    Promise.resolve(handleAdminReload(req, res)).catch(() => {
+      try {
+        if (!res.headersSent) {
+          res.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(JSON.stringify({ ok: false, error: 'reload_failed' }));
+        }
+      } catch (_) {}
+    });
     return;
   }
   if (shouldProxyPath(pathOnly)) {

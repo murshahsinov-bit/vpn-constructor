@@ -2342,7 +2342,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   const snapshotDirect: Array<{link:string; latency_ms:number; tlsFallback?: boolean; rfVerified?: boolean}> = [];
   const snapshotPreferred: string[] = [];
 
-  const demotedNodes = new Set<string>();
+  const demotedNodes = await loadDemotedNodeSet(env).catch(() => new Set<string>());
   const isDemotedNode = (link: string): boolean => {
     if (!demotedNodes.size) return false;
     const raw = String(link || "").trim();
@@ -2476,7 +2476,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
 
   if (vlessOnly) {
     // INCY/iOS VLESS subscription: dynamic pools (CF cache 15m) + own Alwaysdata gateway.
-    const dynamicPools = await fetchDynamicCountryPools(undefined, { fast: false }).catch(() => null);
+    const dynamicPools = await fetchDynamicCountryPools(undefined, { fast: false, banSet: demotedNodes, isBanned: isDemotedNode }).catch(() => null);
     let dynWhitelist = Array.isArray(dynamicPools?.whitelist) ? (dynamicPools!.whitelist as string[]) : [];
     let dynCountries = Array.isArray(dynamicPools?.countries) ? (dynamicPools!.countries as Array<{code:string;flag:string;nameRu:string;links:string[]}>) : [];
     try {
@@ -2590,7 +2590,7 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
   }
 
   // Dynamic pools (CF cache 15m). Snapshot dependency disabled for profile generation.
-  const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: false }).catch(() => null);
+  const dynamicPoolsJson = await fetchDynamicCountryPools(undefined, { fast: false, banSet: demotedNodes, isBanned: isDemotedNode }).catch(() => null);
   const dynNativeRuKeys = new Set<string>(
     (Array.isArray((dynamicPoolsJson as any)?.nativeRuKeys) ? (dynamicPoolsJson as any).nativeRuKeys : [])
       .map((k: any) => String(k || "").trim())
@@ -4553,7 +4553,18 @@ function sanitizePublicConfig(cfg: AdminSettings) {
 async function handlePublicConfig(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("origin");
   const cfg = await readAdminSettings(env);
-  const body = JSON.stringify(sanitizePublicConfig(cfg));
+  const fallbackApiDomains = String((env as any).FALLBACK_API_DOMAINS || "")
+    .split(/[\n,\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => /^https?:\/\//i.test(s) ? s.replace(/\/+$/, "") : `https://${s.replace(/^\/+/, "").replace(/\/+$/, "")}`)
+    .filter((s) => {
+      try { const u = new URL(s); return u.protocol === "https:" || u.protocol === "http:"; } catch { return false; }
+    });
+  const publicCfg: any = sanitizePublicConfig(cfg);
+  publicCfg.fallback_api_domains = fallbackApiDomains;
+  publicCfg.api_mirror_domains = fallbackApiDomains; // alias for clients
+  const body = JSON.stringify(publicCfg);
   const etag = await weakEtagForText(body);
   const inm = String(req.headers.get("if-none-match") || "").trim();
   const cors = corsHeaders(origin);
@@ -7502,23 +7513,26 @@ async function updateNodeScore(env: Env, node: string, ok: boolean): Promise<{ s
   const score = Math.max(-20, Math.min(20, prevScore + (ok ? 1 : -2)));
   const okStreak = ok ? prevOk + 1 : 0;
   const failStreak = ok ? 0 : prevFail + 1;
-  const demoted = failStreak >= 2 || score <= -4;
+  const demoted = failStreak >= 2 || score <= -3;
   await env.DB.prepare(`INSERT INTO node_scores(node,score,ok_streak,fail_streak,updated_at) VALUES(?1,?2,?3,?4,?5)
     ON CONFLICT(node) DO UPDATE SET score=excluded.score, ok_streak=excluded.ok_streak, fail_streak=excluded.fail_streak, updated_at=excluded.updated_at`)
     .bind(node, score, okStreak, failStreak, now).run().catch(() => null);
-  // 6h blacklist marker in Cache API (per-colo fast path) when 2 real fails in a row / low score.
+  // 6h blacklist marker in Cache API (per-colo fast path) + bot_kv marker when 2 real fails in a row / low score.
   try {
-    const cache = (caches as any)?.default;
-    if (cache) {
-      const host = (() => { try { return new URL(String(node)).hostname.toLowerCase(); } catch { return String(node||"").trim().toLowerCase(); } })();
-      if (host) {
-        const key = new Request(`https://node-blacklist.tasko.internal/${encodeURIComponent(host)}`);
-        if (demoted) {
-          await cache.put(key, new Response(JSON.stringify({ host, demotedAt: now, score, failStreak }), { headers: { "content-type":"application/json", "cache-control":"max-age=21600" } }));
-        } else {
-          // clear marker on recovery
-          await cache.delete(key).catch(() => false);
+    const host = (() => { try { return new URL(String(node)).hostname.toLowerCase(); } catch { return String(node||"").trim().toLowerCase(); } })();
+    if (host) {
+      const cache = (caches as any)?.default;
+      const key = new Request(`https://node-blacklist.tasko.internal/${encodeURIComponent(host)}`);
+      if (demoted) {
+        if (cache) {
+          await cache.put(key, new Response(JSON.stringify({ host, demotedAt: now, score, failStreak }), { headers: { "content-type":"application/json", "cache-control":"max-age=21600" } })).catch(() => null);
         }
+        await env.DB.prepare("INSERT INTO bot_kv(k,v,updated_at) VALUES(?1,?2,?3) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at")
+          .bind(`node_ban:${host}`, JSON.stringify({ score, failStreak, ts: now }), now).run().catch(() => null);
+      } else {
+        // clear marker on recovery
+        if (cache) await cache.delete(key).catch(() => false);
+        await env.DB.prepare("DELETE FROM bot_kv WHERE k=?1").bind(`node_ban:${host}`).run().catch(() => null);
       }
     }
   } catch {}
@@ -7530,13 +7544,34 @@ async function loadDemotedNodeSet(env: Env): Promise<Set<string>> {
   if (!env.DB) return out;
   try {
     await ensureNodeScoresTable(env);
-    const rows = await env.DB.prepare(`SELECT node FROM node_scores WHERE fail_streak >= 2 OR score <= -4`).all<any>();
+    const rows = await env.DB.prepare(`SELECT node FROM node_scores WHERE fail_streak >= 2 OR score <= -3`).all<any>();
     for (const r of ((rows as any)?.results || [])) {
       const n = String((r as any)?.node || "").trim();
       if (n) out.add(n);
     }
+    // bot_kv ban markers (6h TTL enforced by updated_at check)
+    const now = Math.floor(Date.now() / 1000);
+    const kvRows = await env.DB.prepare(`SELECT k,updated_at FROM bot_kv WHERE k LIKE 'node_ban:%' LIMIT 500`).all<any>();
+    for (const r of ((kvRows as any)?.results || [])) {
+      const ts = Number((r as any)?.updated_at || 0);
+      if (ts > 0 && (now - ts) > 6 * 3600) continue; // expired
+      const host = String((r as any)?.k || "").slice("node_ban:".length).trim().toLowerCase();
+      if (host) out.add(host);
+    }
   } catch {}
   return out;
+}
+
+async function isNodeBannedByCache(env: Env, linkOrHost: string): Promise<boolean> {
+  try {
+    const host = (() => { try { return new URL(String(linkOrHost)).hostname.toLowerCase(); } catch { return String(linkOrHost||"").trim().toLowerCase(); } })();
+    if (!host) return false;
+    const cache = (caches as any)?.default;
+    if (!cache) return false;
+    const key = new Request(`https://node-blacklist.tasko.internal/${encodeURIComponent(host)}`);
+    const hit = await cache.match(key).catch(() => null);
+    return !!hit;
+  } catch { return false; }
 }
 
 async function sendWorkerHealthAlert(env: Env): Promise<void> {

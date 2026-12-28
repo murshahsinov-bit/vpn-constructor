@@ -2,8 +2,12 @@
 
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 object ShieldAppAuthApi {
 
@@ -47,6 +51,14 @@ object ShieldAppAuthApi {
         return stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
     }
 
+    private fun isTransportNetworkException(t: Throwable): Boolean {
+        return t is SSLException ||
+            t is ConnectException ||
+            t is SocketTimeoutException ||
+            t is UnknownHostException ||
+            t is java.io.InterruptedIOException
+    }
+
     private fun postJson(path: String, payload: JSONObject, bearer: String? = null): ApiResult<JSONObject> {
         val bases = ShieldConfig.PANEL_API_BASE_URLS.ifEmpty { listOf(ShieldConfig.PANEL_API_BASE_URL) }
         var lastErr: String? = null
@@ -77,12 +89,23 @@ object ShieldAppAuthApi {
                     ?: json?.optString("detail")?.takeIf { it.isNotBlank() }
                     ?: "http_$code"
                 lastCode = code
-                // Do not failover on logical auth errors (4xx except 408/429) for same request.
+                // Logical 4xx (except transient 408/429): do not failover.
                 if (code in 400..499 && code != 408 && code != 429) {
                     return ApiResult(ok = false, error = lastErr, code = code, raw = json)
                 }
+                // HTTP 5xx: for POST do NOT retry on next domain (avoid duplicate OTP/invoice side effects).
+                if (code >= 500) {
+                    return ApiResult(ok = false, error = lastErr, code = code, raw = json)
+                }
+                // Other transient HTTP statuses (408/429) may be retried on next mirror.
             } catch (t: Throwable) {
                 lastErr = t.javaClass.simpleName
+                // Transport/network exception (request did not reach server): switch to next mirror for all requests.
+                if (isTransportNetworkException(t)) {
+                    continue
+                }
+                // Unknown exception: fail closed (do not risk duplicate side effects on POST).
+                return ApiResult(ok = false, error = lastErr, code = lastCode)
             }
         }
         return ApiResult(ok = false, error = lastErr ?: "network_error", code = lastCode)
@@ -111,11 +134,22 @@ object ShieldAppAuthApi {
                 }
                 lastErr = json?.optString("error")?.takeIf { it.isNotBlank() } ?: "http_$code"
                 lastCode = code
+                // Logical 4xx (except transient 408/429): do not failover.
                 if (code in 400..499 && code != 408 && code != 429) {
                     return ApiResult(ok = false, error = lastErr, code = code, raw = json)
                 }
+                // HTTP 5xx: GET is idempotent, safe to retry on next mirror.
+                if (code >= 500) {
+                    continue
+                }
+                // Other transient HTTP statuses (408/429) may be retried on next mirror.
             } catch (t: Throwable) {
                 lastErr = t.javaClass.simpleName
+                // Transport/network exception (request did not reach server): switch to next mirror.
+                if (isTransportNetworkException(t)) {
+                    continue
+                }
+                return ApiResult(ok = false, error = lastErr, code = lastCode)
             }
         }
         return ApiResult(ok = false, error = lastErr ?: "network_error", code = lastCode)

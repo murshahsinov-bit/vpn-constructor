@@ -173,3 +173,31 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler pages deploy ../site --project-name taskovpn-sub --branch main
+
+      - name: Reload Alwaysdata vless-ws (only when changed)
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+        continue-on-error: true
+        env:
+          ALWAYSDATA_RELOAD_SECRET: ${{ secrets.ALWAYSDATA_RELOAD_SECRET }}
+        run: |
+          set -euo pipefail
+          CHANGED="true"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            CHANGED="false"
+            git fetch --no-tags --depth=2 origin "${{ github.ref }}" >/dev/null 2>&1 || true
+            if git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- alwaysdata/vless-ws.js | grep -q .; then
+              CHANGED="true"
+            fi
+          fi
+          if [ "$CHANGED" != "true" ]; then
+            echo "alwaysdata/vless-ws.js not changed; skipping reload"
+            exit 0
+          fi
+          if [ -z "${ALWAYSDATA_RELOAD_SECRET:-}" ]; then
+            echo "::warning::ALWAYSDATA_RELOAD_SECRET is not set; skipping Alwaysdata reload"
+            exit 0
+          fi
+          curl -fsS -X POST https://tasko.alwaysdata.net/admin/reload \
+            -H "Authorization: Bearer ${ALWAYSDATA_RELOAD_SECRET}" \
+            --max-time 15
+          echo "Alwaysdata reload triggered"

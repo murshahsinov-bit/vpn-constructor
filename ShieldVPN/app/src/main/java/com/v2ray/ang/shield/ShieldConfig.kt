@@ -43,20 +43,29 @@ object ShieldConfig {
     val PANEL_API_BASE_URL: String get() = panelBase
 
     /**
+     * API mirror domains (ordered). Rotation starts from tasko.alwaysdata.net, then reserve custom domains.
+     * Used for failover on transport/network errors (and GET-only on HTTP 5xx).
+     */
+    val API_MIRROR_DOMAINS: List<String> = listOf(
+        "https://tasko.alwaysdata.net",
+        "https://taskovpn-edge.tabasaranbusinessman.workers.dev",
+        "https://taskonet.dpdns.org",
+    )
+
+    /**
      * API base cascade (RF-safe):
-     * 1) CUSTOM_API_DOMAIN (own free domain bound to Cloudflare Custom Domains)
-     * 2) workers.dev (canonical worker)
-     * 3) static fallback via cdn.jsdelivr.net (best-effort; only static assets)
-     * + pages.dev / build override as extra fallbacks.
+     * 1) API_MIRROR_DOMAINS (Alwaysdata first, then reserve custom domains)
+     * 2) static fallback via cdn.jsdelivr.net (best-effort; only static assets)
+     * 3) build override / pages as extra fallbacks
      */
     val PANEL_API_BASE_URLS: List<String> = buildList {
+        API_MIRROR_DOMAINS.forEach { add(it.trim().removeSuffix("/")) }
         val custom = CUSTOM_API_DOMAIN.trim().removeSuffix("/")
         if (custom.isNotBlank()) add(custom)
-        add("https://$SUBSCRIPTION_HOST")
         add(JSDELIVR_STATIC_FALLBACK_BASE)
         add("https://$PAGES_HOST")
         if (panelBase.isNotBlank()) add(panelBase)
-    }.distinct()
+    }.filter { it.isNotBlank() }.distinct()
 
     /** All panel domains for routing/failover checks. */
     val PANEL_DOMAINS: List<String> = PANEL_API_BASE_URLS.mapNotNull { url ->

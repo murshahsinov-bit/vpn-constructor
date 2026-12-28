@@ -515,8 +515,31 @@ function buildSeededPools(): DynamicPoolsResult {
   };
 }
 
-export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: boolean }): Promise<DynamicPoolsResult> {
+export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: boolean; banSet?: Set<string>; isBanned?: (link: string) => boolean }): Promise<DynamicPoolsResult> {
   const fast = opts?.fast === true;
+  const banSet = opts?.banSet;
+  const isBannedFn = opts?.isBanned;
+  const isBannedLink = (link: string): boolean => {
+    try {
+      if (isBannedFn && isBannedFn(link)) return true;
+      if (!banSet || !banSet.size) return false;
+      const raw = String(link || "").trim();
+      if (!raw) return false;
+      if (banSet.has(raw) || banSet.has(raw.split("#")[0])) return true;
+      const u = new URL(raw);
+      const host = (u.hostname || "").toLowerCase();
+      const id = decodeURIComponent(u.username || "").toLowerCase();
+      if (host && banSet.has(host)) return true;
+      if (id && banSet.has(id)) return true;
+      for (const b of banSet) {
+        const bb = String(b || "").toLowerCase();
+        if (!bb) continue;
+        if (host && (bb === host || bb.includes(host) || host.includes(bb))) return true;
+        if (id && bb === id) return true;
+      }
+      return false;
+    } catch { return false; }
+  };
   try {
   const cache = (caches as any)?.default;
   if (cache) {
@@ -591,7 +614,10 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
 
   // Whitelist: fetch-based probe cannot validate SNI-dependent Reality/TLS endpoints and can
   // false-negative live RF whitelist nodes, so keep all port-valid candidates; probed-alive first.
-  const wlLive = whitelistUnique
+  const whitelistUniqueFiltered = whitelistUnique.filter((l) => !isBannedLink(l));
+  const generalUniqueFiltered = generalUnique.filter((l) => !isBannedLink(l));
+
+  const wlLive = whitelistUniqueFiltered
     .map((link) => {
       const key = link.split("#")[0];
       const latencyMs = probeMap.get(key);
@@ -623,10 +649,10 @@ export async function fetchDynamicCountryPools(ctx?: FetchCtx, opts?: { fast?: b
     .slice(0, 15);
 
   // General: group by country; drop probed-dead, keep probed-alive + unprobed. Unlimited countries.
-  const countries = buildCountryPools(generalUnique, 500, probeMap, probedKeys);
+  const countries = buildCountryPools(generalUniqueFiltered, 500, probeMap, probedKeys);
 
   // All live general links (including ZZ) sorted by latency for AUTO pool (drop probed-dead, keep unprobed)
-  const allLiveLinks = generalUnique
+  const allLiveLinks = generalUniqueFiltered
     .map((link) => {
       const key = link.split("#")[0];
       const latencyMs = probeMap.get(key);
