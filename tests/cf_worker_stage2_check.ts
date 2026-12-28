@@ -73,21 +73,24 @@ async function main() {
     assert.equal(wantsTaskoFormat(req3), false);
   }
 
-  // build feeds return valid profiles (JSON or vless links) and include masking/fragmentation
+  // build feeds return valid profiles (JSON or vless links)
   {
     const { env } = envWith({
       CF_VLESS_EMERGENCY_LINK: "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#em",
       CUSTOM_FREE_NODES: "vless://22222222-2222-2222-2222-222222222222@2.3.4.5:443?type=tcp&security=reality&sni=www.google.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#own",
     });
     const incy = await buildIncyFeed(env as any, "tokentest", "250-01", { paid: false, operator: "mts", mobileBadNetwork: true });
-    assert.match(incy, /vless|tlshello|Auto/);
-    assert.match(incy, /tlshello/);
+    assert.match(incy, /vless|Auto/);
+    // Pool links must stay clean/native (no injected finalmask/dialerProxy/xmux/noises overlays).
+    assert.doesNotMatch(incy, /"finalmask":\{"tcp":/);
+    assert.doesNotMatch(incy, /"dialerProxy":"zapret-desync"/);
+    assert.doesNotMatch(incy, /"xmux":\{/);
     const auto = await buildAutoCompatFeed(env as any, "tokentest", { paid: false, operator: "mts", mobileBadNetwork: true });
     assert.match(auto, /vless:\/\//);
     assert.match(auto, /fp=/);
   }
 
-  // Auto must exclude RU nodes and keep Xray 26+ hardening
+  // Auto must exclude RU nodes and tasko-proxy from balancer selector; tasko-proxy only as fallbackTag.
   {
     const ruNode = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@ru.example.ru:443?type=tcp&security=reality&sni=ya.ru&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#RU";
     const foreign = "vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@de.example.com:443?type=tcp&security=reality&sni=www.cloudflare.com&pbk=ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstu&fp=chrome&flow=xtls-rprx-vision#DE";
@@ -107,10 +110,16 @@ async function main() {
     const text = JSON.stringify(autoCfg);
     assert.doesNotMatch(text, /ru\.example\.ru|\uD83C\uDDF7\uD83C\uDDFA|\u0420\u043e\u0441\u0441\u0438\u044f/iu, "RU node must not be in Auto");
     assert.match(text, /de\.example\.com/, "foreign node should remain in Auto");
-    assert.match(text, /"strategy":\{"type":"leastLoad","settings":\{"expected":2,"maxRTT":"1800ms","tolerance":0.4\}\}/);
-    assert.match(text, /"bufferSize":1024/);
-    assert.match(text, /"mux":\{"enabled":false\}/);
-    assert.match(text, /"finalmask":\{"tcp":\[\{"type":"fragment"/);
+    const bal = (autoCfg.routing?.balancers || []).find((b: any) => b.tag === "auto-balancer");
+    assert.ok(bal, "auto-balancer exists");
+    assert.equal((bal.selector || []).includes("tasko-proxy"), false, "tasko-proxy must NOT be in Auto selector");
+    assert.equal(bal.fallbackTag, "tasko-proxy", "tasko-proxy must be fallback only");
+    // Pool outbounds must be clean native (no overlays)
+    for (const ob of autoCfg.outbounds || []) {
+      if (ob.tag === 'tasko-proxy') continue;
+      assert.equal(ob?.streamSettings?.sockopt?.dialerProxy, undefined, `no dialerProxy on ${ob.tag}`);
+      assert.equal(ob?.streamSettings?.finalmask, undefined, `no finalmask on ${ob.tag}`);
+    }
   }
 
   // INCY feed: strict profile order (Auto, Whitelist, countries..., Reserve last)
@@ -149,11 +158,11 @@ async function main() {
         if (dialer) assert.equal(outTags.includes(dialer), true, `dialerProxy ${dialer} must exist as outbound tag`);
       }
       const cfgJson = JSON.stringify(cfg);
-      assert.match(cfgJson, /finalmask/, "auto proxy must use finalmask");
-      assert.match(cfgJson, /tlshello/, "auto proxy must use tlshello fragmentation");
-      assert.match(cfgJson, /"interval":"5-20"/, "auto must use Xray26 fragment interval 5-20");
+      // Auto must be clean native: no finalmask/dialerProxy/xmux overlays on pool links.
+      assert.doesNotMatch(cfgJson, /"finalmask"/);
+      assert.doesNotMatch(cfgJson, /"dialerProxy"/);
+      assert.doesNotMatch(cfgJson, /"xmux"/);
       assert.match(cfgJson, /"bufferSize":1024/, "policy bufferSize must be 1024");
-      assert.match(cfgJson, /"mux":\{"enabled":false\}/, "proxy outbounds must set mux.enabled false");
       const rules = cfg?.routing?.rules || [];
       const ruRule = rules.find((r: any) => r.outboundTag === "direct" && JSON.stringify(r.domain || []).includes("geosite:category-ru"));
       assert.ok(ruRule, "RU geosite must go direct");
@@ -170,18 +179,15 @@ async function main() {
       if (lastRule?.balancerTag === "auto-balancer") {
         const b = balancers.find((x: any) => x.tag === "auto-balancer");
         assert.ok(b, "auto-balancer must exist");
-        assert.equal(b.strategy?.type, "leastLoad", "auto balancer must use leastLoad");
-        assert.equal(b.strategy?.settings?.maxRTT, "1800ms");
-        assert.equal(b.strategy?.settings?.expected, 2);
-        assert.equal(b.strategy?.settings?.tolerance, 0.4);
+        assert.equal(b.strategy?.type, "leastPing", "auto balancer must use leastPing");
         const selector = (b?.selector || []);
-        assert.ok(selector.includes("tasko-proxy"), "balancer must include proxy");
-        assert.ok(selector.includes("tasko-proxy"), "balancer must include tasko-proxy");
+        assert.equal(selector.includes("tasko-proxy"), false, "tasko-proxy must NOT be in Auto selector");
+        assert.equal(b.fallbackTag, "tasko-proxy", "tasko-proxy must be fallback only");
       }
       const primaryOb = (cfg.outbounds || []).find((o: any) => o.tag === "tasko-proxy");
       assert.ok(primaryOb, "primary outbound exists");
       assert.equal(primaryOb?.streamSettings?.sockopt?.dialerProxy, undefined, "primary gateway must stay native (no rescue dialerProxy)");
-      assert.ok(primaryOb?.mux?.enabled === false, "primary gateway mux must be disabled");
+      // tasko-proxy kept as fallback only (no mux/dialerProxy overlays forced).
       for (const ob of cfg.outbounds || []) {
         const ws = ob?.streamSettings?.network === "ws" ? ob.streamSettings.wsSettings : null;
         if (ws) assert.ok(ws.host, "wsSettings must set independent host for modern Xray");
@@ -246,15 +252,22 @@ async function main() {
         }
         const bal = (cfg.routing?.balancers || [])[0];
         const hasOwnGateway = (cfg.outbounds || []).some((o: any) => o.tag === "tasko-proxy");
-        if (hasOwnGateway && !String(cfg.remarks || "").startsWith("⚡")) {
-          // Whitelist/country profiles: native/country nodes remain in selector, own gateway is last selectable healthy fallback.
+        if (hasOwnGateway) {
           const sel = bal?.selector || [];
-          assert.equal(sel.includes("tasko-proxy"), true, `profile ${i + 1} own gateway must be selectable`);
-          assert.equal(sel[sel.length - 1], "tasko-proxy", `profile ${i + 1} own gateway must be last selector`);
-          if (String(cfg.remarks || "").startsWith("⚪")) {
+          const name = String(cfg.remarks || "");
+          const isAuto = name.includes("\u0410\u0432\u0442\u043e");
+          const isWhitelist = name.includes("\u0411\u0435\u043b\u044b\u0439") || name.includes("Whitelist") || name.startsWith("\u26aa");
+          if (isAuto) {
+            assert.equal(sel.includes("tasko-proxy"), false, `profile ${i + 1} auto must NOT include tasko-proxy in selector`);
+            assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} auto fallbackTag must be tasko-proxy`);
+          } else if (isWhitelist) {
+            assert.equal(sel.includes("tasko-proxy"), false, `profile ${i + 1} whitelist must not include tasko-proxy`);
             assert.equal(bal?.fallbackTag, "direct", `profile ${i + 1} whitelist fallbackTag must be direct`);
           } else {
-            assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} fallbackTag must point to own gateway`);
+            if (sel.includes("tasko-proxy")) {
+              assert.equal(sel[sel.length - 1], "tasko-proxy", `profile ${i + 1} own gateway must be last selector`);
+              assert.equal(bal?.fallbackTag, "tasko-proxy", `profile ${i + 1} fallbackTag must point to own gateway`);
+            }
           }
         }
       } else {
@@ -391,9 +404,11 @@ async function main() {
     // may be equal in rare hash collision; assert at least structure is valid
     assert.ok(Array.isArray(p(a1)?.routing?.balancers?.[0]?.selector));
     assert.ok(Array.isArray(p(b)?.routing?.balancers?.[0]?.selector));
-    // and ensure selector contains expected nodes
-    assert.match(sa, /tasko-proxy/);
-    assert.match(sb, /tasko-proxy/);
+    // Auto selector must contain clean foreign nodes and keep tasko-proxy as fallback only.
+    assert.match(sa, /node-/);
+    assert.match(sb, /node-/);
+    assert.doesNotMatch(sa, /tasko-proxy/);
+    assert.doesNotMatch(sb, /tasko-proxy/);
   }
 
   console.log("OK cf_worker_stage2_check");

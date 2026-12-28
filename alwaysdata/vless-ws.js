@@ -642,6 +642,48 @@ const server = http.createServer((req, res) => {
     proxyToEdge(req, res, { allowLocalFallback: true });
     return;
   }
+  // RF-safe bot menu images: https://tasko.alwaysdata.net/assets/bot/<name>
+  {
+    const m = pathOnly.match(/^\/assets\/bot\/([a-zA-Z0-9._-]+)$/);
+    if (m) {
+      const name = m[1];
+      const allowed = new Set(['menu_main.png','menu_faq.png','menu_promo.png','menu_ref.png','menu_sub.png','menu_subcheck.png','menu_tariffs.png','menu_trial.png']);
+      if (!allowed.has(name)) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        res.end('not found');
+        return;
+      }
+      const upstreams = [
+        `https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/site/assets/bot/${name}`,
+        `https://raw.githubusercontent.com/murshahsinov-bit/vpn-constructor/main/site/assets/bot/${name}`,
+      ];
+      (async () => {
+        for (const u of upstreams) {
+          try {
+            const r = await fetch(u, { signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'tasko-alwaysdata-asset/1.0' } });
+            if (!r || !r.ok) continue;
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (!buf.length) continue;
+            res.writeHead(200, {
+              'content-type': name.endsWith('.png') ? 'image/png' : 'application/octet-stream',
+              'content-length': String(buf.length),
+              'cache-control': 'public, max-age=3600, s-maxage=86400',
+              'access-control-allow-origin': '*',
+            });
+            res.end(buf);
+            return;
+          } catch (_) { /* try next */ }
+        }
+        if (!res.headersSent) {
+          res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+          res.end('asset fetch failed');
+        }
+      })().catch(() => {
+        try { if (!res.headersSent) { res.writeHead(500, { 'cache-control': 'no-store' }); res.end('error'); } } catch (_) {}
+      });
+      return;
+    }
+  }
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
   res.end('not found');
 });

@@ -1,4 +1,4 @@
-// @ts-nocheck — legacy worker with pre-existing type debt; runtime validated by pytest + node --check + stage2 checks.
+﻿// @ts-nocheck — legacy worker with pre-existing type debt; runtime validated by pytest + node --check + stage2 checks.
 /**
  * TASKO VPN edge worker (Cloudflare Free) - autonomous backend.
  * Uses D1, Cache API and GitHub snapshot.
@@ -1552,16 +1552,7 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
   } else if (network === "grpc") {
     streamSettings.grpcSettings = { serviceName: q.serviceName || q.path || "" };
   } else if (network === "xhttp" || network === "splithttp") {
-    const xhttpSettings: any = { path, host: hostHeader, mode: q.mode || "auto" };
-    // Xray-core 26+: xmux/xPaddingBytes improve xhttp stability under RF filtering.
-    xhttpSettings.extra = {
-      ...(xhttpSettings.extra || {}),
-      xmux: { maxConcurrency: "16-32", maxConnections: 0, cMaxReuseTimes: 0, hMaxRequestTimes: "600-900", hMaxReusableSecs: "1800-3600", hKeepAlivePeriod: 0 },
-      xPaddingBytes: opts?.xhttpPadding || "64-512",
-      noGRPCHeader: false,
-      noSSEHeader: false,
-    };
-    streamSettings.xhttpSettings = xhttpSettings;
+    streamSettings.xhttpSettings = { path, host: hostHeader, mode: q.mode || "auto" };
   } else {
     streamSettings.tcpSettings = { header: { type: "none" } };
   }
@@ -1585,6 +1576,8 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
     };
   }
 
+  // Only apply explicit overlays when a caller intentionally requests them.
+  // Pool/whitelist Reality links must stay in clean native form.
   if (opts?.fragment || opts?.dialerProxy) {
     streamSettings.sockopt = {
       ...(streamSettings.sockopt || {}),
@@ -1611,9 +1604,8 @@ function buildVlessOutboundFromLink(link: string, tag = "proxy", opts?: { dialer
       }],
     },
     streamSettings,
-    // Xray-core 26+: keep mux disabled on proxy outbounds for compatibility/stability.
-    mux: { enabled: opts?.muxEnabled === true },
   };
+  if (opts?.muxEnabled === true) outbound.mux = { enabled: true };
   if (opts?.fragment) {
     outbound.streamSettings.fragment = {
       packets: opts.fragment.packets,
@@ -1873,14 +1865,8 @@ function buildBalancerConfig(
     const key = raw.split("#")[0];
     if (!key || seen.has(key)) return false;
     seen.add(key);
-    // Smart rescue ONLY for problematic foreign nodes (not from RF-native repos, non-RU SNI, not own priority gateways).
-    // Xray-core 26+: use native finalmask.tcp fragment (no dialerProxy chain).
-    const nativeRu = isNativeRuNodeLink(raw, nativeRuKeySet);
-    const needsRescue = !isOwn && !nativeRu && (whitelistMode || opts?.rescueForeign === true);
-    const ob = buildVlessOutboundFromLink(raw, tag, needsRescue ? {
-      finalmask: { tcp: [{ type: "fragment", settings: { length: "32-128", packets: "tlshello", interval: "5-20" } }] },
-      xhttpPadding: "64-512",
-    } : { xhttpPadding: "64-512" });
+    // Keep pool/whitelist links in clean native form (no finalmask/dialerProxy/xmux/noises overlays).
+    const ob = buildVlessOutboundFromLink(raw, tag);
     if (ob) {
       outbounds.push(ob);
       tagByKey.set(key, tag);
@@ -2027,8 +2013,8 @@ function buildBalancerConfig(
       probeInterval: checkInterval,
     },
     routing: {
-      // IPIfNonMatch helps geoip/domain matching on mobile white-list / harsh restricted networks.
-      domainStrategy: whitelistMode ? "IPIfNonMatch" : "AsIs",
+      // Keep AsIs to avoid IPIfNonMatch conflicts in Xray routing.
+      domainStrategy: "AsIs",
       balancers,
       rules,
     },
@@ -2681,59 +2667,60 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
     }
   }
 
-  // 1) Auto: only foreign working nodes + own tasko-proxy (NO RU).
+  // 1) Auto: only clean fast foreign VLESS+REALITY nodes (NO RU, NO WS+TLS/tasko-proxy in selector).
+  // tasko-proxy (Alwaysdata WS+TLS) is kept ONLY as the very last fallbackTag.
   {
-    const ownReserve: string[] = [];
-    const ownSeen2 = new Set<string>();
-    const pushOwnReserve = (l: string) => {
-      const raw = String(l || "").trim();
-      if (!isSecureVlessLink(raw)) return;
+    const isForeignReality = (link: string): boolean => {
+      const raw = String(link || "").trim();
+      if (!isSecureVlessLink(raw)) return false;
+      try {
+        const u = new URL(raw);
+        const q = u.searchParams;
+        const security = String(q.get("security") || "").toLowerCase();
+        const network = String(q.get("type") || q.get("net") || "tcp").toLowerCase();
+        if (security !== "reality") return false; // only clean REALITY
+        if (network === "ws") return false; // no WS+TLS transport in Auto balancer
+        const host = (u.hostname || "").toLowerCase();
+        if (host.endsWith("alwaysdata.net")) return false; // never include own WS+TLS gateway
+        const sni = String(q.get("sni") || q.get("host") || host).toLowerCase();
+        if (/\.(ru|su|rf|xn--p1ai)(?::\d+)?$/.test(sni)) return false;
+      } catch { return false; }
       const k = raw.split("#")[0];
-      if (!k || ownSeen2.has(k)) return;
-      if (alwaysPrimary && k === alwaysPrimary.split("#")[0]) return;
-      if (ruCountryKeys.has(k) || isRussianRuSniNode(raw)) return; // RU must not enter Auto
-      ownSeen2.add(k);
-      ownReserve.push(raw);
+      if (ruCountryKeys.has(k) || isRussianRuSniNode(raw)) return false;
+      return true;
     };
-    // Priority pool (includes tasko.alwaysdata.net / own gateways) participates in AUTO.
-    for (const l of priorityPool) pushOwnReserve(l);
-    for (const l of custom) pushOwnReserve(l);
-    // dynamic/snapshot may contain mixed countries; keep but exclude explicit RU.
-    for (const l of dynamic) pushOwnReserve(l);
-    for (const l of snapshotTcp.map((x) => x.link)) pushOwnReserve(l);
-    // Foreign country nodes only (exclude RU).
-    const countryAll: string[] = [];
-    const countrySeen = new Set<string>(ownReserve.map(x => x.split('#')[0]));
-    if (alwaysPrimary) countrySeen.add(alwaysPrimary.split('#')[0]);
-    for (const l of allCountryLinks) {
+    const autoNodes: string[] = [];
+    const autoSeen = new Set<string>();
+    const pushAuto = (l: string) => {
       const raw = String(l || "").trim();
-      if (!isSecureVlessLink(raw)) continue;
-      const k = raw.split('#')[0];
-      if (!k || countrySeen.has(k) || ruCountryKeys.has(k) || isRussianRuSniNode(raw)) continue;
-      countrySeen.add(k);
-      countryAll.push(raw);
-    }
-    for (const l of unknownCountryLinks) {
-      const raw = String(l || "").trim();
-      if (!isSecureVlessLink(raw)) continue;
-      const k = raw.split('#')[0];
-      if (!k || countrySeen.has(k) || ruCountryKeys.has(k) || isRussianRuSniNode(raw)) continue;
-      countrySeen.add(k);
-      countryAll.push(raw);
-    }
-    const autoPrimaryLink = alwaysPrimary || "";
-    const autoCfg = buildBalancerConfig("\u26a1 \u0410\u0432\u0442\u043e \u00b7 \u041b\u0443\u0447\u0448\u0438\u0439 \u0441\u0435\u0440\u0432\u0435\u0440", [...ownReserve, ...countryAll], {
-      includeAlwaysdata: autoPrimaryLink || null,
+      if (!isForeignReality(raw)) return;
+      const k = raw.split("#")[0];
+      if (!k || autoSeen.has(k)) return;
+      autoSeen.add(k);
+      autoNodes.push(raw);
+    };
+    // Prefer verified custom/snapshot nodes, then dynamic pools, then bulk country links.
+    for (const l of custom) pushAuto(l);
+    for (const l of snapshotTcp.map((x) => x.link)) pushAuto(l);
+    for (const l of dynamic) pushAuto(l);
+    for (const l of allCountryLinks) pushAuto(l);
+    for (const l of unknownCountryLinks) pushAuto(l);
+
+    const taskoProxyFallback = (alwaysPrimary && /^vless:\/\//i.test(alwaysPrimary)) ? alwaysPrimary : (alwaysdataFallback || null);
+    const autoCfg = buildBalancerConfig("\u26a1 \u0410\u0432\u0442\u043e \u00b7 \u041b\u0443\u0447\u0448\u0438\u0439 \u0441\u0435\u0440\u0432\u0435\u0440", autoNodes, {
+      // tasko-proxy is ONLY the last fallbackTag (not in balancer selector, not in TG/media routing).
+      includeAlwaysdata: taskoProxyFallback,
+      alwaysdataFallbackOnly: true,
+      alwaysdataPosition: "last",
       ruDirect: true,
-      rescueForeign: true,
+      rescueForeign: false,
       nativeRuKeys: dynNativeRuKeys,
       checkInterval: "45s",
       useZapretForOwn: false,
-      alwaysdataPosition: "first",
       preferAlwaysdataDirect: false,
       fallbackToDirect: false,
       shuffleSeed: userSeed,
-      strategy: "leastLoad",
+      strategy: "leastPing",
       autoMode: true,
       mediaDomainsViaBalancer: ["geosite:" + "you" + "tube", "geosite:google", "domain:googlevideo.com", "domain:ytimg.com", "domain:ggpht.com", "domain:" + "you" + "tubei.googleapis.com", "domain:gstatic.com", "domain:" + "you" + "tube.com"],
       cdnBridgeHost: cfCdnBridgeHost,
@@ -2751,19 +2738,27 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
         return port === "443" || port === "8443";
       } catch { return false; }
     };
-    // Preserve dynamic-pool order (probed-alive/latency first). Keep unknown SNI nodes from
-    // audited RF whitelist repos: strict SNI regex dropped live native 443/8443 reality nodes.
-    let wlLinks = (dynWhitelistJson || [])
+    const wlRealityWithSni = (link: string): boolean => {
+      try {
+        const u = new URL(String(link || "").trim());
+        const q = u.searchParams;
+        const security = String(q.get("security") || "").toLowerCase();
+        const sni = String(q.get("sni") || q.get("host") || "").trim();
+        const pbk = String(q.get("pbk") || q.get("publicKey") || "").trim();
+        return security === "reality" && !!sni && !!pbk;
+      } catch { return false; }
+    };
+    // Source-of-truth whitelist pools: igareck / zieng2/wl / fast_reality_pool (via dynamic pools). Clean native links only.
+    const wlBase = (dynWhitelistJson || [])
       .filter((l) => isSecureVlessLink(String(l || "")))
-      .map((l) => String(l || ""))
-      .filter(wlPortAllowed);
-    if (wlLinks.length === 0) {
-      wlLinks = (dynWhitelistJson || [])
-        .filter((l) => isSecureVlessLink(String(l || "")))
-        .map((l) => String(l || ""));
-    }
-    preferredWhitelistLinks = wlLinks.slice(0, 3);
-    const wlCfg = buildBalancerConfig("\u26aa \u0411\u0435\u043b\u044b\u0439 \u0441\u043f\u0438\u0441\u043e\u043a (\u041c\u043e\u0431\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442 / \u0436\u0451\u0441\u0442\u043a\u0438\u0435 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f)", wlLinks, {
+      .map((l) => String(l || "").trim());
+    let wlLinks = wlBase.filter((l) => wlPortAllowed(l) && wlRealityWithSni(l));
+    if (wlLinks.length === 0) wlLinks = wlBase.filter(wlPortAllowed);
+    if (wlLinks.length === 0) wlLinks = wlBase;
+    const seenWl = new Set<string>();
+    wlLinks = wlLinks.filter((l) => { const k = l.split("#")[0]; if (!k || seenWl.has(k)) return false; seenWl.add(k); return true; });
+    preferredWhitelistLinks = wlLinks.slice(0, 5);
+    const wlCfg = buildBalancerConfig("\u26aa \u0411\u0435\u043b\u044b\u0439 \u0441\u043f\u0438\u0441\u043e\u043a (\u041c\u043e\u0431\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442 / \u0436\u0451\u0441\u0442\u043a\u0438\u0435 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f)", wlLinks.slice(0, 20), {
       includeAlwaysdata: null,
       ruDirect: true,
       checkInterval: "45s",
@@ -2772,12 +2767,10 @@ export async function buildIncyFeed(env: Env, token: string, _plmn: string, opts
       nativeRuKeys: dynNativeRuKeys,
       fallbackToDirect: true,
       shuffleSeed: userSeed,
-      strategy: "leastLoad",
-      cdnBridgeHost: cfCdnBridgeHost,
-    });;
+      strategy: "leastPing",
+    });
     pushCfg(wlCfg);
   }
-
   // 3) All real countries (no ZZ/Unknown/Other), no artificial limit. One profile per country, leastPing inside country.
   {
     const realCountries = (dynCountriesJson || [])
@@ -6698,9 +6691,9 @@ function tgBannerUrl(name: string): string {
 }
 
 function tgMenuMediaUrl(name: string): string {
-  // Telegram servers fetch media server-side; jsDelivr is stable/public and Telegram-friendly.
-  // @main + ?v=2 busts Telegram cache and avoids stale pinned commit.
-  const base = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/site/assets/bot";
+  // Telegram servers fetch media server-side. raw.githubusercontent.com is blocked in RF,
+  // so serve bot menu images via our own Alwaysdata domain (RF-reachable HTTPS).
+  const base = "https://tasko.alwaysdata.net/assets/bot";
   return `${base}/${name}?v=2`;
 }
 
