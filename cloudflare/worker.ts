@@ -6683,13 +6683,14 @@ function tgDocsText(env: Env) {
 }
 
 function tgBannerUrl(name: string): string {
-  return `${TG_SITE_URL.replace(/\/+$/, "")}/banners/${name}?v=3`;
+  return `${TG_SITE_URL.replace(/\/+$/, "")}/banners/${name}?v=2`;
 }
 
 function tgMenuMediaUrl(name: string): string {
   // Telegram servers fetch media server-side; jsDelivr is stable/public and Telegram-friendly.
-  const base = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@d1345e13/site/assets/bot";
-  return `${base}/${name}?v=4`;
+  // @main + ?v=2 busts Telegram cache and avoids stale pinned commit.
+  const base = "https://cdn.jsdelivr.net/gh/murshahsinov-bit/vpn-constructor@main/site/assets/bot";
+  return `${base}/${name}?v=2`;
 }
 
 async function tgSend(env: Env, chatId: number | string, text: string, extra: any = {}) {

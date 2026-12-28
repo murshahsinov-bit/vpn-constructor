@@ -29,7 +29,9 @@ const MAX_CONNS_TOTAL = Math.max(10, Number(process.env.MAX_CONNS_TOTAL || 80));
 const SOCKET_BUF_SIZE = Math.max(16 * 1024, Number(process.env.SOCKET_BUF_SIZE || 64 * 1024));
 // RF-accessible API/sub proxy origin (Cloudflare Worker edge). Used to serve /api/* and /sub/* from this domain.
 // Proxy target for /api/*,/sub/*,/connect/* RF fallback. Prefer custom Worker domain; keep workers.dev as manual override if needed.
-const API_PROXY_ORIGIN = String(process.env.API_PROXY_ORIGIN || 'https://tasko.alwaysdata.net').replace(/\/+$/, '');
+const API_PROXY_ORIGIN = String(
+  process.env.API_PROXY_ORIGIN || 'https://taskovpn-edge.tabasaranbusinessman.workers.dev'
+).replace(/\/+$/, '');
 // RF bypass for blocked *.workers.dev SNI: client connects to /ws2 here and we transparently proxy WS to CF relay.
 const RELAY_WS_HOST = String(process.env.RELAY_WS_HOST || 'taskovpn-relay-3.shakhsinovmurad.workers.dev').trim();
 const RELAY_WS_PATH = String(process.env.RELAY_WS_PATH || '/ws').trim() || '/ws';
@@ -467,7 +469,7 @@ function proxyToEdge(req, res, opts = {}) {
 
   const isHttps = target.protocol === 'https:';
   const client = isHttps ? https : http;
-  const opts = {
+  const reqOpts = {
     protocol: target.protocol,
     hostname: target.hostname,
     port: target.port || (isHttps ? 443 : 80),
@@ -477,7 +479,7 @@ function proxyToEdge(req, res, opts = {}) {
     timeout: 30000,
   };
 
-  const upstream = client.request(opts, (upRes) => {
+  const upstream = client.request(reqOpts, (upRes) => {
     const outHeaders = {};
     for (const [k, v] of Object.entries(upRes.headers || {})) {
       const lk = k.toLowerCase();
